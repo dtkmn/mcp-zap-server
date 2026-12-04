@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 import mcp.server.zap.core.configuration.AddonMaintenanceProperties;
+import mcp.server.zap.core.exception.ZapApiException;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -87,6 +88,44 @@ class TimeoutZapClientApiTest {
         assertEquals("zap", received.get().get("host"));
         assertEquals("GET", received.get().get("method"));
         assertEquals(Map.of("url", target, "followRedirects", "true"), decode(received.get().get("query")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "spider, does_not_exist, scanId, true",
+            "ascan, does_not_exist, , true",
+            "clientSpider, illegal_parameter, scanId, true",
+            "clientSpider, illegal_parameter, , true",
+            "clientSpider, illegal_parameter, otherParam, false",
+            "clientSpider, does_not_exist, scanId, false",
+            "spider, illegal_parameter, scanId, false",
+            "ascan, does_not_exist, policyName, false",
+            "ascan, bad_api_key, , false"
+    })
+    void classifiesOnlyMissingIdsFromTheMatchingStatusEndpoint(
+            String component, String code, String detail, boolean missing) {
+        AtomicReference<String> query = new AtomicReference<>();
+        server.createContext("/xml/" + component + "/view/status/", exchange -> {
+            query.set(exchange.getRequestURI().getRawQuery());
+            String detailAttribute = detail == null ? "" : " detail=\"" + detail + "\"";
+            respond(exchange, 400, "<Result type=\"exception\" code=\"" + code + "\"" + detailAttribute
+                    + ">Status lookup failed</Result>");
+        });
+        ZapEngineScanExecution engine = new ZapEngineScanExecution(client);
+        String id = "7";
+        Executable poll = switch (component) {
+            case "spider" -> () -> engine.readSpiderProgressPercent(id);
+            case "ascan" -> () -> engine.readActiveScanProgressPercent(id);
+            case "clientSpider" -> () -> engine.readClientSpiderProgressPercent(id);
+            default -> throw new AssertionError(component);
+        };
+
+        if (missing) {
+            assertEquals(id, assertThrowsExactly(ScanTrackingLostException.class, poll).scanId());
+        } else {
+            assertThrowsExactly(ZapApiException.class, poll);
+        }
+        assertEquals(Map.of("scanId", id), decode(query.get()));
     }
 
     @ParameterizedTest

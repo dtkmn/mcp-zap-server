@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.exception.ZapApiException;
 import org.springframework.stereotype.Component;
@@ -20,6 +21,7 @@ import org.zaproxy.clientapi.core.ClientApiException;
 @Slf4j
 @Component
 public class ZapEngineScanExecution implements EngineScanExecution {
+    private static final Pattern NATIVE_SCAN_ID = Pattern.compile("[0-9]{1,10}");
     private static final int TARGET_ACCESS_MAX_ATTEMPTS = 3;
     private static final long TARGET_ACCESS_RETRY_DELAY_MS = 2000L;
 
@@ -126,13 +128,7 @@ public class ZapEngineScanExecution implements EngineScanExecution {
 
     @Override
     public int readSpiderProgressPercent(String scanId) {
-        try {
-            ApiResponse response = zap.spider.status(scanId);
-            return parseProgressPercent(response, "spider.status()", scanId);
-        } catch (ClientApiException e) {
-            log.error("Error retrieving spider status for ID {}: {}", scanId, e.getMessage(), e);
-            throw new ZapApiException("Error retrieving spider status for ID " + scanId, e);
-        }
+        return readProgress(scanId, "spider.status()", "does_not_exist", zap.spider::status);
     }
 
     @Override
@@ -176,12 +172,7 @@ public class ZapEngineScanExecution implements EngineScanExecution {
 
     @Override
     public int readClientSpiderProgressPercent(String scanId) {
-        try {
-            return parseProgressPercent(zap.clientSpider.status(scanId), "clientSpider.status()", scanId);
-        } catch (ClientApiException e) {
-            log.error("Error retrieving Client Spider status for ID {}: {}", scanId, e.getMessage(), e);
-            throw new ZapApiException("Error retrieving Client Spider status for ID " + scanId, e);
-        }
+        return readProgress(scanId, "clientSpider.status()", "illegal_parameter", zap.clientSpider::status);
     }
 
     @Override
@@ -265,13 +256,7 @@ public class ZapEngineScanExecution implements EngineScanExecution {
 
     @Override
     public int readActiveScanProgressPercent(String scanId) {
-        try {
-            ApiResponse response = zap.ascan.status(scanId);
-            return parseProgressPercent(response, "ascan.status()", scanId);
-        } catch (ClientApiException e) {
-            log.error("Error retrieving active scan status for {}: {}", scanId, e.getMessage(), e);
-            throw new ZapApiException("Error retrieving status for active scan " + scanId, e);
-        }
+        return readProgress(scanId, "ascan.status()", "does_not_exist", zap.ascan::status);
     }
 
     @Override
@@ -490,6 +475,28 @@ public class ZapEngineScanExecution implements EngineScanExecution {
             throw new IllegalStateException(nullResponseMessage);
         }
         return responseValue(response, operation);
+    }
+
+    @FunctionalInterface
+    private interface StatusLookup {
+        ApiResponse status(String scanId) throws ClientApiException;
+    }
+
+    private int readProgress(String scanId, String operation, String missingIdCode, StatusLookup lookup) {
+        // Some ZAP views fall back to the latest scan if the ID cannot be parsed.
+        if (scanId == null || !NATIVE_SCAN_ID.matcher(scanId).matches()
+                || Long.parseLong(scanId) > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Expected a nonnegative integer scan ID for " + operation);
+        }
+        try {
+            return parseProgressPercent(lookup.status(scanId), operation, scanId);
+        } catch (ClientApiException e) {
+            String detail = e.getDetail();
+            if (missingIdCode.equals(e.getCode()) && (detail == null || detail.isBlank() || "scanId".equals(detail))) {
+                throw new ScanTrackingLostException(scanId, e);
+            }
+            throw new ZapApiException("Error retrieving " + operation + " for scan " + scanId, e);
+        }
     }
 
     private int parseProgressPercent(ApiResponse response, String operation, String scanId) {

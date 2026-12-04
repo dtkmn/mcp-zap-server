@@ -235,15 +235,20 @@ that request. Installing this plugin alone does not authorize execution.
    the passive-status call. If that does not reconnect it, explain the remaining
    client step. Invoke the skill explicitly with `/setup-local-scanner`;
    OpenAI's plugin onboarding metadata does not establish Cursor skill activation.
-   In Claude Code, invoke `/mcp-zap-connect:setup-local-scanner` and use `/mcp`
-   to inspect the selected server. If the panel offers a reconnect action, use
-   it for this connection; otherwise ask the user to start a new local Claude
-   Code session. Do not treat `claude mcp list`, a doctor response or another
-   client's status call as native Claude tool verification.
+   In Claude Code, look for `zap_passive_scan_status` on the scanner connection
+   just registered. If it is available, proceed directly to step 5. If it is
+   missing, ask the user to type `/reload-plugins` in this same Claude Code chat
+   and tell you when to continue. Wait for their reply, then look for the tool again.
+   If it is still missing, leave verification pending and use `/mcp` to inspect
+   the selected connection and reconnect it if the panel offers that option.
+   If needed, the user can exit and run
+   `claude --continue` from the same directory to resume the conversation.
 5. Once tools are loaded, call `zap_passive_scan_status` through the scanner
    connection just configured, not another preexisting connection. The launcher's
-   doctor proves server readiness, not this client's connection. Finish setup
-   without scanning a target. If the call is denied for insufficient scope,
+   doctor proves server readiness, not this client's connection. Report setup
+   complete only when the MCP call returns the passive scan status. If it fails,
+   report the error and leave verification pending. Do not run a scan during setup.
+   If the call is denied for insufficient scope,
    explain the missing permission and the operator's scope guide. Do not add
    wildcard grants, widen permissions or change client credentials as an
    automatic connection repair.

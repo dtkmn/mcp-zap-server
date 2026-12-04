@@ -262,7 +262,10 @@ Then ask:
 ```text
 Set up MCP ZAP Server in Claude Code using Docker Compose.
 Reuse any existing scanner installation and preserve my Codex and Cursor settings.
-Verify with zap_passive_scan_status only; do not run a scan.
+Verify the connection by calling zap_passive_scan_status through the scanner you
+just registered. If the tool is missing, ask me to type /reload-plugins in this
+same chat and wait for me to say “continue”. Then retry the status check.
+Finish setup only after it returns the status. Do not run a scan.
 ```
 
 The skill reuses healthy containers and existing API keys, checks for conflicting
@@ -272,10 +275,9 @@ HTTP entry with `type: "http"` in private Claude configuration, normally
 command arguments. If `CLAUDE_CONFIG_DIR` is set, use that active profile's global
 configuration rather than creating a second default profile.
 
-Use `/mcp` to inspect the scanner connection. If tools have not loaded, reconnect
-that server when the panel offers it, or start a new local Claude Code session.
-Complete setup with `zap_passive_scan_status` through that Claude connection.
-Server readiness and another client's status call do not verify Claude Code.
+If the status tool is still missing after the reload, use `/mcp` to inspect the
+selected scanner connection. You can also exit and run `claude --continue` in
+the same directory to resume this conversation and retry the status check.
 See [Claude Code MCP scopes and configuration](https://code.claude.com/docs/en/mcp).
 
 ### Install From A Marketplace

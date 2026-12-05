@@ -318,11 +318,24 @@ class ZapEngineScanExecutionTest {
                 .isExactlyInstanceOf(ZapApiException.class).hasCause(failure);
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "-1", "-0", "+1", "1.0", " 1", "scan-7", "2147483648"})
+    void invalidIdsCannotQueryAnotherScanOrBeClassifiedAsTrackingLost(String scanId) {
+        assertThatThrownBy(() -> execution.readActiveScanProgressPercent(scanId))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> execution.readSpiderProgressPercent(scanId))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> execution.readClientSpiderProgressPercent(scanId))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(ascan, spider, clientSpider);
+    }
+
     @Test
     void rejectsNonNumericSpiderProgressValues() throws Exception {
-        when(spider.status("spider-1")).thenReturn(new ApiResponseElement("status", "running"));
+        when(spider.status("1")).thenReturn(new ApiResponseElement("status", "running"));
 
-        assertThatThrownBy(() -> execution.readSpiderProgressPercent("spider-1"))
+        assertThatThrownBy(() -> execution.readSpiderProgressPercent("1"))
                 .isInstanceOf(ZapApiException.class)
                 .hasMessageContaining("spider.status()")
                 .hasMessageNotContaining("running")
@@ -331,9 +344,9 @@ class ZapEngineScanExecutionTest {
 
     @Test
     void rejectsNonNumericActiveScanProgressValues() throws Exception {
-        when(ascan.status("active-1")).thenReturn(new ApiResponseElement("status", "running"));
+        when(ascan.status("1")).thenReturn(new ApiResponseElement("status", "running"));
 
-        assertThatThrownBy(() -> execution.readActiveScanProgressPercent("active-1"))
+        assertThatThrownBy(() -> execution.readActiveScanProgressPercent("1"))
                 .isInstanceOf(ZapApiException.class)
                 .hasMessageContaining("ascan.status()")
                 .hasMessageNotContaining("running")

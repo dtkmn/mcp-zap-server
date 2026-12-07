@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const URL = 'http://127.0.0.1:7456/mcp';
-const PORTS = [7456, 8090, 3001, 3002];
+const PORTS = [7456, 3001, 3002];
 const FILES = ['docker-compose.yml', '.env.example', 'bin/bootstrap-local.sh', 'bin/self-serve-doctor.sh'];
 const DOCKER_INSTALL = 'https://docs.docker.com/get-docker/';
 const INSPECT_FORMAT = '{"Id":{{json .Id}},"Config":{"Image":{{json .Config.Image}},"Labels":{{json .Config.Labels}},"Env":{{json .Config.Env}}},"State":{{json .State}},"NetworkSettings":{"Ports":{{json .NetworkSettings.Ports}}},"HostConfig":{"PortBindings":{{json .HostConfig.PortBindings}}}}';

@@ -101,6 +101,11 @@ test('missing Docker returns installation guidance without leaking diagnostics',
   await assert.rejects(fs.stat(f.directory), { code: 'ENOENT' });
 });
 
+test('fresh setup allows an unrelated listener on ZAP’s internal port', async (t) => {
+  const f = await fixture(t, { existing: false, probePort: async (port) => port === 8090 });
+  assert.equal((await f.controller.prerequisites()).ok, true);
+});
+
 test('duplicates and unrelated Docker port ownership fail closed', async (t) => {
   const f = await fixture(t);
   f.state.containers.push(scanner(f.directory, { id: 'b'.repeat(64) }));

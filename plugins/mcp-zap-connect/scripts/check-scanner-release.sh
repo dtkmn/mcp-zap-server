@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCANNER_RELEASE_TAG='v0.18.0'
+SCANNER_RELEASE_TAG='v0.18.1'
 SCANNER_RELEASE_IMAGE="dtkmn/mcp-zap-server:${SCANNER_RELEASE_TAG}"
 
 block() { printf '%s: %s\n' "$1" "$2"; exit 2; }
 usage() {
   printf '%s\n' 'Usage: bash check-scanner-release.sh --directory /absolute/scanner-checkout' \
-    'Check the official GitHub release tag, local checkout and selected Docker image without changing them.' \
+    'Verify the checkout and Docker image. Cache the official release commit after the first successful check.' \
     'Exit 0: COMPATIBLE. Exit 2: blocked; preserve the installation and report the reason.'
 }
 
@@ -37,13 +37,47 @@ head="$("${git_read[@]}" rev-parse --verify HEAD 2>/dev/null)" || block RELEASE_
 tag="$("${git_read[@]}" rev-parse --verify "refs/tags/${SCANNER_RELEASE_TAG}^{commit}" 2>/dev/null)" ||
   block RELEASE_MISMATCH 'The supported release tag is unavailable locally. No fetch or checkout was attempted.'
 [[ "$head" == "$tag" ]] || block RELEASE_MISMATCH 'Select the checkout at the supported release tag.'
-# A release cannot contain its own commit hash. Resolve the exact tag from the
-# official repository independently of the checkout and its Git configuration.
-release_url="https://api.github.com/repos/dtkmn/mcp-zap-server/commits/refs%2Ftags%2F${SCANNER_RELEASE_TAG}"
-release_commit="$(curl --disable --fail --silent --proto '=https' --connect-timeout 4 --max-time 10 \
-  --max-filesize 80 --header 'Accept: application/vnd.github.sha' -- "$release_url" 2>/dev/null)" &&
-  [[ "$release_commit" =~ ^[0-9a-f]{40}$ ]] ||
-  block RELEASE_UNAVAILABLE 'The official release commit could not be verified. Check curl, GitHub API availability and network access before continuing.'
+# Only trust a pin in the user's private cache, never metadata supplied by the checkout.
+cache_error() { block RELEASE_CACHE_INVALID 'Use a private, user-owned release cache outside the scanner checkout. Remove an invalid pin to verify it again online.'; }
+cache_mode() {
+  if [[ "$OSTYPE" == darwin* ]]; then stat -f '%Lp' "$1"; else stat -c '%a' "$1"; fi
+}
+cache_base=${XDG_CACHE_HOME:-${HOME:+"${HOME}/.cache"}}
+cache_base=${cache_base%/}
+cache_dir=$cache_base/mcp-zap-connect
+[[ "$cache_base" == /* && "$cache_dir/" != *'/../'* && "$cache_dir/" != *'/./'* && "$cache_dir" != *'//'* ]] || cache_error
+# Compare directory identity so alternate case spellings cannot select the checkout.
+cache_anchor=''
+ancestor=$cache_dir
+while [[ -n "$ancestor" ]]; do
+  [[ ! -L "$ancestor" && ! "$ancestor" -ef "$DIRECTORY" ]] || cache_error
+  if [[ -z "$cache_anchor" && "$ancestor" != "$cache_dir" && -e "$ancestor" ]]; then
+    cache_anchor=$ancestor
+  fi
+  ancestor=${ancestor%/*}
+done
+[[ -d "$cache_anchor" && -O "$cache_anchor" ]] || cache_error
+mode="$(cache_mode "$cache_anchor")" && (( (8#$mode & 022) == 0 )) || cache_error
+umask 077
+mkdir -p -- "$cache_dir" 2>/dev/null || cache_error
+[[ -d "$cache_dir" && -O "$cache_dir" && "$(cache_mode "$cache_dir")" == 700 ]] || cache_error
+pin_file="$cache_dir/${SCANNER_RELEASE_TAG}.commit"
+read_pin() {
+  [[ -f "$pin_file" && ! -L "$pin_file" && -O "$pin_file" && "$(cache_mode "$pin_file")" == 600 ]] &&
+    [[ "$(wc -c < "$pin_file")" -eq 41 ]] &&
+    IFS= read -r release_commit < "$pin_file" && [[ "$release_commit" =~ ^[0-9a-f]{40}$ ]] || cache_error
+}
+cache_miss=false
+if [[ -e "$pin_file" || -L "$pin_file" ]]; then
+  read_pin
+else
+  cache_miss=true
+  release_url="https://api.github.com/repos/dtkmn/mcp-zap-server/commits/refs%2Ftags%2F${SCANNER_RELEASE_TAG}"
+  release_commit="$(curl --disable --fail --silent --proto '=https' --connect-timeout 4 --max-time 10 \
+    --max-filesize 80 --header 'Accept: application/vnd.github.sha' -- "$release_url" 2>/dev/null)" &&
+    [[ "$release_commit" =~ ^[0-9a-f]{40}$ ]] ||
+    block RELEASE_UNAVAILABLE 'The official release commit could not be verified. Check curl, GitHub API availability and network access before continuing.'
+fi
 [[ "$head" == "$release_commit" ]] ||
   block RELEASE_MISMATCH 'The checkout or release tag differs from the supported scanner release. Preserve it and use its own deployment instructions.'
 
@@ -120,5 +154,15 @@ if [[ -n "$scanner_id" ]]; then
     block CHECK_FAILED 'The selected scanner container could not be inspected.'
   [[ "$installed_image" == "$SCANNER_RELEASE_IMAGE" ]] ||
     block IMAGE_MISMATCH 'The existing scanner container uses another image. Preserve it and follow the scanner upgrade guide.'
+fi
+if [[ "$cache_miss" == true ]]; then
+  pin_tmp="$(mktemp "$cache_dir/.commit.XXXXXXXX")" || cache_error
+  trap 'rm -f -- "$pin_tmp"' EXIT
+  printf '%s\n' "$release_commit" > "$pin_tmp" || cache_error
+  # Install without replacing a pin published by another concurrent check.
+  if ! ln "$pin_tmp" "$pin_file" 2>/dev/null; then
+    read_pin
+    [[ "$release_commit" == "$head" ]] || block RELEASE_MISMATCH 'The cached release commit differs from this checkout.'
+  fi
 fi
 printf 'COMPATIBLE: scanner checkout and image match %s. No installation state was changed.\n' "$SCANNER_RELEASE_TAG"

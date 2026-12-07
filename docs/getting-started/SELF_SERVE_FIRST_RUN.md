@@ -7,16 +7,16 @@ Docker setup.
 You need Docker 20.10 or newer with its engine running, Docker Compose with
 `--wait` and `--wait-timeout` support, Git, and an MCP client supporting
 Streamable HTTP with custom headers. This standalone guide targets scanner
-`v0.18.0`. Confirm the tag appears in [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases)
+`v0.18.1`. Confirm the tag appears in [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases)
 and that the Docker Hub image is available for your platform before
 running the commands. If either is unavailable, follow [Source Development](#source-development)
-or the [tagged v0.17.1 instructions](https://github.com/dtkmn/mcp-zap-server/blob/v0.17.1/README.md).
+or the [tagged v0.18.0 instructions](https://github.com/dtkmn/mcp-zap-server/blob/v0.18.0/README.md).
 Read the [0.18.0 upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.18.0/) before changing an existing installation.
 
 Scanner `0.18.0` queues new crawls and active scans with either
 storage backend. PostgreSQL needs migrations through V9. For agent-assisted
 setup, [MCP ZAP Connect](https://danieltse.org/mcp-zap-server/getting-started/agent-guided-setup/)
-`0.18.0` sets up the matching `v0.18.0` checkout and scanner image. The [Claude Desktop connector](https://github.com/dtkmn/mcp-zap-server/blob/main/packaging/claude-desktop/SETUP.md)
+`0.18.1` sets up the matching `v0.18.1` checkout and scanner image. The [Claude Desktop connector](https://github.com/dtkmn/mcp-zap-server/blob/main/packaging/claude-desktop/SETUP.md)
 uses the same release number and scanner image. Return to step 3 after the chosen client connects.
 
 <a id="1-bootstrap-local-settings"></a>
@@ -29,7 +29,7 @@ For an existing installation, keep its checkout and settings until you are
 ready to follow its upgrade guide.
 
 ```bash
-git clone --branch v0.18.0 --single-branch https://github.com/dtkmn/mcp-zap-server.git
+git clone --branch v0.18.1 --single-branch https://github.com/dtkmn/mcp-zap-server.git
 cd mcp-zap-server
 ./bin/bootstrap-local.sh --start
 ```
@@ -37,8 +37,8 @@ cd mcp-zap-server
 The command creates private `.env` settings and random MCP/ZAP API keys when
 settings are absent. It preserves existing settings, keys, and workspace data,
 downloads missing images, waits for MCP and ZAP health, and verifies
-the authenticated MCP connection. Continue after it reports ready; the doctor
-runs automatically.
+the authenticated MCP connection. The doctor reads ZAP’s passive status through
+MCP. ZAP’s API port stays inside Compose. Continue after the doctor reports ready.
 
 The packaged local client uses the `*` grant for scan tools,
 including active testing, authentication setup and API imports. The first-report
@@ -48,7 +48,7 @@ Existing `.env` files and custom client grants are preserved. See
 for the default and optional per-client restrictions. Tool access does not
 replace authorization to scan a target; crawling also sends traffic.
 
-The default MCP image in this checkout is `dtkmn/mcp-zap-server:v0.18.0`.
+The default MCP image in this checkout is `dtkmn/mcp-zap-server:v0.18.1`.
 To select a different published version, set
 `IMAGE_TAG` in `.env`. An existing
 `latest` or development tag must be changed deliberately to a released version;
@@ -240,8 +240,8 @@ docker compose --project-directory "$PWD" --env-file "$PWD/.env" \
 ```
 
 Confirm the expected development MCP image, healthy MCP/ZAP services and
-loopback port bindings (`127.0.0.1:7456` and `127.0.0.1:8090` by default) before
-accepting the doctor's endpoint checks. Resolve any
+the MCP loopback binding (`127.0.0.1:7456` by default) before accepting
+the doctor's endpoint checks. Resolve any
 ownership, port, configuration or authentication conflict first; do not stop
 another installation, switch Docker contexts or replace credentials to make a
 check pass. The doctor verifies the MCP endpoint and credentials; it does not

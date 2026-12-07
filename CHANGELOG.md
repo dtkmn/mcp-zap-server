@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- HTTP Spider, Active Scan and Client Spider now report `TRACKING_LOST` when ZAP no longer recognizes a saved scan ID. The job keeps its slot and shows its last known progress. Its final result is unknown.
+
 ## [0.18.0]
 
 Read the [0.18.0 upgrade guide](./docs/releases/RELEASE_NOTES_0.18.0.md)

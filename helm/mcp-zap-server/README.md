@@ -4,7 +4,7 @@ This Helm chart deploys the MCP ZAP Server (Model Context Protocol server for ZA
 
 ## Chart And Image Versions
 
-Chart `0.18.0` selects `ghcr.io/dtkmn/mcp-zap-server:v0.18.0`. Before
+Chart `0.18.1` selects `ghcr.io/dtkmn/mcp-zap-server:v0.18.1`. Before
 installing, verify the image for your platform in the registry configured
 under `mcp.image.repository`. Read the [0.18.0 upgrade guide](../../docs/releases/RELEASE_NOTES_0.18.0.md)
 for the V9 migration, in-memory journal and controller cutover. For an
@@ -833,7 +833,7 @@ helm upgrade mcp-zap ./helm/mcp-zap-server \
 helm upgrade mcp-zap ./helm/mcp-zap-server \
   --namespace mcp-zap \
   --values custom-values.yaml \
-  --set mcp.image.tag=v0.18.0
+  --set mcp.image.tag=v0.18.1
 ```
 
 ## Uninstalling

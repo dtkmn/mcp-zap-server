@@ -1,6 +1,6 @@
 # Privacy Policy For MCP ZAP Connect
 
-Last updated: 20 October 2026. This policy covers MCP ZAP Connect, maintained
+Last updated: 5 December 2026. This policy covers MCP ZAP Connect, maintained
 by [Daniel Tse](https://github.com/dtkmn), and the local setup it guides. The plugin
 contains setup instructions. The maintainer does not operate a hosted scanner
 or collect setup telemetry through this plugin. Setup does not transmit local
@@ -16,8 +16,11 @@ in your installation. Setup uses a harmless status call; scanning requires a
 separate request. Scan data can contain URLs, HTTP traffic, application content
 and findings from your chosen targets.
 
-**Recipients and network access.** Before setup, recovery or a new scan workflow, the
-plugin looks up its release tag at `api.github.com`. This request contains the
+**Recipients and network access.** In version `0.18.1`, the plugin looks up
+its release tag at `api.github.com` on the first release check. After verification
+it stores the public commit ID in the user's cache. Checks for the same release
+use that record locally until it is removed. Version `0.18.0` checks GitHub
+before setup, recovery, or a new guided scan. The GitHub request contains the
 public repository name and release tag. The checkout path, scanner credentials
 and scan target stay out of that request. Setup downloads project files, container images
 and any required ZAP add-ons from their publishers and hosting services. Those

@@ -7,21 +7,15 @@ The goal is not to prove every enterprise workflow. The goal is to give a team
 one copyable GitHub path that starts the gateway, runs a ZAP-backed scan through
 MCP, emits evidence, and fails or warns on net-new findings.
 
-Use this runbook for installation mechanics. Use the
-[Seeded API Gate Playbook](../../scanning/SEEDED_API_GATE_PLAYBOOK.md) for the
-team process: seed mode, artifact review, baseline acceptance, and enforcement.
-
 ## What Ships Today
 
 - Composite action: `.github/actions/zap-security-gate`
 - Copyable workflow: `examples/github-actions/zap-security-gate.yml`
 - Validation workflow: `.github/workflows/zap-security-gate-juice-shop.yml`
 - Optional webhook callback action: `.github/actions/zap-webhook-callback`
-- Artifact contracts in the updated implementation: `ci_gate_result/v2`,
+- Artifact contracts in the updated implementation: `ci_gate_result/v3`,
   `ci_gate_findings_snapshot/v3`, `ci_gate_findings_diff/v3`, and
-  `ci_gate_artifact_manifest/v1`. These provenance contracts are included in
-  released `v0.16.0`; upgrade the server and action together.
-  See the [release and upgrade guide](../../releases/RELEASE_NOTES_0.16.0.md).
+  `ci_gate_artifact_manifest/v1`. Upgrade the server and action together.
 - Legacy v1/v2 snapshots remain readable and retain their identity mode when
   normalized into v3, but missing scanner provenance means unknown
   comparability. See [CI Gate Contracts](../../scanning/CI_GATE_CONTRACTS.md).
@@ -64,8 +58,6 @@ without custom engineering, the pack is not ready for that pilot yet.
   target service should start inside the workflow.
 - [ ] Replace the example `app` image with the pilot service image.
 - [ ] Set `target-url` to the compose service address, such as `http://app:80`.
-- [ ] Add `seed-requests-file` when the target surface needs JSON `POST` or
-  other API requests a spider cannot discover.
 - [ ] Pin `mcp-server-image` to a release tag or digest.
   The action rejects the literal `<release-tag>` placeholder.
 - [ ] Keep `run-active-scan: "false"` for the first onboarding run.
@@ -112,9 +104,7 @@ The Compose checks render configuration without starting containers.
    and include the app service in `compose-services`. Start from
    `examples/github-actions/docker-compose.app-under-test.yml` and replace the
    example `nginx:1.27-alpine` image with the pilot service image.
-5. If the meaningful surface is an API endpoint, add a seed request file and
-   pass it as `seed-requests-file`.
-6. Start with:
+5. Start with:
 
    ```yaml
    run-active-scan: "false"
@@ -122,10 +112,10 @@ The Compose checks render configuration without starting containers.
    fail-on-new-findings: "false"
    ```
 
-7. Run the workflow manually and inspect `zap-artifacts`.
-8. Commit the generated `current-findings.json` as the accepted baseline only
+6. Run the workflow manually and inspect `zap-artifacts`.
+7. Commit the generated `current-findings.json` as the accepted baseline only
    after review.
-9. Enable blocking mode only after the baseline and suppressions are agreed:
+8. Enable blocking mode only after the baseline and suppressions are agreed:
    set `baseline-mode: enforce` and `fail-on-new-findings: "true"` together.
    Different or unknown scanner provenance then fails enforcement. If ZAP or
    its add-ons change, review fresh seed-mode evidence and explicitly accept

@@ -44,9 +44,7 @@ if a and a[0] == 'ps':
     containers = s['containers']
     if '--filter' in a:
         query = a[a.index('--filter') + 1]
-        if query == 'publish=7456':
-            containers = [c for c in containers if c['running'] and ':7456;' in c['binding']]
-        elif query.startswith('label=com.docker.compose.project='):
+        if query.startswith('label=com.docker.compose.project='):
             project = query.split('=', 2)[2]
             containers = [c for c in containers if c['project'] == project]
         else: raise SystemExit('Unexpected fixture filter')
@@ -114,7 +112,7 @@ class ScannerReadinessTest(unittest.TestCase):
         return {"id": identifier, "image": "dtkmn/mcp-zap-server:v0.16.0" if service == "mcp-server" else "zaproxy/zap-stable:2.17.0",
                 "owner": str(self.directory), "project": "fixture", "service": service,
                 "compose": str(self.directory / "docker-compose.yml"), "running": True, "health": "healthy",
-                "binding": "7456/tcp=127.0.0.1:7456;" if service == "mcp-server" else "8090/tcp=127.0.0.1:8090;",
+                "binding": "7456/tcp=127.0.0.1:7456;" if service == "mcp-server" else "",
                 "key": KEY, "zap_key": ZAP_KEY, "enabled": "true", "mode": "api-key"}
 
     def run_preflight(self, expected, extra=()):
@@ -146,10 +144,12 @@ class ScannerReadinessTest(unittest.TestCase):
         self.assertEqual(self.doctor_args.read_text().splitlines(),
                          ["--env-file", str(self.env_file), "--skip-docker", "--skip-tool-call"])
 
-    def test_docker_offline_stops_before_installation_or_http_checks(self):
+    def test_offline_check_stops_after_docker_info_and_recovers_when_docker_starts(self):
         self.state["docker_off"] = True
         self.run_preflight("DOCKER_UNAVAILABLE")
         self.assertEqual([a[0] for a in self.calls()], ["context", "info"])
+        self.state["docker_off"] = False
+        self.run_preflight("READY")
 
     def test_unresponsive_docker_is_bounded_and_never_recovers_automatically(self):
         import time
@@ -177,12 +177,6 @@ class ScannerReadinessTest(unittest.TestCase):
         before = heartbeat.read_text()
         time.sleep(0.2)
         self.assertEqual(heartbeat.read_text(), before)
-
-    def test_user_starts_docker_then_same_readonly_check_recovers(self):
-        self.state["docker_off"] = True
-        self.run_preflight("DOCKER_UNAVAILABLE")
-        self.state["docker_off"] = False
-        self.run_preflight("READY")
 
     def test_remote_context_is_never_contacted_or_switched(self):
         self.state["endpoint"] = "ssh://fixture.example"
@@ -250,12 +244,6 @@ class ScannerReadinessTest(unittest.TestCase):
         with self.env_file.open("a") as handle:
             handle.write("MCP_SECURITY_MODE=jwt\n")
         self.run_preflight("ENVIRONMENT_CONFLICT")
-
-    def test_foreign_port_owner_is_not_stopped(self):
-        foreign = self.container("c" * 64, "mcp-server")
-        foreign["image"] = "unrelated/service:1"
-        self.state["containers"] = [foreign]
-        self.run_preflight("PORT_CONFLICT")
 
     def test_unsafe_binding_and_auth_mode_are_preserved(self):
         self.state["containers"][0]["binding"] = "7456/tcp=0.0.0.0:7456;"

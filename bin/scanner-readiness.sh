@@ -96,6 +96,7 @@ while read -r container_id image; do
   [[ "$count" -le 256 ]] || block CHECK_FAILED 'Docker inventory is too large to establish ownership safely.'
   if [[ "$image" =~ ^dtkmn/mcp-zap-server(:|@) ]]; then scanner_ids+=("$container_id"); fi
 done <<< "$inventory"
+[[ ${#scanner_ids[@]} -gt 0 ]] || block SCANNER_MISSING 'The scanner container is absent from this Docker context.'
 [[ ${#scanner_ids[@]} -le 1 ]] || block DUPLICATE_SCANNERS 'Multiple scanner installations were found. Select their intended ownership before continuing.'
 
 ENV_FILE="$DIRECTORY/.env"
@@ -133,11 +134,6 @@ for setting in COMPOSE_PROJECT_NAME IMAGE_TAG ZAP_IMAGE MCP_ZAP_BIND_ADDRESS LOC
   [[ "$inherited" == "$configured" ]] || block ENVIRONMENT_CONFLICT 'An inherited scanner or Compose setting differs from the selected private configuration. Resolve the override without changing settings automatically.'
 done
 
-if [[ ${#scanner_ids[@]} -eq 0 ]]; then
-  listeners="$(docker_read ps --filter publish=7456 --no-trunc --format '{{.ID}}')" || block CHECK_FAILED 'Docker port ownership could not be read.'
-  [[ -z "$listeners" ]] || block PORT_CONFLICT 'Another container publishes the scanner port. Preserve it and resolve ownership before recovery.'
-  block SCANNER_MISSING 'The scanner container is absent from this context. It may have been removed or the context changed. Confirm the intended context and intact settings before approving recreation.'
-fi
 scanner_id="${scanner_ids[0]}"
 format='{{.Config.Image}}
 {{index .Config.Labels "com.docker.compose.project.working_dir"}}

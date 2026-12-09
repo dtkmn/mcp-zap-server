@@ -3,8 +3,8 @@
 MCP ZAP Server is licensed under the Apache License, Version 2.0; see the
 package's `LICENSE`. Third-party components retain their own licenses.
 
-This notice inventory covers the 127 dependency JAR files in the MCP ZAP Server
-0.16.0 executable JAR (`app/server.jar`, under `BOOT-INF/lib/`). It reproduces
+The server runtime inventory lists dependencies by their JAR filenames under
+`BOOT-INF/lib/` in the executable `app/server.jar`. It reproduces
 embedded license and notice texts and supplements missing texts from the
 corresponding upstream release. The embedded CycloneDX SBOM
 (`META-INF/sbom/application.cdx.json`) is additional component metadata; its
@@ -80,9 +80,12 @@ below rather than replacing it with the SBOM label.
 | Runtime JAR | Component coordinate | License | Source |
 | --- | --- | --- | --- |
 | `HdrHistogram-2.2.2.jar` | `org.hdrhistogram:HdrHistogram:2.2.2` | BSD-2-Clause (selected; public-domain/CC0 alternative) | [source](https://repo.maven.apache.org/maven2/org/hdrhistogram/HdrHistogram/2.2.2/HdrHistogram-2.2.2-sources.jar) |
+| `HikariCP-7.0.2.jar` | `com.zaxxer:HikariCP:7.0.2` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/zaxxer/HikariCP/7.0.2/HikariCP-7.0.2-sources.jar) |
 | `ST4-4.3.4.jar` | `org.antlr:ST4:4.3.4` | BSD three-clause text; see metadata note | [source](https://repo.maven.apache.org/maven2/org/antlr/ST4/4.3.4/ST4-4.3.4-sources.jar) |
 | `antlr-runtime-3.5.3.jar` | `org.antlr:antlr-runtime:3.5.3` | BSD three-clause text | [source](https://repo.maven.apache.org/maven2/org/antlr/antlr-runtime/3.5.3/antlr-runtime-3.5.3-sources.jar) |
 | `antlr4-runtime-4.13.1.jar` | `org.antlr:antlr4-runtime:4.13.1` | BSD-3-Clause | [source](https://repo.maven.apache.org/maven2/org/antlr/antlr4-runtime/4.13.1/antlr4-runtime-4.13.1-sources.jar) |
+| `arconia-core-annotations-0.33.0.jar` | `io.arconia:arconia-core-annotations:0.33.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/arconia/arconia-core-annotations/0.33.0/arconia-core-annotations-0.33.0-sources.jar) |
+| `arconia-data-jdbc-sqlite-0.33.0.jar` | `io.arconia:arconia-data-jdbc-sqlite:0.33.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/arconia/arconia-data-jdbc-sqlite/0.33.0/arconia-data-jdbc-sqlite-0.33.0-sources.jar) |
 | `aspectjweaver-1.9.25.1.jar` | `org.aspectj:aspectjweaver:1.9.25.1` | EPL-2.0; included BSD-3-Clause / Apache-1.1 notices | [source](https://repo.maven.apache.org/maven2/org/aspectj/aspectjweaver/1.9.25.1/aspectjweaver-1.9.25.1-sources.jar) |
 | `checker-qual-3.55.1.jar` | `org.checkerframework:checker-qual:3.55.1` | MIT | [source](https://repo.maven.apache.org/maven2/org/checkerframework/checker-qual/3.55.1/checker-qual-3.55.1-sources.jar) |
 | `classmate-1.7.3.jar` | `com.fasterxml:classmate:1.7.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/fasterxml/classmate/1.7.3/classmate-1.7.3-sources.jar) |
@@ -176,23 +179,33 @@ below rather than replacing it with the SBOM label.
 | `spring-boot-actuator-4.1.1.jar` | `org.springframework.boot:spring-boot-actuator:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-actuator/4.1.1/spring-boot-actuator-4.1.1-sources.jar) |
 | `spring-boot-actuator-autoconfigure-4.1.1.jar` | `org.springframework.boot:spring-boot-actuator-autoconfigure:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-actuator-autoconfigure/4.1.1/spring-boot-actuator-autoconfigure-4.1.1-sources.jar) |
 | `spring-boot-autoconfigure-4.1.1.jar` | `org.springframework.boot:spring-boot-autoconfigure:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-autoconfigure/4.1.1/spring-boot-autoconfigure-4.1.1-sources.jar) |
+| `spring-boot-data-commons-4.1.3.jar` | `org.springframework.boot:spring-boot-data-commons:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-data-commons/4.1.3/spring-boot-data-commons-4.1.3-sources.jar) |
+| `spring-boot-data-jdbc-4.1.3.jar` | `org.springframework.boot:spring-boot-data-jdbc:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-data-jdbc/4.1.3/spring-boot-data-jdbc-4.1.3-sources.jar) |
 | `spring-boot-health-4.1.1.jar` | `org.springframework.boot:spring-boot-health:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-health/4.1.1/spring-boot-health-4.1.1-sources.jar) |
 | `spring-boot-http-codec-4.1.1.jar` | `org.springframework.boot:spring-boot-http-codec:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-http-codec/4.1.1/spring-boot-http-codec-4.1.1-sources.jar) |
 | `spring-boot-jackson-4.1.1.jar` | `org.springframework.boot:spring-boot-jackson:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-jackson/4.1.1/spring-boot-jackson-4.1.1-sources.jar) |
 | `spring-boot-jarmode-tools-4.1.1.jar` | `org.springframework.boot:spring-boot-jarmode-tools:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-jarmode-tools/4.1.1/spring-boot-jarmode-tools-4.1.1-sources.jar) |
+| `spring-boot-jdbc-4.1.3.jar` | `org.springframework.boot:spring-boot-jdbc:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-jdbc/4.1.3/spring-boot-jdbc-4.1.3-sources.jar) |
 | `spring-boot-micrometer-metrics-4.1.1.jar` | `org.springframework.boot:spring-boot-micrometer-metrics:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-micrometer-metrics/4.1.1/spring-boot-micrometer-metrics-4.1.1-sources.jar) |
 | `spring-boot-micrometer-observation-4.1.1.jar` | `org.springframework.boot:spring-boot-micrometer-observation:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-micrometer-observation/4.1.1/spring-boot-micrometer-observation-4.1.1-sources.jar) |
 | `spring-boot-netty-4.1.1.jar` | `org.springframework.boot:spring-boot-netty:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-netty/4.1.1/spring-boot-netty-4.1.1-sources.jar) |
+| `spring-boot-persistence-4.1.3.jar` | `org.springframework.boot:spring-boot-persistence:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-persistence/4.1.3/spring-boot-persistence-4.1.3-sources.jar) |
 | `spring-boot-reactor-4.1.1.jar` | `org.springframework.boot:spring-boot-reactor:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-reactor/4.1.1/spring-boot-reactor-4.1.1-sources.jar) |
 | `spring-boot-reactor-netty-4.1.1.jar` | `org.springframework.boot:spring-boot-reactor-netty:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-reactor-netty/4.1.1/spring-boot-reactor-netty-4.1.1-sources.jar) |
 | `spring-boot-security-4.1.1.jar` | `org.springframework.boot:spring-boot-security:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-security/4.1.1/spring-boot-security-4.1.1-sources.jar) |
 | `spring-boot-security-oauth2-resource-server-4.1.1.jar` | `org.springframework.boot:spring-boot-security-oauth2-resource-server:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-security-oauth2-resource-server/4.1.1/spring-boot-security-oauth2-resource-server-4.1.1-sources.jar) |
+| `spring-boot-sql-4.1.3.jar` | `org.springframework.boot:spring-boot-sql:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-sql/4.1.3/spring-boot-sql-4.1.3-sources.jar) |
+| `spring-boot-transaction-4.1.3.jar` | `org.springframework.boot:spring-boot-transaction:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-transaction/4.1.3/spring-boot-transaction-4.1.3-sources.jar) |
 | `spring-boot-validation-4.1.1.jar` | `org.springframework.boot:spring-boot-validation:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-validation/4.1.1/spring-boot-validation-4.1.1-sources.jar) |
 | `spring-boot-web-server-4.1.1.jar` | `org.springframework.boot:spring-boot-web-server:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-web-server/4.1.1/spring-boot-web-server-4.1.1-sources.jar) |
 | `spring-boot-webflux-4.1.1.jar` | `org.springframework.boot:spring-boot-webflux:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-webflux/4.1.1/spring-boot-webflux-4.1.1-sources.jar) |
 | `spring-context-7.0.9.jar` | `org.springframework:spring-context:7.0.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-context/7.0.9/spring-context-7.0.9-sources.jar) |
 | `spring-core-7.0.9.jar` | `org.springframework:spring-core:7.0.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-core/7.0.9/spring-core-7.0.9-sources.jar) |
+| `spring-data-commons-4.1.3.jar` | `org.springframework.data:spring-data-commons:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/data/spring-data-commons/4.1.3/spring-data-commons-4.1.3-sources.jar) |
+| `spring-data-jdbc-4.1.3.jar` | `org.springframework.data:spring-data-jdbc:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/data/spring-data-jdbc/4.1.3/spring-data-jdbc-4.1.3-sources.jar) |
+| `spring-data-relational-4.1.3.jar` | `org.springframework.data:spring-data-relational:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/data/spring-data-relational/4.1.3/spring-data-relational-4.1.3-sources.jar) |
 | `spring-expression-7.0.9.jar` | `org.springframework:spring-expression:7.0.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-expression/7.0.9/spring-expression-7.0.9-sources.jar) |
+| `spring-jdbc-7.0.11.jar` | `org.springframework:spring-jdbc:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-jdbc/7.0.11/spring-jdbc-7.0.11-sources.jar) |
 | `spring-messaging-7.0.9.jar` | `org.springframework:spring-messaging:7.0.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-messaging/7.0.9/spring-messaging-7.0.9-sources.jar) |
 | `spring-security-config-7.1.1.jar` | `org.springframework.security:spring-security-config:7.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-config/7.1.1/spring-security-config-7.1.1-sources.jar) |
 | `spring-security-core-7.1.1.jar` | `org.springframework.security:spring-security-core:7.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-core/7.1.1/spring-security-core-7.1.1-sources.jar) |
@@ -201,8 +214,10 @@ below rather than replacing it with the SBOM label.
 | `spring-security-oauth2-jose-7.1.1.jar` | `org.springframework.security:spring-security-oauth2-jose:7.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-oauth2-jose/7.1.1/spring-security-oauth2-jose-7.1.1-sources.jar) |
 | `spring-security-oauth2-resource-server-7.1.1.jar` | `org.springframework.security:spring-security-oauth2-resource-server:7.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-oauth2-resource-server/7.1.1/spring-security-oauth2-resource-server-7.1.1-sources.jar) |
 | `spring-security-web-7.1.1.jar` | `org.springframework.security:spring-security-web:7.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-web/7.1.1/spring-security-web-7.1.1-sources.jar) |
+| `spring-tx-7.0.11.jar` | `org.springframework:spring-tx:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-tx/7.0.11/spring-tx-7.0.11-sources.jar) |
 | `spring-web-7.0.9.jar` | `org.springframework:spring-web:7.0.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-web/7.0.9/spring-web-7.0.9-sources.jar) |
 | `spring-webflux-7.0.9.jar` | `org.springframework:spring-webflux:7.0.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-webflux/7.0.9/spring-webflux-7.0.9-sources.jar) |
+| `sqlite-jdbc-3.53.4.0.jar` | `org.xerial:sqlite-jdbc:3.53.4.0` | Apache-2.0 and BSD-2-Clause (Zentus code) | [source](https://repo.maven.apache.org/maven2/org/xerial/sqlite-jdbc/3.53.4.0/sqlite-jdbc-3.53.4.0-sources.jar) |
 | `swagger-annotations-jakarta-2.2.38.jar` | `io.swagger.core.v3:swagger-annotations-jakarta:2.2.38` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-annotations-jakarta/2.2.38/swagger-annotations-jakarta-2.2.38-sources.jar) |
 | `tomcat-embed-el-11.0.24.jar` | `org.apache.tomcat.embed:tomcat-embed-el:11.0.24` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/tomcat/embed/tomcat-embed-el/11.0.24/tomcat-embed-el-11.0.24-sources.jar) |
 | `zap-clientapi-1.17.0.jar` | `org.zaproxy:zap-clientapi:1.17.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/zaproxy/zap-clientapi/1.17.0/zap-clientapi-1.17.0-sources.jar) |
@@ -484,6 +499,17 @@ Original locations:
 - `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.hpack.txt`
 - `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.hpack.txt`
 - `BOOT-INF/lib/spring-boot-jarmode-tools-4.1.1.jar!/META-INF/LICENSE.txt`
+
+
+- `BOOT-INF/lib/spring-boot-data-commons-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-data-jdbc-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-jdbc-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-persistence-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-sql-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-transaction-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-data-commons-4.1.3.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-data-jdbc-4.1.3.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-data-relational-4.1.3.jar!/META-INF/license.txt`
 
 ````text
 Apache License
@@ -5255,6 +5281,421 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ````
 
+### SQLite JDBC
+
+The Apache-2.0 text is reproduced above. The driver also includes the following
+notice in `META-INF/maven/org.xerial/sqlite-jdbc/LICENSE.zentus`.
+
+```text
+Copyright (c) 2006, David Crawshaw.  All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE REGENTS AND CONTRIBUTORS ``AS IS'' AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
+```
+
+### E062: NOTICE.txt
+
+Original locations:
+
+- `BOOT-INF/lib/spring-boot-data-commons-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-data-jdbc-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-jdbc-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-persistence-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-sql-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-transaction-4.1.3.jar!/META-INF/NOTICE.txt`
+
+````text
+Spring Boot 4.1.3
+Copyright (c) 2012-2026 VMware, Inc.
+
+This product is licensed to you under the Apache License, Version 2.0
+(the "License"). You may not use this product except in compliance with
+the License.
+````
+
+### E063: notice.txt
+
+Original locations:
+
+- `BOOT-INF/lib/spring-data-commons-4.1.3.jar!/META-INF/notice.txt`
+
+````text
+Spring Data Commons 4.1.3 (2026.0.3)
+Copyright (c) [2010-2026] Pivotal Software, Inc.
+
+This product is licensed to you under the Apache License, Version 2.0 (the "License").
+You may not use this product except in compliance with the License.
+
+This product may include a number of subcomponents with
+separate copyright notices and license terms. Your use of the source
+code for the these subcomponents is subject to the terms and
+conditions of the subcomponent's license, as noted in the LICENSE file.
+````
+
+### E064: notice.txt
+
+Original locations:
+
+- `BOOT-INF/lib/spring-data-jdbc-4.1.3.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-data-relational-4.1.3.jar!/META-INF/notice.txt`
+
+````text
+Spring Data Relational 4.1.3 (2026.0.3)
+Copyright (c) [2017-2026] Pivotal Software, Inc.
+
+This product is licensed to you under the Apache License, Version 2.0 (the "License").
+You may not use this product except in compliance with the License.
+
+This product may include a number of subcomponents with
+separate copyright notices and license terms. Your use of the source
+code for the these subcomponents is subject to the terms and
+conditions of the subcomponent's license, as noted in the LICENSE file.
+````
+
+### E065: license.txt
+
+Original locations:
+
+- `BOOT-INF/lib/spring-jdbc-7.0.11.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-tx-7.0.11.jar!/META-INF/license.txt`
+
+````text
+Apache License
+                           Version 2.0, January 2004
+                        https://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       https://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+
+
+=======================================================================
+
+SPRING FRAMEWORK ${version} SUBCOMPONENTS:
+
+Spring Framework ${version} includes a number of subcomponents
+with separate copyright notices and license terms. The product that
+includes this file does not necessarily use all the open source
+subcomponents referred to below. Your use of the source
+code for these subcomponents is subject to the terms and
+conditions of the following licenses.
+
+
+>>> ASM 9.9.1 (org.ow2.asm:asm:9.9.1):
+
+Copyright (c) 2000-2011 INRIA, France Telecom
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holders nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+
+Copyright (c) 1999-2009, OW2 Consortium <https://www.ow2.org/>
+
+
+>>> CGLIB 3.3 (cglib:cglib:3.3):
+
+Per the LICENSE file in the CGLIB distribution, CGLIB 3.3 is licensed
+under the Apache License, version 2.0, the text of which is included above.
+
+
+>>> JavaPoet 0.10.0 (com.palantir.javapoet:javapoet:0.10.0):
+
+Per the LICENSE file in the JavaPoet distribution, JavaPoet 0.10.0 is licensed
+under the Apache License, version 2.0, the text of which is included above.
+
+
+>>> Objenesis 3.5 (org.objenesis:objenesis:3.5):
+
+Per the LICENSE file in the Objenesis distribution downloaded from
+http://objenesis.org/download.html, Objenesis 3.5 is licensed under the
+Apache License, version 2.0, the text of which is included above.
+
+Per the NOTICE file in the Objenesis distribution downloaded from
+http://objenesis.org/download.html and corresponding to section 4d of the
+Apache License, Version 2.0, in this case for Objenesis:
+
+Objenesis
+Copyright 2006-2026 Joe Walnes, Henri Tremblay, Leonardo Mesquita
+
+
+===============================================================================
+
+To the extent any open source components are licensed under the EPL and/or
+other similar licenses that require the source code and/or modifications to
+source code to be made available (as would be noted above), you may obtain a
+copy of the source code corresponding to the binaries for such open source
+components and modifications thereto, if any, (the "Source Files"), by
+downloading the Source Files from https://spring.io/projects, Pivotal's website
+at https://network.pivotal.io/open-source, or by sending a request, with your
+name and address to: Pivotal Software, Inc., 875 Howard Street, 5th floor, San
+Francisco, CA 94103, Attention: General Counsel. All such requests should
+clearly specify: OPEN SOURCE FILES REQUEST, Attention General Counsel. Pivotal
+can mail a copy of the Source Files to you on a CD or equivalent physical
+medium.
+
+This offer to obtain a copy of the Source Files is valid for three years from
+the date you acquired this Software product. Alternatively, the Source Files
+may accompany the Software.
+````
+
+### E066: notice.txt
+
+Original locations:
+
+- `BOOT-INF/lib/spring-jdbc-7.0.11.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-tx-7.0.11.jar!/META-INF/notice.txt`
+
+````text
+Spring Framework 7.0.11
+Copyright (c) 2002-2026 Broadcom Inc.
+
+This product is licensed to you under the Apache License, Version 2.0
+(the "License"). You may not use this product except in compliance with
+the License.
+
+This product may include a number of subcomponents with separate
+copyright notices and license terms. Your use of the source code for
+these subcomponents is subject to the terms and conditions of the
+subcomponent's license, as noted in the license.txt file.
+````
+
 ## Supplemental upstream licenses and notices
 
 The standard Apache License, Version 2.0 is included in full in
@@ -5791,3 +6232,15 @@ Applies to:
 Upstream text: [itu](https://raw.githubusercontent.com/ethlo/itu/v1.14.0/LICENSE).
 
 License: Apache-2.0; complete standard text in E001.
+
+### U021: Arconia 0.33.0
+
+`arconia-core-annotations-0.33.0.jar` and `arconia-data-jdbc-sqlite-0.33.0.jar`
+are licensed under Apache-2.0. See the [upstream license](https://github.com/arconia-io/arconia/blob/v0.33.0/LICENSE)
+and the full Apache License in [E001](#e001-license).
+
+### U022: HikariCP 7.0.2
+
+`HikariCP-7.0.2.jar` is licensed under Apache-2.0. See the
+[upstream license](https://github.com/brettwooldridge/HikariCP/blob/HikariCP-7.0.2/LICENSE)
+and the full Apache License in [E001](#e001-license).

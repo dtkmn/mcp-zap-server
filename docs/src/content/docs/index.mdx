@@ -79,12 +79,8 @@ editUrl: false
       <h3>&gt; [05] OBSERVABILITY</h3>
       <p>Trace requests with correlation IDs, audit events, and bounded metrics.</p>
     </a>
-    <a class="mission-card" href="./scanning/seeded-api-gate-playbook/">
-      <h3>&gt; [06] SEEDED_API_GATE</h3>
-      <p>Adopt seeded API traffic, reviewed baselines, and enforcement without turning CI into noise.</p>
-    </a>
     <a class="mission-card" href="./extensions/extension-api-release-policy/">
-      <h3>&gt; [07] EXTENSION_POLICY</h3>
+      <h3>&gt; [06] EXTENSION_POLICY</h3>
       <p>See what must be true before the extension API becomes a public compatibility promise.</p>
     </a>
     <a class="mission-card" href="./releases/0.18.0/">
@@ -110,7 +106,7 @@ editUrl: false
   <p>The capabilities below describe current source.</p>
 
   <ul class="capability-list">
-    <li><strong>Scan_Tracking</strong>: Queue a crawl or active scan, then use its Operation ID to check progress or stop it. Both in-memory and PostgreSQL storage support this workflow.</li>
+    <li><strong>Scan_Tracking</strong>: Queue a crawl or active scan, then use its Operation ID to check progress or stop it. Both SQLite and PostgreSQL storage support this workflow.</li>
     <li><strong>Findings_Evidence</strong>: Read target-scoped findings, export snapshots, compare baselines and retrieve reports.</li>
     <li><strong>Operational_Guardrails</strong>: Enforce scopes, rate limits, correlation IDs, queue observability, and scan-history evidence.</li>
   </ul>

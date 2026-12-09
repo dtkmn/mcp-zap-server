@@ -7,12 +7,10 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 ENV_FILE="${REPO_ROOT}/.env"
 SERVER_URL="http://localhost:7456/mcp"
 HEALTH_URL="http://localhost:7456/actuator/health"
-ZAP_URL="http://localhost:8090/"
 MCP_API_KEY="${MCP_API_KEY:-}"
 MCP_PROTOCOL_VERSION="${MCP_PROTOCOL_VERSION:-2025-11-25}"
 SKIP_DOCKER=0
 SKIP_TOOL_CALL=0
-SKIP_ZAP=0
 
 FAILURES=()
 
@@ -23,21 +21,19 @@ Usage: ./bin/self-serve-doctor.sh [options]
 Checks the local self-serve API-key path end-to-end:
 - local .env / API key presence
 - Docker and Compose availability
-- MCP and ZAP reachability
+- MCP server health
 - MCP authentication rejection, initialize + tools/list
 - scan, report, and evidence tool visibility
-- one harmless tool call (zap_passive_scan_status)
+- live ZAP status through MCP (zap_passive_scan_status)
 
 Options:
   --env-file PATH      Read MCP_API_KEY from a different env file.
   --api-key VALUE      Override MCP_API_KEY instead of reading it from env.
   --server-url URL     MCP endpoint URL. Default: http://localhost:7456/mcp
   --health-url URL     MCP health URL. Default: http://localhost:7456/actuator/health
-  --zap-url URL        ZAP URL to probe. Default: http://localhost:8090/
   --protocol-version VERSION
                        MCP protocol version to negotiate. Default: 2025-11-25.
   --skip-docker        Skip Docker/Compose and local service checks.
-  --skip-zap           Skip the ZAP reachability probe.
   --skip-tool-call     Skip the harmless zap_passive_scan_status probe.
   --help, -h           Show this help message.
 EOF
@@ -179,14 +175,6 @@ while [[ $# -gt 0 ]]; do
       HEALTH_URL="$2"
       shift 2
       ;;
-    --zap-url)
-      if [[ $# -lt 2 ]]; then
-        echo "--zap-url requires a value" >&2
-        exit 1
-      fi
-      ZAP_URL="$2"
-      shift 2
-      ;;
     --protocol-version)
       if [[ $# -lt 2 ]]; then
         echo "--protocol-version requires a value" >&2
@@ -197,10 +185,6 @@ while [[ $# -gt 0 ]]; do
       ;;
     --skip-docker)
       SKIP_DOCKER=1
-      shift
-      ;;
-    --skip-zap)
-      SKIP_ZAP=1
       shift
       ;;
     --skip-tool-call)
@@ -290,14 +274,6 @@ else
   fail "MCP health endpoint is not ready at ${HEALTH_URL}. Start the stack with ./bin/bootstrap-local.sh --start."
 fi
 
-if [[ "${SKIP_ZAP}" -eq 0 ]]; then
-  if curl -fsS --connect-timeout 5 --max-time 10 "${ZAP_URL}" >/dev/null 2>&1; then
-    pass "ZAP is reachable at ${ZAP_URL}"
-  else
-    fail "ZAP is not reachable at ${ZAP_URL}."
-  fi
-fi
-
 session_id=""
 negotiated_protocol_version=""
 if [[ "${mcp_reachable}" -eq 1 && -n "${MCP_API_KEY}" ]]; then
@@ -368,9 +344,10 @@ if [[ "${mcp_reachable}" -eq 1 && -n "${MCP_API_KEY}" ]]; then
         fail "MCP passive-status probe could not connect or complete its response. Check the endpoint and retry."
       elif [[ "${http_code}" == "200" ]] && grep -Eq '"result"[[:space:]]*:[[:space:]]*\{' "${body_file}" \
         && grep -Eq '"content"[[:space:]]*:[[:space:]]*\[' "${body_file}" \
+        && grep -Eq 'Records remaining: [0-9]+' "${body_file}" \
         && ! grep -Eq '"isError"[[:space:]]*:[[:space:]]*true' "${body_file}" \
         && ! grep -q '"error"' "${body_file}" && ! grep -q 'NullPointerException' "${body_file}"; then
-        pass "zap_passive_scan_status succeeded as a harmless tool probe"
+        pass "ZAP returned passive scan status through MCP"
       else
         fail "zap_passive_scan_status failed with HTTP ${http_code}. Inspect server logs privately."
       fi

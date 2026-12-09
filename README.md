@@ -20,10 +20,10 @@
 `mcp-zap-server` exposes ZAP through MCP over streamable HTTP so agentic tools can run operator-controlled security workflows without brittle glue scripts or unsafe scanner access.
 
 This checkout targets scanner `0.18.1`. New crawls and active scans always use the job
-queue, with either in-memory or PostgreSQL storage. A standalone installation
+queue, with either SQLite or PostgreSQL storage. A standalone installation
 from this checkout selects `v0.18.1`. Verify that the image is published for
-your platform before starting. Read the [0.18.0 upgrade guide](./docs/releases/RELEASE_NOTES_0.18.0.md)
-before changing an existing installation.
+your platform before starting. If you use the old in-memory scan queue, finish
+outstanding work before switching to a fresh SQLite queue. [Upgrade instructions](./docs/src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).
 
 | Installation | Scanner selected for fresh setup |
 | --- | --- |
@@ -158,7 +158,7 @@ These capabilities describe scanner `0.18.1`. For the older scanner, use the
 - **Scan controls** for inspecting policies, setting up authentication and tracking or stopping queued scans.
 - **Authentication**: API key mode by default, optional JWT mode with refresh and revocation support.
 - **Runtime policy bundles**: configured dry-run and enforcement modes for MCP tool calls.
-- **Scan queue and history**: queued active, traditional spider, AJAX Spider, and Client Spider jobs with launch-ownership holds, durable Postgres state, and evidence export.
+- **Scan queue and history**: queued active, traditional spider, AJAX Spider, and Client Spider jobs with launch-ownership holds, local SQLite or shared PostgreSQL storage, and evidence export.
 - **Extension contracts**: experimental policy, protection, evidence metadata, and extension metadata APIs with sample extension packaging.
 - **Operational guardrails**: request body limits, rate limits, workspace quotas, tool-scope authorization, structured logs, metrics, and audit events.
 - **Deployment paths**: local Docker Compose, published JVM container images, and Helm charts for Kubernetes.
@@ -238,7 +238,7 @@ flowchart LR
   MCP -->|"reports / findings / history"| Evidence["Evidence + reports"]
 ```
 
-For current-source multi-replica queueing, durable Postgres state, launch holds and ingress affinity, use these operations guides. Released `v0.17.1` deployments should use the [tagged Helm guide](https://github.com/dtkmn/mcp-zap-server/blob/v0.17.1/helm/mcp-zap-server/README.md):
+For current-source multi-replica queueing, shared PostgreSQL storage, launch holds and ingress affinity, use these operations guides. Released `v0.17.1` deployments should use the [tagged Helm guide](https://github.com/dtkmn/mcp-zap-server/blob/v0.17.1/helm/mcp-zap-server/README.md):
 
 - [Queue Coordinator and Worker Claims](https://danieltse.org/mcp-zap-server/operations/queue-coordinator-leader-election/)
 - [Multi-Replica Deployment Requirements](https://danieltse.org/mcp-zap-server/operations/local-ha-compose/)
@@ -284,7 +284,6 @@ Scanning:
 
 - [MCP Client Scan To Evidence](https://danieltse.org/mcp-zap-server/scanning/mcp-client-scan-to-evidence/)
 - [Scan Execution](https://danieltse.org/mcp-zap-server/scanning/scan-execution-modes/)
-- [Seeded API Gate Playbook](https://danieltse.org/mcp-zap-server/scanning/seeded-api-gate-playbook/)
 - [API Schema Imports](https://danieltse.org/mcp-zap-server/scanning/api-schema-imports/)
 - [AJAX Spider](https://danieltse.org/mcp-zap-server/scanning/ajax-spider/)
 - [Client Spider](https://danieltse.org/mcp-zap-server/scanning/client-spider/)

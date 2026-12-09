@@ -23,25 +23,23 @@ in your own GitLab project before using them as a release gate.
 The GitLab flow follows the same scan and findings sequence as the GitHub Actions template:
 
 1. start ZAP and `mcp-zap-server`
-2. optionally replay configured HTTP seed requests through the ZAP proxy
-3. run `zap_crawl_start`
-4. wait with `zap_crawl_status`
-5. run `zap_attack_start` when enabled
-6. wait with `zap_attack_status`
-7. drain passive analysis with `zap_passive_scan_wait`
-8. save findings summary and snapshot artifacts
-9. compare the normalized snapshot against the baseline file when present
-10. generate a report with `zap_report_generate`
+2. run `zap_crawl_start`
+3. wait with `zap_crawl_status`
+4. run `zap_attack_start` when enabled
+5. wait with `zap_attack_status`
+6. drain passive analysis with `zap_passive_scan_wait`
+7. save findings summary and snapshot artifacts
+8. compare the normalized snapshot against the baseline file when present
+9. generate a report with `zap_report_generate`
 
 The helper starts scans, checks their status, and generates reports. It uses `tools/list` to check for snapshot support. The current server supports snapshots. Older servers without snapshots cannot enforce a baseline comparison. The helper never falls back to retired direct-start tools.
 
 Artifacts are written into `.zap-artifacts/` by default and uploaded as GitLab job artifacts.
 
-The Compose stack keeps launch receipts in the MCP-only `mcp-launch-safety`
-volume, outside the shared ZAP workspace and uploaded artifacts. Preserve that
-volume when replacing the MCP container. Do not delete unresolved receipts to
-unblock a scan; follow [launch recovery](../src/content/docs/operations/scan-queue-retry-policy.md).
-The journal protects uncertain starts but does not make in-memory job history durable.
+The `mcp-launch-safety` volume is private to MCP and excluded from uploaded
+artifacts. SQLite-enabled images keep the job database there across restarts.
+For a persistent runner upgrading from an in-memory queue, drain the old
+installation and select a fresh SQLite volume. [Queue upgrade instructions](../src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).
 
 ## Copy The Template
 
@@ -69,7 +67,6 @@ variables:
   ZAP_TARGET_URL: https://staging.example.com
   ZAP_BASELINE_FILE: .zap/baselines/main-findings.json
   ZAP_BASELINE_MODE: seed
-  # ZAP_SEED_REQUESTS_FILE: examples/github-actions/seed-requests.json
   ZAP_FAIL_ON_NEW_FINDINGS: "false"
 
 zap_security_gate:
@@ -101,10 +98,6 @@ Important variables used by the wrapper script:
 - `ZAP_BASELINE_MODE`: `seed` allows first-run baseline review; `enforce`
   fails when `ZAP_FAIL_ON_NEW_FINDINGS=true` but no comparable findings diff can
   be produced, including changed or unknown scanner provenance
-- `ZAP_SEED_REQUESTS_FILE`: optional JSON file with HTTP requests replayed
-  through the ZAP proxy before crawling; use this for API endpoints that a
-  spider cannot discover
-- `ZAP_PROXY_URL`: ZAP proxy URL used for seeded requests, default `http://docker:8090`
 - `ZAP_SUPPRESSIONS_FILE`: optional path to a `ci_gate_suppressions/v1` JSON file
 - `ZAP_FAIL_ON_NEW_FINDINGS`: `true` or `false`
 - `ZAP_MAX_NEW_FINDINGS`: integer threshold for the diff gate

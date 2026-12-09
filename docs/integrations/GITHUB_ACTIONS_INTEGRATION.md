@@ -11,27 +11,23 @@ connectivity, secrets and artifact access in your own repository before enabling
 a release gate.
 
 The artifact contracts emitted by that helper are defined in [CI Gate Contracts](../scanning/CI_GATE_CONTRACTS.md).
-For the team operating model around seed mode, artifact review, baseline
-acceptance, and enforcement, use the
-[Seeded API Gate Playbook](../scanning/SEEDED_API_GATE_PLAYBOOK.md).
 
 For pilot installation, rollback, and preflight checks, use the
 [GitHub CI Pack Pilot Install Runbook](../operator/runbooks/GITHUB_CI_PACK_PILOT_INSTALL.md).
 
 ## What The Action Does
 
-The action brings up a minimal ZAP + MCP stack, optionally replays configured HTTP seed requests through the ZAP proxy, then uses the MCP tools already exposed by this repository:
+The action starts the bundled services and calls MCP. ZAP port `8090` is internal to the Compose network.
 
-1. optional seed HTTP requests through the ZAP proxy
-2. `zap_crawl_start`
-3. `zap_crawl_status`
-4. `zap_attack_start` (optional)
-5. `zap_attack_status` (optional)
-6. `zap_passive_scan_wait`
-7. `zap_findings_summary`
-8. `zap_findings_snapshot`
-9. compare the normalized snapshot against the baseline file when present
-10. `zap_report_generate`
+1. `zap_crawl_start`
+2. `zap_crawl_status`
+3. `zap_attack_start` (optional)
+4. `zap_attack_status` (optional)
+5. `zap_passive_scan_wait`
+6. `zap_findings_summary`
+7. `zap_findings_snapshot`
+8. compare the normalized snapshot against the baseline file when present
+9. `zap_report_generate`
 
 The helper starts scans, checks their status, and generates reports. It uses `tools/list` to check for snapshot support. The current server supports snapshots. Older servers without snapshots cannot enforce a baseline comparison. The helper never falls back to retired direct-start tools.
 
@@ -39,18 +35,16 @@ Artifacts emitted into the configured output directory include:
 
 - `findings-summary.md`
 - `current-findings.json`
-- `seed-requests-results.json` when seed requests are configured
 - `findings-diff.txt` and `findings-diff.json` when a baseline is used
 - `gate-metadata.json`
 - `artifact-manifest.json`
 - `webhook-delivery.json` when the optional callback step is enabled
 - copied report artifacts under `reports/` when the generated report file can be mapped back to the runner workspace
 
-The Compose stack keeps launch receipts in the MCP-only `mcp-launch-safety`
-volume, outside the shared ZAP workspace and uploaded artifacts. Preserve that
-volume when replacing the MCP container. Do not delete unresolved receipts to
-unblock a scan; follow [launch recovery](../src/content/docs/operations/scan-queue-retry-policy.md).
-The journal protects uncertain starts but does not make in-memory job history durable.
+The `mcp-launch-safety` volume is private to MCP and excluded from uploaded
+artifacts. SQLite-enabled images keep the job database there across restarts.
+For a persistent runner upgrading from an in-memory queue, drain the old
+installation and select a fresh SQLite volume. [Queue upgrade instructions](../src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).
 
 ## Default Use Case
 
@@ -129,50 +123,6 @@ baseline. A matching scanner does not prove unchanged scan coverage or that an
 application defect was fixed; review the target evidence too. See
 [CI Gate Contracts](../scanning/CI_GATE_CONTRACTS.md) for contract migration.
 
-## Seeded API Requests
-
-Spiders do not invent JSON `POST` payloads for you. If the surface that matters is an API endpoint, provide a seed request file so the helper drives representative traffic through the ZAP proxy before snapshot/report generation.
-
-Example seed file:
-
-```json
-{
-  "requests": [
-    {
-      "name": "valid-bid-request",
-      "method": "POST",
-      "url": "http://app:8080/bid-request",
-      "headers": {
-        "Content-Type": "application/json"
-      },
-      "body": {
-        "id": "ci-seed-bid-1",
-        "site": {
-          "id": "site-1",
-          "domain": "example.com"
-        },
-        "device": {
-          "ip": "192.0.2.10",
-          "ua": "ci-zap-seed",
-          "lmt": 0
-        }
-      },
-      "expectedStatus": [200]
-    }
-  ]
-}
-```
-
-Wire it into the action:
-
-```yaml
-with:
-  target-url: http://app:8080/bid-request
-  seed-requests-file: .zap/seed-requests/bid-request.json
-```
-
-The helper writes `seed-requests-results.json` without echoing request headers or bodies. If any seed request returns an unexpected status or cannot be sent through the ZAP proxy, the run fails before claiming scan coverage.
-
 ## Suppression Strategy
 
 If you need temporary, reviewable exceptions without mutating the stored baseline, supply `suppressions-file`.
@@ -228,7 +178,6 @@ jobs:
           mcp-server-image: ghcr.io/dtkmn/mcp-zap-server:<release-tag>
           baseline-file: .zap/baselines/main-findings.json
           baseline-mode: enforce
-          seed-requests-file: .zap/seed-requests/main.json
           output-dir: zap-artifacts
           fail-on-new-findings: "true"
           max-new-findings: "0"
@@ -261,10 +210,6 @@ Minimal workflow pattern:
     compose-override-file: examples/github-actions/docker-compose.app-under-test.yml
     compose-services: app zap mcp-server
 ```
-
-Only add `seed-requests-file` after replacing the example app with a service
-that actually serves the seeded endpoint. The bundled example seed file is an
-API shape example, not a valid request for the default nginx app.
 
 Replace `<release-tag>` with a pinned release tag or sha256 digest. The action
 rejects the placeholder before it starts Docker so pilot failures stay obvious.
@@ -302,7 +247,7 @@ Use it to check:
 - the action can start a caller-owned app service on the same compose network
 - `current-findings.json`, `findings-diff.json`, `artifact-manifest.json`, and copied report artifacts are emitted in CI
 
-For `max-new-findings=0`, select a controlled target with stable content, seeds,
+For `max-new-findings=0`, select a controlled target with stable content,
 scanner inventory and scan settings, and review repeated runs before enforcing
 the baseline.
 
@@ -310,14 +255,13 @@ the baseline.
 
 ## How CI Tracks Queued Scans
 
-Each crawl or active scan enters the job queue and returns an Operation ID for tracking, even on a single ephemeral runner. Explicit failed, cancelled or uncertain start outcomes fail the gate rather than being treated as completed scans or automatically retried. In-memory storage is sufficient for process-local job history; use PostgreSQL when history must survive server restart.
+Each crawl or active scan enters the job queue and returns an Operation ID for tracking, even on a single ephemeral runner. Explicit failed, cancelled or uncertain start outcomes fail the gate rather than being treated as completed scans or automatically retried. SQLite retains queue records for the lifetime of the private volume. Use PostgreSQL when multiple controllers need to share job storage.
 
 ## Tuning Inputs
 
 Important action inputs:
 
 - `target-url`: required scan target
-- `seed-requests-file`: optional JSON file with HTTP requests replayed through the ZAP proxy before crawling; use this for API endpoints that a spider cannot discover
 - `baseline-file`: optional findings snapshot JSON from a prior accepted run
 - `baseline-mode`: `seed` allows first-run baseline review; `enforce` fails
   when `fail-on-new-findings=true` but no findings diff can be produced

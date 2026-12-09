@@ -49,7 +49,6 @@ jobs:
           mcp-server-image: ghcr.io/dtkmn/mcp-zap-server:<release-tag>
           baseline-file: .zap/baselines/main-findings.json
           baseline-mode: ${{ inputs.baseline_mode }}
-          # seed-requests-file: examples/github-actions/seed-requests.json
           # suppressions-file: .zap/suppressions/main.json
           output-dir: zap-artifacts
           fail-on-new-findings: ${{ inputs.fail_on_new_findings }}

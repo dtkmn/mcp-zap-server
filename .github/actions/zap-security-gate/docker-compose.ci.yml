@@ -24,8 +24,6 @@ services:
       - soap
       - -addoninstall
       - automation
-    ports:
-      - "127.0.0.1:8090:8090"
     environment:
       ZAP_API_KEY: ${ZAP_API_KEY}
       ZAP_MEMORY: ${ZAP_MEMORY:-4G}

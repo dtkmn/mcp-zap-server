@@ -162,12 +162,6 @@ const pages = [
     description: 'Run a staged proof before recommending a deployment as production-ready.',
   },
   {
-    source: 'docs/scanning/SEEDED_API_GATE_PLAYBOOK.md',
-    slug: 'scanning/seeded-api-gate-playbook',
-    title: 'Seeded API Gate Playbook',
-    description: 'Adopt seeded API traffic, reviewed baselines, and enforcement without turning CI security into noise.',
-  },
-  {
     source: 'docs/extensions/EXTENSION_API_RELEASE_POLICY.md',
     slug: 'extensions/extension-api-release-policy',
     title: 'Extension API Release Policy',

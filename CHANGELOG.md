@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** SQLite replaces the `in-memory` scan queue. Finish outstanding work on the old installation and start SQLite with fresh private storage. Old jobs and launch receipts do not transfer. [Upgrade instructions](docs/src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).
+- **Breaking:** GitHub Actions and GitLab CI no longer replay HTTP seed requests or publish ZAP port `8090` on the runner. Update gate result consumers to `ci_gate_result/v3`. [Migration instructions](docs/scanning/CI_GATE_CONTRACTS.md#contract-migration).
+
 ### Fixed
 
 - HTTP Spider, Active Scan and Client Spider now report `TRACKING_LOST` when ZAP no longer recognizes a saved scan ID. The job keeps its slot and shows its last known progress. Its final result is unknown.

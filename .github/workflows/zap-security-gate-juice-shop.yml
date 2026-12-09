@@ -44,6 +44,8 @@ jobs:
       - name: Run Juice Shop gate pass 1
         id: pass1
         uses: ./.github/actions/zap-security-gate
+        env:
+          MCP_ZAP_TEST_DOCTOR: "true"
         with:
           target-url: http://juice-shop:3000
           compose-override-file: .github/zap/docker-compose.juice-shop.yml
@@ -98,10 +100,10 @@ jobs:
               )
             return payload
 
-          pass1_metadata = load_json("PASS1_METADATA", "ci_gate_result/v2")
+          pass1_metadata = load_json("PASS1_METADATA", "ci_gate_result/v3")
           pass1_snapshot = load_json("PASS1_SNAPSHOT", "ci_gate_findings_snapshot/v3")
           pass1_manifest = load_json("PASS1_MANIFEST", "ci_gate_artifact_manifest/v1")
-          pass2_metadata = load_json("PASS2_METADATA", "ci_gate_result/v2")
+          pass2_metadata = load_json("PASS2_METADATA", "ci_gate_result/v3")
           pass2_snapshot = load_json("PASS2_SNAPSHOT", "ci_gate_findings_snapshot/v3")
           pass2_manifest = load_json("PASS2_MANIFEST", "ci_gate_artifact_manifest/v1")
           pass2_diff = load_json("PASS2_DIFF_JSON", "ci_gate_findings_diff/v3")

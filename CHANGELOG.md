@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- PostgreSQL Flyway scripts moved to `classpath:db/postgresql`. If you override Flyway's migration location, point it to the new path. Existing migration versions and checksums are unchanged.
 - **Breaking:** SQLite replaces the `in-memory` scan queue. Finish outstanding work on the old installation and start SQLite with fresh private storage. Old jobs and launch receipts do not transfer. [Upgrade instructions](docs/src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).
 - **Breaking:** GitHub Actions and GitLab CI no longer replay HTTP seed requests or publish ZAP port `8090` on the runner. Update gate result consumers to `ci_gate_result/v3`. [Migration instructions](docs/scanning/CI_GATE_CONTRACTS.md#contract-migration).
 

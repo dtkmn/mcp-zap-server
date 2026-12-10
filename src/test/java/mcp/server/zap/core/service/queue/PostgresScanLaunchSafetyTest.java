@@ -1,7 +1,6 @@
 package mcp.server.zap.core.service.queue;
 
 import mcp.server.zap.core.configuration.ScanJobStoreProperties;
-import mcp.server.zap.core.configuration.ScanLaunchSafetyProperties;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
@@ -12,7 +11,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.junit.jupiter.Container;
@@ -20,11 +18,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.ObjectMapper;
 
-import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.Statement;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -39,6 +35,7 @@ import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -60,14 +57,11 @@ class PostgresScanLaunchSafetyTest {
                     .withMemory(FIXTURE_MEMORY_BYTES)
                     .withNanoCPUs(1_000_000_000L));
 
-    @TempDir
-    Path temporaryDirectory;
-
     @BeforeAll
     static void migrateSchema() {
         Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
-                .locations("classpath:db/migration")
+                .locations("classpath:db/postgresql")
                 .load()
                 .migrate();
     }
@@ -91,11 +85,9 @@ class PostgresScanLaunchSafetyTest {
                 nativeStarts.incrementAndGet();
                 throw new IllegalStateException("Fake engine accepted the scan but lost its reply");
             })) {
-                ScanJobDispatchResult dispatched = dispatcher.dispatch(new ScanJobWorkPlan(List.of(), List.of(target)));
-                ScanJobApplyOutcome applied = applier(originalStore, "worker-a").applyResults(
-                        dispatched.pollResults(), dispatched.startResults(), now().plusSeconds(60));
-                assertNull(applied.persistenceFailure());
-                assertTrue(applied.stopRequests().isEmpty());
+                var work = new ScanJobWorkPlan(List.of(), List.of(target));
+                dispatcher.dispatch(work, applier(originalStore, "worker-a"), now().plusSeconds(60))
+                        .get(target.jobId()).get(WAIT_SECONDS, TimeUnit.SECONDS);
             }
             ScanJob held = originalStore.load("uncertain").orElseThrow();
             assertEquals(ScanJobStatus.START_OUTCOME_UNKNOWN, held.getStatus());
@@ -117,6 +109,67 @@ class PostgresScanLaunchSafetyTest {
             assertTrue(reopenedStore.claimRunningJobs("replacement-worker", now(), now().plusSeconds(60)).isEmpty());
         }
         assertEquals(1, nativeStarts.get());
+    }
+
+    @Test
+    void malformedTrackingLossRowIsRejectedOnLoad() throws Exception {
+        PostgresScanJobStore store = newStore();
+        ScanJob held = job("held", ScanJobType.SPIDER_SCAN);
+        held.markRunning("7");
+        held.updateProgress(35);
+        held.markTrackingLost();
+        store.upsertAll(List.of(held));
+        assertEquals("7", store.load("held").orElseThrow().getZapScanId());
+
+        try (Connection connection = connection(); Statement statement = connection.createStatement()) {
+            assertEquals(1, statement.executeUpdate("UPDATE scan_jobs SET zap_scan_id = NULL WHERE job_id = 'held'"));
+        }
+        var failure = assertThrows(IllegalStateException.class, () -> store.load("held"));
+        assertInstanceOf(IllegalArgumentException.class, failure.getCause());
+    }
+
+    @Test
+    void trackingLossRequiresExactClaimAndIdAndSurvivesControllerReplacement() throws Exception {
+        PostgresScanJobStore store = newStore();
+        ScanJob.LaunchAttempt receipt;
+        try (ScanJobLaunchSafety safety = safety(store, "worker-a")) {
+            ScanJobLaunchSafety.StartAttempt start = safety.newAttempt(claim(store, job("original", ScanJobType.ACTIVE_SCAN), "worker-a"));
+            start.beforeDispatch();
+            start.accepted("7");
+            start.finished();
+            ScanJob running = store.load("original").orElseThrow();
+            receipt = running.getLaunchAttempt();
+            ScanJobClaimToken token = ScanJobClaimToken.from(running);
+            ScanJobPollTarget scan7 = new ScanJobPollTarget(running.getId(), running.getType(), "7", token);
+            ScanJobPollTarget scan8 = new ScanJobPollTarget(running.getId(), running.getType(), "8", token);
+            ScanJobPollTarget scan7WithStaleClaim = new ScanJobPollTarget(running.getId(), running.getType(), "7",
+                    new ScanJobClaimToken("worker-a", "expired-claim"));
+            ScanJobResultApplier applier = applier(store, "worker-a");
+            applier.setLaunchSafety(safety);
+
+            assertStateAfterPoll(store, applier, ScanJobPollResult.success(scan7, 42), ScanJobStatus.RUNNING, 42);
+            assertStateAfterPoll(store, applier, ScanJobPollResult.trackingLost(scan8), ScanJobStatus.RUNNING, 42);
+            assertStateAfterPoll(store, applier, ScanJobPollResult.trackingLost(scan7WithStaleClaim), ScanJobStatus.RUNNING, 42);
+            assertStateAfterPoll(store, applier, ScanJobPollResult.trackingLost(scan7), ScanJobStatus.TRACKING_LOST, 42);
+            assertStateAfterPoll(store, applier, ScanJobPollResult.success(scan7, 100), ScanJobStatus.TRACKING_LOST, 42);
+
+            store.admitQueuedJob(job("waiting", ScanJobType.ACTIVE_SCAN));
+            assertNoActiveAdmission(store, "other-worker");
+        }
+
+        PostgresScanJobStore reopened = newStore();
+        try (ScanJobLaunchSafety replacement = safety(reopened, "replacement")) {
+            replacement.refreshHolds();
+            ScanJob held = reopened.load("original").orElseThrow();
+            assertEquals(ScanJobStatus.TRACKING_LOST, held.getStatus());
+            assertEquals(42, held.getLastKnownProgress());
+            assertEquals("7", held.getZapScanId());
+            assertEquals(receipt, held.getLaunchAttempt());
+            assertNull(held.getCompletedAt());
+            assertNull(held.getClaimOwnerId());
+            assertTrue(reopened.claimRunningJobs("replacement", now(), now().plusSeconds(60)).isEmpty());
+            assertNoActiveAdmission(reopened, "replacement");
+        }
     }
 
     @Test
@@ -165,7 +218,7 @@ class PostgresScanLaunchSafetyTest {
             duplicateCheckEntered.countDown();
             await(releaseDuplicateCheck);
             return snapshot;
-        }).when(firstStore).listStrict();
+        }).when(firstStore).listUnfinished();
 
         try (ScanJobLaunchSafety first = safety(firstStore, "operator-a");
              ScanJobLaunchSafety second = safety(secondStore, "operator-b");
@@ -357,11 +410,7 @@ class PostgresScanLaunchSafetyTest {
     }
 
     private ScanJobLaunchSafety safety(PostgresScanJobStore store, String worker) throws Exception {
-        ScanLaunchSafetyProperties properties = new ScanLaunchSafetyProperties();
-        Path root = temporaryDirectory.toRealPath();
-        properties.setJournalDirectory(root.resolve("unused-memory-journal").toString());
-        ScanJobLaunchSafety safety = new ScanJobLaunchSafety(store, properties,
-                root.resolve("reports").toString(), root.resolve("automation").toString());
+        ScanJobLaunchSafety safety = new ScanJobLaunchSafety(store);
         safety.configureWorker(worker, 60_000);
         safety.recover();
         return safety;
@@ -393,6 +442,14 @@ class PostgresScanLaunchSafetyTest {
         }).orElseThrow();
     }
 
+    private void assertStateAfterPoll(PostgresScanJobStore store, ScanJobResultApplier applier, ScanJobPollResult result,
+                                      ScanJobStatus expectedStatus, int expectedProgress) {
+        applier.applyPollResult(result, now().plusSeconds(60));
+        ScanJob saved = store.load(result.target().jobId()).orElseThrow();
+        assertEquals(expectedStatus, saved.getStatus());
+        assertEquals(expectedProgress, saved.getLastKnownProgress());
+    }
+
     private void assertNoActiveAdmission(PostgresScanJobStore store, String worker) {
         for (int cycle = 0; cycle < 3; cycle++) {
             Instant afterLease = now().plusSeconds(120 + cycle);
@@ -412,7 +469,7 @@ class PostgresScanLaunchSafetyTest {
                 return nativeStart.apply(launch);
             }
         };
-        ScanJobDispatcher dispatcher = new ScanJobDispatcher(fakeEngine, Executors.newSingleThreadExecutor(), Duration.ofSeconds(5));
+        ScanJobDispatcher dispatcher = new ScanJobDispatcher(fakeEngine, Executors.newSingleThreadExecutor());
         dispatcher.setLaunchSafety(safety);
         return dispatcher;
     }

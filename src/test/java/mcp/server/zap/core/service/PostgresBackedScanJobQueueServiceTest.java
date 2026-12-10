@@ -48,6 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyString;
@@ -87,7 +88,7 @@ class PostgresBackedScanJobQueueServiceTest {
     static void migrateSchema() {
         Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
-                .locations("classpath:db/migration")
+                .locations("classpath:db/postgresql")
                 .load()
                 .migrate();
     }
@@ -173,7 +174,7 @@ class PostgresBackedScanJobQueueServiceTest {
             snapshotRead.countDown();
             assertTrue(peerCommitted.await(5, TimeUnit.SECONDS));
             return snapshot;
-        }).when(repairStore).list();
+        }).when(repairStore).listUnfinished();
 
         var executor = Executors.newSingleThreadExecutor();
         ScanJobQueueService restored = null;
@@ -239,7 +240,7 @@ class PostgresBackedScanJobQueueServiceTest {
                 assertTrue(releaseSnapshot.await(5, TimeUnit.SECONDS));
             }
             return snapshot;
-        }).when(store).list();
+        }).when(store).listUnfinished();
         doAnswer(invocation -> {
             int renewed = (int) invocation.callRealMethod();
             if (renewed > 0) claimRenewed.countDown();
@@ -273,14 +274,19 @@ class PostgresBackedScanJobQueueServiceTest {
             pauseNextSnapshot.set(true);
             Future<?> staleRefresh = executor.submit(queue::processQueueOnceForTesting);
             assertTrue(snapshotRead.await(3, TimeUnit.SECONDS));
-            Future<?> dispatch = executor.submit(queue::processQueueOnceForTesting);
+            Future<?> dispatch = executor.submit(queue::processQueue);
             assertTrue(engineEntered.await(3, TimeUnit.SECONDS));
+            dispatch.get(3, TimeUnit.SECONDS);
             releaseSnapshot.countDown();
             assertTrue(claimRenewed.await(3, TimeUnit.SECONDS), "Live engine work must remain eligible for claim renewal");
             staleRefresh.get(3, TimeUnit.SECONDS);
             releaseEngine.countDown();
-            dispatch.get(3, TimeUnit.SECONDS);
-            assertEquals("in-flight-scan", newStore().load(job.getId()).orElseThrow().getZapScanId());
+            PostgresScanJobStore observer = newStore();
+            await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> {
+                ScanJob saved = observer.load(job.getId()).orElseThrow();
+                assertEquals("in-flight-scan", saved.getZapScanId());
+                if (polling) assertEquals(25, saved.getLastKnownProgress());
+            });
             if (polling) verify(activeScanService, times(1)).getActiveScanProgressPercent("in-flight-scan");
             else verify(activeScanService, times(1)).startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class));
         } finally {

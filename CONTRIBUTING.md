@@ -67,7 +67,8 @@ npm run build
 
 - `src/main/java/` - Spring Boot runtime and MCP/ZAP integration
 - `src/test/java/` - unit, integration, and architecture tests
-- `src/main/resources/db/migration/` - Flyway migrations
+- `src/main/resources/db/postgresql/` - PostgreSQL Flyway migrations
+- `src/main/resources/db/sqlite/` - SQLite Flyway migrations
 - `docs/` - public documentation site
 - `helm/` - Helm chart and deployment values
 - `.github/` - CI, release, docs, and repository automation
@@ -124,29 +125,22 @@ Starting with `0.18.0`, use the top-level `version` in `build.gradle` for the
 three client plugin manifests and the Claude Desktop manifest, package and
 lockfile. The release tag adds a leading `v`.
 Keep the advertised MCP server version fallback aligned and retain its operator
-override. Every repository release advances the plugin version, including
-server-only releases; plugin-only fixes require a new repository release.
-Run the same local check as CI:
+override. Ordinary PRs can change the scanner or either client package while
+keeping the current shared version. Record user-facing changes under
+`Unreleased` in the changelog. Run the same alignment check as CI:
 
 ```bash
-python3 scripts/check-plugin-version.py
+python3 scripts/check-plugin-version.py --alignment-only
 ```
 
-The check compares against the highest stable `vX.Y.Z` tag available locally,
-excluding tags at `HEAD`. The tag need not be an ancestor of the current branch:
-a release merge on `main` can follow development work on another branch. The
-check does not fetch tags or establish publication. Use `--base-ref v0.17.1` to
-select an explicit baseline when appropriate; a shallow checkout needs the
-required tags and objects first. Changed files, additions, deletions and
-executable-mode changes are included. A change to the plugin or the files
-used to build the Desktop bundle requires a new release number. This includes
-the Compose file, environment template, setup scripts, and guide bundled for
-Desktop. If the current release already has a local tag, its packaged inputs
-must match that tag. The checker accepts the original versions in historical
-baselines, including the `v0.17.1` plugin `0.5.0` and Desktop bundle `0.1.0`.
+This checks the working tree's versions and scanner setup pins and works in a
+checkout without release tags. When preparing a release, review the accumulated
+changes, choose one new shared version, and update the scanner and client
+metadata together. This applies to server-only and plugin-only releases too.
+Follow the [publishing guide](docs/releases/PUBLISHING.md) to validate the
+approved commit and intended tag before tagging.
 
-When preparing a release, align the plugin's fresh setup with the same versioned
-scanner checkout and image. Verify both on a fresh installation. Users on an
+Verify the versioned scanner checkout and image on a fresh installation. Users on an
 older scanner follow its upgrade procedure separately from a plugin update.
 
 For setup changes, run the Python helper tests and verify the pinned scanner

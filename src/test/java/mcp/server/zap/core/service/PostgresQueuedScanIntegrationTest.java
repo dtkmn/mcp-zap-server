@@ -26,7 +26,7 @@ class PostgresQueuedScanIntegrationTest extends QueuedScanIntegrationTest {
     @BeforeAll
     static void migrate() {
         Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
-                .locations("classpath:db/migration").load().migrate();
+                .locations("classpath:db/postgresql").load().migrate();
     }
 
     @Override

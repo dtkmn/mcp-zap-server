@@ -75,10 +75,13 @@ class HelmMigrationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             chart = Path(directory) / "chart"
             shutil.copytree(CHART, chart)
-            new_migration = chart / "files/db/migration/V999__helm_test.sql"
+            new_migration = chart / "files/db/postgresql/V999__helm_test.sql"
             new_migration.write_text("SELECT 'new-upgrade-sql';\n", encoding="utf-8")
             sql = self.sql_hook(self.render("--is-upgrade", chart=chart))
-            self.assertEqual(sql["data"]["V999__helm_test.sql"].strip(), "SELECT 'new-upgrade-sql';")
+            migrations = (ROOT / "src/main/resources/db/postgresql").glob("*.sql")
+            expected = {path.name: path.read_text(encoding="utf-8") for path in migrations}
+            expected[new_migration.name] = new_migration.read_text(encoding="utf-8")
+            self.assertEqual(sql["data"], expected)
 
     def test_hook_does_not_depend_on_chart_service_account(self):
         job = find_resource(self.render(

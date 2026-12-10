@@ -17,6 +17,26 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class ScanJobResponseFormatterTest {
     private final ScanJobResponseFormatter formatter = new ScanJobResponseFormatter();
 
+    @ParameterizedTest
+    @ValueSource(ints = {0, 7})
+    void trackingLostShowsOnlyLastKnownProgressAndNoScheduledStop(int progress) {
+        Instant now = Instant.parse("2026-05-06T00:00:00Z");
+        ScanJob job = new ScanJob("held", ScanJobType.SPIDER_SCAN, Map.of(), now, 1);
+        job.markRunning("0");
+        if (progress > 0) job.updateProgress(progress);
+        job.requestCancellation(now, now.plusSeconds(30));
+        job.markTrackingLost();
+
+        String detail = formatter.formatJobDetail(job, 0, now);
+        assertThat(detail)
+                .contains("Status: TRACKING_LOST", "Tracking lost. Final scan result unknown.",
+                        "Last known progress: " + (progress > 0 ? "7%" : "unknown"), "Cancellation Requested:")
+                .doesNotContain("Next Stop Attempt:", "Cancellation Retry Deadline:", "cancellation pending", "Progress: 0%");
+        assertThat(formatter.formatSubmission(job, true, now))
+                .contains("Status: TRACKING_LOST", "Tracking lost. Final scan result unknown.")
+                .doesNotContain("Next Stop Attempt:");
+    }
+
     @Test
     void identifiesCleanupJobsAndTheirSourceInDetails() {
         Instant now = Instant.parse("2026-05-06T00:00:00Z");

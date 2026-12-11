@@ -1,9 +1,9 @@
 package mcp.server.zap.core.service.jobstore;
 
 import tools.jackson.databind.ObjectMapper;
-import mcp.server.zap.core.configuration.ScanHistoryLedgerProperties;
 import mcp.server.zap.core.configuration.ScanJobStoreProperties;
 import mcp.server.zap.core.configuration.TokenRevocationStoreProperties;
+import mcp.server.zap.core.gateway.TargetDescriptor;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
@@ -18,6 +18,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.BeanCreationException;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -30,6 +32,7 @@ import java.sql.DriverManager;
 import java.sql.Statement;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -95,6 +98,69 @@ class PostgresScanJobStoreRaceHarnessTest {
 
         assertEquals("Cannot count Postgres scan jobs", failure.getMessage());
         assertEquals("42P01", assertInstanceOf(SQLException.class, failure.getCause()).getSQLState());
+    }
+
+    @Test
+    void insertsUpdatesAndRejectsHistoryWritesInConfiguredTableWithFailFastOff() throws Exception {
+        try (var db = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+             var sql = db.createStatement()) {
+            sql.execute("CREATE TABLE tenant_history (LIKE scan_history_entries INCLUDING ALL)");
+            try {
+                sql.execute("""
+                        CREATE FUNCTION pg_temp.ignore_report() RETURNS trigger LANGUAGE plpgsql AS
+                        $$ BEGIN RETURN NULL; END $$
+                        """);
+                sql.execute("""
+                        CREATE TRIGGER ignore_new_report BEFORE INSERT ON tenant_history FOR EACH ROW
+                        WHEN (NEW.ledger_id = 'report:8' AND NEW.status = 'ignored') EXECUTE FUNCTION pg_temp.ignore_report()
+                        """);
+                sql.execute("""
+                        CREATE TRIGGER ignore_revised_report BEFORE UPDATE ON tenant_history FOR EACH ROW
+                        WHEN (NEW.ledger_id = 'report:7' AND NEW.status = 'ignored') EXECUTE FUNCTION pg_temp.ignore_report()
+                        """);
+                var jobs = new PostgresScanJobStore(storeProperties(false), new ObjectMapper(), "tenant_history");
+                var emptyTargetOnRead = new TargetDescriptor(TargetDescriptor.Kind.WEB, null, null);
+                ScanJobMappingCompatibility.checkHistoryWrites(jobs.historyStore(),
+                        Instant.parse("2026-01-02T03:04:05.123456Z"), emptyTargetOnRead,
+                        failure -> assertEquals("23502", failure.getSQLState()));
+            } finally {
+                sql.execute("DROP TABLE tenant_history");
+            }
+        }
+    }
+
+    @Test
+    void loadsHistoryEntryByIdFromConfiguredTable() throws Exception {
+        try (var db = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+             var sql = db.createStatement()) {
+            sql.execute("CREATE TABLE lookup_history (LIKE scan_history_entries INCLUDING ALL)");
+            try {
+                var store = new PostgresScanJobStore(storeProperties(true), new ObjectMapper(), " Lookup_History ");
+                ScanJobMappingCompatibility.checkHistoryLookup(store.historyStore(), sql, "lookup_history",
+                        Instant.parse("2026-01-02T03:04:05.123456Z"), TargetDescriptor.Kind.WEB);
+            } finally {
+                sql.execute("DROP TABLE lookup_history");
+            }
+        }
+    }
+
+    @Test
+    void reportHistoryPreservesMicrosecondRetentionBoundariesInConfiguredTable() throws Exception {
+        try (var db = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+             var sql = db.createStatement()) {
+            sql.execute("CREATE TABLE retention_history (LIKE scan_history_entries INCLUDING ALL)");
+            try {
+                var store = new PostgresScanJobStore(storeProperties(true), new ObjectMapper(), "retention_history");
+                ScanJobMappingCompatibility.checkHistoryRetention(store.historyStore(), ChronoUnit.MICROS);
+            } finally {
+                sql.execute("DROP TABLE retention_history");
+            }
+        }
+    }
+
+    @Test
+    void listsHistoryWithLiteralFiltersOrderingAndLimit() {
+        ScanJobMappingCompatibility.checkHistoryList(newStore().historyStore());
     }
 
     @Test
@@ -271,6 +337,41 @@ class PostgresScanJobStoreRaceHarnessTest {
     }
 
     @Test
+    void startupRequiresArtifactLocationInConfiguredHistoryTable() throws Exception {
+        var jobs = new ScanJobStoreProperties();
+        jobs.setBackend("postgres");
+        jobs.getPostgres().setUrl(POSTGRES.getJdbcUrl());
+        jobs.getPostgres().setUsername(POSTGRES.getUsername());
+        jobs.getPostgres().setPassword(POSTGRES.getPassword());
+        try (var db = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+             var sql = db.createStatement()) {
+            sql.execute("CREATE TABLE readiness_history (LIKE scan_history_entries INCLUDING ALL)");
+            try {
+                startReadinessContext(jobs);
+                sql.execute("ALTER TABLE readiness_history DROP COLUMN artifact_location");
+                var failure = assertThrows(BeanCreationException.class, () -> startReadinessContext(jobs));
+                assertTrue(assertInstanceOf(IllegalStateException.class, failure.getCause()).getMessage()
+                        .contains("readiness_history"));
+                var cause = assertInstanceOf(SQLException.class, NestedExceptionUtils.getMostSpecificCause(failure));
+                assertEquals("42703", cause.getSQLState());
+                assertTrue(cause.getMessage().contains("artifact_location"));
+            } finally {
+                sql.execute("DROP TABLE readiness_history");
+            }
+        }
+    }
+
+    private void startReadinessContext(ScanJobStoreProperties jobs) {
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(ScanJobStore.class,
+                    () -> new PostgresScanJobStore(jobs.getPostgres(), new ObjectMapper(), "readiness_history"));
+            context.registerBean(ScanJobStoreProperties.class, () -> jobs);
+            context.register(TokenRevocationStoreProperties.class, PostgresSchemaReadinessValidator.class);
+            context.refresh();
+        }
+    }
+
+    @Test
     void readinessRequiresCancellationRetryMigration() throws Exception {
         String schema = "before_cancellation_retry";
         String url = POSTGRES.getJdbcUrl() + (POSTGRES.getJdbcUrl().contains("?") ? "&" : "?")
@@ -287,9 +388,8 @@ class PostgresScanJobStoreRaceHarnessTest {
             properties.getPostgres().setUrl(url);
             properties.getPostgres().setUsername(POSTGRES.getUsername());
             properties.getPostgres().setPassword(POSTGRES.getPassword());
-            PostgresSchemaReadinessValidator validator = new PostgresSchemaReadinessValidator(
-                    properties, new ScanHistoryLedgerProperties(), new TokenRevocationStoreProperties()
-            );
+            var store = new PostgresScanJobStore(properties.getPostgres(), new ObjectMapper());
+            var validator = new PostgresSchemaReadinessValidator(store, properties, new TokenRevocationStoreProperties());
 
             IllegalStateException error = assertThrows(IllegalStateException.class, validator::afterPropertiesSet);
             assertTrue(error.getMessage().contains("Apply Flyway migrations"));

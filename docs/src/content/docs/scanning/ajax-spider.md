@@ -22,7 +22,7 @@ Keep AJAX Spider for existing workflows that need its API or crawl behavior. Cho
 - `browser`: queue-managed AJAX Spider.
 - `auto` or omitted: queued HTTP Spider, with no automatic browser fallback after a failure.
 
-These strategies work with both in-memory and PostgreSQL storage.
+These strategies work with both SQLite and PostgreSQL storage.
 
 `auto` does not inspect JavaScript coverage. HTTP start success alone is not a reason to assume a modern application's routes were explored.
 

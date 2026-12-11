@@ -231,7 +231,7 @@ kubectl -n "$NAMESPACE" create secret generic mcp-zap-auth-profile \
 Each protected file must contain only the raw secret value, without a trailing
 newline.
 
-The example below uses the in-memory job store for a single MCP controller.
+The example below uses the SQLite job store for a single MCP controller.
 Because it uses `mcp.envFrom`, the chart requires an explicit job backend to
 select the matching launch-safety storage. For an existing Postgres deployment,
 keep `mcp.scan.jobs.store.backend: postgres` and its database configuration;
@@ -250,7 +250,7 @@ mcp:
   scan:
     jobs:
       store:
-        backend: in-memory # Keep postgres for an existing Postgres deployment.
+        backend: sqlite # Keep postgres for an existing Postgres deployment.
   security:
     existingSecret:
       name: mcp-zap-runtime

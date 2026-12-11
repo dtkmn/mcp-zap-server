@@ -1,7 +1,7 @@
 ---
 title: "Scan Execution"
 editUrl: false
-description: "Start, monitor, and stop scans through the protected queue with in-memory or PostgreSQL storage."
+description: "Start, monitor, and stop scans through the protected queue with SQLite or PostgreSQL storage."
 ---
 All new crawls and active scans enter the scan-job queue. Storage determines persistence, not execution routing.
 
@@ -57,7 +57,7 @@ The corrected HTTP depth handling was introduced in `v0.15.0`; `v0.14.0` sent th
 
 ## Storage and Recovery
 
-In-memory job history lasts for the server process. PostgreSQL persists job history and supports shared claim-based worker ownership. Preserve the configured operation-signing key to keep Operation IDs valid across server restarts. Database persistence alone does not prove the outcome of an external ZAP call.
+The default SQLite database retains jobs across restarts of a single controller. Use PostgreSQL for shared claim-based worker ownership. Preserve the configured operation-signing key to keep Operation IDs valid across server restarts. Database persistence alone does not prove the outcome of an external ZAP call.
 
 Both stores use the same launch-safety checks. Unresolved launches retain capacity and require evidence or an explicit authorized resolution. See [Queue Retry and Launch Recovery](../../operations/scan-queue-retry-policy/).
 

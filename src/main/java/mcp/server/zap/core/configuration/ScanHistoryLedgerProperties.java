@@ -10,7 +10,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class ScanHistoryLedgerProperties {
 
     /**
-     * Empty means inherit the scan-job store backend. Supported values are in-memory and postgres.
+     * History ledger backend. Defaults to {@code in-memory} for a SQLite job store
+     * and {@code postgres} for a PostgreSQL job store.
      */
     private String backend = "";
     private int retentionDays = 180;

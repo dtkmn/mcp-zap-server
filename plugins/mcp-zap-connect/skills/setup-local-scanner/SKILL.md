@@ -228,9 +228,20 @@ that request. Installing this plugin alone does not authorize execution.
 4. Written configuration is not proof that the requested client loaded it.
    Check the tools available in that client's own session. A call from the
    command host's different client is not proof of the requested connection.
-   If absent, explain the
-   required reconnection or restart and leave client verification pending. Do
-   not invent a hot-reload operation or restart the user's app without instruction.
+   If tools are missing, use only supported client controls and ask before
+   restarting the user's app.
+   In Codex, look for `zap_passive_scan_status` on the scanner connection
+   you just registered. If it is available, call it as described in step 5.
+   If it is missing in the **Codex CLI**, ask the user to exit Codex, run
+   `codex resume` in the same directory, select this setup conversation, and
+   type `continue`. Wait for that reply without creating or running a proxy
+   helper. In the resumed chat, retry `zap_passive_scan_status` once through
+   the connection just registered.
+   On **Codex desktop**, use the client's MCP refresh action if available.
+   If the user needs to refresh, ask them to select **Restart** in
+   **Settings → MCP servers** and reply `continue` in this chat. Then retry
+   the same status tool. If the tool is still missing in either client,
+   report the connection name and leave verification pending.
    In Cursor, check Customize → MCPs for the selected server. After a Docker
    restart, an existing session may show a connection error; open that server's
    configuration and use its Reload control when available, then repeat only

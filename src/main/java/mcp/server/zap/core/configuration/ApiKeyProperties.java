@@ -40,11 +40,6 @@ public class ApiKeyProperties {
         private String clientId;
 
         /**
-         * Client display name.
-         */
-        private String name;
-
-        /**
          * Scopes/permissions granted to this client.
          * Use "*" for all permissions.
          */

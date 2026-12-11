@@ -50,7 +50,6 @@ class SecurityStartupConfigurationTest {
                 .withPropertyValues(
                         "mcp.server.auth.apiKeys[0].clientId=reader",
                         "mcp.server.auth.apiKeys[0].key=reader-key",
-                        "mcp.server.auth.apiKeys[0].name=Report reader",
                         "mcp.server.auth.apiKeys[0].workspaceId=report-workspace",
                         "mcp.server.auth.apiKeys[0].scopes[0]=zap:report:read",
                         "mcp.server.auth.apiKeys[1].clientId=legacy-client",
@@ -64,7 +63,6 @@ class SecurityStartupConfigurationTest {
                             .containsExactly("reader-key", "legacy-key");
                     assertThat(clients.getFirst().getClientId()).isEqualTo("reader");
                     assertThat(clients.getFirst().getKey()).isEqualTo("reader-key");
-                    assertThat(clients.getFirst().getName()).isEqualTo("Report reader");
                     assertThat(clients.getFirst().getWorkspaceId()).isEqualTo("report-workspace");
                     assertThat(clients.getFirst().getScopes()).containsExactly("zap:report:read");
                     assertThat(clients.getLast().getClientId()).isEqualTo("legacy-client");

@@ -158,7 +158,6 @@ class QuickStartScopesTest(unittest.TestCase):
             "MCP_SERVER_AUTH_APIKEYS_0_KEY": "reader-key",
             "MCP_SERVER_AUTH_APIKEYS_0_SCOPES_0": "zap:report:read",
             "MCP_SERVER_AUTH_APIKEYS_0_SCOPES_1": "mcp:tools:list",
-            "MCP_SERVER_AUTH_APIKEYS_0_NAME": "Report reader",
             "MCP_SERVER_AUTH_APIKEYS_0_WORKSPACEID": "report-workspace",
             "MCP_SERVER_AUTH_APIKEYS_1_CLIENTID": "legacy-client",
             "MCP_SERVER_AUTH_APIKEYS_1_KEY": "second-key",
@@ -181,7 +180,7 @@ class QuickStartScopesTest(unittest.TestCase):
         (self.root / ".env").write_text("MCP_API_KEY=unused-key\nZAP_API_KEY=legacy-zap-key\n")
         configuration = json.dumps({"mcp": {"server": {"auth": {"apiKeys": [
             {"clientId": "reader", "key": "reader-key", "scopes": ["zap:report:read"],
-             "name": "Report reader", "workspaceId": "report-workspace"},
+             "workspaceId": "report-workspace"},
             {"clientId": "legacy-client", "key": "legacy-key", "workspaceId": "legacy-workspace"},
         ]}}}}, separators=(",", ":"))
         (self.root / "clients.env").write_text(f"SPRING_APPLICATION_JSON='{configuration}'\n")

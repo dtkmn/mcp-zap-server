@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- You can remove the optional `name` label from `mcp.server.auth.apiKeys[]` entries. The server identifies each client by `clientId`.
 - If a newly registered scanner tool is missing in Codex CLI, setup now asks you to use `codex resume` to continue the same chat and retry the passive status check.
 - **Breaking:** Spring profiles select the job database. SQLite is the default. For PostgreSQL, add `postgres` to `SPRING_PROFILES_ACTIVE` (for example, `prod,postgres`) or to Helm’s `mcp.profiles` list. Remove `ZAP_SCAN_JOBS_STORE_BACKEND`, its legacy alias `ZAP_SCAN_QUEUE_STORE_BACKEND`, or the old Helm setting `mcp.scan.jobs.store.backend` when upgrading. Keep the existing PostgreSQL connection settings.
 - Selecting PostgreSQL for scan jobs now runs pending migrations during MCP startup. If another process manages the schema, replace `DB_MIGRATIONS_ENABLED=false` with `SPRING_FLYWAY_ENABLED=false` before upgrading. Helm sets the override automatically when its migration job is enabled.

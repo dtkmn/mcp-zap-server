@@ -7,7 +7,7 @@ This Helm chart deploys the MCP ZAP Server (Model Context Protocol server for ZA
 Chart `0.18.1` selects `ghcr.io/dtkmn/mcp-zap-server:v0.18.1`. Before
 installing, verify the image for your platform in the registry configured
 under `mcp.image.repository`. Read the [0.18.0 upgrade guide](../../docs/releases/RELEASE_NOTES_0.18.0.md)
-for the V9 migration, in-memory journal and controller cutover. For an
+for PostgreSQL V9. For an in-memory queue, follow the [fresh SQLite cutover](#scan-launch-safety-storage). For an
 existing `v0.17.1` deployment, retain the chart from that tag until cutover.
 
 Versions `0.17.0` and `0.17.1` keep explicit operator target denies authoritative over local
@@ -75,7 +75,7 @@ do not execute commands inside the container.
 
 - Kubernetes 1.23+
 - Helm 3.8+
-- PV provisioner support for the workspace and, with in-memory jobs, the separate MCP launch journal
+- PV provisioner support for the workspace and, with SQLite jobs, the separate MCP job database
 
 ## Installation
 
@@ -250,11 +250,11 @@ helm install mcp-zap ./helm/mcp-zap-server \
 | `zap.persistence.size` | Size of chart-managed persistent volume | `10Gi` |
 | `zap.persistence.existingClaim` | Reuse an existing workspace PVC | `""` |
 | `zap.persistence.storageClass` | Workspace StorageClass; empty uses the cluster default | `""` |
-| `mcp.scan.jobs.store.backend` | Explicit job backend; required when using `mcp.envFrom` | `""` (in-memory) |
-| `mcp.launchSafety.persistence.existingClaim` | Reuse a separate MCP-only launch-journal PVC for in-memory jobs | `""` |
-| `mcp.launchSafety.persistence.storageClass` | Launch-journal StorageClass; empty uses the cluster default | `""` |
-| `mcp.launchSafety.persistence.size` | Size of the chart-managed launch-journal PVC | `64Mi` |
-| `mcp.launchSafety.persistence.retainOnDelete` | Retain the chart-managed launch-journal PVC on Helm uninstall | `true` |
+| `mcp.scan.jobs.store.backend` | Job backend (`sqlite` or `postgres`), required when using `mcp.envFrom` | `""` (SQLite) |
+| `mcp.launchSafety.persistence.existingClaim` | Use an independently provisioned MCP-only PVC for the SQLite job database | `""` |
+| `mcp.launchSafety.persistence.storageClass` | SQLite StorageClass (empty uses the cluster default) | `""` |
+| `mcp.launchSafety.persistence.size` | Size of the chart-managed SQLite PVC | `64Mi` |
+| `mcp.launchSafety.persistence.retainOnDelete` | Retain the chart-managed SQLite PVC on Helm uninstall | `true` |
 | `zap.persistence.shareWithMcp` | Share reports and retained operator-managed automation files with MCP | `true` |
 | `zap.persistence.retainOnDelete` | Retain chart-managed PVC on Helm uninstall | `true` |
 | `zap.persistence.workspaceSubPath` | Optional PVC directory for reports and automation; migrate existing root-layout files before changing it | `""` |
@@ -325,31 +325,32 @@ runtime installation. DNS-only egress does not permit downloads or scanning.
 
 ### Scan Launch Safety Storage
 
-Job storage determines how outstanding scan starts survive controller replacement:
-
-| Job backend | Launch safety state | Controller requirements |
+| Job backend | Job storage | Controller requirements |
 | --- | --- | --- |
-| `in-memory` (default) | Separate persistent MCP-only journal PVC | One MCP controller; the chart uses `Recreate`, briefly interrupting service during replacement |
-| `postgres` | Launch receipts in the job database, requiring migration V9 | Shared database for multiple controllers; no memory-journal PVC is created or mounted |
+| `sqlite` (default) | One private SQLite database on the MCP-only PVC | One controller. The chart uses `Recreate`, briefly interrupting service during replacement. |
+| `postgres` | Shared PostgreSQL job database with migrations through V9 | Supports multiple controllers. The chart omits the SQLite PVC. |
 
-Choose the backend with `mcp.scan.jobs.store.backend`. Declare it explicitly
-when using `mcp.envFrom` so the chart can select the correct storage and rollout
-behavior. Preserve an existing deployment's backend and data when adding other
-configuration; changing this setting does not migrate outstanding launches.
+Set `mcp.scan.jobs.store.backend` explicitly when using `mcp.envFrom`. SQLite
+and PostgreSQL maintain separate queues.
 
-For in-memory jobs, configure `mcp.launchSafety.persistence.storageClass` or
-verify that the cluster default can provision the journal. This is independent
-of `zap.persistence.storageClass`: the workspace and journal can use the same
-StorageClass, but must use **different PVCs**. To reuse a journal, set
-`mcp.launchSafety.persistence.existingClaim` to its actual claim in the release
-namespace and verify the configured MCP UID/GID (`1000:1000` by default) can
-read and write it. Do not point this setting at `zap.persistence.existingClaim`
-or share the journal with ZAP.
-The chart mounts it privately at `/var/lib/mcp-zap/scan-launch-safety`; the
-journal directory is `receipts` beneath that mount. It is not report storage or
-a backup of the process-local queue history.
+**Replacing the in-memory queue is a breaking change.** Pause submissions and
+finish or stop outstanding work on the old installation. Confirm the outcome
+of any uncertain launch before stopping all old controllers. Preserve the old
+MCP-only claim and the existing ZAP workspace claim. If Helm manages the old
+queue claim, verify its retention before changing the release. Provision a
+fresh private PVC for SQLite and set `mcp.scan.jobs.store.backend=sqlite`. Set
+`mcp.launchSafety.persistence.existingClaim` to the new claim's name.
+The new queue starts empty. Use that same PVC on every subsequent SQLite
+restart and upgrade.
 
-Preserve the journal or Postgres receipts across replacement and reinstallation.
+Use `mcp.launchSafety.persistence.storageClass` or the cluster default to
+provision storage with working SQLite file locks for one controller. Size the
+claim for retained jobs and monitor its free space. To reuse an existing PVC,
+set `mcp.launchSafety.persistence.existingClaim` to its actual name in the
+release namespace and verify that the MCP UID/GID (`1000:1000` by default)
+can read and write it. Use a claim separate from the ZAP workspace.
+
+Preserve the job database across replacement and reinstallation.
 Outstanding work may remain held, reserving capacity; neither a saved native ID
 nor a restart permits automatic adoption. Current MCP tools cannot manually
 clear those holds. Do not delete recovery state or select an empty replacement
@@ -543,7 +544,7 @@ using EC2 Linux workers, provision the
 [EBS CSI driver and its IAM permissions](https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html),
 and select a working RWO StorageClass with `WaitForFirstConsumer` binding for both
 `zap.persistence.storageClass` and `mcp.launchSafety.persistence.storageClass`
-when using in-memory jobs. They provision separate workspace and MCP-only journal
+when using SQLite jobs. They provision separate workspace and MCP-only database
 claims; see [Scan Launch Safety Storage](#scan-launch-safety-storage). MCP and
 ZAP must fit on the same worker for the shared RWO workspace; leave capacity for
 cluster system pods. EKS Auto Mode has a different EBS provisioner; use the
@@ -591,9 +592,8 @@ mcp:
 ```
 
 Merge these settings into the existing `mcp` mapping. Affinity preserves MCP
-transport sessions; it does not make in-memory queue, history, or JWT revocation
-state shared. Configure the required shared stores and their network access
-before using multiple replicas. When JWT support is enabled, the chart requires
+transport sessions. Configure the shared PostgreSQL job store and network
+access for multiple replicas, along with shared history and revocation stores as needed. When JWT support is enabled, the chart requires
 `mcp.security.jwt.revocation.backend=postgres` and a PostgreSQL URL whenever
 multiple replicas can run, including an HPA with minimum 1 and maximum above 1.
 Use the typed `mcp.security.jwt.revocation.postgres` settings for URL, table name,
@@ -688,19 +688,15 @@ overlapping rolling upgrade for this transition, even when the Postgres backend
 normally permits `RollingUpdate`.
 
 Back up and verify restoration of the job database and any launch journal
-separately from the report workspace. Keep the existing backend and recovery
-state. For Postgres, apply all pending migrations through V9 before new workers
-start; for in-memory jobs, retain the separate journal claim and use one MCP
+separately from the report workspace. For Postgres, apply all pending migrations through V9 before new workers
+start. For SQLite jobs, retain the private job-storage claim and use one MCP
 controller with `Recreate`. Existing claims must still be writable by MCP.
-If changing a chart-managed journal to `existingClaim`, preserve its retention
+If changing a chart-managed job-storage PVC to `existingClaim`, preserve its retention
 and Helm ownership before removing it from the release, as with the workspace
-procedure below; keep the journal and workspace claims separate.
+procedure below; keep the job and workspace claims separate.
 
-A legacy in-memory installation without a launch journal has no durable launch
-records for new storage to recover. Finish or stop its existing ZAP work and
-establish that no old scan start remains in flight before resuming submissions.
-If that cannot be established, keep submissions paused; a new empty journal
-does not prove that ZAP is idle.
+For an in-memory installation, follow the [fresh SQLite cutover](#scan-launch-safety-storage)
+before starting the new controller.
 
 Surviving scans with preserved launch state can remain held after replacement.
 A healthy deployment does not prove that tracking resumed, and current MCP tools cannot manually adopt
@@ -840,8 +836,8 @@ helm upgrade mcp-zap ./helm/mcp-zap-server \
 
 Before uninstalling, pause submissions, stop controllers and preserve required
 workspace, journal and database state. The chart retains its workspace PVC by
-default (`zap.persistence.retainOnDelete=true`) and, for in-memory jobs, its
-separate journal PVC (`mcp.launchSafety.persistence.retainOnDelete=true`). Check
+default (`zap.persistence.retainOnDelete=true`) and, for SQLite jobs, its
+separate database PVC (`mcp.launchSafety.persistence.retainOnDelete=true`). Check
 `helm get manifest` for each chart-managed claim's stored
 `helm.sh/resource-policy: keep` annotation before uninstalling. Helm's
 uninstall filtering uses the stored release manifest; an annotation added only
@@ -866,15 +862,16 @@ helm uninstall mcp-zap --namespace mcp-zap
 
 For reinstallation, identify the actual retained claims rather than relying on
 names derived from a new release. Set `zap.persistence.existingClaim` to the
-workspace and, for in-memory jobs, set
-`mcp.launchSafety.persistence.existingClaim` to the **separate** journal claim.
+workspace and, for SQLite jobs, set
+`mcp.launchSafety.persistence.existingClaim` to the **separate** job-storage claim.
 Keep both in the release namespace with the verified permissions and access
 modes. With Postgres jobs, reconnect to the preserved job database, apply pending
-migrations through V9, and keep the Postgres backend selected; no memory-journal
-claim is needed. Preserve required scan-history and JWT-revocation databases too.
+migrations through V9, and keep the Postgres backend selected; no SQLite
+claim is needed. History lives in the job database. Preserve any separate
+JWT-revocation database too.
 
-Retaining the workspace does not restore in-memory job history or prove ZAP scan
-recovery. Retaining launch state prevents unsafe duplicate starts; it does not
+Queue records live in the job database. Back up the report workspace separately.
+Retaining launch state prevents unsafe duplicate starts; it does not
 automatically resume held scans. Do not reinstall with empty recovery state to
 escape a hold. Verify backup/restore and engine recovery separately.
 

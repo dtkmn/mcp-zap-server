@@ -5,7 +5,7 @@ Expand the name of the chart.
 {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
-{{/* Resolve the job backend before choosing private memory-journal storage and rollout policy. */}}
+{{/* Resolve the job backend before choosing private SQLite storage and rollout policy. */}}
 {{- define "mcp-zap-server.scanJobStoreBackend" -}}
 {{- $backend := default "" .Values.mcp.scan.jobs.store.backend | toString | lower | trim -}}
 {{- $explicit := ne $backend "" -}}
@@ -29,11 +29,11 @@ Expand the name of the chart.
 {{- else if $hasLegacy -}}{{- $backend = $legacy -}}{{- $explicit = true -}}
 {{- end -}}
 {{- if and .Values.mcp.envFrom (not $explicit) -}}
-{{- fail "Set mcp.scan.jobs.store.backend explicitly when envFrom is used; hidden backend selection cannot safely choose launch-journal storage" -}}
+{{- fail "Set mcp.scan.jobs.store.backend explicitly when envFrom is used; hidden backend selection cannot safely choose job storage" -}}
 {{- end -}}
-{{- if not $explicit -}}{{- $backend = "in-memory" -}}{{- end -}}
-{{- if not (or (eq $backend "in-memory") (eq $backend "postgres")) -}}
-{{- fail "Scan job backend must be in-memory or postgres" -}}
+{{- if not $explicit -}}{{- $backend = "sqlite" -}}{{- end -}}
+{{- if not (has $backend (list "sqlite" "postgres")) -}}
+{{- fail "Scan job backend must be sqlite or postgres. When switching from in-memory, select sqlite and a fresh private volume." -}}
 {{- end -}}
 {{- $backend -}}
 {{- end }}

@@ -1,26 +1,33 @@
 package mcp.server.zap.core.service.queue;
 
+import java.util.Objects;
+
 public record ScanJobPollResult(
-        String jobId,
-        ScanJobClaimToken claimToken,
-        boolean success,
+        ScanJobPollTarget target,
+        Outcome outcome,
         int progress,
-        String error,
-        String missingScanId
+        String error
 ) {
-    public ScanJobPollResult(String jobId, ScanJobClaimToken claimToken, boolean success, int progress, String error) {
-        this(jobId, claimToken, success, progress, error, null);
+    public enum Outcome {
+        PROGRESS,
+        TRANSIENT_FAILURE,
+        TRACKING_LOST
+    }
+
+    public ScanJobPollResult {
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(outcome, "outcome");
     }
 
     public static ScanJobPollResult success(ScanJobPollTarget target, int progress) {
-        return new ScanJobPollResult(target.jobId(), target.claimToken(), true, progress, null);
+        return new ScanJobPollResult(target, Outcome.PROGRESS, progress, null);
     }
 
     public static ScanJobPollResult failure(ScanJobPollTarget target, String error) {
-        return new ScanJobPollResult(target.jobId(), target.claimToken(), false, 0, error);
+        return new ScanJobPollResult(target, Outcome.TRANSIENT_FAILURE, 0, error);
     }
 
     public static ScanJobPollResult trackingLost(ScanJobPollTarget target) {
-        return new ScanJobPollResult(target.jobId(), target.claimToken(), false, 0, null, target.scanId());
+        return new ScanJobPollResult(target, Outcome.TRACKING_LOST, 0, null);
     }
 }

@@ -38,8 +38,7 @@ class ScopedReportServiceTest {
         engine = mock(EngineReportAccess.class);
         when(engine.generateScopedReport(any())).thenCallRealMethod();
         ledger = mock(ScanHistoryLedgerService.class);
-        service = new ReportService(engine);
-        service.setScanHistoryLedgerService(ledger);
+        service = new ReportService(engine, ledger);
         ReflectionTestUtils.setField(service, "reportDirectory", root.toString());
     }
 
@@ -61,6 +60,22 @@ class ScopedReportServiceTest {
         assertEquals("evidence", instance.path("evidence").asString());
         assertStagingEmpty();
         verify(ledger).recordReportArtifact(eq(path), eq("traditional-json-plus"), eq(TARGET), any());
+    }
+
+    @Test
+    void failedHistoryWriteReportsTheGeneratedFileToTheCaller() throws Exception {
+        writeReport("json", scopedJson(TARGET, TARGET));
+        var writeFailure = new IllegalStateException("history write refused");
+        doThrow(writeFailure).when(ledger).recordReportArtifact(anyString(), anyString(), anyString(), anyMap());
+
+        var failure = assertThrows(IllegalStateException.class,
+                () -> service.generateReport("traditional-json-plus", "", TARGET));
+        assertSame(writeFailure, failure.getCause());
+        var path = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(ledger).recordReportArtifact(path.capture(), anyString(), anyString(), anyMap());
+        assertTrue(Files.isRegularFile(Path.of(path.getValue())));
+        assertEquals("Report generated at " + path.getValue() + " but its history entry could not be saved.",
+                failure.getMessage());
     }
 
     @Test

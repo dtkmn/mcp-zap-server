@@ -104,7 +104,7 @@ class FindingsAndReportServiceDockerTest {
         when(scanHistoryLedgerService.hasVisibleScanEvidenceForTarget("http://findings-target/")).thenReturn(true);
         findingsService.setScanHistoryLedgerService(scanHistoryLedgerService);
         reportAccess = new ZapEngineReportAccess(clientApi);
-        reportService = new ReportService(reportAccess);
+        reportService = new ReportService(reportAccess, scanHistoryLedgerService);
         ReflectionTestUtils.setField(reportService, "reportDirectory", REPORT_DIR.toString());
     }
 

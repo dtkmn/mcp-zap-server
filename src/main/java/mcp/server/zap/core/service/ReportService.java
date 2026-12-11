@@ -77,18 +77,16 @@ public class ReportService {
             .build()).build();
 
     private final EngineReportAccess engineReportAccess;
+    private final ScanHistoryLedgerService scanHistoryLedgerService;
     private ClientWorkspaceResolver clientWorkspaceResolver;
     private ReportArtifactBoundary reportArtifactBoundary;
-    private ScanHistoryLedgerService scanHistoryLedgerService;
 
     @Value("${zap.report.directory:/zap/wrk}")
     private String reportDirectory;
 
-    /**
-     * Build-time dependency injection constructor.
-     */
-    public ReportService(EngineReportAccess engineReportAccess) {
+    public ReportService(EngineReportAccess engineReportAccess, ScanHistoryLedgerService scanHistoryLedgerService) {
         this.engineReportAccess = engineReportAccess;
+        this.scanHistoryLedgerService = scanHistoryLedgerService;
     }
 
     @Autowired(required = false)
@@ -99,11 +97,6 @@ public class ReportService {
     @Autowired(required = false)
     void setReportArtifactBoundary(ReportArtifactBoundary reportArtifactBoundary) {
         this.reportArtifactBoundary = reportArtifactBoundary;
-    }
-
-    @Autowired(required = false)
-    void setScanHistoryLedgerService(ScanHistoryLedgerService scanHistoryLedgerService) {
-        this.scanHistoryLedgerService = scanHistoryLedgerService;
     }
 
     /**
@@ -447,9 +440,6 @@ public class ReportService {
     }
 
     private void recordReportArtifact(String reportPath, String reportTemplate, String theme, String sites) {
-        if (scanHistoryLedgerService == null) {
-            return;
-        }
         Map<String, String> metadata = new LinkedHashMap<>();
         if (hasText(reportTemplate)) {
             metadata.put("template", reportTemplate.trim());
@@ -457,7 +447,12 @@ public class ReportService {
         if (hasText(theme)) {
             metadata.put("theme", theme.trim());
         }
-        scanHistoryLedgerService.recordReportArtifact(reportPath, reportTemplate, sites, metadata);
+        try {
+            scanHistoryLedgerService.recordReportArtifact(reportPath, reportTemplate, sites, metadata);
+        } catch (RuntimeException failure) {
+            throw new IllegalStateException("Report generated at " + reportPath
+                    + " but its history entry could not be saved.", failure);
+        }
     }
 
     private String normalizeTheme(String reportTemplate, String theme) {

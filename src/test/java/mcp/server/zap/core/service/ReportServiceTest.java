@@ -6,6 +6,7 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.util.Set;
 import mcp.server.zap.core.gateway.EngineReportAccess;
 import mcp.server.zap.core.gateway.EngineReportAccess.ReportGenerationRequest;
+import mcp.server.zap.core.history.ScanHistoryLedgerService;
 import mcp.server.zap.extension.api.protection.ReportArtifactBoundary;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,7 @@ public class ReportServiceTest {
     @BeforeEach
     void setup() {
         reportAccess = mock(EngineReportAccess.class);
-        service = new ReportService(reportAccess);
+        service = new ReportService(reportAccess, mock(ScanHistoryLedgerService.class));
         ReflectionTestUtils.setField(service, "reportDirectory", testDirectory.toString());
     }
 

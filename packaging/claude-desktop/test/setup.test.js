@@ -463,7 +463,7 @@ async function assertProcessesStopped(pids) {
       // executing process and cannot retain bootstrap children or do work.
       if (process.platform === 'linux') {
         try { if (/^\d+ \(.+\) Z /.test(await fs.readFile(`/proc/${pid}/stat`, 'utf8'))) continue; }
-        catch (error) { if (error.code === 'ENOENT') continue; throw error; }
+        catch (error) { if (error.code === 'ENOENT' || error.code === 'ESRCH') continue; throw error; }
       }
       active.push(pid);
     }

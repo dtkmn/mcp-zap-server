@@ -1,14 +1,13 @@
 package mcp.server.zap.core.service;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
-import mcp.server.zap.core.configuration.ScanLaunchSafetyProperties;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
+import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import mcp.server.zap.core.service.queue.ScanJobLaunchSafety;
 import org.junit.jupiter.api.extension.AfterEachCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
@@ -20,7 +19,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 public final class GuardedQueueTestSupport implements AfterEachCallback {
     private final List<ScanJobQueueService> queues = new ArrayList<>();
     private final List<ScanJobLaunchSafety> safeties = new ArrayList<>();
-    private final List<Path> roots = new ArrayList<>();
+    private final Set<SqliteScanJobStore> databases = new HashSet<>();
 
     public ScanJobQueueService guarded(ScanJobQueueService queue) {
         ScanJobStore store = (ScanJobStore) ReflectionTestUtils.getField(queue, "scanJobStore");
@@ -30,18 +29,10 @@ public final class GuardedQueueTestSupport implements AfterEachCallback {
     }
 
     public ScanJobLaunchSafety safetyForStore(ScanJobStore store) {
-        try {
-            Path root = Files.createTempDirectory("scan-queue-test-").toRealPath();
-            roots.add(root);
-            ScanLaunchSafetyProperties properties = new ScanLaunchSafetyProperties();
-            properties.setJournalDirectory(root.resolve("launches").toString());
-            ScanJobLaunchSafety safety = new ScanJobLaunchSafety(store, properties,
-                    root.resolve("reports").toString(), root.resolve("automation").toString());
-            safeties.add(safety);
-            return safety;
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
-        }
+        ScanJobLaunchSafety safety = new ScanJobLaunchSafety(store);
+        safeties.add(safety);
+        if (store instanceof SqliteScanJobStore sqlite) databases.add(sqlite);
+        return safety;
     }
 
     /** Cancellation fixtures start with current-controller receipts, rather than resurrecting legacy work. */
@@ -96,16 +87,7 @@ public final class GuardedQueueTestSupport implements AfterEachCallback {
     @Override
     public void afterEach(ExtensionContext context) throws Exception {
         for (ScanJobQueueService queue : queues) queue.shutdownExecutor();
-        for (ScanJobLaunchSafety safety : safeties) {
-            try { safety.close(); }
-            catch (java.nio.channels.ClosedChannelException alreadyClosedByContext) {
-                // ApplicationContextRunner may already have closed its owned bean.
-            }
-        }
-        for (Path root : roots) {
-            try (var paths = Files.walk(root)) {
-                for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
-            }
-        }
+        safeties.forEach(ScanJobLaunchSafety::close);
+        databases.forEach(SqliteScanJobStore::close);
     }
 }

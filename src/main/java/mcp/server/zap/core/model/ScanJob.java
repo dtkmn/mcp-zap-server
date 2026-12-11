@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.relational.core.mapping.Column;
 
 /**
  * Mutable queue job state used by scan orchestration and persistence.
@@ -12,15 +14,20 @@ public class ScanJob {
     public static final String CLEANUP_OF_JOB_ID = "cleanupOfJobId";
     public static final String TRACKING_LOST_MESSAGE = "Tracking lost. Final scan result unknown.";
 
-    private final String id;
-    private final ScanJobType type;
-    private final Map<String, String> parameters;
-    private final Instant createdAt;
-    private final int maxAttempts;
-    private final String requesterId;
-    private final String idempotencyKey;
+    @Id
+    @Column("job_id")
+    private String id;
+    @Column("job_type")
+    private ScanJobType type;
+    @Column("parameters_json")
+    private Map<String, String> parameters;
+    private Instant createdAt;
+    private int maxAttempts;
+    private String requesterId;
+    private String idempotencyKey;
 
     private ScanJobStatus status;
+    @Column("attempt_count")
     private int attempts;
     private String zapScanId;
     private String lastError;
@@ -39,26 +46,54 @@ public class ScanJob {
     private String claimFenceId;
     private Instant claimHeartbeatAt;
     private Instant claimExpiresAt;
+    @Column("launch_attempt_json")
     private LaunchAttempt launchAttempt;
+    private Instant updatedAt;
+
+    public void touchStoredTimestamp() {
+        this.updatedAt = Instant.now();
+    }
 
     /** A receipt fence for one native start, independent of the renewable worker lease. */
     @JsonIgnoreProperties("engineIncarnation")
-    public record LaunchAttempt(String id, String controllerId,
-                                Instant dispatchedAt, long resolutionVersion) {
+    public record LaunchAttempt(String id, String controllerId, Instant dispatchedAt, long resolutionVersion,
+                                StopConfirmation stopConfirmation) {
+        public LaunchAttempt(String id, String controllerId, Instant dispatchedAt, long resolutionVersion) {
+            this(id, controllerId, dispatchedAt, resolutionVersion, null);
+        }
+
         public LaunchAttempt {
             if (id == null || id.isBlank() || controllerId == null || controllerId.isBlank()
                     || dispatchedAt == null || resolutionVersion < 0) {
                 throw new IllegalArgumentException("A launch attempt requires its immutable identity and dispatch time");
             }
         }
+    }
 
-        public LaunchAttempt resolvedBy(String controllerId) {
-            return new LaunchAttempt(id, controllerId, dispatchedAt, resolutionVersion + 1);
+    /** The operator's account of why this exact native execution can no longer be running. */
+    public record StopConfirmation(String operatorId, String reason) {
+        public StopConfirmation {
+            if (operatorId == null || operatorId.isBlank()) {
+                throw new IllegalArgumentException("An authenticated operator is required");
+            }
+            if (reason == null || reason.isBlank() || reason.length() > 512
+                    || reason.codePoints().anyMatch(c -> Character.isISOControl(c) || c == 0x2028 || c == 0x2029)) {
+                throw new IllegalArgumentException("Provide a single-line confirmation reason of up to 512 characters");
+            }
+            reason = reason.strip();
         }
     }
 
     public LaunchAttempt getLaunchAttempt() {
         return launchAttempt;
+    }
+
+    public StopConfirmation stopConfirmation() {
+        return launchAttempt != null ? launchAttempt.stopConfirmation() : null;
+    }
+
+    public boolean trackingWasLost() {
+        return status == ScanJobStatus.TRACKING_LOST || stopConfirmation() != null;
     }
 
     /** Restore launch metadata without treating an incomplete launch as retryable work. */
@@ -95,15 +130,43 @@ public class ScanJob {
         return status == ScanJobStatus.STARTING || status == ScanJobStatus.START_OUTCOME_UNKNOWN;
     }
 
+    /** Check the saved evidence for a TRACKING_LOST job or journal receipt. */
+    public static void validateTrackingLoss(ScanJobType type, String scanId, int lastKnownProgress) {
+        if (scanId == null || scanId.isBlank()) {
+            throw new IllegalArgumentException("Tracking loss requires a saved scan ID");
+        }
+        if (type == ScanJobType.AJAX_SPIDER) {
+            throw new IllegalArgumentException("AJAX Spider cannot record tracking loss");
+        }
+        if (lastKnownProgress < 0 || lastKnownProgress > 100) {
+            throw new IllegalArgumentException("Last-known progress must be between 0 and 100");
+        }
+    }
+
     /** Hold the last confirmed receipt and progress; a missing scan does not prove termination. */
     public void markTrackingLost() {
-        if (status != ScanJobStatus.RUNNING || zapScanId == null || zapScanId.isBlank()) {
-            throw new IllegalStateException("Only a running job with a saved scan ID can lose tracking");
+        if (status != ScanJobStatus.RUNNING) {
+            throw new IllegalStateException("Only a running job can lose tracking");
+        }
+        try {
+            validateTrackingLoss(type, zapScanId, lastKnownProgress);
+        } catch (IllegalArgumentException invalidState) {
+            throw new IllegalStateException(invalidState.getMessage(), invalidState);
         }
         status = ScanJobStatus.TRACKING_LOST;
         lastError = TRACKING_LOST_MESSAGE;
         cancelNextAttemptAt = null;
         clearClaim();
+    }
+
+    /** Retire the held receipt after explicit operator confirmation, preserving its original controller and progress. */
+    public void confirmTrackingLostStopped(StopConfirmation confirmation) {
+        if (status != ScanJobStatus.TRACKING_LOST || launchAttempt == null) {
+            throw new IllegalStateException("Only a TRACKING_LOST job with a saved launch attempt can be confirmed stopped");
+        }
+        launchAttempt = new LaunchAttempt(launchAttempt.id(), launchAttempt.controllerId(), launchAttempt.dispatchedAt(),
+                launchAttempt.resolutionVersion() + 1, java.util.Objects.requireNonNull(confirmation));
+        markCancelled();
     }
 
     /** An authoritative rejection proves that this particular native start was not accepted. */
@@ -115,6 +178,9 @@ public class ScanJob {
         startedAt = null;
         nextAttemptAt = null;
     }
+
+    // Spring Data JDBC hydrates the mapped fields before the store invokes validateAfterLoad().
+    private ScanJob() {}
 
     /**
      * Create a new queued job with zero attempts.
@@ -179,11 +245,11 @@ public class ScanJob {
                     Instant claimExpiresAt) {
         this.id = id;
         this.type = type;
-        this.parameters = Map.copyOf(parameters);
+        this.parameters = parameters;
         this.createdAt = createdAt;
         this.maxAttempts = maxAttempts;
-        this.requesterId = normalizeRequesterId(requesterId);
-        this.idempotencyKey = normalizeIdempotencyKey(idempotencyKey);
+        this.requesterId = requesterId;
+        this.idempotencyKey = idempotencyKey;
         this.status = status;
         this.attempts = attempts;
         this.zapScanId = zapScanId;
@@ -192,11 +258,25 @@ public class ScanJob {
         this.completedAt = completedAt;
         this.nextAttemptAt = nextAttemptAt;
         this.lastKnownProgress = lastKnownProgress;
-        this.queuePosition = Math.max(queuePosition, 0);
-        this.claimOwnerId = normalizeClaimOwnerId(claimOwnerId);
-        this.claimFenceId = normalizeClaimFenceId(claimFenceId);
+        this.queuePosition = queuePosition;
+        this.claimOwnerId = claimOwnerId;
+        this.claimFenceId = claimFenceId;
         this.claimHeartbeatAt = claimHeartbeatAt;
         this.claimExpiresAt = claimExpiresAt;
+        validateAfterLoad();
+    }
+
+    /** Apply the same invariants to jobs restored through the ORM and through the snapshot constructor. */
+    public final void validateAfterLoad() {
+        if (status == ScanJobStatus.TRACKING_LOST) {
+            validateTrackingLoss(type, zapScanId, lastKnownProgress);
+        }
+        parameters = Map.copyOf(parameters);
+        requesterId = normalizeRequesterId(requesterId);
+        idempotencyKey = normalizeIdempotencyKey(idempotencyKey);
+        queuePosition = Math.max(queuePosition, 0);
+        claimOwnerId = normalizeClaimOwnerId(claimOwnerId);
+        claimFenceId = normalizeClaimFenceId(claimFenceId);
     }
 
     /**

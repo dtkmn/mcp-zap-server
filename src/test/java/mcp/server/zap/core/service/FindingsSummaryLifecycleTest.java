@@ -12,9 +12,9 @@ import mcp.server.zap.core.gateway.EngineFindingAccess.AlertSnapshot;
 import mcp.server.zap.core.gateway.GatewayRecordFactory;
 import mcp.server.zap.core.gateway.TargetDescriptor;
 import mcp.server.zap.core.gateway.ZapEngineAdapter;
-import mcp.server.zap.core.history.InMemoryScanHistoryStore;
 import mcp.server.zap.core.history.ScanHistoryEntry;
 import mcp.server.zap.core.history.ScanHistoryLedgerService;
+import mcp.server.zap.core.history.ScanHistoryStore;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
@@ -42,7 +42,7 @@ class FindingsSummaryLifecycleTest {
     private static final String WORKSPACE = "client-a";
 
     private final GatewayRecordFactory records = new GatewayRecordFactory();
-    private InMemoryScanHistoryStore history;
+    private ScanHistoryStore history;
     private SqliteScanJobStore jobs;
     private EngineFindingAccess findingAccess;
     private FindingsService findings;
@@ -51,8 +51,8 @@ class FindingsSummaryLifecycleTest {
     @BeforeEach
     void setUp() {
         RequestIdentityHolder.set(WORKSPACE, WORKSPACE);
-        history = new InMemoryScanHistoryStore();
         jobs = SqliteScanJobStore.inMemory();
+        history = jobs.historyStore();
         StaticListableBeanFactory dependencies = new StaticListableBeanFactory();
         ScanHistoryLedgerService ledger = new ScanHistoryLedgerService(
                 history,
@@ -74,8 +74,9 @@ class FindingsSummaryLifecycleTest {
     }
 
     @AfterEach
-    void clearIdentity() {
+    void tearDown() {
         RequestIdentityHolder.clear();
+        jobs.close();
     }
 
     @ParameterizedTest
@@ -92,7 +93,7 @@ class FindingsSummaryLifecycleTest {
     @ParameterizedTest
     @EnumSource(EntryPoint.class)
     void emptyFindingsRemainReadableWithoutLifecycleMetadata(EntryPoint entryPoint) {
-        history.append(entry("scan_run", null, TARGET, WORKSPACE, Instant.now()));
+        history.append(entry("scan_run", "", TARGET, WORKSPACE, Instant.now()));
         when(findingAccess.loadAlerts(TARGET)).thenReturn(List.of());
 
         assertNeutralEmptySummary(read(entryPoint, TARGET));

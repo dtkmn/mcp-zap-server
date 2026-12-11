@@ -19,8 +19,7 @@ import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.authz.ToolActionAvailability;
-import mcp.server.zap.core.service.jobstore.InMemoryScanJobStore;
-import mcp.server.zap.core.service.jobstore.ScanJobStore;
+import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import mcp.server.zap.core.service.protection.RequestIdentityHolder;
 import mcp.server.zap.extension.api.evidence.EvidenceMetadataEnricher;
@@ -44,7 +43,7 @@ class FindingsSummaryLifecycleTest {
 
     private final GatewayRecordFactory records = new GatewayRecordFactory();
     private InMemoryScanHistoryStore history;
-    private InMemoryScanJobStore jobs;
+    private SqliteScanJobStore jobs;
     private EngineFindingAccess findingAccess;
     private FindingsService findings;
     private SecurityMcpToolsService securityTools;
@@ -53,12 +52,11 @@ class FindingsSummaryLifecycleTest {
     void setUp() {
         RequestIdentityHolder.set(WORKSPACE, WORKSPACE);
         history = new InMemoryScanHistoryStore();
-        jobs = new InMemoryScanJobStore();
+        jobs = SqliteScanJobStore.inMemory();
         StaticListableBeanFactory dependencies = new StaticListableBeanFactory();
-        dependencies.addBean("scanJobStore", jobs);
         ScanHistoryLedgerService ledger = new ScanHistoryLedgerService(
                 history,
-                dependencies.getBeanProvider(ScanJobStore.class),
+                jobs,
                 new ScanHistoryLedgerProperties(),
                 new ClientWorkspaceResolver(new ApiKeyProperties()),
                 records,

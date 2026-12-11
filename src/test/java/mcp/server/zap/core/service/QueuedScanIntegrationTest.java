@@ -16,7 +16,7 @@ import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.auth.bootstrap.AuthSessionService;
 import mcp.server.zap.core.service.authz.ToolActionAvailability;
-import mcp.server.zap.core.service.jobstore.InMemoryScanJobStore;
+import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.queue.leadership.SingleNodeQueueLeadershipCoordinator;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,7 +43,7 @@ class QueuedScanIntegrationTest {
     private final AtomicBoolean terminated = new AtomicBoolean();
 
     protected ScanJobStore newStore() throws Exception {
-        return new InMemoryScanJobStore();
+        return SqliteScanJobStore.inMemory();
     }
 
     @BeforeEach
@@ -105,7 +105,7 @@ class QueuedScanIntegrationTest {
         String operationId = operationId(response);
         assertThat(status(kind, operationId)).contains("RUNNING");
         stop(kind, operationId);
-        queue.processQueue();
+        queue.processQueueOnceForTesting();
         assertThat(store.load(job.getId()).orElseThrow().getStatus()).isEqualTo(ScanJobStatus.CANCELLED);
         assertThat(nativeStarts).hasValue(1);
         assertThat(nativeStops.get()).isPositive();
@@ -126,7 +126,7 @@ class QueuedScanIntegrationTest {
         start(kind, "uncertain");
         String following = start(kind, "following");
         assertThat(following).contains("accepted.", "QUEUED");
-        for (int pass = 0; pass < 3; pass++) queue.processQueue();
+        for (int pass = 0; pass < 3; pass++) queue.processQueueOnceForTesting();
         ScanJob held = store.load(job.getId()).orElseThrow();
         assertThat(held.getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
         assertThat(held.getLaunchAttempt().id()).isEqualTo(attempt);

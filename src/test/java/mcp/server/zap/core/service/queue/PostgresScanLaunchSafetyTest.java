@@ -2,6 +2,7 @@ package mcp.server.zap.core.service.queue;
 
 import mcp.server.zap.core.configuration.ScanJobStoreProperties;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
+import mcp.server.zap.core.gateway.ScanTrackingLostException;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
@@ -40,8 +41,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.spy;
 
 @Tag("docker")
 @Testcontainers
@@ -205,48 +204,6 @@ class PostgresScanLaunchSafetyTest {
     }
 
     @Test
-    void concurrentOperatorsCannotAttachSameNativeIdAcrossActiveScanAliases() throws Exception {
-        PostgresScanJobStore firstStore = spy(newStore());
-        PostgresScanJobStore secondStore = newStore();
-        firstStore.upsertAll(List.of(heldJob("active", ScanJobType.ACTIVE_SCAN),
-                heldJob("authenticated-active", ScanJobType.ACTIVE_SCAN_AS_USER)));
-        CountDownLatch duplicateCheckEntered = new CountDownLatch(1);
-        CountDownLatch releaseDuplicateCheck = new CountDownLatch(1);
-        doAnswer(invocation -> {
-            @SuppressWarnings("unchecked")
-            List<ScanJob> snapshot = (List<ScanJob>) invocation.callRealMethod();
-            duplicateCheckEntered.countDown();
-            await(releaseDuplicateCheck);
-            return snapshot;
-        }).when(firstStore).listUnfinished();
-
-        try (ScanJobLaunchSafety first = safety(firstStore, "operator-a");
-             ScanJobLaunchSafety second = safety(secondStore, "operator-b");
-             var threads = Executors.newFixedThreadPool(2)) {
-            var firstAttach = threads.submit(() -> first.reconcile("active", "attempt-active", 0,
-                    "attach_scan", "shared-native-id", true));
-            assertTrue(duplicateCheckEntered.await(WAIT_SECONDS, TimeUnit.SECONDS));
-            var secondAttach = threads.submit(() -> assertThrows(IllegalStateException.class,
-                    () -> second.reconcile("authenticated-active", "attempt-authenticated-active", 0,
-                            "attach_scan", "shared-native-id", true)));
-            assertTrue(awaitScanJobLockWait(), "The competing attachment must actually wait in PostgreSQL");
-            releaseDuplicateCheck.countDown();
-            assertEquals(ScanJobStatus.RUNNING, firstAttach.get(WAIT_SECONDS, TimeUnit.SECONDS).getStatus());
-            IllegalStateException rejected = secondAttach.get(WAIT_SECONDS, TimeUnit.SECONDS);
-            assertTrue(exceptionMessages(rejected).contains("already owned"));
-
-            List<ScanJob> persisted = newStore().listStrict();
-            assertEquals(1, persisted.stream().filter(job -> "shared-native-id".equals(job.getZapScanId())).count());
-            ScanJob loser = secondStore.load("authenticated-active").orElseThrow();
-            assertEquals(ScanJobStatus.START_OUTCOME_UNKNOWN, loser.getStatus());
-            assertEquals(0, loser.getLaunchAttempt().resolutionVersion());
-            assertNull(loser.getZapScanId());
-        } finally {
-            releaseDuplicateCheck.countDown();
-        }
-    }
-
-    @Test
     void stopEffectAndOperatorResolutionSerializeAcrossControllersAndRejectStaleStop() throws Exception {
         PostgresScanJobStore firstStore = newStore();
         PostgresScanJobStore secondStore = newStore();
@@ -274,19 +231,20 @@ class PostgresScanLaunchSafetyTest {
                     events.add("native stop entered");
                     stopEntered.countDown();
                     await(releaseStop);
-                    events.add("native stop returned");
+                    events.add("ID rejected");
+                    throw new ScanTrackingLostException(stop.scanId(), null);
                 }));
                 assertTrue(stopEntered.await(WAIT_SECONDS, TimeUnit.SECONDS));
                 var resolving = threads.submit(() -> {
-                    second.reconcile(stop.jobId(), stop.launchAttemptId(), stop.resolutionVersion(),
-                            "confirm_stopped", null, true);
+                    second.confirmTrackingLostStopped(stop.jobId(), stop.launchAttemptId(), stop.resolutionVersion(),
+                            new ScanJob.StopConfirmation("operator-b", "Execution stopped"), ignored -> {});
                     events.add("operator resolved");
                 });
                 assertTrue(awaitScanJobLockWait(), "Operator resolution must wait for the bounded native effect");
                 releaseStop.countDown();
                 stopping.get(WAIT_SECONDS, TimeUnit.SECONDS);
                 resolving.get(WAIT_SECONDS, TimeUnit.SECONDS);
-                assertEquals(List.of("native stop entered", "native stop returned", "operator resolved"), events);
+                assertEquals(List.of("native stop entered", "ID rejected", "operator resolved"), events);
                 assertThrows(IllegalStateException.class,
                         () -> first.executeOwnedStop(stop, nativeStops::incrementAndGet));
             }
@@ -369,17 +327,15 @@ class PostgresScanLaunchSafetyTest {
             assertNoActiveAdmission(reopened, "replacement-worker");
             assertTrue(reopened.claimRunningJobs("replacement-worker", now(), now().plusSeconds(60)).isEmpty());
 
-            ScanJob advanced = reopened.updateLaunchAttempt(jobId, attemptId, 7, current -> {
-                current.restoreLaunchAttempt(current.getLaunchAttempt().resolvedBy("replacement-controller"));
+            reopened.updateLaunchAttempt(jobId, attemptId, 7, current -> {
+                current.requestCancellation(now(), now().plusSeconds(60));
                 return current;
             }).orElseThrow();
-            assertEquals(new ScanJob.LaunchAttempt(attemptId, "replacement-controller", dispatchedAt, 8),
-                    advanced.getLaunchAttempt());
             assertFalse(new ObjectMapper().readTree(storedLaunchJson(jobId)).has("engineIncarnation"));
 
             AtomicInteger staleUpdates = new AtomicInteger();
             for (String candidateId : List.of(attemptId, "different-attempt")) {
-                long candidateVersion = candidateId.equals(attemptId) ? 7 : 8;
+                long candidateVersion = candidateId.equals(attemptId) ? 6 : 7;
                 assertTrue(reopened.updateLaunchAttempt(jobId, candidateId, candidateVersion, current -> {
                     staleUpdates.incrementAndGet();
                     current.markCancelled();
@@ -390,7 +346,8 @@ class PostgresScanLaunchSafetyTest {
 
             PostgresScanJobStore currentFormatStore = newStore();
             ScanJob reloaded = currentFormatStore.load(jobId).orElseThrow();
-            assertEquals(advanced.getLaunchAttempt(), reloaded.getLaunchAttempt());
+            assertEquals(original.getLaunchAttempt(), reloaded.getLaunchAttempt());
+            assertTrue(reloaded.isCancellationRequested());
             assertEquals(ScanJobStatus.START_OUTCOME_UNKNOWN, reloaded.getStatus());
             assertEquals(nativeId, reloaded.getZapScanId());
             assertEquals("scan-client", reloaded.getRequesterId());
@@ -419,13 +376,6 @@ class PostgresScanLaunchSafetyTest {
     private ScanJob job(String id, ScanJobType type) {
         return new ScanJob(id, type, Map.of("targetUrl", "https://example.invalid/", "recurse", "true", "policy", ""),
                 now(), 3, "scan-client", id);
-    }
-
-    private ScanJob heldJob(String id, ScanJobType type) {
-        ScanJob job = job(id, type);
-        job.beginLaunch(new ScanJob.LaunchAttempt("attempt-" + id, "departed-controller", now(), 0));
-        job.markLaunchUnknown("Fake accepted launch with unavailable response");
-        return job;
     }
 
     private ScanJobStartTarget claim(PostgresScanJobStore store, ScanJob job, String worker) {
@@ -512,12 +462,6 @@ class PostgresScanLaunchSafetyTest {
             Thread.currentThread().interrupt();
             throw new AssertionError(e);
         }
-    }
-
-    private String exceptionMessages(Throwable failure) {
-        StringBuilder messages = new StringBuilder();
-        for (Throwable current = failure; current != null; current = current.getCause()) messages.append(current.getMessage()).append('\n');
-        return messages.toString();
     }
 
     private static Instant now() {

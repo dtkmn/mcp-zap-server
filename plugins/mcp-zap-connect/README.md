@@ -172,11 +172,16 @@ Set up MCP ZAP Server in Codex using Docker Compose.
 Reuse my existing scanner installation if it matches the release.
 For a fresh setup, use the v0.19.0 checkout and scanner image.
 Preserve my settings and other MCP connections.
-Verify with a status call only; do not run a scan.
+Verify with zap_passive_scan_status on the scanner you just registered.
+If the tool is missing in the CLI, ask me to exit Codex, run codex resume in
+the same directory, select this setup conversation, and type “continue”.
+Wait for my reply, then retry zap_passive_scan_status on that connection.
+Only report success when the status returns. Do not run a scan.
 ```
 
 The skill preserves unrelated settings and keeps keys in private local
-configuration. Codex may need reconnection before its tools load. Scanning
+configuration. On desktop, if Codex asks you to refresh, select **Restart** in
+**Settings → MCP servers** and reply `continue` in the setup conversation. Scanning
 requires a separate request identifying your authorized target and intended
 workflow. The packaged local client uses the `*` grant, which covers active scans,
 authentication setup and API imports. Run only the requested workflow.

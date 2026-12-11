@@ -138,8 +138,8 @@ class AddonMaintenanceServiceTest {
         verifyNoInteractions(engine);
     }
 
-    @ParameterizedTest @ValueSource(strings = {"POSTGRES", " postgres ", "unknown", "", "file", "in_memory"})
-    void onlyNormalizedInMemoryJobStoreCanAuthorizeUpdates(String backend) {
+    @ParameterizedTest @ValueSource(strings = {"POSTGRES", " postgres ", "unknown", "", "file", "in-memory", "in_memory"})
+    void onlyLocalJobStoreCanAuthorizeUpdates(String backend) {
         environment.setProperty("zap.scan.jobs.store.backend", backend);
         assertThatThrownBy(this::update).isInstanceOf(AccessDeniedException.class);
         verifyNoInteractions(engine);
@@ -152,7 +152,7 @@ class AddonMaintenanceServiceTest {
         verifyNoInteractions(engine);
     }
 
-    @ParameterizedTest @ValueSource(strings = {"in-memory", "IN-MEMORY", " in-memory "})
+    @ParameterizedTest @ValueSource(strings = {"sqlite", " SQLITE "})
     void normalizedSupportedTopologyRetainsUpdateWorkflow(String backend) throws Exception {
         environment.setProperty("zap.scan.jobs.store.backend", backend);
         environment.setProperty("zap.scan.queue.coordinator.backend", " SINGLE-NODE ");

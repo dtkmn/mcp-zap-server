@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import mcp.server.zap.core.configuration.ScanJobStoreProperties;
 import mcp.server.zap.core.configuration.AddonMaintenanceProperties;
 import mcp.server.zap.core.configuration.ToolAuthorizationProperties;
 import mcp.server.zap.core.gateway.EngineMaintenanceGate;
@@ -155,7 +156,8 @@ public class AddonMaintenanceService {
         }
         if (!properties.isExclusiveEngine() || properties.getControllerReplicas() != 1
                 || !"single-node".equals(normalizedBackend("zap.scan.queue.coordinator.backend", "single-node"))
-                || !"in-memory".equals(normalizedBackend("zap.scan.jobs.store.backend", "in-memory"))) {
+                || !ScanJobStoreProperties.isSqlite(
+                        normalizedBackend("zap.scan.jobs.store.backend", ScanJobStoreProperties.SQLITE))) {
             throw new AccessDeniedException("Add-on updates support only an operator-declared exclusive engine with one controller and single-node coordination.");
         }
     }

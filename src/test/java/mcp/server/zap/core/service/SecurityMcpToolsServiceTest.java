@@ -384,6 +384,41 @@ class SecurityMcpToolsServiceTest {
         verify(scanJobQueueService).cancelScanJob("job-11");
     }
 
+    @Test
+    void lostTrackingReturnsTheHeldOperationWithoutAdviceToPollOrStop() {
+        String response = "Job ID: held-scan\nStatus: TRACKING_LOST\nTracking lost. Final scan result unknown.\nLast known progress: 7%";
+        when(scanJobQueueService.queueSpiderScan("https://example.com", (String) null)).thenReturn(response);
+        when(scanJobQueueService.getScanJobStatus("held-scan")).thenReturn(response);
+        when(scanJobQueueService.cancelScanJob("held-scan")).thenReturn(response);
+
+        String started = service.startCrawl("https://example.com", "http", null, null);
+        String operationId = extractOperationId(started);
+        String stop = service.stopCrawl(operationId);
+        assertThat(stop).startsWith("Crawl stop unavailable.");
+        for (String message : List.of(started, service.getCrawlStatus(operationId), stop)) {
+            assertThat(message).contains(operationId, "Capacity remains reserved.", "Tracking lost. Final scan result unknown.",
+                    "Last known progress: 7%")
+                    .doesNotContain("zap_crawl_status", "zap_crawl_stop", "zap_attack_start", "Start a new", "Retry only");
+        }
+    }
+
+    @Test
+    void cancelledScan7UsesItsStatusEvenWhenTheOperatorsReasonMentionsCancellationPending() {
+        String operation = extractOperationId(service.startCrawl("https://example.com", "http", null, null));
+        when(scanJobQueueService.getScanJobStatus("default-http")).thenReturn("""
+                Status: CANCELLED
+                Last known progress: 42%
+                Final scan result: unknown
+                Confirmed stopped by: operator
+                Confirmation reason: Verified cessation after cancellation pending
+                """);
+
+        assertThat(service.getCrawlStatus(operation))
+                .contains("Status: CANCELLED", "Review the status/error above before trusting this scan as evidence",
+                        "Last known progress: 42%", "Final scan result: unknown")
+                .doesNotContain("call zap_crawl_status", "Capacity remains reserved");
+    }
+
     @ParameterizedTest
     @CsvSource({
             "crawl,STARTING", "attack,STARTING",
@@ -415,7 +450,7 @@ class SecurityMcpToolsServiceTest {
                     .doesNotContain("Start a new", "until the scan is complete", "zap_attack_start",
                             "zap_passive_scan_wait", "zap_findings_summary", "zap_report_generate");
             if (status.startsWith("START_OUTCOME_UNKNOWN")) {
-                assertThat(response).contains("An authorized operator must reconcile", "Do not submit a replacement or retry");
+                assertThat(response).contains("Report the unknown outcome to the requester", "Do not submit a replacement or retry");
             } else if (status.contains("cancellation")) {
                 assertThat(response).contains("Cancellation is not confirmed", "Do not submit a replacement");
             } else {

@@ -279,7 +279,9 @@ The separate `mcp-launch-safety` named volume stores launch receipts for MCP onl
 outside the shared ZAP workspace and report artifacts. Preserve it when replacing
 the MCP container. Do not delete unresolved receipts to unblock scanning; use
 [launch recovery](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/).
-This journal protects uncertain starts without restoring in-memory job history.
+The sample pins an in-memory release. Before upgrading it to a SQLite-capable
+image, drain the old queue, retain its volume and mount a fresh private volume
+for SQLite. [Queue upgrade instructions](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#starting-fresh-with-sqlite).
 
 The sample limits scan concurrency and duration. It permits private network targets solely
 for the exact `smoke-target` hostname. Keep those settings for the isolated

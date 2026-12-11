@@ -10,6 +10,10 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class ScanHistoryMcpToolsService {
+    private static final String STATUS_FILTER_DESCRIPTION =
+            "Optional case-insensitive exact status filter. Jobs use queued, starting, start_outcome_unknown, running, "
+                    + "tracking_lost, succeeded, failed, or cancelled. Historical direct scans use started. Reports use "
+                    + "generated. Omit or leave blank for all statuses.";
     private final ScanHistoryLedgerService scanHistoryLedgerService;
 
     public ScanHistoryMcpToolsService(ScanHistoryLedgerService scanHistoryLedgerService) {
@@ -22,7 +26,7 @@ public class ScanHistoryMcpToolsService {
     )
     public String listHistory(
             @ToolParam(required = false, description = "Optional evidence type filter: scan_job, scan_run, or report_artifact") String evidenceType,
-            @ToolParam(required = false, description = "Optional status filter such as queued, running, succeeded, failed, cancelled, started, or generated") String status,
+            @ToolParam(required = false, description = STATUS_FILTER_DESCRIPTION) String status,
             @ToolParam(required = false, description = "Optional target or artifact substring filter") String target,
             @ToolParam(required = false, description = "Optional maximum entries to return, bounded by server configuration") Integer limit
     ) {
@@ -56,7 +60,7 @@ public class ScanHistoryMcpToolsService {
     )
     public String exportHistory(
             @ToolParam(required = false, description = "Optional case-insensitive exact type filter: scan_job, scan_run, or report_artifact. Omit or leave blank for all types.") String evidenceType,
-            @ToolParam(required = false, description = "Optional case-insensitive exact status filter: queued, running, succeeded, failed, or cancelled for jobs; started for direct scans; generated for reports. Omit or leave blank for all statuses.") String status,
+            @ToolParam(required = false, description = STATUS_FILTER_DESCRIPTION) String status,
             @ToolParam(required = false, description = "Optional case-insensitive substring of the target URL, target display name, or artifact location, e.g. api.example.com. Omit or leave blank for all targets.") String target,
             @ToolParam(required = false, description = "Positive maximum number of entries. Omission uses the configured export maximum (500 by default); larger values are capped to that maximum. Zero or negative values are rejected.") Integer limit
     ) {

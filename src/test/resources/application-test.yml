@@ -33,8 +33,6 @@ zap:
   
   scan:
     jobs:
-      store:
-        backend: sqlite
       launch-safety:
         journal-directory: ${user.dir}/build/test-launch-journals/${random.uuid}
     limits:

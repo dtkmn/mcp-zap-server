@@ -339,7 +339,6 @@ class PostgresScanJobStoreRaceHarnessTest {
     @Test
     void startupRequiresArtifactLocationInConfiguredHistoryTable() throws Exception {
         var jobs = new ScanJobStoreProperties();
-        jobs.setBackend("postgres");
         jobs.getPostgres().setUrl(POSTGRES.getJdbcUrl());
         jobs.getPostgres().setUsername(POSTGRES.getUsername());
         jobs.getPostgres().setPassword(POSTGRES.getPassword());
@@ -384,7 +383,6 @@ class PostgresScanJobStoreRaceHarnessTest {
         try {
             migration.target("7").load().migrate();
             ScanJobStoreProperties properties = new ScanJobStoreProperties();
-            properties.setBackend("postgres");
             properties.getPostgres().setUrl(url);
             properties.getPostgres().setUsername(POSTGRES.getUsername());
             properties.getPostgres().setPassword(POSTGRES.getPassword());

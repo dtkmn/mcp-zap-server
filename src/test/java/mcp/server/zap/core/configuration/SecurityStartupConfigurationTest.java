@@ -155,7 +155,7 @@ class SecurityStartupConfigurationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"local", "dev", "test", "local,test"})
+    @ValueSource(strings = {"local", "dev", "test", "local,test", "dev,postgres", "test,sqlite"})
     void placeholdersRequireAnExplicitIsolatedProfileAndAllowance(String profiles) {
         runner(Map.of("MCP_API_KEY", "changeme-default-key", "MCP_SECURITY_ALLOW_PLACEHOLDER_API_KEY", "true"))
                 .withPropertyValues("spring.profiles.active=" + profiles)
@@ -163,7 +163,8 @@ class SecurityStartupConfigurationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "prod", "production", "dev,prod", "test,staging"})
+    @ValueSource(strings = {"", "prod", "production", "dev,prod", "test,staging",
+            "postgres", "sqlite", "prod,postgres", "test,prod,sqlite"})
     void placeholderAllowanceDoesNotApplyToProductionOrUnspecifiedProfiles(String profiles) {
         runner(Map.of("MCP_API_KEY", "changeme-default-key", "MCP_SECURITY_ALLOW_PLACEHOLDER_API_KEY", "true"))
                 .withPropertyValues("spring.profiles.active=" + profiles)

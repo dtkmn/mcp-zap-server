@@ -27,6 +27,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
@@ -38,31 +39,28 @@ class ScanJobStoreConfigurationTest {
     @ParameterizedTest @ValueSource(booleans = {false, true})
     void explicitPostgresCannotLoseLaunchAuthorityThroughBlankUrlFallback(boolean failFast) {
         ScanJobStoreProperties properties = new ScanJobStoreProperties();
-        properties.setBackend("postgres");
         properties.getPostgres().setFailFast(failFast);
-        assertThatThrownBy(() -> create(properties)).hasMessageContaining("requires its URL");
+        assertThatThrownBy(() -> createPostgres(properties)).hasMessageContaining("requires its URL");
     }
 
     @Test
     void failedPostgresConstructionCannotFallBackToMemory() {
         ScanJobStoreProperties properties = new ScanJobStoreProperties();
-        properties.setBackend("postgres");
         properties.getPostgres().setUrl("jdbc:postgresql://unused.invalid/fixture");
         properties.getPostgres().setTableName("invalid;table");
-        assertThatThrownBy(() -> create(properties)).hasMessageContaining("must not fall back to local storage");
+        assertThatThrownBy(() -> createPostgres(properties)).hasMessageContaining("must not fall back to local storage");
     }
 
     @Test
     void explicitSqliteReopensTheDefaultDatabase() throws IOException {
-        ScanJobStoreProperties properties = new ScanJobStoreProperties();
-        try (SqliteScanJobStore first = (SqliteScanJobStore) create(properties)) {
-            first.admitQueuedJob(new ScanJob("job-7",
-                    ScanJobType.ACTIVE_SCAN, Map.of(), Instant.now(), 1));
-        }
-        properties.setBackend("sqlite");
-        try (SqliteScanJobStore reopened = (SqliteScanJobStore) create(properties)) {
-            assertThat(reopened.load("job-7")).isPresent();
-        }
+        Path state = root.toRealPath().resolve("state");
+        var runner = storeContext(state);
+        runner.run(first -> {
+            var store = first.getBean(SqliteScanJobStore.class);
+            store.admitQueuedJob(new ScanJob("job-7", ScanJobType.ACTIVE_SCAN, Map.of(), Instant.now(), 1));
+        });
+        runner.withPropertyValues("spring.profiles.active=sqlite").run(reopened ->
+                assertThat(reopened.getBean(SqliteScanJobStore.class).load("job-7")).isPresent());
     }
 
     @Test
@@ -127,7 +125,6 @@ class ScanJobStoreConfigurationTest {
         return new SpringApplicationBuilder(McpServerApplication.class, OfflineEngine.class)
                 .profiles("test")
                 .run("--server.address=127.0.0.1", "--server.port=0",
-                        "--ZAP_SCAN_HISTORY_BACKEND=in-memory",
                         "--zap.scan.jobs.launch-safety.journal-directory=" + state);
     }
 
@@ -140,23 +137,33 @@ class ScanJobStoreConfigurationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"in-memory", "postgrez"})
-    void rejectsUnknownBackend(String backend) throws IOException {
-        ScanJobStoreProperties properties = new ScanJobStoreProperties();
-        properties.setBackend(backend);
-        Path directory = root.toRealPath().resolve("state");
-        assertThatThrownBy(() -> create(properties, directory))
-                .hasMessageContaining("Unknown scan job store backend '" + backend + "'")
-                .hasMessageContaining("sqlite with a fresh private state directory")
-                .hasMessageContaining("postgres");
-        assertThat(directory).doesNotExist();
+    @ValueSource(strings = {"zap.scan.jobs.store.backend", "zap.scan.queue.store.backend"})
+    void retiredBackendSelectorFailsBeforeCreatingSqlite(String key) throws IOException {
+        Path state = root.toRealPath().resolve("state");
+        storeContext(state).withPropertyValues(key + "=postgres").run(context ->
+                assertThat(context.getStartupFailure()).hasMessageContaining("SPRING_PROFILES_ACTIVE=postgres"));
+        assertThat(state).doesNotExist();
+    }
+
+    @Test
+    void conflictingStorageProfilesFailBeforeOpeningAStore() throws IOException {
+        Path state = root.toRealPath().resolve("state");
+        storeContext(state).withPropertyValues("spring.profiles.active=sqlite,postgres").run(context ->
+                assertThat(context.getStartupFailure()).hasMessageContaining("sqlite and postgres"));
+        assertThat(state).doesNotExist();
+    }
+
+    private ApplicationContextRunner storeContext(Path state) {
+        return new ApplicationContextRunner().withUserConfiguration(ScanJobStoreConfiguration.class)
+                .withBean(ScanHistoryLedgerProperties.class)
+                .withPropertyValues("zap.scan.jobs.launch-safety.journal-directory=" + state);
     }
 
     @Test
     void oldJournalBlocksStartupBeforeTheStoreCreatesFiles() throws IOException {
         Path directory = Files.createDirectory(root.toRealPath().resolve("state"));
         Path journal = Files.writeString(directory.resolve("launches.properties"), "original journal");
-        assertThatThrownBy(() -> create(new ScanJobStoreProperties(), directory))
+        assertThatThrownBy(() -> createSqlite(directory))
                 .hasMessageContaining("launches.properties").hasMessageContaining("fresh private state directory");
         assertThat(Files.readString(journal)).isEqualTo("original journal");
         try (var entries = Files.list(directory)) {
@@ -167,22 +174,21 @@ class ScanJobStoreConfigurationTest {
     @Test
     void rejectsPublicArtifactDirectoryBeforeCreatingDatabase() throws IOException {
         Path reports = root.toRealPath().resolve("reports");
-        assertThatThrownBy(() -> create(new ScanJobStoreProperties(), reports.resolve("state")))
+        assertThatThrownBy(() -> createSqlite(reports.resolve("state")))
                 .hasMessageContaining("separate from report and automation roots");
         assertThat(reports).doesNotExist();
     }
 
-    private ScanJobStore create(ScanJobStoreProperties properties) throws IOException {
-        return create(properties, root.toRealPath().resolve("state"));
+    private ScanJobStore createPostgres(ScanJobStoreProperties properties) {
+        var mapper = new DefaultListableBeanFactory().getBeanProvider(ObjectMapper.class);
+        return new ScanJobStoreConfiguration().postgresJobStore(properties, mapper, new ScanHistoryLedgerProperties());
     }
 
-    private ScanJobStore create(ScanJobStoreProperties properties, Path directory) throws IOException {
-        DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
-        beans.registerSingleton("mapper", new ObjectMapper());
-        ScanLaunchSafetyProperties storage = new ScanLaunchSafetyProperties();
+    private SqliteScanJobStore createSqlite(Path directory) throws IOException {
+        var storage = new ScanLaunchSafetyProperties();
         storage.setJournalDirectory(directory.toString());
-        return new ScanJobStoreConfiguration().scanJobStore(properties, beans.getBeanProvider(ObjectMapper.class),
-                storage, new ScanHistoryLedgerProperties(), root.toRealPath().resolve("reports").toString(),
-                root.toRealPath().resolve("automation").toString());
+        var mapper = new DefaultListableBeanFactory().getBeanProvider(ObjectMapper.class);
+        return new ScanJobStoreConfiguration().sqliteJobStore(mapper, storage,
+                root.toRealPath().resolve("reports").toString(), root.toRealPath().resolve("automation").toString());
     }
 }

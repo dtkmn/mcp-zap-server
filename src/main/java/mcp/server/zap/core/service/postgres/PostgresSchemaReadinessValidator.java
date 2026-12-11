@@ -46,10 +46,7 @@ public class PostgresSchemaReadinessValidator implements InitializingBean {
     @Override
     public void afterPropertiesSet() {
         var jobs = jobProperties.getPostgres();
-        if (usesPostgres(jobProperties.getBackend(), jobs.getUrl())) {
-            if (!(jobStore instanceof PostgresScanJobStore postgres)) {
-                throw new IllegalStateException("Postgres schema validation requires the configured Postgres scan job store");
-            }
+        if (jobStore instanceof PostgresScanJobStore postgres) {
             var jdbc = jdbc(jobs.getUrl(), jobs.getUsername(), jobs.getPassword());
             validateTableAccessible(jdbc, "scan job", postgres.selectMappedColumns(ScanJob.class));
             validateTableAccessible(jdbc, "scan history", postgres.selectMappedColumns(ScanHistoryEntry.class));

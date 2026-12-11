@@ -29,6 +29,7 @@ import org.springframework.data.jdbc.core.JdbcAggregateTemplate;
 import org.springframework.data.jdbc.core.convert.DataAccessStrategy;
 import org.springframework.data.jdbc.core.convert.EntityRowMapper;
 import org.springframework.data.jdbc.core.convert.JdbcConverter;
+import org.springframework.data.jdbc.core.convert.SqlGeneratorSource;
 import org.springframework.data.jdbc.core.dialect.JdbcDialect;
 import org.springframework.data.jdbc.core.dialect.JdbcPostgresDialect;
 import org.springframework.data.jdbc.repository.config.DefaultQueryMappingConfiguration;
@@ -39,6 +40,8 @@ import org.springframework.data.relational.core.mapping.RelationalPersistentEnti
 import org.springframework.data.relational.core.mapping.RelationalPersistentProperty;
 import org.springframework.data.relational.core.query.Criteria;
 import org.springframework.data.relational.core.query.Query;
+import org.springframework.data.relational.core.sql.SelectBuilder;
+import org.springframework.data.relational.core.sql.Table;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -123,6 +126,12 @@ final class SpringScanJobRows {
 
     ScanHistoryStore historyStore(JdbcScanHistoryStore.Connections connections) {
         return new JdbcScanHistoryStore(connections, historyWrites, sqlite, template, historyMapper);
+    }
+
+    SelectBuilder.SelectWhere selectMappedColumns(Class<?> aggregateType) {
+        var mapped = converter.getMappingContext().getRequiredPersistentEntity(aggregateType);
+        var generators = new SqlGeneratorSource(converter, template.getDataAccessStrategy().getDialect());
+        return generators.getSqlGenerator(aggregateType).createSelectBuilder(Table.create(mapped.getTableName()), path -> false);
     }
 
     private String sqliteUpsertSql() {

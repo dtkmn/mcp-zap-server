@@ -1,6 +1,7 @@
 package mcp.server.zap.core.service.jobstore;
 
 import org.springframework.data.jdbc.core.dialect.JdbcPostgresDialect;
+import org.springframework.data.relational.core.sql.SelectBuilder;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -96,6 +97,11 @@ public class PostgresScanJobStore implements ScanJobStore {
     @Override
     public ScanHistoryStore historyStore() {
         return history;
+    }
+
+    /** The readiness check selects the same columns that Spring reads for this aggregate. */
+    public SelectBuilder.SelectWhere selectMappedColumns(Class<?> aggregateType) {
+        return rows.selectMappedColumns(aggregateType);
     }
 
     @Override

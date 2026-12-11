@@ -6,7 +6,7 @@ description: Set up or reconnect local MCP ZAP Server in Codex, Cursor or Claude
 # Set up the local scanner
 
 Help the user reach an authenticated local MCP connection using the existing
-Docker Compose setup. This plugin supplies shared skills and a read-only release
+Docker Compose setup. This plugin supplies shared skills and a release
 checker; installing it does not install Docker, start containers or register MCP
 tools. Explicit user instructions take precedence.
 
@@ -23,8 +23,9 @@ that client's passive-status call; setup prerequisites must not block it.
   establish access to the user's local scanner.
 - For setup or restart, identify the host OS and architecture. Check Bash,
   Docker with a reachable engine, and Compose supporting `--wait` and
-  `--wait-timeout`. Check Git and curl for release verification, HTTPS access to the public GitHub API, OpenSSL when
-  creating new settings, and the bootstrap/doctor utilities documented in the project.
+  `--wait-timeout`. Check Git, OpenSSL when creating new settings, and the
+  documented bootstrap/doctor utilities. Let the release checker handle tag
+  verification. It needs curl and GitHub access only on the first check of a release.
   Java and ZAP run inside containers; no host Java installation is required.
 - If a prerequisite check fails, follow the recovery steps below before
   continuing. Preserve existing installations and the selected Docker context.
@@ -82,17 +83,17 @@ that client's passive-status call; setup prerequisites must not block it.
   into a new user-owned directory:
 
   ```bash
-  git clone --branch v0.18.0 --single-branch https://github.com/dtkmn/mcp-zap-server.git "<new-scanner-directory>"
+  git clone --branch v0.18.1 --single-branch https://github.com/dtkmn/mcp-zap-server.git "<new-scanner-directory>"
   ```
 
   Never overwrite a directory, clone floating `main`, pull, reset or switch an
-  existing checkout. This release uses the `v0.18.0` scanner checkout and
-  `dtkmn/mcp-zap-server:v0.18.0` image. The checker looks up the official tag's
-  commit through the public GitHub API before trusting local setup files. It
-  checks the effective Compose image and any scanner container owned by the
-  selected directory, including a stopped container.
+  existing checkout. This release uses the `v0.18.1` scanner checkout and
+  `dtkmn/mcp-zap-server:v0.18.1` image. After the first successful check, the
+  checker saves the official tag's commit in the user's cache. Later checks
+  verify the checkout and setup files against that commit locally and check the
+  selected Compose image and container, including a stopped container.
 - Before executing checkout setup/readiness/recovery helpers or changing client
-  settings, run the bundled read-only compatibility check with a bounded command
+  settings, run the bundled compatibility check with a bounded command
   deadline. Resolve the checker from this installed skill's plugin directory:
 
   ```bash
@@ -169,7 +170,8 @@ that request. Installing this plugin alone does not authorize execution.
    Let the user choose whether to free the port or use a separately configured
    deployment. Do not edit client settings to work around failed readiness.
 2. Use a private MCP connection to `http://127.0.0.1:7456/mcp` with `X-API-Key`
-   from this checkout's `.env` `MCP_API_KEY`. Read and transform secrets inside a local
+   from this checkout's `.env` `MCP_API_KEY`. The ZAP API is internal to the default
+   Compose stack. Use the registered MCP tools for scanner access. Read and transform secrets inside a local
    operation without printing them. Do not source an existing `.env` as shell
    code. Do not use OAuth login commands; this connection uses an API-key header.
    If a configured deployment differs from the documented API-key setup, use its

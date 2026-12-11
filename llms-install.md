@@ -130,18 +130,19 @@ X-API-Key: $MCP_API_KEY
 
 The `mcp-zap-wrk:/zap/wrk` volume must be mounted into both containers. ZAP writes report artifacts there, and the MCP server reads those same paths back for report and evidence-handoff tools. The MCP container is run as UID/GID `1000:1000` to match the standard `zaproxy/zap-stable` container user, so report directories remain writable by both containers.
 
-Released `v0.17.1` does not implement the current-source launch journal; adding
-a journal volume or environment variable cannot enable that safeguard.
+The pinned `v0.17.1` image predates both the launch journal and SQLite job storage.
 
 For a **current-source deployment**, follow [contributor setup](CONTRIBUTING.md#local-stack)
 and [launch recovery](docs/src/content/docs/operations/scan-queue-retry-policy.md#restart-and-ownership)
-before starting it. In-memory deployments need a persistent, MCP-only journal
-outside report and automation directories, writable by the configured MCP user.
-The source Compose configuration supplies this storage. Custom containers must
-mount it and set `ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY` to a directory within that
-mount. Preserve it across container replacement; do not delete unresolved
-receipts to unblock scans. It does not make in-memory job history durable.
-Postgres deployments use database receipts and require migration V9 instead.
+before starting it. The default single-controller job store uses SQLite. The
+source Compose configuration supplies a persistent MCP-only volume. Custom
+containers must mount writable private storage outside report and automation
+directories and set `ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY` to a directory within
+it. When replacing the old in-memory queue, finish outstanding work and stop
+the old MCP instance before selecting a fresh private volume for SQLite. See
+[Starting fresh with SQLite](docs/src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).
+PostgreSQL deployments use database receipts
+and require migration V9.
 
 The tools support crawling, status checks, findings, snapshots and reports,
 including complete report readback. For migration from older tool settings, use

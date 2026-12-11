@@ -1,20 +1,28 @@
 package mcp.server.zap.core.service;
 
-import java.sql.DriverManager;
-import mcp.server.zap.core.configuration.ScanJobStoreProperties;
+import mcp.server.zap.core.gateway.EngineRuntimeAccess;
 import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
-import org.flywaydb.core.Flyway;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import tools.jackson.databind.ObjectMapper;
 
-/** Runs the same queued scan lifecycle checks against an isolated real PostgreSQL store. */
+/** MCP initializes a fresh PostgreSQL database before the shared queue tests use its job store. */
 @Tag("docker")
 @Testcontainers
+@SpringBootTest
+@ActiveProfiles({"test", "postgres"})
+@DirtiesContext
+// The inherited tests drive their own queue and fake engine against the application's real store.
+@MockitoBean(types = {ScanJobQueueService.class, EngineRuntimeAccess.class})
 class PostgresQueuedScanIntegrationTest extends QueuedScanIntegrationTest {
     @Container
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine")
@@ -23,23 +31,22 @@ class PostgresQueuedScanIntegrationTest extends QueuedScanIntegrationTest {
             .withCreateContainerCmdModifier(command -> command.getHostConfig()
                     .withMemory(256L * 1024 * 1024).withNanoCPUs(1_000_000_000L));
 
-    @BeforeAll
-    static void migrate() {
-        Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
-                .locations("classpath:db/postgresql").load().migrate();
+    @Autowired
+    private PostgresScanJobStore jobStore;
+
+    @DynamicPropertySource
+    static void jobStoreConnection(DynamicPropertyRegistry properties) {
+        properties.add("zap.scan.jobs.store.postgres.url", POSTGRES::getJdbcUrl);
+        properties.add("zap.scan.jobs.store.postgres.username", POSTGRES::getUsername);
+        properties.add("zap.scan.jobs.store.postgres.password", POSTGRES::getPassword);
     }
 
     @Override
     protected ScanJobStore newStore() throws Exception {
-        try (var connection = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        try (var connection = POSTGRES.createConnection("");
              var statement = connection.createStatement()) {
             statement.execute("DELETE FROM scan_jobs");
         }
-        ScanJobStoreProperties.Postgres properties = new ScanJobStoreProperties.Postgres();
-        properties.setUrl(POSTGRES.getJdbcUrl());
-        properties.setUsername(POSTGRES.getUsername());
-        properties.setPassword(POSTGRES.getPassword());
-        properties.setFailFast(true);
-        return new PostgresScanJobStore(properties, new ObjectMapper());
+        return jobStore;
     }
 }

@@ -219,9 +219,6 @@ tasks.register('dockerTest', Test) {
     def zapTestImage = providers.environmentVariable('ZAP_TEST_IMAGE').orElse('')
     inputs.property('zapTestImage', zapTestImage)
     environment 'ZAP_TEST_IMAGE', zapTestImage.get()
-    def applicationJar = tasks.named('bootJar').flatMap { it.archiveFile }
-    inputs.file(applicationJar)
-    systemProperty 'mcp.test.boot-jar', applicationJar.get().asFile.absolutePath
     dependsOn tasks.named('testClasses')
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath

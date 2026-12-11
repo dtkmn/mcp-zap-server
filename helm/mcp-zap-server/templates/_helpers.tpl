@@ -5,39 +5,6 @@ Expand the name of the chart.
 {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
-{{/* Resolve the job backend before choosing private SQLite storage and rollout policy. */}}
-{{- define "mcp-zap-server.scanJobStoreBackend" -}}
-{{- $backend := default "" .Values.mcp.scan.jobs.store.backend | toString | lower | trim -}}
-{{- $explicit := ne $backend "" -}}
-{{- $canonical := "" -}}
-{{- $legacy := "" -}}
-{{- $hasCanonical := false -}}
-{{- $hasLegacy := false -}}
-{{- range .Values.mcp.env -}}
-{{- if or (eq .name "ZAP_SCAN_JOBS_STORE_BACKEND") (eq .name "ZAP_SCAN_QUEUE_STORE_BACKEND") -}}
-{{- if or (hasKey . "valueFrom") (not (hasKey . "value")) -}}
-{{- fail "Scan job backend must be an explicit literal so launch-safety persistence can be selected" -}}
-{{- end -}}
-{{- if eq .name "ZAP_SCAN_JOBS_STORE_BACKEND" -}}
-{{- $canonical = .value | toString | lower | trim -}}{{- $hasCanonical = true -}}
-{{- else -}}
-{{- $legacy = .value | toString | lower | trim -}}{{- $hasLegacy = true -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
-{{- if $hasCanonical -}}{{- $backend = $canonical -}}{{- $explicit = true -}}
-{{- else if $hasLegacy -}}{{- $backend = $legacy -}}{{- $explicit = true -}}
-{{- end -}}
-{{- if and .Values.mcp.envFrom (not $explicit) -}}
-{{- fail "Set mcp.scan.jobs.store.backend explicitly when envFrom is used; hidden backend selection cannot safely choose job storage" -}}
-{{- end -}}
-{{- if not $explicit -}}{{- $backend = "sqlite" -}}{{- end -}}
-{{- if not (has $backend (list "sqlite" "postgres")) -}}
-{{- fail "Scan job backend must be sqlite or postgres. When switching from in-memory, select sqlite and a fresh private volume." -}}
-{{- end -}}
-{{- $backend -}}
-{{- end }}
-
 {{/*
 Create a default fully qualified app name.
 */}}
@@ -272,9 +239,9 @@ true
 {{- end -}}
 {{- end }}
 
-{{- define "mcp-zap-server.isScanJobBackendProperty" -}}
+{{- define "mcp-zap-server.isDatabaseSelectionProperty" -}}
 {{- $name := regexReplaceAll "[^a-z0-9]" (lower .) "" -}}
-{{- if has $name (list "zapscanjobsstorebackend" "zapscanqueuestorebackend") -}}true{{- end -}}
+{{- if or (has $name (list "zapscanjobsstorebackend" "zapscanqueuestorebackend")) (regexMatch "^springprofiles(active|default|include|group)" $name) -}}true{{- end -}}
 {{- end }}
 
 {{- define "mcp-zap-server.isLaunchSafetyProperty" -}}
@@ -290,8 +257,8 @@ Other JSON configuration, including bootstrap authentication profiles, remains s
 {{- range $key, $value := .values -}}
 {{- $property := printf "%s%s" $.prefix $key -}}
 {{- $normalized := regexReplaceAll "[^a-z0-9]" (lower $property) "" -}}
-{{- if or (eq (include "mcp-zap-server.isScanJobBackendProperty" $property) "true") (eq (include "mcp-zap-server.isLaunchSafetyProperty" $property) "true") -}}
-{{- fail (printf "SPRING_APPLICATION_JSON must not override launch ownership property %s; use mcp.scan.jobs.store.backend or mcp.launchSafety" $property) -}}
+{{- if or (eq (include "mcp-zap-server.isDatabaseSelectionProperty" $property) "true") (eq (include "mcp-zap-server.isLaunchSafetyProperty" $property) "true") -}}
+{{- fail (printf "SPRING_APPLICATION_JSON must not override launch ownership property %s; use mcp.profiles or mcp.launchSafety" $property) -}}
 {{- end -}}
 {{- if eq (include "mcp-zap-server.isSecurityProperty" $property) "true" -}}
 {{- fail (printf "SPRING_APPLICATION_JSON must not override %s; configure chart-owned security through mcp.security" $property) -}}
@@ -312,6 +279,20 @@ Other JSON configuration, including bootstrap authentication profiles, remains s
 Validate security-sensitive Helm values before rendering resources.
 */}}
 {{- define "mcp-zap-server.validate" -}}
+{{- if hasKey (dig "jobs" "store" (dict) .Values.mcp.scan) "backend" -}}
+{{- fail "mcp.scan.jobs.store.backend was removed; use mcp.profiles: [postgres] for PostgreSQL or [] for SQLite" -}}
+{{- end -}}
+{{- if not (kindIs "slice" .Values.mcp.profiles) -}}
+{{- fail "mcp.profiles must be a list of Spring profile names, e.g. [prod, postgres]" -}}
+{{- end -}}
+{{- range .Values.mcp.profiles -}}
+{{- if or (not (kindIs "string" .)) (not (regexMatch `^[\p{L}\p{Nd}]([-_.+@\p{L}\p{Nd}]*[\p{L}\p{Nd}])?$` .)) -}}
+{{- fail "Each mcp.profiles entry must be one Spring profile name, e.g. [prod, postgres]" -}}
+{{- end -}}
+{{- end -}}
+{{- if and (has "sqlite" .Values.mcp.profiles) (has "postgres" .Values.mcp.profiles) -}}
+{{- fail "Choose only one database profile in mcp.profiles: sqlite or postgres" -}}
+{{- end -}}
 {{- $securityMode := lower (default "api-key" .Values.mcp.security.mode) -}}
 {{- $mcpSecurityEnabled := .Values.mcp.security.enabled -}}
 {{- $zapSecretName := trimAll " " (default "" .Values.zap.config.existingSecret.name) -}}
@@ -434,8 +415,8 @@ Validate security-sensitive Helm values before rendering resources.
 {{- if eq (include "mcp-zap-server.isLaunchSafetyProperty" .name) "true" -}}
 {{- fail (printf "mcp.env must not override chart-owned launch safety variable %s; use mcp.launchSafety" .name) -}}
 {{- end -}}
-{{- if and (eq (include "mcp-zap-server.isScanJobBackendProperty" .name) "true") (not (has .name (list "ZAP_SCAN_JOBS_STORE_BACKEND" "ZAP_SCAN_QUEUE_STORE_BACKEND"))) -}}
-{{- fail "Use the canonical or legacy literal backend environment variable, or mcp.scan.jobs.store.backend" -}}
+{{- if eq (include "mcp-zap-server.isDatabaseSelectionProperty" .name) "true" -}}
+{{- fail (printf "Remove %s from mcp.env and set mcp.profiles so the MCP pod and its storage use the same database" .name) -}}
 {{- end -}}
 {{- if eq (include "mcp-zap-server.isSecurityProperty" .name) "true" -}}
 {{- fail (printf "mcp.env must not override chart-owned security variable %s; use mcp.security" .name) -}}
@@ -463,8 +444,8 @@ Validate security-sensitive Helm values before rendering resources.
 {{- range regexFindAll "-D[^=[:space:]]+" .value -1 -}}
 {{- $property := trimPrefix "-D" . -}}
 {{- $normalized := regexReplaceAll "[^a-z0-9]" (lower $property) "" -}}
-{{- if or (eq (include "mcp-zap-server.isScanJobBackendProperty" $property) "true") (eq (include "mcp-zap-server.isLaunchSafetyProperty" $property) "true") -}}
-{{- fail (printf "JVM options must not override launch ownership property %s; use mcp.scan.jobs.store.backend or mcp.launchSafety" $property) -}}
+{{- if or (eq (include "mcp-zap-server.isDatabaseSelectionProperty" $property) "true") (eq (include "mcp-zap-server.isLaunchSafetyProperty" $property) "true") -}}
+{{- fail (printf "JVM options must not override launch ownership property %s; use mcp.profiles or mcp.launchSafety" $property) -}}
 {{- end -}}
 {{- if or (eq (include "mcp-zap-server.isSecurityProperty" $property) "true") (eq $normalized "springapplicationjson") -}}
 {{- fail (printf "JVM options must not override chart-owned security property %s; use mcp.security or validated SPRING_APPLICATION_JSON" $property) -}}

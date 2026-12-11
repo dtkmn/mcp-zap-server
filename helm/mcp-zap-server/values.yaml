@@ -110,6 +110,8 @@ zap:
 # MCP Server Configuration
 mcp:
   enabled: true
+  # Include postgres for shared job storage. Other profiles can be combined, e.g. [prod, postgres].
+  profiles: []
   replicaCount: 1  # Streamable MCP sessions are in-memory; scale only with explicit affinity.
   
   image:
@@ -225,10 +227,6 @@ mcp:
   
   # Scan Configuration
   scan:
-    jobs:
-      store:
-        # Empty selects SQLite. Set explicitly when envFrom could contain backend selection.
-        backend: ""
     limits:
       maxActiveScanDurationInMins: 30
       maxSpiderScanDurationInMins: 15

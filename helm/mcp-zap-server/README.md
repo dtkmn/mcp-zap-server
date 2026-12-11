@@ -38,8 +38,7 @@ submitting Client Spider jobs and use a 60000 ms ZAP API read timeout for browse
 login; see the [0.13.0 upgrade notes](../../docs/releases/RELEASE_NOTES_0.13.0.md).
 
 Upgrading from `v0.11.1` requires V7/V8
-migrations for PostgreSQL scan-job storage. Migration execution is disabled by
-default. See the [0.12.0 upgrade notes](../../docs/releases/RELEASE_NOTES_0.12.0.md)
+migrations for PostgreSQL scan-job storage. See the [0.12.0 upgrade notes](../../docs/releases/RELEASE_NOTES_0.12.0.md)
 for migration, findings snapshot, and timeout changes.
 Current receipt-aware workers also require V9; follow the
 [launch-ownership upgrade procedure](#preserve-launch-ownership-before-replacing-controllers)
@@ -250,7 +249,7 @@ helm install mcp-zap ./helm/mcp-zap-server \
 | `zap.persistence.size` | Size of chart-managed persistent volume | `10Gi` |
 | `zap.persistence.existingClaim` | Reuse an existing workspace PVC | `""` |
 | `zap.persistence.storageClass` | Workspace StorageClass; empty uses the cluster default | `""` |
-| `mcp.scan.jobs.store.backend` | Job backend (`sqlite` or `postgres`), required when using `mcp.envFrom` | `""` (SQLite) |
+| `mcp.profiles` | Active Spring profiles for MCP. Include `postgres` to use PostgreSQL for jobs and history. | `[]` (SQLite) |
 | `mcp.launchSafety.persistence.existingClaim` | Use an independently provisioned MCP-only PVC for the SQLite job database | `""` |
 | `mcp.launchSafety.persistence.storageClass` | SQLite StorageClass (empty uses the cluster default) | `""` |
 | `mcp.launchSafety.persistence.size` | Size of the chart-managed SQLite PVC | `64Mi` |
@@ -330,15 +329,21 @@ runtime installation. DNS-only egress does not permit downloads or scanning.
 | `sqlite` (default) | One private SQLite database on the MCP-only PVC | One controller. The chart uses `Recreate`, briefly interrupting service during replacement. |
 | `postgres` | Shared PostgreSQL job database with migrations through V9 | Supports multiple controllers. The chart omits the SQLite PVC. |
 
-Set `mcp.scan.jobs.store.backend` explicitly when using `mcp.envFrom`. SQLite
-and PostgreSQL maintain separate queues.
+Set `mcp.profiles: [prod, postgres]` to activate both profiles. The chart uses
+this list to choose storage and the rollout strategy, and passes the profiles
+to MCP as a startup argument. With an empty list, the pod uses `default,sqlite`.
+With `[prod]`, it uses `prod,sqlite`. An imported profile group that activates
+both `sqlite` and `postgres` makes MCP stop before opening a database.
+On upgrade, move any `mcp.scan.jobs.store.backend` or job backend environment
+setting into this list. Keep profile settings out of imported Secrets, ConfigMaps
+and JVM options. SQLite and PostgreSQL maintain separate queues.
 
 **Replacing the in-memory queue is a breaking change.** Pause submissions and
 finish or stop outstanding work on the old installation. Confirm the outcome
 of any uncertain launch before stopping all old controllers. Preserve the old
 MCP-only claim and the existing ZAP workspace claim. If Helm manages the old
 queue claim, verify its retention before changing the release. Provision a
-fresh private PVC for SQLite and set `mcp.scan.jobs.store.backend=sqlite`. Set
+fresh private PVC for SQLite. Set
 `mcp.launchSafety.persistence.existingClaim` to the new claim's name.
 The new queue starts empty. Use that same PVC on every subsequent SQLite
 restart and upgrade.
@@ -800,13 +805,14 @@ changing the claim or its ownership**.
 ### Database migrations and upgrade commands
 
 Postgres scan jobs require migration V9 (`launch_attempt_json`) in addition to
-all earlier migrations. Migration execution is disabled by default: configure
-and enable `migrations.enabled` or apply the bundled SQL through your existing
-migration process before starting receipt-aware workers. Preserve the database
-and stop pre-receipt controllers as described above; a Helm hook does not stop
-old application pods by itself.
+all earlier migrations. MCP applies pending migrations on startup when the job
+store uses PostgreSQL. Set `migrations.enabled=true` to run migrations in the
+Helm Job instead. The chart then sets `SPRING_FLYWAY_ENABLED=false` on the MCP
+pods. If you apply the SQL outside the chart, leave the Job disabled and set
+`SPRING_FLYWAY_ENABLED=false` in `mcp.env`. Preserve the database and stop
+pre-receipt controllers as described above before upgrading.
 
-When migrations are enabled, Helm creates the SQL ConfigMap as a weight -10
+When the Helm migration Job is enabled, Helm creates the SQL ConfigMap as a weight -10
 pre-install/pre-upgrade hook, then runs Flyway at weight 0. The SQL remains mounted
 until the Job finishes and is refreshed before the next migration. Provision the
 database credential Secret before installation; hook pods do not use the chart's

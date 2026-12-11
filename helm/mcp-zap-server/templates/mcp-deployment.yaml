@@ -1,6 +1,9 @@
 {{- if .Values.mcp.enabled }}
-{{- $jobStoreBackend := include "mcp-zap-server.scanJobStoreBackend" . }}
-{{- $localStore := ne $jobStoreBackend "postgres" }}
+{{- $profiles := default (list "default") .Values.mcp.profiles }}
+{{- $localStore := not (has "postgres" $profiles) }}
+{{- if and $localStore (not (has "sqlite" $profiles)) }}
+{{- $profiles = append $profiles "sqlite" }}
+{{- end }}
 {{- $maximumControllers := int .Values.mcp.replicaCount }}
 {{- if .Values.mcp.autoscaling.enabled }}{{- $maximumControllers = int .Values.mcp.autoscaling.maxReplicas }}{{- end }}
 {{- if and $localStore (gt $maximumControllers 1) }}
@@ -75,6 +78,11 @@ spec:
           {{- toYaml .Values.securityContext | nindent 12 }}
         image: "{{ .Values.mcp.image.repository }}:{{ default .Chart.AppVersion .Values.mcp.image.tag }}"
         imagePullPolicy: {{ .Values.mcp.image.pullPolicy }}
+        args:
+        - {{ printf "--spring.profiles.active=%s" (join "," $profiles) | quote }}
+        {{- if .Values.migrations.enabled }}
+        - "--spring.flyway.enabled=$(SPRING_FLYWAY_ENABLED)"
+        {{- end }}
         ports:
         - name: http
           containerPort: {{ .Values.mcp.service.targetPort }}
@@ -84,8 +92,6 @@ spec:
           value: "{{ .Values.mcp.service.targetPort }}"
         - name: ZAP_API_URL
           value: "{{ default (printf "%s-zap" (include "mcp-zap-server.fullname" .)) .Values.mcp.zapClient.url }}"
-        - name: ZAP_SCAN_JOBS_STORE_BACKEND
-          value: {{ $jobStoreBackend | quote }}
         {{- if $localStore }}
         - name: ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY
           value: /var/lib/mcp-zap/scan-launch-safety/receipts
@@ -203,8 +209,12 @@ spec:
           value: "{{ .Values.mcp.scan.url.whitelist }}"
         - name: ZAP_URL_BLACKLIST
           value: "{{ .Values.mcp.scan.url.blacklist }}"
+        {{- if .Values.migrations.enabled }}
+        - name: SPRING_FLYWAY_ENABLED
+          value: "false"
+        {{- end }}
         {{- range .Values.mcp.env }}
-        {{- if not (has .name (list "ZAP_SCAN_JOBS_STORE_BACKEND" "ZAP_SCAN_QUEUE_STORE_BACKEND")) }}
+        {{- if not (and $.Values.migrations.enabled (eq .name "SPRING_FLYWAY_ENABLED")) }}
         {{- toYaml (list .) | nindent 8 }}
         {{- end }}
         {{- end }}

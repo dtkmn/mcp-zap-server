@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** Spring profiles select the job database. SQLite is the default. For PostgreSQL, add `postgres` to `SPRING_PROFILES_ACTIVE` (for example, `prod,postgres`) or to Helm’s `mcp.profiles` list. Remove `ZAP_SCAN_JOBS_STORE_BACKEND`, its legacy alias `ZAP_SCAN_QUEUE_STORE_BACKEND`, or the old Helm setting `mcp.scan.jobs.store.backend` when upgrading. Keep the existing PostgreSQL connection settings.
+- Selecting PostgreSQL for scan jobs now runs pending migrations during MCP startup. If another process manages the schema, replace `DB_MIGRATIONS_ENABLED=false` with `SPRING_FLYWAY_ENABLED=false` before upgrading. Helm sets the override automatically when its migration job is enabled.
+- If you configured a separate migration connection, rename `DB_MIGRATIONS_POSTGRES_URL` to `SPRING_FLYWAY_URL`, `DB_MIGRATIONS_POSTGRES_USERNAME` to `SPRING_FLYWAY_USER`, and `DB_MIGRATIONS_POSTGRES_PASSWORD` to `SPRING_FLYWAY_PASSWORD`. Omit all three to use the job store connection.
 - PostgreSQL Flyway scripts moved to `classpath:db/postgresql`. If you override Flyway's migration location, point it to the new path. Existing migration versions and checksums are unchanged.
 - **Breaking:** SQLite replaces the `in-memory` scan queue. Finish outstanding work on the old installation and start SQLite with fresh private storage. Old jobs and launch receipts do not transfer. [Upgrade instructions](docs/src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).
 - **Breaking:** Scan history uses the job database on SQLite and PostgreSQL. A failed history write returns an error. If you used a separate history database, copy the entries you need before switching. [History upgrade instructions](docs/src/content/docs/operations/scan-history-ledger.md#upgrading-from-a-separate-history-database).

@@ -10,8 +10,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.time.Instant;
 import mcp.gateway.core.tool.McpToolRegistry;
 import mcp.server.zap.RetiredExpertTools;
+import mcp.server.zap.core.model.ScanJob;
+import mcp.server.zap.core.model.ScanJobStatus;
+import mcp.server.zap.core.model.ScanJobType;
+import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.gateway.EngineScanExecution;
 import mcp.server.zap.core.gateway.EngineAjaxSpiderExecution;
 import mcp.server.zap.core.gateway.EngineFindingAccess;
@@ -66,7 +72,8 @@ import static org.assertj.core.api.Assertions.assertThat;
                 "mcp.server.auth.apiKeys[5].clientId=reconcile-client",
                 "mcp.server.auth.apiKeys[5].key=reconcile-api-key",
                 "mcp.server.auth.apiKeys[5].scopes[0]=mcp:tools:list",
-                "mcp.server.auth.apiKeys[5].scopes[1]=zap:scan:queue:reconcile"
+                "mcp.server.auth.apiKeys[5].scopes[1]=zap:scan:queue:reconcile",
+                "zap.scan.jobs.launch-safety.tracking-lost-operator-client-ids[0]=reconcile-client"
         }
 )
 @ActiveProfiles("test")
@@ -84,6 +91,7 @@ class McpToolAuthorizationJwtIntegrationTest {
     @Autowired
     private ToolCallbackProvider toolCallbackProvider;
 
+    @Autowired private ScanJobStore scanJobStore;
     @Autowired private ToolAuthorizationProperties authorizationProperties;
     @Autowired private AbuseProtectionProperties protectionProperties;
     @MockitoBean private EngineScanExecution scanExecution;
@@ -295,31 +303,23 @@ class McpToolAuthorizationJwtIntegrationTest {
         verifyNoInteractions(scanExecution, ajaxExecution);
     }
 
-    @ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"reconcile-api-key", "wildcard-api-key"})
-    void unconfiguredRecoveryToolsStayUnknownDespiteExactOrWildcardScopes(String key) throws Exception {
-        String token = issueAccessToken(key);
+    @Test
+    void approvedJwtOperatorCanConfirmItsWorkspaceTrackingLostJob() throws Exception {
+        ScanJob held = new ScanJob("job-" + UUID.randomUUID(), ScanJobType.ACTIVE_SCAN, Map.of(), Instant.now(),
+                3, "reconcile-client", null);
+        held.beginLaunch(new ScanJob.LaunchAttempt("attempt-7", "controller", Instant.now(), 0));
+        held.markRunning("7");
+        held.updateProgress(42);
+        held.markTrackingLost();
+        scanJobStore.upsertAll(List.of(held));
+        String token = issueAccessToken("reconcile-api-key");
         String session = initializeSession(token);
-        clearInvocations(scanExecution, ajaxExecution, findingAccess);
-        JsonNode expected = OBJECT_MAPPER.valueToTree(Map.of("jsonrpc", "2.0", "id", "optional-recovery",
-                "error", Map.of("code", -32602, "message", "Unknown tool")));
-        for (ToolAuthorizationProperties.Mode mode : ToolAuthorizationProperties.Mode.values()) {
-            authorizationProperties.setMode(mode);
-            for (boolean protection : new boolean[]{false, true}) {
-                protectionProperties.setEnabled(protection);
-                for (String tool : List.of("zap_scan_job_reconcile", "zap_scan_job_reconciliation_status")) {
-                    String request = OBJECT_MAPPER.writeValueAsString(Map.of("jsonrpc", "2.0", "id", "optional-recovery",
-                            "method", "tools/call", "params", Map.of("name", tool, "arguments", Map.of())));
-                    EntityExchangeResult<String> response = client().post().uri("/mcp")
-                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token).header("Mcp-Session-Id", session)
-                            .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE + "," + MediaType.TEXT_EVENT_STREAM_VALUE)
-                            .contentType(MediaType.APPLICATION_JSON).bodyValue(request).exchange()
-                            .expectStatus().isOk().expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_JSON)
-                            .expectBody(String.class).returnResult();
-                    assertThat(OBJECT_MAPPER.readTree(response.getResponseBody())).isEqualTo(expected);
-                }
-            }
-        }
+
+        String result = successfulToolText(token, session, "zap_scan_job_reconcile", Map.of(
+                "jobId", held.getId(), "launchAttemptId", "attempt-7", "expectedResolutionVersion", 0,
+                "reason", "Verified the original engine has stopped."));
+        assertThat(result).contains("Status: CANCELLED", "Confirmed stopped by: reconcile-client");
+        assertThat(scanJobStore.load(held.getId()).orElseThrow().getStatus()).isEqualTo(ScanJobStatus.CANCELLED);
         verifyNoInteractions(scanExecution, ajaxExecution, findingAccess);
     }
 
@@ -365,8 +365,9 @@ class McpToolAuthorizationJwtIntegrationTest {
         for (JsonNode tool : OBJECT_MAPPER.readTree(json).path("result").path("tools")) {
             advertisedNames.add(tool.path("name").asString());
         }
-        assertThat(advertisedNames).hasSize(28).contains("zap_passive_scan_status", "zap_findings_snapshot", "zap_findings_diff")
-                .doesNotContain("zap_scan_job_reconcile", "zap_scan_job_reconciliation_status")
+        assertThat(advertisedNames).hasSize(29).contains("zap_passive_scan_status", "zap_findings_snapshot",
+                        "zap_findings_diff", "zap_scan_job_reconcile")
+                .doesNotContain("zap_scan_job_reconciliation_status")
                 .doesNotContainAnyElementsOf(RetiredExpertTools.NAMES)
                 .containsExactlyInAnyOrderElementsOf(mcpActiveToolRegistry.names());
         assertThat(mcpActiveToolRegistry.names()).containsExactlyInAnyOrderElementsOf(
@@ -422,9 +423,14 @@ class McpToolAuthorizationJwtIntegrationTest {
     }
 
     private JsonNode readReportPage(String token, String sessionId, Map<String, Object> arguments) throws Exception {
+        return OBJECT_MAPPER.readTree(successfulToolText(token, sessionId, "zap_report_read_chunk", arguments));
+    }
+
+    private String successfulToolText(String token, String sessionId, String tool, Map<String, Object> arguments)
+            throws Exception {
         String request = OBJECT_MAPPER.writeValueAsString(Map.of(
                 "jsonrpc", "2.0", "method", "tools/call", "id", 2,
-                "params", Map.of("name", "zap_report_read_chunk", "arguments", arguments)));
+                "params", Map.of("name", tool, "arguments", arguments)));
         String body = client().post().uri("/mcp")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .header("Mcp-Session-Id", sessionId)
@@ -437,6 +443,6 @@ class McpToolAuthorizationJwtIntegrationTest {
                 .map(line -> line.substring(5).stripLeading()).findFirst().orElse(body);
         JsonNode result = OBJECT_MAPPER.readTree(json).path("result");
         assertThat(result.path("isError").asBoolean()).isFalse();
-        return OBJECT_MAPPER.readTree(result.path("content").get(0).path("text").asString());
+        return result.path("content").get(0).path("text").asString();
     }
 }

@@ -275,9 +275,9 @@ checkout:
 cp helm/mcp-zap-server/values-aws.yaml "$MCP_EKS_OPERATOR_DIR/values.yaml"
 ```
 
-Edit that file before installing. This single-controller example uses in-memory
+Edit that file before installing. This single-controller example uses SQLite
 jobs, so select `mcp-zap-gp3-retain` for **both** the workspace and the separate
-MCP-only launch journal:
+MCP-only SQLite job database:
 
 ```yaml
 zap:
@@ -287,7 +287,7 @@ mcp:
   scan:
     jobs:
       store:
-        backend: in-memory
+        backend: sqlite
   launchSafety:
     persistence:
       storageClass: mcp-zap-gp3-retain
@@ -295,14 +295,15 @@ mcp:
 
 Merge these fields into the copied values file; preserve its other settings.
 The StorageClass created above is not marked as the cluster default. Setting
-only the workspace class leaves the journal dependent on a separate default,
+only the workspace class leaves the database dependent on a separate default,
 which may be absent or use different retention settings. The two claims may
-use this same class but must remain separate; do not share the journal with ZAP.
-For an existing installation, preserve its backend and actual claims instead of
-creating empty replacements. Follow the [storage and upgrade instructions](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#scan-launch-safety-storage)
+use this same class but must remain separate; do not share the database with ZAP.
+For an existing SQLite installation, preserve its actual claims. When replacing
+an in-memory queue, drain the old installation, keep its PVC and provision a
+fresh private SQLite PVC. Follow the [storage and upgrade instructions](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#scan-launch-safety-storage)
 for `existingClaim` reuse or Postgres/V9 requirements.
 
-Keep one MCP replica, one ZAP engine and both services on `ClusterIP`. In-memory
+Keep one MCP replica, one ZAP engine and both services on `ClusterIP`. SQLite
 jobs use `Recreate` rollouts with a brief MCP interruption. Preserve the chart's
 shared RWO workspace placement, verify both claims bind and mount, and leave
 worker capacity for system pods. Infrastructure creation does not prove scan capacity.
@@ -352,9 +353,8 @@ load balancers you created. Uninstall the application and remove its ingress or
 LoadBalancer services before deleting the cluster; allow their controllers to
 finish cleanup. AWS documents the [cluster deletion order](https://docs.aws.amazon.com/eks/latest/userguide/delete-cluster.html).
 
-The chart retains the workspace and in-memory launch-journal PVCs by default;
-verify both claims' retention before uninstalling. Preserve any job database and
-launch journal needed for reinstallation or unresolved scans, separately from
+The chart retains the workspace and SQLite job database PVCs by default;
+verify both claims' retention before uninstalling. Preserve the job database and any legacy launch journal separately from
 exported reports. Follow the [uninstall and reinstall guidance](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#uninstalling);
 do not replace a journal or database with empty state to bypass a hold.
 This StorageClass retains the underlying PV/EBS volume even after a PVC is

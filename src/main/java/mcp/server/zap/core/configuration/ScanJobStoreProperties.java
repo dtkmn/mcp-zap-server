@@ -9,19 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "zap.scan.jobs.store")
 public class ScanJobStoreProperties {
 
-    public static final String SQLITE = "sqlite";
-
-    private String backend = SQLITE;
-
     private final Postgres postgres = new Postgres();
-
-    public static boolean isSqlite(String backend) {
-        return SQLITE.equalsIgnoreCase(backend);
-    }
-
-    public static boolean isPostgres(String backend) {
-        return backend != null && "postgres".equalsIgnoreCase(backend.trim());
-    }
 
     @Getter
     @Setter

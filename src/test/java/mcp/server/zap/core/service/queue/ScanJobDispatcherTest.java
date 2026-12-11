@@ -1,24 +1,26 @@
 package mcp.server.zap.core.service.queue;
 
-import java.nio.file.Path;
-import java.time.Duration;
+import java.net.SocketTimeoutException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import mcp.server.zap.core.configuration.ScanLaunchSafetyProperties;
+
+import mcp.server.zap.core.exception.ZapApiException;
 import mcp.server.zap.core.gateway.EngineBusyException;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
+import mcp.server.zap.core.gateway.ScanTrackingLostException;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
-import mcp.server.zap.core.service.jobstore.InMemoryScanJobStore;
+import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.zaproxy.clientapi.core.ClientApiException;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -29,48 +31,58 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class ScanJobDispatcherTest {
-    @TempDir Path temporary;
-    private final InMemoryScanJobStore store = new InMemoryScanJobStore();
+    private final SqliteScanJobStore store = SqliteScanJobStore.inMemory();
     private ScanJobRuntimeExecutor runtimeExecutor;
     private ScanJobLaunchSafety safety;
     private ScanJobDispatcher dispatcher;
+    private ScanJobClaimManager claims;
+    private ScanJobResultApplier applier;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         runtimeExecutor = mock(ScanJobRuntimeExecutor.class);
-        var properties = new ScanLaunchSafetyProperties();
-        Path root = temporary.toRealPath();
-        properties.setJournalDirectory(root.resolve("journal").toString());
-        safety = new ScanJobLaunchSafety(store, properties, root.resolve("reports").toString(), root.resolve("af").toString());
+        safety = new ScanJobLaunchSafety(store);
         safety.configureWorker("worker", 30_000);
         safety.recover();
-        dispatcher = configured(Duration.ofSeconds(1));
+        dispatcher = new ScanJobDispatcher(runtimeExecutor, Executors.newFixedThreadPool(2));
+        dispatcher.setLaunchSafety(safety);
+        claims = new ScanJobClaimManager(store, "worker", ScanJobClaimMetrics.noop());
+        var retry = new ScanJobRetryPolicy(3, 0, 0, 1);
+        applier = new ScanJobResultApplier(store, "worker", claims, retry, retry);
+        applier.setLaunchSafety(safety);
     }
 
     @AfterEach
-    void tearDown() throws Exception {
+    void tearDown() {
         dispatcher.close();
         safety.close();
+        store.close();
     }
 
-    private ScanJobDispatcher configured(Duration timeout) {
-        var value = new ScanJobDispatcher(runtimeExecutor, Executors.newFixedThreadPool(2), timeout);
-        value.setLaunchSafety(safety);
-        return value;
+    private Map<String, CompletableFuture<Void>> dispatch(ScanJobWorkPlan plan) {
+        return dispatcher.dispatch(plan, applier, Instant.now().plusSeconds(30));
     }
 
-    private ScanJobStartTarget target(ScanJobType type) {
+    private ScanJobWorkPlan claimWork(int activeLimit) {
         Instant now = Instant.now();
-        ScanJob job = new ScanJob("job", type, Map.of("targetUrl", "https://example.com"), now, 3);
-        job.claim("worker", now, now.plusSeconds(30));
-        store.upsertAll(List.of(job));
-        return new ScanJobStartTarget(job.getId(), type, job.getParameters(), ScanJobClaimToken.from(job));
+        return claims.claimWork(store.listUnfinished(), activeLimit, 1, now, now.plusSeconds(30));
+    }
+
+    private ScanJob job(String id, ScanJobType type) {
+        return new ScanJob(id, type, Map.of("targetUrl", "https://example.com"), Instant.now(), 3);
+    }
+
+    private ScanJob runningScan(String scanId, int progress) {
+        ScanJob job = job("job-" + scanId, ScanJobType.ACTIVE_SCAN);
+        job.markRunning(scanId);
+        job.updateProgress(progress);
+        return job;
     }
 
     @Test
     void unconfiguredDispatchAndStopFailBeforeAnyRuntimeCall() {
         try (var missing = new ScanJobDispatcher(runtimeExecutor, Executors.newSingleThreadExecutor())) {
-            assertThrows(NullPointerException.class, () -> missing.dispatch(new ScanJobWorkPlan(List.of(), List.of())));
+            assertThrows(NullPointerException.class, () -> missing.dispatch(new ScanJobWorkPlan(List.of(), List.of()), applier, Instant.now()));
             assertThrows(NullPointerException.class, () -> missing.executeStopRequest(new ScanJobStopRequest(ScanJobType.ACTIVE_SCAN, "id")));
             verifyNoInteractions(runtimeExecutor);
         }
@@ -78,101 +90,165 @@ class ScanJobDispatcherTest {
 
     @ParameterizedTest
     @EnumSource(ScanJobType.class)
-    void everyStartUsesItsGuardAndSavesReceiptBeforeReturning(ScanJobType type) {
-        var target = target(type);
-        when(runtimeExecutor.startScan(eq(target), any(NativeScanLaunch.class))).thenAnswer(startReplies("native-1"));
-        var poll = new ScanJobPollTarget("other-running", ScanJobType.ACTIVE_SCAN, "active-1", new ScanJobClaimToken("worker", "fence"));
-        when(runtimeExecutor.readProgress(ScanJobType.ACTIVE_SCAN, "active-1")).thenReturn(42);
-        var result = dispatcher.dispatch(new ScanJobWorkPlan(List.of(poll), List.of(target)));
-        assertEquals(List.of(ScanJobPollResult.success(poll, 42)), result.pollResults());
-        assertEquals(List.of(ScanJobStartResult.success(target, "native-1")), result.startResults());
-        ScanJob saved = store.load("job").orElseThrow();
-        assertEquals(ScanJobStatus.RUNNING, saved.getStatus());
-        assertEquals("native-1", saved.getZapScanId());
-        assertNotNull(saved.getLaunchAttempt());
-        assertEquals(1, saved.getAttempts());
-        verify(runtimeExecutor).startScan(eq(target), any(NativeScanLaunch.class));
-    }
-
-    @Test
-    void distinguishesPreEffectBusyAndPreparationFailureFromPossibleExecution() {
-        var target = target(ScanJobType.SPIDER_SCAN);
-        when(runtimeExecutor.startScan(eq(target), any(NativeScanLaunch.class)))
-                .thenThrow(new EngineBusyException("Engine busy", null))
-                .thenThrow(new IllegalArgumentException("preparation failed"));
-        var busy = dispatcher.dispatch(new ScanJobWorkPlan(List.of(), List.of(target)));
-        assertEquals(List.of(ScanJobStartResult.busy(target, "Engine busy")), busy.startResults());
-        assertEquals(ScanJobStatus.QUEUED, store.load("job").orElseThrow().getStatus());
-        var failed = dispatcher.dispatch(new ScanJobWorkPlan(List.of(), List.of(target)));
-        assertTrue(failed.startResults().getFirst().error().contains("preparation failed"));
-        assertEquals(ScanJobStatus.QUEUED, store.load("job").orElseThrow().getStatus());
-        assertNull(store.load("job").orElseThrow().getLaunchAttempt());
-    }
-
-    @Test
-    void runtimePollErrorDoesNotObscureSuccessfulStart() {
-        var target = target(ScanJobType.SPIDER_SCAN);
-        when(runtimeExecutor.startScan(eq(target), any(NativeScanLaunch.class))).thenAnswer(startReplies("native-1"));
-        var poll = new ScanJobPollTarget("other", ScanJobType.ACTIVE_SCAN, "active-1", new ScanJobClaimToken("worker", "fence"));
-        when(runtimeExecutor.readProgress(ScanJobType.ACTIVE_SCAN, "active-1")).thenThrow(new IllegalStateException("status boom"));
-        var result = dispatcher.dispatch(new ScanJobWorkPlan(List.of(poll), List.of(target)));
-        assertTrue(result.pollResults().getFirst().error().contains("status boom"));
-        assertTrue(result.startResults().getFirst().success());
-    }
-
-    @Test
-    void timedOutPollDoesNotBlockStartReceipt() {
-        dispatcher.close();
-        dispatcher = configured(Duration.ofMillis(100));
-        var target = target(ScanJobType.SPIDER_SCAN);
-        when(runtimeExecutor.startScan(eq(target), any(NativeScanLaunch.class))).thenAnswer(startReplies("native-1"));
-        var poll = new ScanJobPollTarget("other", ScanJobType.ACTIVE_SCAN, "active-1", new ScanJobClaimToken("worker", "fence"));
-        when(runtimeExecutor.readProgress(ScanJobType.ACTIVE_SCAN, "active-1")).thenAnswer(invocation -> {
-            Thread.sleep(10_000);
-            return 0;
-        });
-        var result = dispatcher.dispatch(new ScanJobWorkPlan(List.of(poll), List.of(target)));
-        assertTrue(result.pollResults().getFirst().error().contains("dispatch timed out"));
-        assertTrue(result.startResults().getFirst().success());
-        assertEquals(ScanJobStatus.RUNNING, store.load("job").orElseThrow().getStatus());
-    }
-
-    @ParameterizedTest
-    @EnumSource(ScanJobType.class)
-    void lateReceiptAdoptsSameHeldAttemptWithoutSendingCleanupStop(ScanJobType type) throws Exception {
-        dispatcher.close();
-        dispatcher = configured(Duration.ofMillis(100));
-        var target = target(type);
-        CountDownLatch entered = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        CountDownLatch returned = new CountDownLatch(1);
+    void startSavesTheIntentThenAdoptsTheReceiptOnTheSameAttempt(ScanJobType type) throws Exception {
+        store.admitQueuedJob(job("job", type));
+        ScanJobWorkPlan plan = claimWork(1);
+        ScanJobStartTarget target = plan.startTargets().getFirst();
+        var intentCommitted = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
         when(runtimeExecutor.startScan(eq(target), any(NativeScanLaunch.class))).thenAnswer(invocation -> {
             NativeScanLaunch launch = launch(invocation);
             launch.beforeDispatch();
-            entered.countDown();
-            boolean released = false;
-            while (!released) {
-                try { released = release.await(3, TimeUnit.SECONDS); }
-                catch (InterruptedException ignored) { }
-            }
-            try { launch.accepted("native-late"); return "native-late"; }
-            finally { returned.countDown(); }
+            intentCommitted.countDown();
+            assertTrue(release.await(5, TimeUnit.SECONDS));
+            launch.accepted("native-1");
+            return "native-1";
         });
+        var completion = dispatch(plan).get(target.jobId());
+        String attemptId;
         try {
-            var result = dispatcher.dispatch(new ScanJobWorkPlan(List.of(), List.of(target)));
-            assertTrue(entered.await(1, TimeUnit.SECONDS));
-            assertEquals("Startup failed: dispatch timed out", result.startResults().getFirst().error());
-            ScanJob held = store.load("job").orElseThrow();
-            assertEquals(ScanJobStatus.START_OUTCOME_UNKNOWN, held.getStatus());
-            String attemptId = held.getLaunchAttempt().id();
+            assertTrue(intentCommitted.await(5, TimeUnit.SECONDS));
+            ScanJob pending = store.load(target.jobId()).orElseThrow();
+            assertEquals(ScanJobStatus.STARTING, pending.getStatus());
+            assertNull(pending.getZapScanId());
+            attemptId = pending.getLaunchAttempt().id();
+        } finally {
             release.countDown();
-            assertTrue(returned.await(2, TimeUnit.SECONDS));
-            ScanJob adopted = store.load("job").orElseThrow();
-            assertEquals(ScanJobStatus.RUNNING, adopted.getStatus());
-            assertEquals(attemptId, adopted.getLaunchAttempt().id());
-            assertEquals("native-late", adopted.getZapScanId());
-            assertEquals(1, adopted.getAttempts());
-            verify(runtimeExecutor, never()).stopScan(any(), any());
-        } finally { release.countDown(); }
+        }
+        completion.get(5, TimeUnit.SECONDS);
+        ScanJob saved = store.load(target.jobId()).orElseThrow();
+        assertEquals(ScanJobStatus.RUNNING, saved.getStatus());
+        assertEquals("native-1", saved.getZapScanId());
+        assertEquals(attemptId, saved.getLaunchAttempt().id());
+        assertEquals(1, saved.getAttempts());
+        verify(runtimeExecutor).startScan(eq(target), any(NativeScanLaunch.class));
+        verify(runtimeExecutor, never()).stopScan(any(), any());
+    }
+
+    @Test
+    void distinguishesPreEffectBusyAndPreparationFailureFromPossibleExecution() throws Exception {
+        store.admitQueuedJob(job("job", ScanJobType.SPIDER_SCAN));
+        when(runtimeExecutor.startScan(any(), any(NativeScanLaunch.class)))
+                .thenThrow(new EngineBusyException("Engine busy", null))
+                .thenThrow(new IllegalArgumentException("preparation failed"));
+
+        dispatch(claimWork(1)).get("job").get(5, TimeUnit.SECONDS);
+        ScanJob busy = store.load("job").orElseThrow();
+        assertEquals(ScanJobStatus.QUEUED, busy.getStatus());
+        assertEquals(1, busy.getBusyWaitCount());
+        assertEquals(0, busy.getAttempts());
+
+        dispatch(claimWork(1)).get("job").get(5, TimeUnit.SECONDS);
+        ScanJob failed = store.load("job").orElseThrow();
+        assertEquals(ScanJobStatus.QUEUED, failed.getStatus());
+        assertEquals(1, failed.getAttempts());
+        assertTrue(failed.getLastError().contains("preparation failed"));
+        assertNull(failed.getLaunchAttempt());
+    }
+
+    @Test
+    void pollTimeoutPreservesProgressUntilTheEngineRejectsTheSameId() throws Exception {
+        ScanJob seven = runningScan("7", 42);
+        store.upsertAll(List.of(seven));
+        when(runtimeExecutor.readProgress(seven.getType(), "7"))
+                .thenThrow(new ZapApiException("ZAP status read timed out", new SocketTimeoutException()))
+                .thenThrow(new ScanTrackingLostException("7", new ClientApiException("Unknown scan", "does_not_exist", "scanId")));
+
+        dispatch(claimWork(1)).get(seven.getId()).get(5, TimeUnit.SECONDS);
+        ScanJob afterTimeout = store.load(seven.getId()).orElseThrow();
+        assertEquals(ScanJobStatus.RUNNING, afterTimeout.getStatus());
+        assertEquals(42, afterTimeout.getLastKnownProgress());
+        assertTrue(afterTimeout.getLastError().contains("timed out"));
+
+        dispatch(claimWork(1)).get(seven.getId()).get(5, TimeUnit.SECONDS);
+        ScanJob afterRejection = store.load(seven.getId()).orElseThrow();
+        assertEquals(ScanJobStatus.TRACKING_LOST, afterRejection.getStatus());
+        assertEquals("7", afterRejection.getZapScanId());
+        assertEquals(42, afterRejection.getLastKnownProgress());
+    }
+
+    @Test
+    void pollFailureDoesNotObscureAnIndependentStartReceipt() throws Exception {
+        ScanJob seven = runningScan("7", 42);
+        store.upsertAll(List.of(seven));
+        store.admitQueuedJob(job("starting", ScanJobType.SPIDER_SCAN));
+        when(runtimeExecutor.readProgress(seven.getType(), "7")).thenThrow(new IllegalStateException("status unavailable"));
+        when(runtimeExecutor.startScan(any(), any(NativeScanLaunch.class))).thenAnswer(startReplies("spider-1"));
+
+        var completions = dispatch(claimWork(1));
+        completions.get("starting").get(5, TimeUnit.SECONDS);
+        completions.get(seven.getId()).get(5, TimeUnit.SECONDS);
+        assertEquals("spider-1", store.load("starting").orElseThrow().getZapScanId());
+        assertTrue(store.load(seven.getId()).orElseThrow().getLastError().contains("status unavailable"));
+    }
+
+    @Test
+    void shutdownReleasesTheReservationForAnUnstartedPoll() throws Exception {
+        dispatcher.close();
+        dispatcher = new ScanJobDispatcher(runtimeExecutor, Executors.newSingleThreadExecutor());
+        dispatcher.setLaunchSafety(safety);
+        store.upsertAll(List.of(runningScan("7", 42), runningScan("8", 90)));
+        ScanJobWorkPlan plan = claimWork(2);
+        ScanJobPollTarget first = plan.pollTargets().getFirst();
+        ScanJobPollTarget queued = plan.pollTargets().getLast();
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        when(runtimeExecutor.readProgress(first.type(), first.scanId())).thenAnswer(call -> {
+            started.countDown();
+            assertTrue(release.await(5, TimeUnit.SECONDS));
+            return 50;
+        });
+
+        var completions = dispatch(plan);
+        try {
+            assertTrue(started.await(5, TimeUnit.SECONDS));
+            dispatcher.close();
+        } finally {
+            release.countDown();
+        }
+        assertTrue(completions.get(queued.jobId()).isCancelled());
+        verify(runtimeExecutor, never()).readProgress(queued.type(), queued.scanId());
+        assertTrue(claimWork(2).pollTargets().stream().anyMatch(target -> target.jobId().equals(queued.jobId())));
+    }
+
+    @Test
+    void scan8FreesItsSlotWhileScan7IsStillWaiting() throws Exception {
+        ScanJob seven = runningScan("7", 42);
+        ScanJob eight = runningScan("8", 90);
+        store.upsertAll(List.of(seven, eight));
+        store.admitQueuedJob(job("waiting", ScanJobType.ACTIVE_SCAN));
+        ScanJobWorkPlan first = claimWork(2);
+        assertEquals(2, first.pollTargets().size());
+        assertTrue(first.startTargets().isEmpty());
+
+        var sevenIsWaiting = new CountDownLatch(1);
+        var releaseSeven = new CountDownLatch(1);
+        when(runtimeExecutor.readProgress(seven.getType(), "7")).thenAnswer(call -> {
+            sevenIsWaiting.countDown();
+            assertTrue(releaseSeven.await(5, TimeUnit.SECONDS));
+            return 55;
+        });
+        when(runtimeExecutor.readProgress(eight.getType(), "8")).thenAnswer(call -> {
+            assertTrue(sevenIsWaiting.await(5, TimeUnit.SECONDS));
+            return 100;
+        });
+
+        var results = dispatch(first);
+        try {
+            results.get(eight.getId()).get(5, TimeUnit.SECONDS);
+            assertFalse(results.get(seven.getId()).isDone());
+            assertEquals(ScanJobStatus.SUCCEEDED, store.load(eight.getId()).orElseThrow().getStatus());
+            ScanJob pending = store.load(seven.getId()).orElseThrow();
+            assertEquals(ScanJobStatus.RUNNING, pending.getStatus());
+            assertEquals(42, pending.getLastKnownProgress());
+            ScanJobWorkPlan next = claimWork(2);
+            assertTrue(next.pollTargets().isEmpty());
+            assertEquals(List.of("waiting"), next.startTargets().stream().map(ScanJobStartTarget::jobId).toList());
+        } finally {
+            releaseSeven.countDown();
+        }
+        results.get(seven.getId()).get(5, TimeUnit.SECONDS);
+        assertEquals(55, store.load(seven.getId()).orElseThrow().getLastKnownProgress());
+        verify(runtimeExecutor).readProgress(seven.getType(), "7");
     }
 }

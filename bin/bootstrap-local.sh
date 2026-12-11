@@ -17,7 +17,8 @@ Usage: ./bin/bootstrap-local.sh [--start] [--wait-timeout SECONDS]
                                 [--force] [--workspace /absolute/path]
 
 Prepare private .env settings and workspace directories for local Docker use.
-New settings use generated MCP/ZAP API keys, disable JWT, and allow the bundled
+New settings use generated MCP/ZAP API keys, allow the personal client to
+confirm a stopped tracking-lost scan, disable JWT, and allow the bundled
 localhost/private-network demo targets.
 
 Existing settings and keys are preserved. Use --start to download missing
@@ -144,6 +145,8 @@ else
     BEGIN {
       settings["ZAP_API_KEY"]=ENVIRON["BOOTSTRAP_ZAP_KEY"]
       settings["MCP_API_KEY"]=ENVIRON["BOOTSTRAP_MCP_KEY"]
+      settings["MCP_BOOTSTRAP_CLIENT_SCOPES"]="*,zap:scan:queue:reconcile"
+      settings["MCP_BOOTSTRAP_OPERATOR_CLIENT_ID"]="${MCP_CLIENT_ID:-default-client}"
       settings["LOCAL_ZAP_WORKPLACE_FOLDER"]=ENVIRON["BOOTSTRAP_WORKSPACE"]
       settings["MCP_SECURITY_MODE"]="api-key"
       settings["MCP_SECURITY_ENABLED"]="true"

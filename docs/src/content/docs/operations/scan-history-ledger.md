@@ -40,15 +40,17 @@ SQLite installation, `scan-jobs.sqlite` stores jobs in `scan_jobs` and report
 metadata in `scan_history_entries`. Both survive an MCP restart. Report files
 stay at their recorded locations.
 
-With PostgreSQL, the ledger uses the job database connection settings. The job
-database user needs permission to read and write both tables.
+Activate the `postgres` Spring profile to use PostgreSQL. Jobs and history share
+one connection. The database user needs permission to read and write both tables.
 
 ```yaml
+spring:
+  profiles:
+    active: postgres
 zap:
   scan:
     jobs:
       store:
-        backend: postgres
         postgres:
           url: jdbc:postgresql://postgres:5432/mcp_zap
           username: mcp
@@ -137,8 +139,9 @@ forking the shared ledger implementation.
 
 Before relying on the ledger for release evidence:
 
-1. For PostgreSQL, run Flyway migrations so `scan_history_entries` exists.
-   SQLite applies its migrations when MCP opens the job database.
+1. Verify that `scan_history_entries` exists in the job database. MCP migrates
+   it at startup by default. If you manage PostgreSQL migrations externally,
+   apply them before starting MCP.
 2. Confirm `zap_scan_history_list` returns queue jobs after a scan.
 3. When upgrading, confirm retained `scan_run` history remains readable without treating it as completion evidence.
 4. Generate a report and confirm a `report_artifact` entry appears.

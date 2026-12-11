@@ -277,8 +277,9 @@ client ID changes the effective workspace when `workspaceId` is omitted.
 The packaged application and Compose defaults no longer supply a placeholder
 key. API-key and JWT modes fail startup without a configured key.
 `allowPlaceholderApiKey` defaults to `false`; recognized placeholders require an
-explicit opt-in and at least one active Spring profile, with every active profile
-among `local`, `dev`, and `test`. Production or mixed profile sets reject them.
+explicit opt-in and at least one of the `local`, `dev`, or `test` Spring profiles.
+The database profiles `sqlite` and `postgres` can accompany them. Adding a
+deployment profile such as `prod` rejects placeholder keys.
 JWT mode continues to accept registered API keys alongside JWT tokens.
 
 ### From `none` to `api-key`:

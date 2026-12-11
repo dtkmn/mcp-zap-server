@@ -232,10 +232,8 @@ Each protected file must contain only the raw secret value, without a trailing
 newline.
 
 The example below uses the SQLite job store for a single MCP controller.
-Because it uses `mcp.envFrom`, the chart requires an explicit job backend to
-select the matching launch-safety storage. For an existing Postgres deployment,
-keep `mcp.scan.jobs.store.backend: postgres` and its database configuration;
-do not switch stores when adding an authentication profile.
+For an existing PostgreSQL deployment, keep `postgres` in `mcp.profiles`
+and preserve its database connection settings when adding an authentication profile.
 
 Merge this into the values used by the deployment as `auth-profile-values.yml`:
 
@@ -247,10 +245,6 @@ zap:
       apiKeyKey: ZAP_API_KEY
 
 mcp:
-  scan:
-    jobs:
-      store:
-        backend: sqlite # Keep postgres for an existing Postgres deployment.
   security:
     existingSecret:
       name: mcp-zap-runtime

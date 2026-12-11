@@ -124,9 +124,11 @@ idempotency key. A job whose launch may already have reached ZAP is held as
 
 Helm selects a separate SQLite PVC and uses a one-controller `Recreate` rollout.
 To reuse an existing claim, set `mcp.launchSafety.persistence.existingClaim`.
-For multiple workers, select `mcp.scan.jobs.store.backend=postgres` and use the
-shared PostgreSQL database. When using `mcp.envFrom`, set the backend explicitly
-so Helm can choose the storage and rollout strategy.
+For multiple workers, add `postgres` to the Helm `mcp.profiles` list and configure
+the shared PostgreSQL connection. Helm uses that list for both the MCP pods and
+their storage and rollout strategy. For Docker Compose or standalone Java, set
+`SPRING_PROFILES_ACTIVE=postgres`, or append it to existing profiles, such as
+`SPRING_PROFILES_ACTIVE=prod,postgres`.
 
 Outstanding receipts are held conservatively after controller replacement.
 Controller replacement alone does not establish ownership of a recorded native ID.
@@ -156,8 +158,8 @@ to open a queue directory containing the old `launches.properties` journal.
    uncertain, keep submissions paused and resolve it before switching.
 2. Stop the old MCP controller and keep its private queue directory or volume
    intact. Keep the existing ZAP workspace, reports and credentials.
-3. Select `ZAP_SCAN_JOBS_STORE_BACKEND=sqlite` and give the new controller an
-   unused private queue directory or volume. Keep using that same storage for
+3. Remove the old job backend setting and give the new controller an unused
+   private queue directory or volume. SQLite is the default without the `postgres` profile. Keep using that same storage for
    subsequent SQLite restarts and upgrades.
 
 **Docker Compose.** After draining the old queue, run `docker compose stop mcp-server`
@@ -166,10 +168,6 @@ image selected, merge the following into the project's `docker-compose.override.
 Choose an unused volume name for this installation.
 
 ```yaml
-services:
-  mcp-server:
-    environment:
-      ZAP_SCAN_JOBS_STORE_BACKEND: sqlite
 volumes:
   mcp-launch-safety:
     name: "${COMPOSE_PROJECT_NAME}-sqlite-jobs"
@@ -185,9 +183,8 @@ absolute path outside the report and automation directories, for example
 `"$HOME/.mcp-zap/sqlite-jobs"`, before starting MCP. Use the same setting on
 each launch.
 
-**Helm.** Set `mcp.scan.jobs.store.backend=sqlite` and point
-`mcp.launchSafety.persistence.existingClaim` at a fresh, writable MCP-only
-PVC. Retain the old PVC. See the [Helm storage instructions](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#scan-launch-safety-storage).
+**Helm.** With the default SQLite profile selection, point
+`mcp.launchSafety.persistence.existingClaim` at a fresh, writable MCP-only PVC. Retain the old PVC. See the [Helm storage instructions](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#scan-launch-safety-storage).
 
 ## Operator Reconciliation
 

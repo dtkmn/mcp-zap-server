@@ -52,7 +52,7 @@ class QuickStartScopesTest(unittest.TestCase):
             if line and not line.startswith("#") and "=" in line
         )
 
-    def test_fresh_bootstrap_keeps_the_wildcard_default_without_a_scope_override(self):
+    def test_fresh_bootstrap_creates_private_personal_client_settings(self):
         self.bootstrap()
         settings = self.settings()
         self.assertNotIn("MCP_CLIENT_SCOPES", settings)
@@ -103,7 +103,7 @@ class QuickStartScopesTest(unittest.TestCase):
         self.bootstrap()
         self.assertEqual((self.root / ".env").read_bytes(), before)
 
-    def test_explicit_force_replaces_legacy_keys_without_adding_scope_overrides(self):
+    def test_explicit_force_replaces_legacy_keys_with_personal_settings(self):
         (self.root / ".env").write_text(
             "MCP_API_KEY=legacy-key\nZAP_API_KEY=legacy-zap-key\n"
         )
@@ -111,6 +111,7 @@ class QuickStartScopesTest(unittest.TestCase):
         settings = self.settings()
         self.assertRegex(settings["MCP_API_KEY"], r"^[a-f0-9]{64}$")
         self.assertRegex(settings["ZAP_API_KEY"], r"^[a-f0-9]{64}$")
+        self.assertEqual(settings["MCP_BOOTSTRAP_CLIENT_SCOPES"], "*,zap:scan:queue:reconcile")
         self.assertNotIn("MCP_CLIENT_SCOPES", settings)
         self.assertNotIn("MCP_CLIENT_CONFIG_FILE", settings)
         self.assertEqual((self.root / ".env").stat().st_mode & 0o777, 0o600)
@@ -125,6 +126,8 @@ class QuickStartScopesTest(unittest.TestCase):
         path.write_text(values)
         environment = self.render_compose()
         self.assertEqual(environment["MCP_CLIENT_ID"], "manual-client")
+        self.assertEqual(environment["MCP_BOOTSTRAP_CLIENT_SCOPES"], "*")
+        self.assertEqual(environment["MCP_BOOTSTRAP_OPERATOR_CLIENT_ID"], "")
         # Compose config can escape dollars for reuse as Compose input.
         self.assertEqual(environment["MCP_API_KEY"].replace("$$", "$"), "literal-$-key")
         self.assertNotIn("MCP_CLIENT_SCOPES", environment)
@@ -133,12 +136,14 @@ class QuickStartScopesTest(unittest.TestCase):
         self.assertFalse((self.root / "zap-workplace").exists())
 
     @unittest.skipUnless(DOCKER, "Docker Compose is required for configuration rendering")
-    def test_fresh_settings_forward_identity_and_key_without_scope_overrides(self):
+    def test_fresh_settings_grant_only_the_personal_client_reconciliation(self):
         self.bootstrap()
         settings = self.settings()
         environment = self.render_compose()
         self.assertEqual(environment["MCP_API_KEY"], settings["MCP_API_KEY"])
         self.assertEqual(environment["MCP_CLIENT_ID"], "default-client")
+        self.assertEqual(environment["MCP_BOOTSTRAP_OPERATOR_CLIENT_ID"], environment["MCP_CLIENT_ID"])
+        self.assertEqual(environment["MCP_BOOTSTRAP_CLIENT_SCOPES"], "*,zap:scan:queue:reconcile")
         self.assertNotIn("MCP_SERVER_TOOLS_SURFACE", environment)
         self.assertNotIn("MCP_CLIENT_SCOPES", environment)
         for name in NATIVE_ALIASES:
@@ -158,6 +163,7 @@ class QuickStartScopesTest(unittest.TestCase):
             "MCP_SERVER_AUTH_APIKEYS_1_CLIENTID": "legacy-client",
             "MCP_SERVER_AUTH_APIKEYS_1_KEY": "second-key",
             "MCP_SERVER_AUTH_APIKEYS_1_WORKSPACEID": "legacy-workspace",
+            "ZAP_TRACKING_LOST_OPERATOR_CLIENT_IDS": "operator-a,operator-b",
             "CUSTOM_SETTING": "preserve-me",
         }
         (self.root / "clients.env").write_text("".join(f"{name}={value}\n" for name, value in clients.items()))
@@ -209,10 +215,13 @@ class QuickStartScopesTest(unittest.TestCase):
         self.environment.update({
             "MCP_API_KEY": "shell-key",
             "MCP_CLIENT_ID": "shell-client",
+            "MCP_BOOTSTRAP_CLIENT_SCOPES": "",
         })
         environment = self.render_compose()
         self.assertEqual(environment["MCP_API_KEY"], "shell-key")
         self.assertEqual(environment["MCP_CLIENT_ID"], "shell-client")
+        self.assertEqual(environment["MCP_BOOTSTRAP_OPERATOR_CLIENT_ID"], "shell-client")
+        self.assertEqual(environment["MCP_BOOTSTRAP_CLIENT_SCOPES"], "")
         self.assertNotIn("MCP_CLIENT_SCOPES", environment)
         for name in NATIVE_ALIASES:
             self.assertNotIn(name, environment)

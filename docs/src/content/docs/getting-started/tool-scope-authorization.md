@@ -68,9 +68,15 @@ enforced authorization, and enabled maintenance on a dedicated single-controller
 engine. It remains disabled by default. See
 [ZAP add-on inspection and updates](../../operations/engine-addons/).
 
-Uncertain launches retain their holds and capacity. See
-[unresolved launch holds](../../operations/scan-queue-retry-policy/#operator-reconciliation)
-for the current status and resolution limits.
+On a fresh personal install, the local setup grants the default client
+`zap:scan:queue:reconcile` and lists it as a reconciliation operator.
+Claude Code and Codex can use the same credential. Once you have verified
+that the original scan stopped, you can ask either client to release its slot.
+
+On a shared server, choose which client IDs belong in
+`ZAP_TRACKING_LOST_OPERATOR_CLIENT_IDS` and grant those clients the exact
+`zap:scan:queue:reconcile` scope. A wildcard alone is insufficient.
+See [Operator Reconciliation](../../operations/scan-queue-retry-policy/#operator-reconciliation).
 
 Run only the target and workflow the user requests. MCP grants do not establish
 permission to scan a system, authenticate ZAP to a website or replace target
@@ -124,6 +130,7 @@ Common scopes:
 | `zap:scan:policy:read` | List configured ZAP active-scan policies and inspect their current rule settings; does not start scans or change rules |
 | `zap:scan:read` | Read scan status, passive backlog, queue job state, scan history evidence, and evidence handoff summaries |
 | `zap:scan:stop` | Stop or cancel a scan operation |
+| `zap:scan:queue:reconcile` | Confirm a tracking-lost scan has stopped and release its slot (approved operator, exact grant) |
 | `zap:auth:session:write` | Prepare authentication sessions |
 | `zap:auth:test` | Validate prepared authentication sessions |
 

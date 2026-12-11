@@ -35,9 +35,10 @@ All five use the existing `zap:scan:read` scope.
 
 ## Storage Backends
 
-By default the ledger follows the scan-job store backend configured for this
-deployment. Local development stays in memory. Multi-replica or release-evidence
-deployments should use Postgres.
+With the default SQLite job store, queue-backed entries survive an MCP restart.
+Dedicated ledger entries such as report metadata are kept in memory by default.
+Selecting PostgreSQL for jobs also selects PostgreSQL for the ledger unless
+`ZAP_SCAN_HISTORY_BACKEND` overrides it. Use PostgreSQL for a durable shared ledger.
 
 ```yaml
 zap:

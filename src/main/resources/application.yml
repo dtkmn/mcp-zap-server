@@ -13,6 +13,7 @@ spring:
           keep-alive-interval: 30s
         type: async
   flyway:
+    enabled: false
     locations: classpath:db/postgresql
     url: ${zap.scan.jobs.store.postgres.url}
     user: ${zap.scan.jobs.store.postgres.username}
@@ -46,7 +47,7 @@ mcp:
       authorization:
         mode: ${MCP_SECURITY_AUTHORIZATION_MODE:enforce}
         allowWildcard: ${MCP_SECURITY_AUTHORIZATION_ALLOW_WILDCARD:true}
-      # Explicit placeholder opt-in requires active profiles exclusively among local, dev, and test.
+      # Placeholder keys require explicit opt-in and only local/dev/test deployment profiles.
       allowPlaceholderApiKey: ${MCP_SECURITY_ALLOW_PLACEHOLDER_API_KEY:false}
     
     # Multi-Client API Key Configuration
@@ -185,7 +186,6 @@ zap:
         journal-directory: ${ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY:${user.home}/.mcp-zap/scan-launch-safety}
         tracking-lost-operator-client-ids: ${ZAP_TRACKING_LOST_OPERATOR_CLIENT_IDS:${MCP_BOOTSTRAP_OPERATOR_CLIENT_ID:}}
       store:
-        backend: ${ZAP_SCAN_JOBS_STORE_BACKEND:${ZAP_SCAN_QUEUE_STORE_BACKEND:sqlite}}
         postgres:
           url: ${ZAP_SCAN_JOBS_STORE_POSTGRES_URL:${ZAP_SCAN_QUEUE_STORE_POSTGRES_URL:}}
           username: ${ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME:${ZAP_SCAN_QUEUE_STORE_POSTGRES_USERNAME:}}

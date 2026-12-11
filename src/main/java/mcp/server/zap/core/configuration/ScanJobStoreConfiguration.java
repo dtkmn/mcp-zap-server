@@ -7,14 +7,16 @@ import java.nio.file.Path;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
-import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
 import tools.jackson.databind.ObjectMapper;
 
 @Slf4j
@@ -22,33 +24,50 @@ import tools.jackson.databind.ObjectMapper;
 @EnableConfigurationProperties({ScanJobStoreProperties.class, ScanLaunchSafetyProperties.class})
 public class ScanJobStoreConfiguration {
 
+    // Check before either Flyway or the job store can open a database.
     @Bean
-    @DependsOnDatabaseInitialization
-    ScanJobStore scanJobStore(ScanJobStoreProperties properties, ObjectProvider<ObjectMapper> objectMapperProvider,
-                              ScanLaunchSafetyProperties storage, ScanHistoryLedgerProperties history,
-                              @Value("${zap.report.directory:/zap/wrk}") String reportRoot,
-                              @Value("${zap.automation.local-directory:/zap/wrk/automation}") String automationRoot) {
-        ObjectMapper objectMapper = objectMapperProvider.getIfAvailable(ObjectMapper::new);
-        String backend = properties.getBackend() == null ? ScanJobStoreProperties.SQLITE : properties.getBackend().trim();
-        if (ScanJobStoreProperties.isPostgres(backend)) {
-            if (properties.getPostgres().getUrl() == null || properties.getPostgres().getUrl().isBlank()) {
-                throw new IllegalStateException("Postgres scan job storage requires its URL; refusing a local fallback that could lose launch ownership");
+    static BeanFactoryPostProcessor validateStorageProfiles(Environment environment) {
+        return beanFactory -> {
+            if (environment.containsProperty("zap.scan.jobs.store.backend")
+                    || environment.containsProperty("zap.scan.queue.store.backend")) {
+                throw new IllegalStateException("Remove ZAP_SCAN_JOBS_STORE_BACKEND or ZAP_SCAN_QUEUE_STORE_BACKEND "
+                        + "(zap.scan.jobs.store.backend or zap.scan.queue.store.backend). "
+                        + "Set SPRING_PROFILES_ACTIVE=postgres for PostgreSQL, or use the default SQLite store.");
             }
-            try {
-                log.info("Scan job store backend: postgres");
-                return new PostgresScanJobStore(properties.getPostgres(), objectMapper, history.getPostgres().getTableName());
-            } catch (RuntimeException e) {
-                throw new IllegalStateException("Postgres scan job initialization failed; launch ownership must not fall back to local storage", e);
+            if (environment.matchesProfiles("sqlite & postgres")) {
+                throw new IllegalStateException("The sqlite and postgres storage profiles cannot be active together. "
+                        + "Choose one in spring.profiles.active.");
             }
-        }
+        };
+    }
 
-        if (!ScanJobStoreProperties.isSqlite(backend)) {
-            throw new IllegalArgumentException("Unknown scan job store backend '" + backend
-                    + "'. Choose sqlite with a fresh private state directory, or select postgres.");
+    @Bean("scanJobStore")
+    @Profile("postgres")
+    @DependsOnDatabaseInitialization
+    PostgresScanJobStore postgresJobStore(ScanJobStoreProperties properties, ObjectProvider<ObjectMapper> objectMapper,
+                                         ScanHistoryLedgerProperties history) {
+        var postgres = properties.getPostgres();
+        if (postgres.getUrl() == null || postgres.getUrl().isBlank()) {
+            throw new IllegalStateException("Postgres scan job storage requires its URL; refusing a local fallback that could lose launch ownership");
         }
+        try {
+            log.info("Scan job store backend: postgres");
+            return new PostgresScanJobStore(postgres, objectMapper.getIfAvailable(ObjectMapper::new),
+                    history.getPostgres().getTableName());
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("Postgres scan job initialization failed; launch ownership must not fall back to local storage", e);
+        }
+    }
+
+    @Bean("scanJobStore")
+    @Profile("!postgres")
+    @DependsOnDatabaseInitialization
+    SqliteScanJobStore sqliteJobStore(ObjectProvider<ObjectMapper> objectMapper, ScanLaunchSafetyProperties storage,
+                                     @Value("${zap.report.directory:/zap/wrk}") String reportRoot,
+                                     @Value("${zap.automation.local-directory:/zap/wrk/automation}") String automationRoot) {
         Path directory = Path.of(storage.getJournalDirectory());
         requirePrivateDirectory(directory, List.of(Path.of(reportRoot), Path.of(automationRoot)));
-        SqliteScanJobStore store = new SqliteScanJobStore(directory.resolve("scan-jobs.sqlite"), objectMapper);
+        SqliteScanJobStore store = new SqliteScanJobStore(directory.resolve("scan-jobs.sqlite"), objectMapper.getIfAvailable(ObjectMapper::new));
         log.info("Scan job store backend: sqlite");
         return store;
     }

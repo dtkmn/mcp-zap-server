@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
                 "mcp.server.security.enabled=true",
                 "mcp.server.security.mode=none",
                 "mcp.server.security.authorization.mode=enforce",
-                "zap.scan.jobs.launch-safety.operator-client-ids= ,  ,",
+                "zap.scan.jobs.launch-safety.tracking-lost-operator-client-ids=security-disabled-operator",
                 "mcp.server.protection.enabled=false"
         }
 )

@@ -95,17 +95,21 @@ import static org.mockito.Mockito.when;
                 "mcp.server.auth.apiKeys[2].scopes[0]=*",
                 "mcp.server.auth.apiKeys[3].clientId=visibility-operator",
                 "mcp.server.auth.apiKeys[3].key=visibility-operator-key",
+                "mcp.server.auth.apiKeys[3].workspaceId=operations-workspace",
                 "mcp.server.auth.apiKeys[3].scopes[0]=mcp:tools:list",
                 "mcp.server.auth.apiKeys[3].scopes[1]=zap:scan:queue:reconcile",
+                "mcp.server.auth.apiKeys[3].scopes[2]=zap:scan:read",
                 "mcp.server.auth.apiKeys[4].clientId=visibility-unapproved",
                 "mcp.server.auth.apiKeys[4].key=visibility-unapproved-key",
+                "mcp.server.auth.apiKeys[4].workspaceId=operations-workspace",
                 "mcp.server.auth.apiKeys[4].scopes[0]=mcp:tools:list",
                 "mcp.server.auth.apiKeys[4].scopes[1]=zap:scan:queue:reconcile",
                 "mcp.server.auth.apiKeys[5].clientId=visibility-policy-reader",
                 "mcp.server.auth.apiKeys[5].key=visibility-policy-key",
                 "mcp.server.auth.apiKeys[5].scopes[0]=mcp:tools:list",
                 "mcp.server.auth.apiKeys[5].scopes[1]=zap:scan:policy:read",
-                "zap.scan.jobs.launch-safety.operator-client-ids[0]=visibility-operator",
+                "zap.scan.jobs.launch-safety.tracking-lost-operator-client-ids[0]=visibility-operator",
+                "zap.scan.jobs.launch-safety.tracking-lost-operator-client-ids[1]=visibility-admin",
                 "mcp.server.protection.enabled=false",
                 "mcp.server.protection.rate-limit.enabled=false"
         }
@@ -115,6 +119,9 @@ import static org.mockito.Mockito.when;
 class McpToolVisibilityIntegrationTest {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
     private static final String PROTOCOL_VERSION = "2025-11-25";
+    private static final String RECONCILE = "zap_scan_job_reconcile";
+    private static final String OPERATOR_KEY = "visibility-operator-key";
+    private static final String CONFIRMATION_REASON = "Operator verified that scan 7 has stopped.";
     private static final String LIST_KEY = "visibility-list-key";
     private static final String UNKNOWN_TOOL = "nonexistent_visibility_test_tool";
     private static final String DISABLED_TOOL = "zap_spider_status";
@@ -265,9 +272,9 @@ class McpToolVisibilityIntegrationTest {
         List<String> activeNames = Arrays.stream(toolCallbackProvider.getToolCallbacks())
                 .map(callback -> callback.getToolDefinition().name())
                 .toList();
-        assertThat(activeNames).hasSize(28).contains(ACTIVE_TOOL, "zap_scan_policies_list", "zap_scan_policy_view")
+        assertThat(activeNames).hasSize(29).contains(ACTIVE_TOOL, RECONCILE, "zap_scan_policies_list", "zap_scan_policy_view")
                 .doesNotContain(UNKNOWN_TOOL, DISABLED_TOOL,
-                        "zap_scan_job_reconcile", "zap_scan_job_reconciliation_status");
+                        "zap_scan_job_reconciliation_status");
         assertThat(mcpActiveToolRegistry.names()).containsExactlyInAnyOrderElementsOf(activeNames);
         assertThat(authorizationService.mappedToolNames())
                 .contains(ACTIVE_TOOL)
@@ -282,11 +289,18 @@ class McpToolVisibilityIntegrationTest {
         JsonNode envelope = responseEnvelope(result);
         List<String> advertisedNames = new ArrayList<>();
         for (JsonNode tool : envelope.path("result").path("tools")) {
-            advertisedNames.add(tool.path("name").asString());
+            String name = tool.path("name").asString();
+            advertisedNames.add(name);
+            if (RECONCILE.equals(name)) {
+                JsonNode schema = tool.path("inputSchema");
+                assertThat(schema.path("properties").propertyNames())
+                        .containsExactlyInAnyOrder("jobId", "launchAttemptId", "expectedResolutionVersion", "reason");
+                assertThat(schema.path("additionalProperties").asBoolean(true)).isFalse();
+            }
         }
-        assertThat(advertisedNames).hasSize(28).contains(ACTIVE_TOOL, "zap_scan_policies_list", "zap_scan_policy_view")
+        assertThat(advertisedNames).hasSize(29).contains(ACTIVE_TOOL, RECONCILE, "zap_scan_policies_list", "zap_scan_policy_view")
                 .doesNotContain(DISABLED_TOOL, UNKNOWN_TOOL,
-                        "zap_scan_job_reconcile", "zap_scan_job_reconciliation_status");
+                        "zap_scan_job_reconciliation_status");
         assertThat(advertisedNames).containsExactlyInAnyOrderElementsOf(mcpActiveToolRegistry.names());
     }
 
@@ -362,62 +376,97 @@ class McpToolVisibilityIntegrationTest {
     }
 
     @Test
-    void legacyOperatorCannotInspectOrReleaseAHeldLaunchThroughRemovedTools() throws Exception {
-        String jobId = "operator-recovery-" + UUID.randomUUID();
-        String attemptId = "attempt-" + UUID.randomUUID();
-        ScanJob held = new ScanJob(jobId, ScanJobType.ACTIVE_SCAN, Map.of(), Instant.now(), 3,
-                "visibility-operator", null);
-        held.beginLaunch(new ScanJob.LaunchAttempt(attemptId, "former-controller", Instant.now(), 2));
-        held.markLaunchUnknown("Test fixture: no native scan was started");
-        scanJobStore.upsertAll(List.of(held));
-        String key = "visibility-operator-key";
-        String session = initializeSession(key);
+    void operatorConfirmsStoppedForTrackingLostScan7() throws Exception {
+        ScanJob held = saveTrackingLostScan7("visibility-unapproved");
+        String session = initializeSession(OPERATOR_KEY);
         clearInvocations(passiveScanAccess, spiderScanService, scanExecution, ajaxExecution);
 
-        EntityExchangeResult<String> status = post(key, session, Map.of(
-                "jsonrpc", "2.0", "id", "recovery-status", "method", "tools/call",
-                "params", Map.of("name", "zap_scan_job_reconciliation_status", "arguments", Map.of("jobId", jobId))));
-        assertUnknownToolResponse(status, "recovery-status");
-        assertThat(scanJobStore.load(jobId).orElseThrow().getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
-
-        EntityExchangeResult<String> confirmation = post(key, session, Map.of(
-                "jsonrpc", "2.0", "id", "recovery-confirm", "method", "tools/call",
-                "params", Map.of("name", "zap_scan_job_reconcile", "arguments", Map.of(
-                        "jobId", jobId, "launchAttemptId", attemptId, "expectedResolutionVersion", 2,
-                        "resolution", "confirm_stopped", "confirmOwnership", true))));
-        assertUnknownToolResponse(confirmation, "recovery-confirm");
-        ScanJob saved = scanJobStore.load(jobId).orElseThrow();
-        assertThat(saved.getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
-        assertThat(saved.getLaunchAttempt().id()).isEqualTo(attemptId);
-        assertThat(saved.getLaunchAttempt().resolutionVersion()).isEqualTo(2);
+        String history = toolText(callWithArguments(OPERATOR_KEY, session, "zap_scan_history_get",
+                Map.of("entryId", "job:" + held.getId())));
+        var confirmation = Map.<String, Object>of("jobId", held.getId(),
+                "launchAttemptId", historyValue(history, "launchAttemptId"),
+                "expectedResolutionVersion", Long.parseLong(historyValue(history, "reconciliationVersion")),
+                "reason", CONFIRMATION_REASON);
+        String reply = toolText(callWithArguments(OPERATOR_KEY, session, RECONCILE, confirmation));
+        assertThat(reply).contains("Status: CANCELLED", "Final scan result: unknown", "Last known progress: 42%");
+        ScanJob saved = scanJobStore.load(held.getId()).orElseThrow();
+        assertThat(saved.getStatus()).isEqualTo(ScanJobStatus.CANCELLED);
+        assertThat(saved.getLastKnownProgress()).isEqualTo(42);
+        assertThat(saved.getCompletedAt()).isNotNull();
+        assertThat(saved.getLaunchAttempt().stopConfirmation())
+                .isEqualTo(new ScanJob.StopConfirmation("visibility-operator", CONFIRMATION_REASON));
         verifyNoInteractions(passiveScanAccess, spiderScanService, scanExecution, ajaxExecution);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"visibility-operator-key", "visibility-unapproved-key", "visibility-admin-key", "visibility-read-key"})
-    void recoveryToolsStayUnknownForEveryCallerAndGovernanceModeDespiteLegacyOperatorConfiguration(String key) throws Exception {
-        String session = initializeSession(key);
-        clearInvocations(authorizationService, protectionService,
-                passiveScanAccess, spiderScanService, scanExecution, ajaxExecution);
-        for (ToolAuthorizationProperties.Mode mode : ToolAuthorizationProperties.Mode.values()) {
+    @ValueSource(strings = {"visibility-unapproved", "visibility-admin", "visibility-reader"})
+    void exactScopeAndAllowlistedOperatorAreBothRequired(String client) throws Exception {
+        ScanJob held = saveTrackingLostScan7(client);
+        String key = client.equals("visibility-reader") ? "visibility-read-key" : client + "-key";
+        assertConfirmationDenied(key, initializeSession(key), held, confirmation(held));
+    }
+
+    @Test
+    void operatorCannotReleaseAnotherWorkspacesHold() throws Exception {
+        ScanJob held = saveTrackingLostScan7("visibility-reader");
+        assertConfirmationDenied(OPERATOR_KEY, initializeSession(OPERATOR_KEY), held, confirmation(held));
+    }
+
+    @Test
+    void operatorCannotAttachAnIdOrConfirmWithoutAReason() throws Exception {
+        ScanJob held = saveTrackingLostScan7("visibility-operator");
+        String session = initializeSession(OPERATOR_KEY);
+        Map<String, Object> arguments = new LinkedHashMap<>(confirmation(held));
+        arguments.put("resolution", "attach_scan");
+        assertConfirmationDenied(OPERATOR_KEY, session, held, arguments);
+        arguments.remove("resolution");
+        arguments.put("reason", " ");
+        assertConfirmationDenied(OPERATOR_KEY, session, held, arguments);
+    }
+
+    @Test
+    void evenAnApprovedOperatorCannotReleaseAHoldOutsideEnforceMode() throws Exception {
+        ScanJob held = saveTrackingLostScan7("visibility-operator");
+        String session = initializeSession(OPERATOR_KEY);
+        for (var mode : List.of(ToolAuthorizationProperties.Mode.WARN, ToolAuthorizationProperties.Mode.OFF)) {
             authorizationProperties.setMode(mode);
-            for (boolean protection : new boolean[]{false, true}) {
-                protectionProperties.setEnabled(protection);
-                for (String tool : List.of("zap_scan_job_reconcile", "zap_scan_job_reconciliation_status")) {
-                    Map<String, Object> arguments = tool.equals("zap_scan_job_reconciliation_status")
-                            ? Map.of("jobId", "held-job")
-                            : Map.of("jobId", "held-job", "launchAttemptId", "attempt", "expectedResolutionVersion", 2,
-                                    "resolution", "confirm_stopped", "confirmOwnership", true);
-                    EntityExchangeResult<String> result = post(key, session, Map.of(
-                            "jsonrpc", "2.0", "id", "unregistered-recovery", "method", "tools/call",
-                            "params", Map.of("name", tool, "arguments", arguments)));
-                    assertUnknownToolResponse(result, "unregistered-recovery");
-                }
-            }
+            assertConfirmationDenied(OPERATOR_KEY, session, held, confirmation(held));
         }
-        verify(authorizationService, never()).authorize(anyCollection(), any(GatewayToolExecutionContext.class));
-        verify(protectionService, never()).evaluate(any(GatewayToolExecutionContext.class));
-        verifyNoInteractions(passiveScanAccess, spiderScanService, scanExecution, ajaxExecution);
+    }
+
+    private ScanJob saveTrackingLostScan7(String requester) {
+        ScanJob job = new ScanJob("job-" + UUID.randomUUID(), ScanJobType.ACTIVE_SCAN, Map.of(), Instant.now(),
+                3, requester, null);
+        job.beginLaunch(new ScanJob.LaunchAttempt("attempt-" + UUID.randomUUID(), "controller", Instant.now(), 2));
+        job.markRunning("7");
+        job.updateProgress(42);
+        job.markTrackingLost();
+        scanJobStore.upsertAll(List.of(job));
+        return job;
+    }
+
+    private String historyValue(String history, String field) {
+        String prefix = "- " + field + ": ";
+        return history.lines().filter(line -> line.startsWith(prefix)).findFirst().orElseThrow()
+                .substring(prefix.length());
+    }
+
+    private Map<String, Object> confirmation(ScanJob job) {
+        return Map.of("jobId", job.getId(), "launchAttemptId", job.getLaunchAttempt().id(),
+                "expectedResolutionVersion", job.getLaunchAttempt().resolutionVersion(),
+                "reason", CONFIRMATION_REASON);
+    }
+
+    private void assertConfirmationDenied(String key, String session, ScanJob job, Map<String, Object> arguments)
+            throws Exception {
+        EntityExchangeResult<String> response = callWithArguments(key, session, RECONCILE, arguments);
+        if (response.getStatus().value() != 403) {
+            assertThat(response.getStatus().value()).isEqualTo(200);
+            assertThat(responseEnvelope(response).path("result").path("isError").asBoolean()).isTrue();
+        }
+        ScanJob saved = scanJobStore.load(job.getId()).orElseThrow();
+        assertThat(saved.getStatus()).isEqualTo(ScanJobStatus.TRACKING_LOST);
+        assertThat(saved.getLaunchAttempt()).isEqualTo(job.getLaunchAttempt());
     }
 
     @Test
@@ -786,7 +835,7 @@ class McpToolVisibilityIntegrationTest {
     private EntityExchangeResult<String> callWithArguments(String apiKey, String sessionId, String toolName,
                                                           Map<String, Object> arguments) throws Exception {
         return post(apiKey, sessionId, Map.of(
-                "jsonrpc", "2.0", "id", "policy-read", "method", "tools/call",
+                "jsonrpc", "2.0", "id", "tool-call", "method", "tools/call",
                 "params", Map.of("name", toolName, "arguments", arguments)));
     }
 

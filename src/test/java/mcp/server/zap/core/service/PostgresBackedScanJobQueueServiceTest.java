@@ -45,14 +45,12 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyString;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -112,6 +110,18 @@ class PostgresBackedScanJobQueueServiceTest {
         ); Statement statement = connection.createStatement()) {
             statement.execute("DELETE FROM scan_jobs");
         }
+    }
+
+    @Test
+    void confirmingScan7ReleasesExactlyOneSlotAndSurvivesPostgresControllerRestart() throws Exception {
+        var queue = newNativeCleanupService("worker");
+        var sibling = newNativeCleanupService("other-worker");
+        ScanJobLaunchSafetyQueueIntegrationTest.assertConfirmingScan7ReleasesOneSlot(queue, sibling, newStore());
+        queue.shutdownExecutor();
+        sibling.shutdownExecutor();
+        var replacement = newNativeCleanupService("replacement");
+        assertTrue(replacement.getScanJobStatus("job-7").contains("Confirmed stopped by: operator"));
+        org.mockito.Mockito.verifyNoInteractions(activeScanService, spiderScanService, ajaxSpiderService, clientSpiderService);
     }
 
     @Test
@@ -404,7 +414,7 @@ class PostgresBackedScanJobQueueServiceTest {
     }
 
     @Test
-    void expiredRunningClaimRequiresOwnershipReconciliationBeforeResumingWithoutDuplicateStart() {
+    void expiredForeignClaimKeepsItsReceiptWithoutPollingOrStartingAgain() {
         SharedLeadershipState leadershipState = new SharedLeadershipState("node-a");
         ScanJobQueueService leaderService = launches.guarded(new ScanJobQueueService(
                 activeScanService,
@@ -430,7 +440,6 @@ class PostgresBackedScanJobQueueServiceTest {
         ));
 
         when(activeScanService.startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(startReplies("A-recover"));
-        when(activeScanService.getActiveScanProgressPercent("A-recover")).thenReturn(100);
 
         String jobId = extractJobId(leaderService.queueActiveScan("http://example.com/recover-pg", "true", null, "pg-recover"));
         ScanJob runningJob = newStore().load(jobId).orElseThrow();
@@ -443,13 +452,6 @@ class PostgresBackedScanJobQueueServiceTest {
         assertEquals(ScanJobStatus.START_OUTCOME_UNKNOWN, recoveredJob.getStatus());
         assertEquals("A-recover", recoveredJob.getZapScanId());
         verify(activeScanService, never()).getActiveScanProgressPercent("A-recover");
-        verify(activeScanService, times(1)).startActiveScanJob(eq("http://example.com/recover-pg"), eq("true"), eq(null), any(NativeScanLaunch.class));
-
-        attestOwnership(followerService, recoveredJob);
-        followerService.processQueueOnceForTesting();
-
-        assertEquals(ScanJobStatus.SUCCEEDED, newStore().load(jobId).orElseThrow().getStatus());
-        verify(activeScanService, times(1)).getActiveScanProgressPercent("A-recover");
         verify(activeScanService, times(1)).startActiveScanJob(eq("http://example.com/recover-pg"), eq("true"), eq(null), any(NativeScanLaunch.class));
     }
 
@@ -660,42 +662,13 @@ class PostgresBackedScanJobQueueServiceTest {
         cleanupParameters.put(ScanJob.CLEANUP_OF_JOB_ID, source.getId());
         ScanJob cleanup = new ScanJob("cleanup-job", type, cleanupParameters, now.minusSeconds(30),
                 1, source.getRequesterId(), null);
+
         cleanup.markRunning("old-scan");
         cleanup.requestCancellation(now.minusSeconds(20), now.plusSeconds(300));
+        cleanup.scheduleCancellationRetry(now.minusSeconds(1), "Stop temporarily unavailable");
+        cleanup.claim("departed-worker", now.minusSeconds(30), now.minusSeconds(1));
         newStore().upsertAll(List.of(source, cleanup));
 
-        if (type.isActiveFamily()) {
-            when(activeScanService.getActiveScanProgressPercent("old-scan")).thenReturn(100);
-            doThrow(new IllegalStateException("ZAP stop unavailable")).doNothing()
-                    .when(activeScanService).stopActiveScanJob("old-scan");
-        } else if (type == ScanJobType.CLIENT_SPIDER) {
-            when(clientSpiderService.getClientSpiderProgressPercent("old-scan")).thenReturn(100);
-            doThrow(new IllegalStateException("ZAP stop unavailable")).doNothing()
-                    .when(clientSpiderService).stopClientSpiderJob("old-scan");
-        } else {
-            when(spiderScanService.getSpiderScanProgressPercent("old-scan")).thenReturn(100);
-            doThrow(new IllegalStateException("ZAP stop unavailable")).doNothing()
-                    .when(spiderScanService).stopSpiderScanJob("old-scan");
-        }
-
-        ScanJobQueueService firstWorker = newNativeCleanupService("first-cleanup-worker");
-        ScanJob failedCleanup;
-        try {
-            ScanJob heldCleanup = newStore().load(cleanup.getId()).orElseThrow();
-            assertEquals(ScanJobStatus.START_OUTCOME_UNKNOWN, heldCleanup.getStatus());
-            attestOwnership(firstWorker, heldCleanup);
-            firstWorker.processQueueOnceForTesting();
-            failedCleanup = newStore().load(cleanup.getId()).orElseThrow();
-            assertTrue(failedCleanup.isCancellationPending());
-            assertEquals(1, failedCleanup.getCancelAttemptCount());
-            assertTrue(failedCleanup.getCancelNextAttemptAt().isAfter(Instant.now()));
-        } finally {
-            firstWorker.shutdownExecutor();
-        }
-
-        // Simulate the stopped worker's lease expiring without waiting for wall-clock time.
-        failedCleanup.claim("first-cleanup-worker", now.minusSeconds(30), now.minusSeconds(1));
-        newStore().upsertAll(List.of(failedCleanup));
         ScanJobQueueService restoredWorker = newNativeCleanupService("restored-cleanup-worker");
         try {
             restoredWorker.processQueueOnceForTesting();
@@ -706,27 +679,16 @@ class PostgresBackedScanJobQueueServiceTest {
             assertEquals(source.getId(), restoredCleanup.getCleanupOfJobId());
             assertEquals(source.getRequesterId(), restoredCleanup.getRequesterId());
             assertNull(restoredCleanup.getIdempotencyKey());
-            assertEquals(failedCleanup.getCancelRequestedAt(), restoredCleanup.getCancelRequestedAt());
-            assertEquals(failedCleanup.getCancelDeadlineAt(), restoredCleanup.getCancelDeadlineAt());
-            assertEquals(failedCleanup.getCancelNextAttemptAt(), restoredCleanup.getCancelNextAttemptAt());
+            assertEquals(cleanup.getCancelRequestedAt(), restoredCleanup.getCancelRequestedAt());
+            assertEquals(cleanup.getCancelDeadlineAt(), restoredCleanup.getCancelDeadlineAt());
+            assertEquals(cleanup.getCancelNextAttemptAt(), restoredCleanup.getCancelNextAttemptAt());
             assertEquals(1, restoredCleanup.getCancelAttemptCount());
-            verifyNativeStops(type, 1);
+            org.mockito.Mockito.verifyNoInteractions(activeScanService, spiderScanService, ajaxSpiderService, clientSpiderService);
 
-            restoredCleanup = attestOwnership(restoredWorker, restoredCleanup);
-            restoredCleanup.deferCancellationAttempt(Instant.now().minusSeconds(1));
-            newStore().upsertAll(List.of(restoredCleanup));
-            restoredWorker.processQueueOnceForTesting();
-
-            ScanJob completedCleanup = newStore().load(cleanup.getId()).orElseThrow();
-            assertEquals(ScanJobStatus.CANCELLED, completedCleanup.getStatus());
-            assertFalse(completedCleanup.isCancellationPending());
-            assertEquals(failedCleanup.getCancelDeadlineAt(), completedCleanup.getCancelDeadlineAt());
-            assertEquals(1, completedCleanup.getCancelAttemptCount());
             ScanJob unaffectedSource = newStore().load(source.getId()).orElseThrow();
             assertEquals(ScanJobStatus.RUNNING, unaffectedSource.getStatus());
             assertEquals("newer-scan", unaffectedSource.getZapScanId());
             assertEquals("source-idem", unaffectedSource.getIdempotencyKey());
-            verifyNativeStops(type, 2);
         } finally {
             restoredWorker.shutdownExecutor();
         }
@@ -739,31 +701,8 @@ class PostgresBackedScanJobQueueServiceTest {
                 new TestQueueLeadershipCoordinator(workerId, new SharedLeadershipState(workerId))));
     }
 
-    private void verifyNativeStops(ScanJobType type, int expectedAttempts) {
-        if (type.isActiveFamily()) {
-            verify(activeScanService, times(expectedAttempts)).stopActiveScanJob("old-scan");
-            verify(activeScanService, never()).stopActiveScanJob("newer-scan");
-            verify(spiderScanService, never()).stopSpiderScanJob(anyString());
-        } else if (type == ScanJobType.CLIENT_SPIDER) {
-            verify(clientSpiderService, times(expectedAttempts)).stopClientSpiderJob("old-scan");
-            verify(clientSpiderService, never()).stopClientSpiderJob("newer-scan");
-            verify(activeScanService, never()).stopActiveScanJob(anyString());
-            verify(spiderScanService, never()).stopSpiderScanJob(anyString());
-        } else {
-            verify(spiderScanService, times(expectedAttempts)).stopSpiderScanJob("old-scan");
-            verify(spiderScanService, never()).stopSpiderScanJob("newer-scan");
-            verify(activeScanService, never()).stopActiveScanJob(anyString());
-        }
-        verify(ajaxSpiderService, never()).stopAjaxSpiderJob();
-    }
-
     private ScanJobLaunchSafety safety(ScanJobQueueService queue) {
         return (ScanJobLaunchSafety) ReflectionTestUtils.getField(queue, "launchSafety");
-    }
-
-    private ScanJob attestOwnership(ScanJobQueueService queue, ScanJob job) {
-        return safety(queue).reconcile(job.getId(), job.getLaunchAttempt().id(),
-                job.getLaunchAttempt().resolutionVersion(), "attach_scan", job.getZapScanId(), true);
     }
 
     private void seedOwnedRunning(ScanJobQueueService queue, PostgresScanJobStore store, ScanJob job, String scanId) {

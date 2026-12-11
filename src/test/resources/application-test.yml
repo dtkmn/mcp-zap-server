@@ -33,6 +33,8 @@ zap:
   
   scan:
     jobs:
+      store:
+        backend: sqlite
       launch-safety:
         journal-directory: ${user.dir}/build/test-launch-journals/${random.uuid}
     limits:
@@ -41,8 +43,6 @@ zap:
     queue:
       coordinator:
         backend: single-node
-      store:
-        backend: in-memory
     
     url:
       allowLocalhost: true

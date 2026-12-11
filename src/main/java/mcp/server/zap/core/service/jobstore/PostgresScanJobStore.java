@@ -1,35 +1,49 @@
 package mcp.server.zap.core.service.jobstore;
 
-import tools.jackson.core.type.TypeReference;
+import org.springframework.data.jdbc.core.dialect.JdbcPostgresDialect;
+import org.springframework.jdbc.core.ConnectionCallback;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.cfg.DateTimeFeature;
 import lombok.extern.slf4j.Slf4j;
+import mcp.server.zap.core.configuration.ScanHistoryLedgerProperties;
 import mcp.server.zap.core.configuration.ScanJobStoreProperties;
+import mcp.server.zap.core.history.JdbcScanHistoryStore;
+import mcp.server.zap.core.history.ScanHistoryStore;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.queue.ScanJobClaimToken;
 
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+import static mcp.server.zap.core.service.jobstore.SpringScanJobRows.JOB_ORDER;
+import static mcp.server.zap.core.service.jobstore.SpringScanJobRows.WHERE_UNFINISHED;
 
 @Slf4j
 public class PostgresScanJobStore implements ScanJobStore {
@@ -39,37 +53,63 @@ public class PostgresScanJobStore implements ScanJobStore {
     private static final String SERIALIZATION_FAILURE_SQLSTATE = "40001";
     private static final String DEADLOCK_SQLSTATE = "40P01";
 
-    private static final TypeReference<Map<String, String>> STRING_MAP_TYPE = new TypeReference<>() {
-    };
+    private static final List<String> ACTIVE_TYPES = Arrays.stream(ScanJobType.values())
+            .filter(ScanJobType::isActiveFamily).map(Enum::name).toList();
+    private static final List<String> SPIDER_TYPES = Arrays.stream(ScanJobType.values())
+            .filter(ScanJobType::isSpiderFamily).map(Enum::name).toList();
+    private static final List<String> RUNNING_OR_HELD = Arrays.stream(ScanJobStatus.values())
+            .filter(ScanJobStatus::isRunningOrHeld).map(Enum::name).toList();
+
     private static final Pattern SQL_IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
-    private static final Comparator<ScanJob> JOB_ORDER =
-            Comparator.comparing(ScanJob::getCreatedAt).thenComparing(ScanJob::getId);
 
     private final ScanJobStoreProperties.Postgres properties;
-    private final ObjectMapper objectMapper;
+    private final DriverManagerDataSource dataSource;
+    private final JdbcTemplate jdbc;
+    private final JdbcClient queries;
+    private final TransactionTemplate transactions;
+    private final SpringScanJobRows rows;
+    private final ScanHistoryStore history;
     private final String tableName;
 
     public PostgresScanJobStore(ScanJobStoreProperties.Postgres properties, ObjectMapper objectMapper) {
+        this(properties, objectMapper, ScanHistoryLedgerProperties.DEFAULT_TABLE);
+    }
+
+    public PostgresScanJobStore(ScanJobStoreProperties.Postgres properties, ObjectMapper objectMapper, String historyTable) {
         this.properties = properties;
-        this.objectMapper = objectMapper.rebuild()
-                .findAndAddModules()
-                .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .build();
         this.tableName = validateTableName(properties.getTableName());
+        this.dataSource = new DriverManagerDataSource(properties.getUrl());
+        if (hasText(properties.getUsername())) {
+            dataSource.setUsername(properties.getUsername());
+            dataSource.setPassword(properties.getPassword());
+        }
+        this.jdbc = new JdbcTemplate(dataSource);
+        this.queries = JdbcClient.create(jdbc);
+        var manager = new DataSourceTransactionManager(dataSource);
+        manager.setRollbackOnCommitFailure(true);
+        this.transactions = new TransactionTemplate(manager);
+        transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.rows = new SpringScanJobRows(tableName, dataSource, JdbcPostgresDialect.INSTANCE, objectMapper);
+        this.history = JdbcScanHistoryStore.postgres(jdbc::execute, objectMapper, historyTable);
+    }
+
+    @Override
+    public ScanHistoryStore historyStore() {
+        return history;
     }
 
     @Override
     public <T> Optional<T> tryWithAjaxLifecycleLock(Function<List<ScanJob>, T> action) {
         Objects.requireNonNull(action, "AJAX lifecycle action must not be null");
         // A dedicated session owns the advisory lock while HTTP runs; no row/table lock is held.
-        try (Connection connection = openConnection()) {
+        try (Connection connection = dataSource.getConnection()) {
             if (!tryAcquireAjaxLifecycleLock(connection)) {
                 return Optional.empty();
             }
             try {
                 List<ScanJob> snapshot;
                 try {
-                    snapshot = loadAll(connection, false);
+                    snapshot = loadJobs(connection, WHERE_UNFINISHED, false);
                 } catch (Exception e) {
                     throw new IllegalStateException("Postgres AJAX lifecycle snapshot failed", e);
                 }
@@ -112,92 +152,65 @@ public class PostgresScanJobStore implements ScanJobStore {
 
     @Override
     public ScanJob admitQueuedJob(ScanJob candidate) {
-        int attempt = 1;
-        while (true) {
-            try (Connection connection = openConnection()) {
-                connection.setAutoCommit(false);
-                try {
-                    lockTableForQueueMutation(connection);
+        try {
+            return retryTransaction("queued admission", connection -> {
+                lockTableForQueueMutation(connection);
 
-                    ScanJob existing = loadByRequesterAndIdempotencyKey(connection,
-                            candidate.getRequesterId(),
-                            candidate.getIdempotencyKey(),
-                            true
-                    ).orElse(null);
-                    if (existing != null) {
-                        connection.commit();
-                        return existing;
-                    }
+                ScanJob existing = loadByIdempotencyKeyForUpdate(connection,
+                        candidate.getRequesterId(), candidate.getIdempotencyKey()).orElse(null);
+                if (existing != null) {
+                    return existing;
+                }
 
-                    candidate.assignQueuePosition(nextQueuePosition(connection));
-                    upsertJob(connection, candidate);
-                    connection.commit();
-                    return candidate;
-                } catch (Exception e) {
-                    connection.rollback();
-                    if (shouldRetryTransactionalUpdate(e, attempt)) {
-                        log.info("Retrying Postgres queued admission after SQL state {} (attempt {}/{})",
-                                extractSqlState(e), attempt, MAX_TRANSACTION_RETRIES);
-                        attempt += 1;
-                        continue;
-                    }
-                    throw new IllegalStateException("Postgres queued scan admission failed", e);
-                } finally {
-                    connection.setAutoCommit(true);
-                }
-            } catch (Exception e) {
-                if (properties.isFailFast()) {
-                    throw new IllegalStateException("Postgres queued scan admission failed", e);
-                }
-                throw new IllegalStateException("Postgres queued scan admission failed", e);
-            }
+                candidate.assignQueuePosition(nextQueuePosition());
+                rows.upsert(candidate);
+                return candidate;
+            });
+        } catch (RuntimeException failure) {
+            throw new IllegalStateException("Postgres queued scan admission failed", failure);
         }
     }
 
     @Override
     public void upsertAll(Collection<ScanJob> jobs) {
-        if (jobs == null || jobs.isEmpty()) {
-            return;
-        }
-
-        try (Connection connection = openConnection()) {
-            connection.setAutoCommit(false);
-            try {
+        if (jobs == null || jobs.isEmpty()) return;
+        try {
+            inTransaction(connection -> {
                 for (ScanJob job : jobs) {
-                    if (job == null) {
-                        continue;
-                    }
-                    upsertJob(connection, job);
+                    if (job != null) rows.upsert(job);
                 }
-                connection.commit();
-            } catch (Exception e) {
-                connection.rollback();
-                throw new IllegalStateException("Postgres scan job upsert failed", e);
-            } finally {
-                connection.setAutoCommit(true);
-            }
-        } catch (Exception e) {
-            handleFailure("scan job upsert", e);
+                return null;
+            });
+        } catch (RuntimeException failure) {
+            handleFailure("scan job upsert", failure);
         }
     }
 
     @Override
     public Optional<ScanJob> load(String jobId) {
         try {
-            String sql = "SELECT * FROM " + tableName + " WHERE job_id = ?";
-            try (Connection connection = openConnection();
-                 PreparedStatement statement = connection.prepareStatement(sql)) {
-                statement.setString(1, jobId);
-                try (ResultSet resultSet = statement.executeQuery()) {
-                    if (!resultSet.next()) {
-                        return Optional.empty();
-                    }
-                    return Optional.of(mapRow(resultSet));
-                }
-            }
+            return rows.findById(jobId);
         } catch (Exception e) {
             handleFailure("scan job load", e);
             return Optional.empty();
+        }
+    }
+
+    @Override
+    public Optional<ScanJob> loadStrict(String jobId) {
+        try {
+            return rows.findById(jobId);
+        } catch (Exception e) {
+            throw new IllegalStateException("Cannot read Postgres scan job", e);
+        }
+    }
+
+    @Override
+    public void validateStoredStatuses() {
+        try {
+            rows.validateStoredStatuses();
+        } catch (SQLException e) {
+            throw new IllegalStateException("Cannot validate persisted Postgres scan job statuses", e);
         }
     }
 
@@ -206,8 +219,8 @@ public class PostgresScanJobStore implements ScanJobStore {
         if (!hasText(requesterId) || !hasText(idempotencyKey)) {
             return Optional.empty();
         }
-        try (Connection connection = openConnection()) {
-            return loadByRequesterAndIdempotencyKey(connection, requesterId, idempotencyKey, false);
+        try {
+            return rows.findByRequesterAndIdempotencyKey(requesterId, idempotencyKey);
         } catch (Exception e) {
             handleFailure("scan job idempotency lookup", e);
             return Optional.empty();
@@ -216,40 +229,22 @@ public class PostgresScanJobStore implements ScanJobStore {
 
     @Override
     public List<ScanJob> claimRunningJobs(String workerId, Instant now, Instant claimUntil) {
-        int attempt = 1;
-        while (true) {
-            try (Connection connection = openConnection()) {
-                connection.setAutoCommit(false);
-                try {
-                    List<ScanJob> claimedJobs = loadClaimableRunningJobs(connection, workerId, now);
-                    ArrayList<ScanJob> committedClaimedJobs = new ArrayList<>();
-                    for (ScanJob job : claimedJobs) {
-                        job.claim(workerId, now, claimUntil);
-                        upsertJob(connection, job);
-                        loadById(connection, job.getId(), false).ifPresent(committedClaimedJobs::add);
-                    }
-                    connection.commit();
-                    committedClaimedJobs.sort(JOB_ORDER);
-                    return committedClaimedJobs;
-                } catch (Exception e) {
-                    connection.rollback();
-                    if (shouldRetryTransactionalUpdate(e, attempt)) {
-                        log.info("Retrying Postgres running-job claim after SQL state {} (attempt {}/{})",
-                                extractSqlState(e), attempt, MAX_TRANSACTION_RETRIES);
-                        attempt += 1;
-                        continue;
-                    }
-                    throw new IllegalStateException("Postgres running-job claim failed", e);
-                } finally {
-                    connection.setAutoCommit(true);
+        try {
+            return retryTransaction("running-job claim", connection -> {
+                List<ScanJob> claimedJobs = loadClaimableRunningJobs(connection, workerId, now);
+                ArrayList<ScanJob> committedClaimedJobs = new ArrayList<>();
+                for (ScanJob job : claimedJobs) {
+                    job.claim(workerId, now, claimUntil);
+                    rows.upsert(job);
+                    rows.findById(job.getId()).ifPresent(committedClaimedJobs::add);
                 }
-            } catch (Exception e) {
-                if (properties.isFailFast()) {
-                    throw new IllegalStateException("Postgres running-job claim failed", e);
-                }
-                log.warn("Postgres running-job claim failed (falling back to current view): {}", e.getMessage());
-                return List.of();
-            }
+
+                committedClaimedJobs.sort(JOB_ORDER);
+                return committedClaimedJobs;
+            });
+        } catch (RuntimeException failure) {
+            handleFailure("running-job claim", failure);
+            return List.of();
         }
     }
 
@@ -261,72 +256,53 @@ public class PostgresScanJobStore implements ScanJobStore {
             int maxConcurrentActiveScans,
             int maxConcurrentSpiderScans
     ) {
-        int attempt = 1;
-        while (true) {
-            try (Connection connection = openConnection()) {
-                connection.setAutoCommit(false);
-                try {
-                    lockTableForQueueMutation(connection);
+        try {
+            return retryTransaction("queued-job claim", connection -> {
+                lockTableForQueueMutation(connection);
 
-                    int activeSlotsRemaining = Math.max(0,
-                            maxConcurrentActiveScans - countCapacityInUse(connection, true, now));
-                    int spiderSlotsRemaining = Math.max(0,
-                            maxConcurrentSpiderScans - countCapacityInUse(connection, false, now));
-                    boolean ajaxBusy = hasAjaxCapacityInUse(connection, now);
-                    Set<String> awaitingCleanup = loadJobsAwaitingCleanup(connection);
+                int activeSlotsRemaining = Math.max(0,
+                        maxConcurrentActiveScans - countCapacityInUse(ACTIVE_TYPES, now));
+                int spiderSlotsRemaining = Math.max(0,
+                        maxConcurrentSpiderScans - countCapacityInUse(SPIDER_TYPES, now));
+                boolean ajaxBusy = hasAjaxCapacityInUse(now);
+                Set<String> awaitingCleanup = loadJobsAwaitingCleanup();
 
-                    List<ScanJob> candidates = loadClaimableQueuedJobs(connection, now);
-                    ArrayList<ScanJob> claimedJobs = new ArrayList<>();
-                    for (ScanJob job : candidates) {
-                        if (job.isCleanupJob() || awaitingCleanup.contains(job.getId())) {
-                            continue;
-                        }
-                        boolean activeFamily = job.getType().isActiveFamily();
-                        if (activeFamily && activeSlotsRemaining <= 0) {
-                            continue;
-                        }
-                        if (!activeFamily && spiderSlotsRemaining <= 0) {
-                            continue;
-                        }
-                        if (job.getType() == ScanJobType.AJAX_SPIDER && ajaxBusy) {
-                            continue;
-                        }
-
-                        job.claim(workerId, now, claimUntil);
-                        upsertJob(connection, job);
-                        loadById(connection, job.getId(), false).ifPresent(claimedJobs::add);
-
-                        if (activeFamily) {
-                            activeSlotsRemaining -= 1;
-                        } else {
-                            spiderSlotsRemaining -= 1;
-                        }
-                        if (job.getType() == ScanJobType.AJAX_SPIDER) {
-                            ajaxBusy = true;
-                        }
-                    }
-
-                    connection.commit();
-                    return claimedJobs;
-                } catch (Exception e) {
-                    connection.rollback();
-                    if (shouldRetryTransactionalUpdate(e, attempt)) {
-                        log.info("Retrying Postgres queued-job claim after SQL state {} (attempt {}/{})",
-                                extractSqlState(e), attempt, MAX_TRANSACTION_RETRIES);
-                        attempt += 1;
+                List<ScanJob> candidates = loadClaimableQueuedJobs(connection, now);
+                ArrayList<ScanJob> claimedJobs = new ArrayList<>();
+                for (ScanJob job : candidates) {
+                    if (job.isCleanupJob() || awaitingCleanup.contains(job.getId())) {
                         continue;
                     }
-                    throw new IllegalStateException("Postgres queued-job claim failed", e);
-                } finally {
-                    connection.setAutoCommit(true);
+                    boolean activeFamily = job.getType().isActiveFamily();
+                    if (activeFamily && activeSlotsRemaining <= 0) {
+                        continue;
+                    }
+                    if (!activeFamily && spiderSlotsRemaining <= 0) {
+                        continue;
+                    }
+                    if (job.getType() == ScanJobType.AJAX_SPIDER && ajaxBusy) {
+                        continue;
+                    }
+
+                    job.claim(workerId, now, claimUntil);
+                    rows.upsert(job);
+                    rows.findById(job.getId()).ifPresent(claimedJobs::add);
+
+                    if (activeFamily) {
+                        activeSlotsRemaining -= 1;
+                    } else {
+                        spiderSlotsRemaining -= 1;
+                    }
+                    if (job.getType() == ScanJobType.AJAX_SPIDER) {
+                        ajaxBusy = true;
+                    }
                 }
-            } catch (Exception e) {
-                if (properties.isFailFast()) {
-                    throw new IllegalStateException("Postgres queued-job claim failed", e);
-                }
-                log.warn("Postgres queued-job claim failed (falling back to current view): {}", e.getMessage());
-                return List.of();
-            }
+
+                return claimedJobs;
+            });
+        } catch (RuntimeException failure) {
+            handleFailure("queued-job claim", failure);
+            return List.of();
         }
     }
 
@@ -335,46 +311,30 @@ public class PostgresScanJobStore implements ScanJobStore {
         if (jobIds == null || jobIds.isEmpty()) {
             return 0;
         }
-
-        int attempt = 1;
-        while (true) {
-            try (Connection connection = openConnection()) {
-                connection.setAutoCommit(false);
-                try {
-                    int renewedCount = 0;
-                    for (String jobId : jobIds) {
-                        if (!hasText(jobId)) {
-                            continue;
-                        }
-                        ScanJob job = loadById(connection, jobId, true).orElse(null);
-                        if (job == null
-                                || !job.isClaimedBy(workerId)
-                                || !job.hasLiveClaim(now)
-                                || job.getStatus().isTerminal()) {
-                            continue;
-                        }
-                        job.claim(workerId, now, claimUntil);
-                        upsertJob(connection, job);
-                        renewedCount += 1;
-                    }
-                    connection.commit();
-                    return renewedCount;
-                } catch (Exception e) {
-                    connection.rollback();
-                    if (shouldRetryTransactionalUpdate(e, attempt)) {
-                        log.info("Retrying Postgres claim renewal after SQL state {} (attempt {}/{})",
-                                extractSqlState(e), attempt, MAX_TRANSACTION_RETRIES);
-                        attempt += 1;
+        try {
+            return retryTransaction("claim renewal", connection -> {
+                int renewedCount = 0;
+                for (String jobId : jobIds) {
+                    if (!hasText(jobId)) {
                         continue;
                     }
-                    throw new IllegalStateException("Postgres claim renewal failed", e);
-                } finally {
-                    connection.setAutoCommit(true);
+                    ScanJob job = loadByIdForUpdate(connection, jobId).orElse(null);
+                    if (job == null
+                            || !job.isClaimedBy(workerId)
+                            || !job.hasLiveClaim(now)
+                            || job.getStatus().isTerminal()) {
+                        continue;
+                    }
+                    job.claim(workerId, now, claimUntil);
+                    rows.upsert(job);
+                    renewedCount += 1;
                 }
-            } catch (Exception e) {
-                handleFailure("claim renewal", e);
-                return 0;
-            }
+
+                return renewedCount;
+            });
+        } catch (RuntimeException failure) {
+            handleFailure("claim renewal", failure);
+            return 0;
         }
     }
 
@@ -385,54 +345,32 @@ public class PostgresScanJobStore implements ScanJobStore {
             Instant now,
             UnaryOperator<ScanJob> updater
     ) {
-        int attempt = 1;
-        while (true) {
-            try (Connection connection = openConnection()) {
-                connection.setAutoCommit(false);
-                try {
-                    ScanJob current = loadById(connection, jobId, true).orElse(null);
-                    if (current == null
-                            || claimToken == null
-                            || !claimToken.matches(current)
-                            || !current.hasLiveClaim(now)) {
-                        connection.commit();
-                        return Optional.empty();
-                    }
+        try {
+            return retryTransaction("claimed scan-job update", connection -> {
+                ScanJob current = loadByIdForUpdate(connection, jobId).orElse(null);
+                if (current == null
+                        || claimToken == null
+                        || !claimToken.matches(current)
+                        || !current.hasLiveClaim(now)) {
+                    return Optional.empty();
+                }
 
-                    ScanJob updated = Objects.requireNonNull(updater.apply(current),
-                            "Claimed scan job updater must not return null");
-                    normalizeQueuePositionTransition(connection, updated);
-                    upsertJob(connection, updated);
-                    connection.commit();
-                    return Optional.of(updated);
-                } catch (Exception e) {
-                    connection.rollback();
-                    if (shouldRetryTransactionalUpdate(e, attempt)) {
-                        log.info("Retrying claimed scan-job update after SQL state {} (attempt {}/{})",
-                                extractSqlState(e), attempt, MAX_TRANSACTION_RETRIES);
-                        attempt += 1;
-                        continue;
-                    }
-                    throw new IllegalStateException("Postgres claimed scan-job update failed", e);
-                } finally {
-                    connection.setAutoCommit(true);
-                }
-            } catch (Exception e) {
-                if (properties.isFailFast()) {
-                    throw new IllegalStateException("Postgres claimed scan-job update failed", e);
-                }
-                log.warn("Postgres claimed scan-job update failed (keeping current durable view): {}", e.getMessage());
-                return Optional.empty();
-            }
+                ScanJob updated = Objects.requireNonNull(updater.apply(current),
+                        "Claimed scan job updater must not return null");
+                normalizeQueuePositionTransition(updated);
+                rows.upsert(updated);
+                return Optional.of(updated);
+            });
+        } catch (RuntimeException failure) {
+            handleFailure("claimed scan-job update", failure);
+            return Optional.empty();
         }
     }
 
     @Override
     public List<ScanJob> list() {
         try {
-            try (Connection connection = openConnection()) {
-                return loadAll(connection, false);
-            }
+            return rows.findAll();
         } catch (Exception e) {
             handleFailure("scan job list", e);
             return List.of();
@@ -440,44 +378,95 @@ public class PostgresScanJobStore implements ScanJobStore {
     }
 
     @Override
+    public List<ScanJob> listUnfinished() {
+        try {
+            return rows.findUnfinished();
+        } catch (Exception e) {
+            throw new IllegalStateException("Cannot read unfinished Postgres scan jobs", e);
+        }
+    }
+
+    @Override
+    public List<ScanJob> listUnresolvedCleanupJobs(String sourceJobId) {
+        try {
+            return jdbc.execute((ConnectionCallback<List<ScanJob>>) connection ->
+                    loadJobs(connection, WHERE_UNFINISHED + " AND parameters_json::jsonb ->> ? = ?", false,
+                            ScanJob.CLEANUP_OF_JOB_ID, sourceJobId));
+        } catch (Exception e) {
+            throw new IllegalStateException("Cannot read unresolved Postgres cleanup jobs", e);
+        }
+    }
+
+    @Override
+    public long countByStatus(ScanJobStatus status) {
+        try {
+            return rows.countByStatus(status);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Cannot count Postgres scan jobs", e);
+        }
+    }
+
+    @Override
+    public List<ScanJob> updateUnfinished(UnaryOperator<List<ScanJob>> updater) {
+        return withQueueMutation(connection -> {
+            rows.updateUnfinished(loadJobs(connection, WHERE_UNFINISHED, true), updater);
+            return rows.findUnfinished();
+        });
+    }
+
+    @Override
     public List<ScanJob> updateAndGet(UnaryOperator<List<ScanJob>> updater) {
-        int attempt = 1;
-        while (true) {
-            try (Connection connection = openConnection()) {
-                connection.setAutoCommit(false);
-                try {
-                    // Acquire the membership lock before reading rows so a concurrent insert
-                    // cannot be absent from the snapshot and then overwritten by our upserts.
-                    lockTableForQueueMutation(connection);
-                    List<ScanJob> currentJobs = loadAll(connection, true);
-                    List<ScanJob> updatedJobs = Objects.requireNonNull(
-                            updater.apply(currentJobs),
-                            "Scan job updater must not return null"
-                    );
-                    List<ScanJob> committedJobs = normalizeForCommit(updatedJobs);
-                    for (ScanJob job : committedJobs) {
-                        if (job == null) {
-                            continue;
-                        }
-                        upsertJob(connection, job);
-                    }
-                    connection.commit();
-                    return committedJobs;
-                } catch (Exception e) {
-                    connection.rollback();
-                    if (shouldRetryTransactionalUpdate(e, attempt)) {
-                        log.info("Retrying Postgres scan job transactional update after SQL state {} (attempt {}/{})",
-                                extractSqlState(e), attempt, MAX_TRANSACTION_RETRIES);
-                        attempt += 1;
-                        continue;
-                    }
-                    throw new IllegalStateException("Postgres scan job transactional update failed", e);
-                } finally {
-                    connection.setAutoCommit(true);
+        return withQueueMutation(connection -> {
+            List<ScanJob> updated = Objects.requireNonNull(updater.apply(loadJobs(connection, "", true)),
+                    "Scan job updater must not return null");
+            List<ScanJob> committed = normalizeForCommit(updated);
+            for (ScanJob job : committed) rows.upsert(job);
+            return committed;
+        });
+    }
+
+    private List<ScanJob> withQueueMutation(ConnectionCallback<List<ScanJob>> mutation) {
+        try {
+            return retryTransaction("scan job transactional update", connection -> {
+                // Lock queue membership before reading rows so concurrent admission cannot be overwritten.
+                lockTableForQueueMutation(connection);
+                return mutation.doInConnection(connection);
+            });
+        } catch (RuntimeException failure) {
+            throw new IllegalStateException("Postgres scan job transactional update failed; no mutation was acknowledged", failure);
+        }
+    }
+
+    private <T> T inTransaction(ConnectionCallback<T> mutation) {
+        return transactions.execute(status -> jdbc.execute(mutation));
+    }
+
+    private <T> T retryTransaction(String operation, ConnectionCallback<T> mutation) {
+        for (int attempt = 1; ; attempt++) {
+            var outcome = new RollbackConfirmation();
+            try {
+                return inTransaction(connection -> {
+                    TransactionSynchronizationManager.registerSynchronization(outcome);
+                    return mutation.doInConnection(connection);
+                });
+            } catch (RuntimeException failure) {
+                String state = extractSqlState(failure);
+                if (!outcome.rolledBack || attempt >= MAX_TRANSACTION_RETRIES || !isRetryableState(state)) {
+                    throw failure;
                 }
-            } catch (Exception e) {
-                throw new IllegalStateException("Postgres scan job transactional update failed; no mutation was acknowledged", e);
+                log.info("Retrying Postgres {} after SQL state {} (attempt {}/{})",
+                        operation, state, attempt, MAX_TRANSACTION_RETRIES);
             }
+        }
+    }
+
+    // A failed commit followed by a failed rollback can carry a retryable SQL state with an unknown outcome.
+    private static final class RollbackConfirmation implements TransactionSynchronization {
+        private boolean rolledBack;
+
+        @Override
+        public void afterCompletion(int status) {
+            rolledBack = status == STATUS_ROLLED_BACK;
         }
     }
 
@@ -494,148 +483,45 @@ public class PostgresScanJobStore implements ScanJobStore {
         return committedJobs;
     }
 
-    private void upsertJob(Connection connection, ScanJob job) throws Exception {
-        String sql = "INSERT INTO " + tableName + " ("
-                + "job_id, job_type, parameters_json, status, attempt_count, max_attempts, requester_id, idempotency_key, "
-                + "zap_scan_id, last_error, created_at, started_at, completed_at, next_attempt_at, last_known_progress, "
-                + "queue_position, claim_owner_id, claim_fence_id, claim_heartbeat_at, claim_expires_at, "
-                + "busy_wait_started_at, busy_wait_count, cancel_requested_at, cancel_deadline_at, "
-                + "cancel_next_attempt_at, cancel_attempt_count, launch_attempt_json, updated_at"
-                + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                + "ON CONFLICT (job_id) DO UPDATE SET "
-                + "job_type = EXCLUDED.job_type, "
-                + "parameters_json = EXCLUDED.parameters_json, "
-                + "status = EXCLUDED.status, "
-                + "attempt_count = EXCLUDED.attempt_count, "
-                + "max_attempts = EXCLUDED.max_attempts, "
-                + "requester_id = EXCLUDED.requester_id, "
-                + "idempotency_key = EXCLUDED.idempotency_key, "
-                + "zap_scan_id = EXCLUDED.zap_scan_id, "
-                + "last_error = EXCLUDED.last_error, "
-                + "created_at = EXCLUDED.created_at, "
-                + "started_at = EXCLUDED.started_at, "
-                + "completed_at = EXCLUDED.completed_at, "
-                + "next_attempt_at = EXCLUDED.next_attempt_at, "
-                + "last_known_progress = EXCLUDED.last_known_progress, "
-                + "queue_position = EXCLUDED.queue_position, "
-                + "claim_owner_id = EXCLUDED.claim_owner_id, "
-                + "claim_fence_id = EXCLUDED.claim_fence_id, "
-                + "claim_heartbeat_at = EXCLUDED.claim_heartbeat_at, "
-                + "claim_expires_at = EXCLUDED.claim_expires_at, "
-                + "busy_wait_started_at = EXCLUDED.busy_wait_started_at, "
-                + "busy_wait_count = EXCLUDED.busy_wait_count, "
-                + "cancel_requested_at = EXCLUDED.cancel_requested_at, "
-                + "cancel_deadline_at = EXCLUDED.cancel_deadline_at, "
-                + "cancel_next_attempt_at = EXCLUDED.cancel_next_attempt_at, "
-                + "cancel_attempt_count = EXCLUDED.cancel_attempt_count, "
-                + "launch_attempt_json = EXCLUDED.launch_attempt_json, "
-                + "updated_at = EXCLUDED.updated_at";
-
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, job.getId());
-            statement.setString(2, job.getType().name());
-            statement.setString(3, objectMapper.writeValueAsString(job.getParameters()));
-            statement.setString(4, job.getStatus().name());
-            statement.setInt(5, job.getAttempts());
-            statement.setInt(6, job.getMaxAttempts());
-            statement.setString(7, job.getRequesterId());
-            statement.setString(8, job.getIdempotencyKey());
-            statement.setString(9, job.getZapScanId());
-            statement.setString(10, job.getLastError());
-            statement.setTimestamp(11, Timestamp.from(job.getCreatedAt()));
-            setTimestamp(statement, 12, job.getStartedAt());
-            setTimestamp(statement, 13, job.getCompletedAt());
-            setTimestamp(statement, 14, job.getNextAttemptAt());
-            statement.setInt(15, job.getLastKnownProgress());
-            statement.setInt(16, job.getQueuePosition());
-            statement.setString(17, job.getClaimOwnerId());
-            statement.setString(18, job.getClaimFenceId());
-            setTimestamp(statement, 19, job.getClaimHeartbeatAt());
-            setTimestamp(statement, 20, job.getClaimExpiresAt());
-            setTimestamp(statement, 21, job.getBusyWaitStartedAt());
-            statement.setInt(22, job.getBusyWaitCount());
-            setTimestamp(statement, 23, job.getCancelRequestedAt());
-            setTimestamp(statement, 24, job.getCancelDeadlineAt());
-            setTimestamp(statement, 25, job.getCancelNextAttemptAt());
-            statement.setInt(26, job.getCancelAttemptCount());
-            statement.setString(27, job.getLaunchAttempt() == null ? null : objectMapper.writeValueAsString(job.getLaunchAttempt()));
-            statement.setTimestamp(28, Timestamp.from(Instant.now()));
-            statement.executeUpdate();
-        }
-    }
-
-    private List<ScanJob> loadAll(Connection connection, boolean forUpdate) throws Exception {
-        String sql = "SELECT * FROM " + tableName + " ORDER BY created_at, job_id"
+    private List<ScanJob> loadJobs(Connection connection, String filter, boolean forUpdate, String... arguments)
+            throws SQLException {
+        String sql = "SELECT * FROM " + tableName + filter + " ORDER BY created_at, job_id"
                 + (forUpdate ? " FOR UPDATE" : "");
-        try (PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet resultSet = statement.executeQuery()) {
-            ArrayList<ScanJob> jobs = new ArrayList<>();
-            while (resultSet.next()) {
-                jobs.add(mapRow(resultSet));
-            }
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (int i = 0; i < arguments.length; i++) statement.setString(i + 1, arguments[i]);
+            List<ScanJob> jobs = rows.query(statement);
             jobs.sort(JOB_ORDER);
             return jobs;
         }
     }
 
-    private Optional<ScanJob> loadByRequesterAndIdempotencyKey(
-            Connection connection,
-            String requesterId,
-            String idempotencyKey,
-            boolean forUpdate
-    ) throws Exception {
-        if (!hasText(requesterId) || !hasText(idempotencyKey)) {
-            return Optional.empty();
-        }
-        String sql = "SELECT * FROM " + tableName + " WHERE requester_id = ? AND idempotency_key = ?"
-                + (forUpdate ? " FOR UPDATE" : "");
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, requesterId);
-            statement.setString(2, idempotencyKey);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                if (!resultSet.next()) {
-                    return Optional.empty();
-                }
-                return Optional.of(mapRow(resultSet));
-            }
-        }
+    private Optional<ScanJob> loadByIdempotencyKeyForUpdate(
+            Connection connection, String requesterId, String idempotencyKey
+    ) throws SQLException {
+        if (!hasText(requesterId) || !hasText(idempotencyKey)) return Optional.empty();
+        return loadJobs(connection, " WHERE requester_id = ? AND idempotency_key = ?", true,
+                requesterId, idempotencyKey).stream().findFirst();
     }
 
-    private Optional<ScanJob> loadById(Connection connection, String jobId, boolean forUpdate) throws Exception {
-        String sql = "SELECT * FROM " + tableName + " WHERE job_id = ?" + (forUpdate ? " FOR UPDATE" : "");
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, jobId);
-            try (ResultSet resultSet = statement.executeQuery()) {
-                if (!resultSet.next()) {
-                    return Optional.empty();
-                }
-                return Optional.of(mapRow(resultSet));
-            }
-        }
+    private Optional<ScanJob> loadByIdForUpdate(Connection connection, String jobId) throws SQLException {
+        return loadJobs(connection, " WHERE job_id = ?", true, jobId).stream().findFirst();
     }
 
-    private int nextQueuePosition(Connection connection) throws Exception {
-        String sql = "SELECT queue_position FROM " + tableName
-                + " WHERE status = ? ORDER BY queue_position DESC NULLS LAST LIMIT 1 FOR UPDATE";
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, ScanJobStatus.QUEUED.name());
-            try (ResultSet resultSet = statement.executeQuery()) {
-                if (!resultSet.next()) {
-                    return 1;
-                }
-                return Math.max(resultSet.getInt(1), 0) + 1;
-            }
-        }
+    private int nextQueuePosition() {
+        int highest = queries.sql("SELECT queue_position FROM " + tableName
+                        + " WHERE status = :queued ORDER BY queue_position DESC NULLS LAST LIMIT 1 FOR UPDATE")
+                .param("queued", ScanJobStatus.QUEUED.name()).query(Integer.class).optional().orElse(0);
+        return Math.max(highest, 0) + 1;
     }
 
-    private void lockTableForQueueMutation(Connection connection) throws Exception {
+    private void lockTableForQueueMutation(Connection connection) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
                 "LOCK TABLE " + tableName + " IN SHARE ROW EXCLUSIVE MODE")) {
             statement.execute();
         }
     }
 
-    private List<ScanJob> loadClaimableRunningJobs(Connection connection, String workerId, Instant now) throws Exception {
+    private List<ScanJob> loadClaimableRunningJobs(Connection connection, String workerId, Instant now) throws SQLException {
         String sql = "SELECT * FROM " + tableName + " WHERE status = ? AND zap_scan_id IS NOT NULL "
                 + "AND (claim_owner_id = ? OR claim_owner_id IS NULL OR claim_expires_at <= ?) "
                 + "ORDER BY COALESCE(started_at, created_at), job_id FOR UPDATE SKIP LOCKED";
@@ -643,39 +529,24 @@ public class PostgresScanJobStore implements ScanJobStore {
             statement.setString(1, ScanJobStatus.RUNNING.name());
             statement.setString(2, workerId);
             statement.setTimestamp(3, Timestamp.from(now));
-            try (ResultSet resultSet = statement.executeQuery()) {
-                ArrayList<ScanJob> jobs = new ArrayList<>();
-                while (resultSet.next()) {
-                    jobs.add(mapRow(resultSet));
-                }
-                jobs.sort(JOB_ORDER);
-                return jobs;
-            }
+            List<ScanJob> jobs = rows.query(statement);
+            jobs.sort(JOB_ORDER);
+            return jobs;
         }
     }
 
-    private Set<String> loadJobsAwaitingCleanup(Connection connection) throws SQLException {
-        String sql = "SELECT parameters_json::jsonb ->> ? AS source_job_id FROM " + tableName
-                + " WHERE status IN (?, ?, ?)";
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, ScanJob.CLEANUP_OF_JOB_ID);
-            statement.setString(2, ScanJobStatus.QUEUED.name());
-            statement.setString(3, ScanJobStatus.RUNNING.name());
-            statement.setString(4, ScanJobStatus.TRACKING_LOST.name());
-            try (ResultSet resultSet = statement.executeQuery()) {
-                Set<String> sourceJobIds = new HashSet<>();
-                while (resultSet.next()) {
-                    String sourceJobId = resultSet.getString("source_job_id");
-                    if (hasText(sourceJobId)) {
-                        sourceJobIds.add(sourceJobId);
-                    }
-                }
-                return sourceJobIds;
-            }
+    private Set<String> loadJobsAwaitingCleanup() {
+        var query = queries.sql("SELECT parameters_json::jsonb ->> :sourceKey FROM " + tableName
+                        + " WHERE status IN (:statuses)")
+                .param("sourceKey", ScanJob.CLEANUP_OF_JOB_ID)
+                .param("statuses", List.of(ScanJobStatus.QUEUED.name(), ScanJobStatus.RUNNING.name(),
+                        ScanJobStatus.TRACKING_LOST.name()));
+        try (var ids = query.query(String.class).stream()) {
+            return ids.filter(this::hasText).collect(Collectors.toSet());
         }
     }
 
-    private List<ScanJob> loadClaimableQueuedJobs(Connection connection, Instant now) throws Exception {
+    private List<ScanJob> loadClaimableQueuedJobs(Connection connection, Instant now) throws SQLException {
         String sql = "SELECT * FROM " + tableName + " WHERE status = ? "
                 + "AND cancel_requested_at IS NULL "
                 + "AND (next_attempt_at IS NULL OR next_attempt_at <= ?) "
@@ -686,178 +557,75 @@ public class PostgresScanJobStore implements ScanJobStore {
             statement.setString(1, ScanJobStatus.QUEUED.name());
             statement.setTimestamp(2, Timestamp.from(now));
             statement.setTimestamp(3, Timestamp.from(now));
-            try (ResultSet resultSet = statement.executeQuery()) {
-                ArrayList<ScanJob> jobs = new ArrayList<>();
-                while (resultSet.next()) {
-                    jobs.add(mapRow(resultSet));
-                }
-                jobs.sort(Comparator
-                        .comparingInt((ScanJob job) -> job.getQueuePosition() > 0 ? job.getQueuePosition() : Integer.MAX_VALUE)
-                        .thenComparing(ScanJob::getCreatedAt)
-                        .thenComparing(ScanJob::getId));
-                return jobs;
-            }
+            List<ScanJob> jobs = rows.query(statement);
+            jobs.sort(Comparator
+                    .comparingInt((ScanJob job) -> job.getQueuePosition() > 0 ? job.getQueuePosition() : Integer.MAX_VALUE)
+                    .thenComparing(ScanJob::getCreatedAt)
+                    .thenComparing(ScanJob::getId));
+            return jobs;
         }
     }
 
-    private int countCapacityInUse(Connection connection, boolean activeFamily, Instant now) throws Exception {
-        String sql = "SELECT COUNT(*) FROM " + tableName + " WHERE ("
-                + "job_type IN (" + familySqlPlaceholders(activeFamily) + ")"
-                + ") AND (status IN (?, ?, ?, ?) OR (status = ? AND claim_owner_id IS NOT NULL AND claim_expires_at > ?))";
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            int index = bindFamilyTypes(statement, 1, activeFamily);
-            statement.setString(index++, ScanJobStatus.RUNNING.name());
-            statement.setString(index++, ScanJobStatus.STARTING.name());
-            statement.setString(index++, ScanJobStatus.START_OUTCOME_UNKNOWN.name());
-            statement.setString(index++, ScanJobStatus.TRACKING_LOST.name());
-            statement.setString(index++, ScanJobStatus.QUEUED.name());
-            statement.setTimestamp(index, Timestamp.from(now));
-            try (ResultSet resultSet = statement.executeQuery()) {
-                if (!resultSet.next()) {
-                    return 0;
-                }
-                return resultSet.getInt(1);
-            }
-        }
+    private int countCapacityInUse(List<String> family, Instant now) {
+        return queries.sql("SELECT COUNT(*) FROM " + tableName + " WHERE job_type IN (:family)"
+                        + " AND (status IN (:occupied) OR (status = :queued AND claim_owner_id IS NOT NULL"
+                        + " AND claim_expires_at > :now))")
+                .param("family", family).param("occupied", RUNNING_OR_HELD)
+                .param("queued", ScanJobStatus.QUEUED.name()).param("now", Timestamp.from(now), Types.TIMESTAMP)
+                .query(Integer.class).optional().orElse(0);
     }
 
-    private boolean hasAjaxCapacityInUse(Connection connection, Instant now) throws Exception {
-        String sql = "SELECT 1 FROM " + tableName + " WHERE job_type = ? "
-                + "AND (status IN (?, ?, ?) OR (status = ? AND (cancel_requested_at IS NOT NULL "
-                + "OR (claim_owner_id IS NOT NULL AND claim_expires_at > ?)))) LIMIT 1";
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, ScanJobType.AJAX_SPIDER.name());
-            statement.setString(2, ScanJobStatus.RUNNING.name());
-            statement.setString(3, ScanJobStatus.STARTING.name());
-            statement.setString(4, ScanJobStatus.START_OUTCOME_UNKNOWN.name());
-            statement.setString(5, ScanJobStatus.QUEUED.name());
-            statement.setTimestamp(6, Timestamp.from(now));
-            try (ResultSet resultSet = statement.executeQuery()) {
-                return resultSet.next();
-            }
-        }
+    private boolean hasAjaxCapacityInUse(Instant now) {
+        return queries.sql("SELECT 1 FROM " + tableName + " WHERE job_type = :ajax"
+                        + " AND (status IN (:occupied) OR (status = :queued AND (cancel_requested_at IS NOT NULL"
+                        + " OR (claim_owner_id IS NOT NULL AND claim_expires_at > :now)))) LIMIT 1")
+                .param("ajax", ScanJobType.AJAX_SPIDER.name())
+                .param("occupied", List.of(ScanJobStatus.RUNNING.name(), ScanJobStatus.STARTING.name(),
+                        ScanJobStatus.START_OUTCOME_UNKNOWN.name()))
+                .param("queued", ScanJobStatus.QUEUED.name()).param("now", Timestamp.from(now), Types.TIMESTAMP)
+                .query(Integer.class).optional().isPresent();
     }
 
-    private int bindFamilyTypes(PreparedStatement statement, int startIndex, boolean activeFamily) throws SQLException {
-        List<ScanJobType> familyTypes = activeFamily
-                ? List.of(ScanJobType.ACTIVE_SCAN, ScanJobType.ACTIVE_SCAN_AS_USER)
-                : List.of(ScanJobType.SPIDER_SCAN, ScanJobType.SPIDER_SCAN_AS_USER, ScanJobType.AJAX_SPIDER,
-                        ScanJobType.CLIENT_SPIDER);
-        int index = startIndex;
-        for (ScanJobType type : familyTypes) {
-            statement.setString(index++, type.name());
-        }
-        return index;
-    }
-
-    private String familySqlPlaceholders(boolean activeFamily) {
-        return activeFamily ? "?, ?" : "?, ?, ?, ?";
-    }
-
-    private void normalizeQueuePositionTransition(Connection connection, ScanJob job) throws Exception {
+    private void normalizeQueuePositionTransition(ScanJob job) {
         if (job.getStatus() != ScanJobStatus.QUEUED) {
             job.assignQueuePosition(0);
             return;
         }
         if (job.getQueuePosition() <= 0) {
-            job.assignQueuePosition(nextQueuePosition(connection));
+            job.assignQueuePosition(nextQueuePosition());
         }
-    }
-
-    private ScanJob mapRow(ResultSet resultSet) throws Exception {
-        return ScanJob.restore(
-                resultSet.getString("job_id"),
-                ScanJobType.valueOf(resultSet.getString("job_type")),
-                objectMapper.readValue(resultSet.getString("parameters_json"), STRING_MAP_TYPE),
-                resultSet.getTimestamp("created_at").toInstant(),
-                resultSet.getInt("max_attempts"),
-                resultSet.getString("requester_id"),
-                resultSet.getString("idempotency_key"),
-                ScanJobStatus.valueOf(resultSet.getString("status")),
-                resultSet.getInt("attempt_count"),
-                resultSet.getString("zap_scan_id"),
-                resultSet.getString("last_error"),
-                toInstant(resultSet.getTimestamp("started_at")),
-                toInstant(resultSet.getTimestamp("completed_at")),
-                toInstant(resultSet.getTimestamp("next_attempt_at")),
-                resultSet.getInt("last_known_progress"),
-                resultSet.getInt("queue_position"),
-                resultSet.getString("claim_owner_id"),
-                resultSet.getString("claim_fence_id"),
-                toInstant(resultSet.getTimestamp("claim_heartbeat_at")),
-                toInstant(resultSet.getTimestamp("claim_expires_at")),
-                toInstant(resultSet.getTimestamp("busy_wait_started_at")),
-                resultSet.getInt("busy_wait_count"),
-                toInstant(resultSet.getTimestamp("cancel_requested_at")),
-                toInstant(resultSet.getTimestamp("cancel_deadline_at")),
-                toInstant(resultSet.getTimestamp("cancel_next_attempt_at")),
-                resultSet.getInt("cancel_attempt_count")
-        ).restoreLaunchAttempt(readLaunchAttempt(resultSet.getString("launch_attempt_json")));
-    }
-
-    private ScanJob.LaunchAttempt readLaunchAttempt(String json) throws Exception {
-        return json == null ? null : objectMapper.readValue(json, ScanJob.LaunchAttempt.class);
     }
 
     @Override
     public Optional<ScanJob> updateLaunchAttempt(String jobId, String attemptId, long resolutionVersion,
                                                  UnaryOperator<ScanJob> updater) {
-        // Safety transitions never use the fail-soft read path, even with legacy failFast=false.
-        try (Connection connection = openConnection()) {
-            connection.setAutoCommit(false);
-            try {
+        // Start receipts can straddle an engine side effect. Never replay this callback.
+        try {
+            return inTransaction(connection -> {
                 lockTableForQueueMutation(connection);
-                ScanJob current = loadById(connection, jobId, true).orElse(null);
+                ScanJob current = loadByIdForUpdate(connection, jobId).orElse(null);
                 ScanJob.LaunchAttempt launch = current == null ? null : current.getLaunchAttempt();
                 if (launch == null || !launch.id().equals(attemptId)
                         || launch.resolutionVersion() != resolutionVersion) {
-                    connection.commit();
                     return Optional.empty();
                 }
                 ScanJob updated = Objects.requireNonNull(updater.apply(current));
-                normalizeQueuePositionTransition(connection, updated);
-                upsertJob(connection, updated);
-                connection.commit();
+                normalizeQueuePositionTransition(updated);
+                rows.upsert(updated);
                 return Optional.of(updated);
-            } catch (Exception e) {
-                connection.rollback();
-                throw e;
-            }
-        } catch (Exception e) {
-            throw new IllegalStateException("Postgres launch-receipt update failed; ownership remains unresolved", e);
+            });
+        } catch (RuntimeException failure) {
+            throw new IllegalStateException("Postgres launch-receipt update failed; ownership remains unresolved", failure);
         }
     }
 
     @Override
     public List<ScanJob> listStrict() {
-        try (Connection connection = openConnection()) {
-            return loadAll(connection, false);
+        try {
+            return rows.findAll();
         } catch (Exception e) {
             throw new IllegalStateException("Postgres safety snapshot failed", e);
         }
-    }
-
-    private Instant toInstant(Timestamp value) {
-        return value != null ? value.toInstant() : null;
-    }
-
-    private void setTimestamp(PreparedStatement statement, int index, Instant value) throws SQLException {
-        if (value == null) {
-            statement.setTimestamp(index, null);
-            return;
-        }
-        statement.setTimestamp(index, Timestamp.from(value));
-    }
-
-    private Connection openConnection() throws SQLException {
-        if (properties.getUsername() == null || properties.getUsername().isBlank()) {
-            return DriverManager.getConnection(properties.getUrl());
-        }
-        return DriverManager.getConnection(
-                properties.getUrl(),
-                properties.getUsername(),
-                properties.getPassword()
-        );
     }
 
     private String validateTableName(String configuredTableName) {
@@ -877,11 +645,7 @@ public class PostgresScanJobStore implements ScanJobStore {
         log.warn("Postgres {} failed (continuing without durable scan-job sync): {}", operation, e.getMessage());
     }
 
-    private boolean shouldRetryTransactionalUpdate(Exception error, int attempt) {
-        if (attempt >= MAX_TRANSACTION_RETRIES) {
-            return false;
-        }
-        String sqlState = extractSqlState(error);
+    private static boolean isRetryableState(String sqlState) {
         return UNIQUE_VIOLATION_SQLSTATE.equals(sqlState)
                 || SERIALIZATION_FAILURE_SQLSTATE.equals(sqlState)
                 || DEADLOCK_SQLSTATE.equals(sqlState);

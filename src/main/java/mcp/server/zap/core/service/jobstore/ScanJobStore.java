@@ -1,6 +1,8 @@
 package mcp.server.zap.core.service.jobstore;
 
+import mcp.server.zap.core.history.ScanHistoryStore;
 import mcp.server.zap.core.model.ScanJob;
+import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.service.queue.ScanJobClaimToken;
 
 import java.util.Collection;
@@ -12,10 +14,13 @@ import java.util.function.UnaryOperator;
 
 public interface ScanJobStore {
 
+    /** The history ledger backed by this job database. */
+    ScanHistoryStore historyStore();
+
     /**
      * Serialize AJAX start/stop side effects across workers sharing this store.
      * Returns empty if another lifecycle action owns the lock. The callback receives
-     * a strict current snapshot without holding row or queue-state locks and runs at most once.
+     * a strict snapshot of unfinished jobs without holding row or queue-state locks and runs at most once.
      */
     <T> Optional<T> tryWithAjaxLifecycleLock(Function<List<ScanJob>, T> action);
 
@@ -24,6 +29,12 @@ public interface ScanJobStore {
     void upsertAll(Collection<ScanJob> jobs);
 
     Optional<ScanJob> load(String jobId);
+
+    /** Distinguish an absent record from a storage failure when reporting job status. */
+    default Optional<ScanJob> loadStrict(String jobId) { return load(jobId); }
+
+    /** Refuse recovery when this controller cannot interpret all persisted status values. */
+    void validateStoredStatuses();
 
     Optional<ScanJob> loadByRequesterAndIdempotencyKey(String requesterId, String idempotencyKey);
 
@@ -51,6 +62,19 @@ public interface ScanJobStore {
                                         UnaryOperator<ScanJob> updater);
 
     List<ScanJob> list();
+
+    /** Unfinished work, including held jobs. A failed read must not look like an idle queue. */
+    List<ScanJob> listUnfinished();
+
+    List<ScanJob> listUnresolvedCleanupJobs(String sourceJobId);
+
+    long countByStatus(ScanJobStatus status);
+
+    /**
+     * Update existing unfinished jobs atomically and return the rows that are still unfinished.
+     * Omitted jobs are preserved. A callback cannot create jobs or overwrite retained history.
+     */
+    List<ScanJob> updateUnfinished(UnaryOperator<List<ScanJob>> updater);
 
     /** A safety decision must never treat a failed read as an empty engine/job view. */
     default List<ScanJob> listStrict() { return list(); }

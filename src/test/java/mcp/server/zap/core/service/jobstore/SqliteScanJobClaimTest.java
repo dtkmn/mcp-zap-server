@@ -45,8 +45,8 @@ class SqliteScanJobClaimTest {
                 .stream().map(ScanJob::getId).collect(Collectors.toSet());
 
         assertEquals(Set.of(unrelated.getId(), otherFamily.getId()), claimed);
-        assertEquals(ScanJobStatus.QUEUED, source.getStatus());
-        assertEquals(ScanJobStatus.QUEUED, queuedCleanup.getStatus());
+        assertEquals(ScanJobStatus.QUEUED, store.load(source.getId()).orElseThrow().getStatus());
+        assertEquals(ScanJobStatus.QUEUED, store.load(queuedCleanup.getId()).orElseThrow().getStatus());
         assertTrue(cleanup.isCleanupJob());
         assertEquals(source.getId(), cleanup.getCleanupOfJobId());
 

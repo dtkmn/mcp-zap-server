@@ -75,12 +75,14 @@ dependencies {
     implementation "io.github.dtkmn:mcp-gateway-spring-webflux:${gatewayCoreVersion}"
     implementation 'org.springframework.ai:spring-ai-starter-mcp-server-webflux'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jdbc'
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework:spring-aop'
     implementation 'org.aspectj:aspectjweaver'
     implementation 'org.flywaydb:flyway-core'
+    implementation 'io.arconia:arconia-data-jdbc-sqlite:0.33.0'
     implementation('org.zaproxy:zap-clientapi:1.17.0') {
         exclude group: 'org.jdom', module: 'jdom'
     }

@@ -66,6 +66,17 @@ public class ScanJobResponseFormatter {
         if (job.getCompletedAt() != null) {
             sb.append('\n').append("Completed: ").append(job.getCompletedAt());
         }
+        ScanJob.LaunchAttempt attempt = job.getLaunchAttempt();
+        if (attempt != null && job.getStatus() == ScanJobStatus.TRACKING_LOST) {
+            sb.append('\n').append("Launch Attempt ID: ").append(attempt.id())
+                    .append('\n').append("Reconciliation Version: ").append(attempt.resolutionVersion());
+        }
+        ScanJob.StopConfirmation confirmation = job.stopConfirmation();
+        if (confirmation != null) {
+            sb.append("\nFinal scan result: unknown")
+                    .append("\nConfirmed stopped by: ").append(confirmation.operatorId())
+                    .append("\nConfirmation reason: ").append(confirmation.reason());
+        }
         if (queuePosition > 0) {
             sb.append('\n').append("Queue Position: ").append(queuePosition);
         }
@@ -110,7 +121,7 @@ public class ScanJobResponseFormatter {
     }
 
     private String formatProgress(ScanJob job) {
-        if (job.getStatus() == ScanJobStatus.TRACKING_LOST) {
+        if (job.trackingWasLost()) {
             return "Last known progress: " + (job.getLastKnownProgress() > 0 ? job.getLastKnownProgress() + "%" : "unknown");
         }
         if (job.hasUnresolvedLaunch()) return "Progress: unknown (possible execution remains held)";

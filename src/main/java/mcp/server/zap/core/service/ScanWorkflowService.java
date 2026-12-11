@@ -37,6 +37,8 @@ public class ScanWorkflowService {
     private static final String AUTO_QUEUE_HTTP_NOTE =
             "Auto strategy selects the queued HTTP spider without automatic fallback.";
     private static final String NEXT_ACTIONS_HEADER = "Next Actions:";
+    private static final String TRACKING_LOST_GUIDANCE = NEXT_ACTIONS_HEADER
+            + "\n- Capacity remains reserved. Keep this operation ID for reference and report the unknown outcome to the requester.";
 
     private final SpiderScanService spiderScanService;
     private final AjaxSpiderService ajaxSpiderService;
@@ -285,7 +287,9 @@ public class ScanWorkflowService {
 
     private String formatStopMessage(String operationId, OperationKind expectedKind) {
         ScanOperation operation = decodeOperation(operationId, expectedKind);
-        return formatLifecycleMessage("stop requested", operationId, operation, stopOperation(operation));
+        String response = stopOperation(operation);
+        String action = inferOperationState(response) == OperationState.TRACKING_LOST ? "stop unavailable" : "stop requested";
+        return formatLifecycleMessage(action, operationId, operation, response);
     }
 
     private String formatLifecycleMessage(String action,
@@ -363,15 +367,16 @@ public class ScanWorkflowService {
                                                         String delegateResponse) {
         if (operation.executionMode() != ScanExecutionMode.QUEUE) return null;
         OperationState state = inferOperationState(delegateResponse);
+        if (state == OperationState.TRACKING_LOST) return TRACKING_LOST_GUIDANCE;
         if (!requiresQueueOutcomeGuidance(state)) return null;
         StringBuilder output = new StringBuilder(NEXT_ACTIONS_HEADER).append('\n');
         if (state == OperationState.START_OUTCOME_UNKNOWN) {
-            output.append("- Native launch outcome is unknown; capacity remains held. An authorized operator must reconcile this operation.\n")
+            output.append("- Native launch outcome is unknown and capacity remains held. Report the unknown outcome to the requester.\n")
                     .append("- Do not submit a replacement or retry this operation while ownership is unresolved.\n");
         } else if (state == OperationState.STARTING) {
             output.append("- Native dispatch is in progress. Keep this operation ID; do not submit a replacement.\n");
         } else {
-            output.append("- Cancellation is not confirmed. Do not submit a replacement until termination is confirmed or an authorized operator reconciles ownership.\n");
+            output.append("- Cancellation is not confirmed. Do not submit a replacement while the original scan may still be running.\n");
         }
         String statusTool = statusToolFor(operation.kind());
         appendAction(output, statusTool, "- Check this same operation: call " + statusTool + " with operation ID: " + operationId);
@@ -397,6 +402,7 @@ public class ScanWorkflowService {
         String stopTool = stopToolFor(operation.kind());
         StringBuilder output = new StringBuilder(NEXT_ACTIONS_HEADER).append('\n');
         return switch (state) {
+            case TRACKING_LOST -> TRACKING_LOST_GUIDANCE;
             case SUCCEEDED -> {
                 if (operation.kind() == OperationKind.CRAWL) {
                     appendAction(output, "zap_attack_start", "- Continue security testing: call zap_attack_start for the same target if active testing is approved.");
@@ -462,6 +468,13 @@ public class ScanWorkflowService {
             return OperationState.UNKNOWN;
         }
         String normalized = delegateResponse.toLowerCase(Locale.ROOT);
+        if (normalized.lines().anyMatch("status: tracking_lost"::equals)) {
+            return OperationState.TRACKING_LOST;
+        }
+        // A confirmation reason can quote an earlier state after the queue records cancellation.
+        if (normalized.lines().anyMatch("status: cancelled"::equals)) {
+            return OperationState.CANCELLED;
+        }
         if (normalized.contains("status: start_outcome_unknown") || normalized.contains("status=start_outcome_unknown")) {
             return OperationState.START_OUTCOME_UNKNOWN;
         }
@@ -806,6 +819,7 @@ public class ScanWorkflowService {
         QUEUED,
         STARTING,
         START_OUTCOME_UNKNOWN,
+        TRACKING_LOST,
         CANCELLATION_PENDING,
         RUNNING,
         SUCCEEDED,

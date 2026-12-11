@@ -22,7 +22,6 @@ import mcp.server.zap.core.gateway.TargetDescriptor;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
-import mcp.server.zap.core.service.jobstore.InMemoryScanJobStore;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import mcp.server.zap.core.service.protection.ScanHistoryAccessBoundary;
@@ -62,7 +61,7 @@ public class ScanHistoryLedgerService {
 
     @Autowired
     public ScanHistoryLedgerService(ScanHistoryStore historyStore,
-                                    ObjectProvider<ScanJobStore> scanJobStoreProvider,
+                                    ScanJobStore scanJobStore,
                                     ScanHistoryLedgerProperties properties,
                                     ClientWorkspaceResolver clientWorkspaceResolver,
                                     GatewayRecordFactory gatewayRecordFactory,
@@ -70,7 +69,7 @@ public class ScanHistoryLedgerService {
                                     ObjectProvider<EvidenceMetadataEnricher> evidenceMetadataEnricherProvider) {
         this(
                 historyStore,
-                scanJobStoreProvider.getIfAvailable(InMemoryScanJobStore::new),
+                scanJobStore,
                 properties,
                 clientWorkspaceResolver,
                 gatewayRecordFactory,
@@ -96,7 +95,7 @@ public class ScanHistoryLedgerService {
                              ObjectMapper objectMapper,
                              List<EvidenceMetadataEnricher> evidenceMetadataEnrichers) {
         this.historyStore = historyStore;
-        this.scanJobStore = scanJobStore == null ? new InMemoryScanJobStore() : scanJobStore;
+        this.scanJobStore = Objects.requireNonNull(scanJobStore);
         this.properties = properties;
         this.clientWorkspaceResolver = clientWorkspaceResolver;
         this.gatewayRecordFactory = gatewayRecordFactory;
@@ -985,9 +984,19 @@ public class ScanHistoryLedgerService {
         Map<String, String> metadata = new LinkedHashMap<>();
         metadata.put("attempts", Integer.toString(job.getAttempts()));
         metadata.put("maxAttempts", Integer.toString(job.getMaxAttempts()));
+        if (job.getStatus() == ScanJobStatus.TRACKING_LOST && job.getLaunchAttempt() != null) {
+            metadata.put("launchAttemptId", job.getLaunchAttempt().id());
+            metadata.put("reconciliationVersion", Long.toString(job.getLaunchAttempt().resolutionVersion()));
+        }
+        ScanJob.StopConfirmation confirmation = job.stopConfirmation();
+        if (confirmation != null) {
+            metadata.put("scanOutcome", "unknown");
+            metadata.put("confirmedStoppedBy", confirmation.operatorId());
+            metadata.put("confirmationReason", confirmation.reason());
+        }
         if (job.getType() == ScanJobType.AJAX_SPIDER) {
             metadata.put("progress", "unavailable");
-        } else if (job.getStatus() != ScanJobStatus.TRACKING_LOST || job.getLastKnownProgress() > 0) {
+        } else if (!job.trackingWasLost() || job.getLastKnownProgress() > 0) {
             metadata.put("lastKnownProgress", Integer.toString(job.getLastKnownProgress()));
         }
         if ((job.getType() == ScanJobType.AJAX_SPIDER || job.getType() == ScanJobType.CLIENT_SPIDER)

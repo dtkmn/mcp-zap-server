@@ -12,7 +12,7 @@ import mcp.server.zap.core.gateway.TargetDescriptor;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
-import mcp.server.zap.core.service.jobstore.InMemoryScanJobStore;
+import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import mcp.server.zap.core.service.protection.RequestIdentityHolder;
 import mcp.server.zap.extension.api.evidence.EvidenceMetadataEnricher;
@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ScanHistoryLedgerServiceTest {
     private InMemoryScanHistoryStore historyStore;
-    private InMemoryScanJobStore scanJobStore;
+    private SqliteScanJobStore scanJobStore;
     private ScanHistoryLedgerService service;
     private ObjectMapper objectMapper;
 
@@ -33,7 +33,7 @@ class ScanHistoryLedgerServiceTest {
     void setUp() {
         RequestIdentityHolder.set("client-a", "client-a");
         historyStore = new InMemoryScanHistoryStore();
-        scanJobStore = new InMemoryScanJobStore();
+        scanJobStore = SqliteScanJobStore.inMemory();
         objectMapper = new ObjectMapper().rebuild().findAndAddModules().build();
         ScanHistoryLedgerProperties properties = new ScanHistoryLedgerProperties();
         properties.setMaxListEntries(10);
@@ -144,6 +144,49 @@ class ScanHistoryLedgerServiceTest {
     }
 
     @Test
+    void lostTrackingExplainsLastKnownProgressInHistoryAndEvidence() {
+        ScanJob job = new ScanJob("held-job", ScanJobType.CLIENT_SPIDER,
+                Map.of("targetUrl", "https://spa.example.com/client"), Instant.now(), 3, "client-a", null);
+        job.markRunning("0");
+        job.updateProgress(7);
+        job.markTrackingLost();
+        scanJobStore.upsertAll(List.of(job));
+
+        String expected = "Tracking lost. Final scan result unknown. Last known progress: 7%.";
+        assertThat(service.listHistory("scan_job", "tracking_lost", null, 10)).contains(expected);
+        assertThat(service.getHistoryEntry("job:held-job")).contains(expected);
+        assertThat(service.exportCustomerHandoff("example", null, 10)).contains(expected)
+                .doesNotContain("wait for completion", "crawl outcome unknown (ZAP reports stopped)");
+        assertThat(service.exportReleaseEvidence("example", null, 10)).contains("Tracking lost. Final scan result unknown.")
+                .doesNotContain("wait for completion");
+        JsonNode exported = objectMapper.readTree(service.exportHistory("scan_job", "tracking_lost", null, 10));
+        assertThat(exported.at("/entries/0/status").asString()).isEqualTo("tracking_lost");
+        assertThat(exported.at("/entries/0/metadata/lastKnownProgress").asString()).isEqualTo("7");
+    }
+
+    @Test
+    void confirmedStopRetainsOperatorEvidenceAndUnknownProgressInHistory() {
+        ScanJob job = new ScanJob("job-7", ScanJobType.ACTIVE_SCAN, Map.of(), Instant.now(), 1, "client-a", null);
+        job.beginLaunch(new ScanJob.LaunchAttempt("attempt-7", "controller", Instant.now(), 0));
+        job.markRunning("7");
+        job.markTrackingLost();
+        scanJobStore.upsertAll(List.of(job));
+        RequestIdentityHolder.set("operator", "other-workspace");
+        assertThatThrownBy(() -> service.getHistoryEntry("job:job-7"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("No scan history entry found for ID: job:job-7");
+        RequestIdentityHolder.set("operator", "client-a");
+        assertThat(service.getHistoryEntry("job:job-7"))
+                .contains("launchAttemptId: attempt-7", "reconciliationVersion: 0");
+        job.confirmTrackingLostStopped(new ScanJob.StopConfirmation("operator", "Verified the original execution ended"));
+        scanJobStore.upsertAll(List.of(job));
+
+        assertThat(service.getHistoryEntry("job:job-7"))
+                .contains("Status: cancelled", "Recorded At: " + job.getCompletedAt(), "confirmedStoppedBy: operator",
+                        "confirmationReason: Verified the original execution ended", "scanOutcome: unknown")
+                .doesNotContain("lastKnownProgress", "launchAttemptId", "reconciliationVersion");
+    }
+
+    @Test
     void clientHistoryMarksCrawlsWithAConfiguredUserAsAuthenticated() {
         ScanJob job = new ScanJob("client-auth-job", ScanJobType.CLIENT_SPIDER,
                 Map.of("targetUrl", "https://spa.example.com/client", "contextName", "Application", "userName", "alice"),
@@ -189,7 +232,7 @@ class ScanHistoryLedgerServiceTest {
 
     @Test
     void evidenceMetadataEnricherAppliesToReportAndQueuedEvidence() throws Exception {
-        InMemoryScanJobStore enrichedJobStore = new InMemoryScanJobStore();
+        SqliteScanJobStore enrichedJobStore = SqliteScanJobStore.inMemory();
         EvidenceMetadataEnricher failingEnricher = request -> {
             throw new IllegalStateException("metadata extension failed");
         };

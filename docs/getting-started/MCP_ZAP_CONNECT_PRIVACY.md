@@ -16,7 +16,7 @@ in your installation. Setup uses a harmless status call; scanning requires a
 separate request. Scan data can contain URLs, HTTP traffic, application content
 and findings from your chosen targets.
 
-**Recipients and network access.** In version `0.18.1`, the plugin looks up
+**Recipients and network access.** In version `0.19.0`, the plugin looks up
 its release tag at `api.github.com` on the first release check. After verification
 it stores the public commit ID in the user's cache. Checks for the same release
 use that record locally until it is removed. Version `0.18.0` checks GitHub

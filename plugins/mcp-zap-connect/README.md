@@ -18,13 +18,13 @@ Starting with `0.18.0`, fresh scanner setup uses the same release as the plugin.
 
 | Release tag | Plugin version | Scanner checkout and image for fresh setup |
 | --- | --- | --- |
-| `v0.18.1` | `0.18.1` | `v0.18.1` |
+| `v0.19.0` | `0.19.0` | `v0.19.0` |
 | `v0.18.0` | `0.18.0` | `v0.18.0` |
 | `v0.17.1` | `0.5.0` | `v0.17.1` |
 
-Use the `0.18.1` installation commands below once its tag is available in
+Use the `0.19.0` installation commands below once its tag is available in
 [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases) and the
-`dtkmn/mcp-zap-server:v0.18.1` image is available for your platform on Docker Hub.
+`dtkmn/mcp-zap-server:v0.19.0` image is available for your platform on Docker Hub.
 Until then, use `v0.18.0` for the marketplace, checkout and image. See the
 [tagged plugin guide](https://github.com/dtkmn/mcp-zap-server/blob/v0.18.0/plugins/mcp-zap-connect/README.md).
 
@@ -112,7 +112,7 @@ run these commands from your home directory using your normal Codex installation
 
 ```bash
 cd "$HOME"
-codex plugin marketplace add dtkmn/mcp-zap-server --ref v0.18.1
+codex plugin marketplace add dtkmn/mcp-zap-server --ref v0.19.0
 codex plugin add mcp-zap-connect@mcp-zap-local-preview
 ```
 
@@ -129,20 +129,20 @@ public-directory listing.
 
 ### Prepare a Pinned Scanner Checkout
 
-The `0.18.1` setup skill clones the `v0.18.1` release into a new directory.
+The `0.19.0` setup skill clones the `v0.19.0` release into a new directory.
 If you prepare the checkout yourself, use the same tag and give the skill that directory:
 
 ```bash
-git clone --branch v0.18.1 --single-branch \
+git clone --branch v0.19.0 --single-branch \
   https://github.com/dtkmn/mcp-zap-server.git \
-  "$HOME/mcp-zap-server-v0.18.1"
+  "$HOME/mcp-zap-server-v0.19.0"
 ```
 
 The plugin looks up the official GitHub tag on the first check of each release.
 After the checkout, setup files, and Docker installation pass, it saves the verified
 commit in `$XDG_CACHE_HOME/mcp-zap-connect/` (default `~/.cache/mcp-zap-connect/`).
 Later checks use that commit locally and still confirm that Compose selects
-`dtkmn/mcp-zap-server:v0.18.1`. Removing a release's `.commit` file makes its
+`dtkmn/mcp-zap-server:v0.19.0`. Removing a release's `.commit` file makes its
 next check contact GitHub again.
 Setup finishes by checking readiness and making an authenticated status call through the selected client.
 
@@ -170,7 +170,7 @@ Ask:
 ```text
 Set up MCP ZAP Server in Codex using Docker Compose.
 Reuse my existing scanner installation if it matches the release.
-For a fresh setup, use the v0.18.1 checkout and scanner image.
+For a fresh setup, use the v0.19.0 checkout and scanner image.
 Preserve my settings and other MCP connections.
 Verify with a status call only; do not run a scan.
 ```
@@ -289,11 +289,11 @@ Once the [matching release and image are available](#versions-and-release-pins),
 install from the tagged GitHub marketplace:
 
 ```bash
-claude plugin marketplace add 'dtkmn/mcp-zap-server#v0.18.1'
+claude plugin marketplace add 'dtkmn/mcp-zap-server#v0.19.0'
 claude plugin install mcp-zap-connect@mcp-zap-connect --scope user
 ```
 
-This selects plugin `0.18.1`. Its setup skill verifies the `v0.18.1` checkout
+This selects plugin `0.19.0`. Its setup skill verifies the `v0.19.0` checkout
 and scanner image. See the
 [Claude Code ref syntax](https://code.claude.com/docs/en/plugins/cli-reference#plugin-marketplace-add).
 
@@ -343,7 +343,7 @@ follow the upgrade instructions for the selected [scanner release](https://githu
 ### Select a Different Release for an Existing Marketplace
 
 Back up the client's private configuration first. Use a verified published tag;
-use the `v0.18.1` examples below once its tag is published. Keep `v0.17.1`
+use the `v0.19.0` examples below once its tag is published. Keep `v0.17.1`
 if you want the older `0.5.0` plugin. Preserve unrelated entries, permissions and plugin
 enabled states. Managed or project settings can override user configuration;
 resolve those through the deployment's existing administration process.
@@ -356,7 +356,7 @@ Codex home). Retain its existing `source`, `source_type` and any other fields:
 [marketplaces.mcp-zap-local-preview]
 source_type = "git"
 source = "https://github.com/dtkmn/mcp-zap-server.git"
-ref = "v0.18.1"
+ref = "v0.19.0"
 ```
 
 Merge this into the existing table, then refresh that marketplace:
@@ -379,7 +379,7 @@ the named marketplace into `extraKnownMarketplaces`:
       "source": {
         "source": "github",
         "repo": "dtkmn/mcp-zap-server",
-        "ref": "v0.18.1"
+        "ref": "v0.19.0"
       }
     }
   }
@@ -393,7 +393,7 @@ After selecting the ref, register the same marketplace at its new tag, refresh i
 and update the installed plugin. For an existing user-scoped installation, run:
 
 ```bash
-claude plugin marketplace add 'dtkmn/mcp-zap-server#v0.18.1' --scope user
+claude plugin marketplace add 'dtkmn/mcp-zap-server#v0.19.0' --scope user
 claude plugin marketplace update mcp-zap-connect
 claude plugin update mcp-zap-connect@mcp-zap-connect --scope user
 ```

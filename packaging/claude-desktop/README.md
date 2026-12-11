@@ -1,6 +1,6 @@
 # MCP ZAP Connect for Claude Desktop
 
-This is the **macOS local preview, version 0.18.1**, of a Claude Desktop MCP
+This is the **macOS local preview, version 0.19.0**, of a Claude Desktop MCP
 Bundle (`.mcpb`). It gives Claude local prerequisite, setup and readiness tools,
 then connects to the existing MCP ZAP Server tools over authenticated local HTTP.
 The setup tools remain available when the scanner is offline.
@@ -21,10 +21,10 @@ Claude blocks manual `.mcpb` installs. Ask a workspace owner to add MCP ZAP
 Connect to your organization's extension directory. Install it there, then
 continue with step 3 below. [Anthropic's extension allowlist guide](https://support.claude.com/en/articles/12592343-enabling-and-using-the-desktop-extension-allowlist)
 
-1. For connector `0.18.1`, check [scanner releases](https://github.com/dtkmn/mcp-zap-server/releases)
-   for `v0.18.1` and its four matching assets: the
-   `mcp-zap-connect-claude-desktop-0.18.1.mcpb` bundle,
-   `mcp-zap-connect-claude-desktop-0.18.1-setup.md` guide and their
+1. For connector `0.19.0`, check [scanner releases](https://github.com/dtkmn/mcp-zap-server/releases)
+   for `v0.19.0` and its four matching assets: the
+   `mcp-zap-connect-claude-desktop-0.19.0.mcpb` bundle,
+   `mcp-zap-connect-claude-desktop-0.19.0-setup.md` guide and their
    `.sha256` files. Verify both checksums before installation. If the release
    or scanner image is unavailable, use the connector and matching guide from
    the [v0.18.0 release](https://github.com/dtkmn/mcp-zap-server/releases/tag/v0.18.0). Developers can also
@@ -192,16 +192,16 @@ its original connector `0.1.0`.
 
 Fresh installs use the bundled `.env.example` and Compose configuration.
 Before starting setup, verify that Docker Hub offers
-`dtkmn/mcp-zap-server:v0.18.1` for your platform. Existing installations
+`dtkmn/mcp-zap-server:v0.19.0` for your platform. Existing installations
 retain their own settings and selected image.
 
 The output is:
 
 ```text
-../../build/claude-desktop/mcp-zap-connect-claude-desktop-0.18.1.mcpb
-../../build/claude-desktop/mcp-zap-connect-claude-desktop-0.18.1.mcpb.sha256
-../../build/claude-desktop/mcp-zap-connect-claude-desktop-0.18.1-setup.md
-../../build/claude-desktop/mcp-zap-connect-claude-desktop-0.18.1-setup.md.sha256
+../../build/claude-desktop/mcp-zap-connect-claude-desktop-0.19.0.mcpb
+../../build/claude-desktop/mcp-zap-connect-claude-desktop-0.19.0.mcpb.sha256
+../../build/claude-desktop/mcp-zap-connect-claude-desktop-0.19.0-setup.md
+../../build/claude-desktop/mcp-zap-connect-claude-desktop-0.19.0-setup.md.sha256
 ```
 
 The setup guide is also inside the MCPB. The build checks package, manifest and
@@ -248,7 +248,7 @@ Maintainers prepare the assets before publishing the normal scanner release:
    release commit on `main`. Set the Desktop package and plugin versions to the scanner version in
    `build.gradle`. Follow the [pre-tag check](https://danieltse.org/mcp-zap-server/releases/publishing/#1-create-the-tag-and-save-a-draft)
    to verify the intended tag against that commit.
-2. Create the normal scanner tag, such as `v0.18.1`, and a **draft** GitHub
+2. Create the normal scanner tag, such as `v0.19.0`, and a **draft** GitHub
    release for that existing tag in this repository. The usual scanner
    prerelease tags are also supported; a stable release does not need to be
    marked as a prerelease merely because its connector is a macOS preview.
@@ -260,10 +260,10 @@ Maintainers prepare the assets before publishing the normal scanner release:
 4. Verify that the existing draft contains all four matching assets:
 
    ```text
-   mcp-zap-connect-claude-desktop-0.18.1.mcpb
-   mcp-zap-connect-claude-desktop-0.18.1.mcpb.sha256
-   mcp-zap-connect-claude-desktop-0.18.1-setup.md
-   mcp-zap-connect-claude-desktop-0.18.1-setup.md.sha256
+   mcp-zap-connect-claude-desktop-0.19.0.mcpb
+   mcp-zap-connect-claude-desktop-0.19.0.mcpb.sha256
+   mcp-zap-connect-claude-desktop-0.19.0-setup.md
+   mcp-zap-connect-claude-desktop-0.19.0-setup.md.sha256
    ```
 
    For later releases, substitute the repository version in all four filenames. Review the guide, check
@@ -280,7 +280,7 @@ Maintainers prepare the assets before publishing the normal scanner release:
    commit SHA; it must report `PASS`:
 
    ```bash
-   python3 scripts/verify-release-draft.py --tag v0.18.1 --commit APPROVED_FULL_COMMIT_SHA
+   python3 scripts/verify-release-draft.py --tag v0.19.0 --commit APPROVED_FULL_COMMIT_SHA
    ```
 
    It checks the existing mutable draft, tag/source/version and all four

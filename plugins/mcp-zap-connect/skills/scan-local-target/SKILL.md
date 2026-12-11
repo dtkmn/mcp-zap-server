@@ -42,10 +42,10 @@ preflight commands, recovery or another client's status call to that request.
    `scripts/check-scanner-release.sh --directory <absolute-scanner-directory>`
    with Bash and a bounded command deadline. Resolve the script relative to this
    skill's installed plugin directory, not inside the scanner checkout. It
-   verifies the checkout and setup files against the cached `v0.18.1` release
+   verifies the checkout and setup files against the cached `v0.19.0` release
    commit. Only a missing release record requires a lookup at GitHub. It also
    checks the effective Compose image and any existing scanner container for
-   this directory against `dtkmn/mcp-zap-server:v0.18.1`. Require exit 0 and
+   this directory against `dtkmn/mcp-zap-server:v0.19.0`. Require exit 0 and
    `COMPATIBLE`. If it blocks or times out, preserve
    the selected installation and use its own deployment procedure; do not fetch,
    switch versions, replace files or change client settings to make it pass.

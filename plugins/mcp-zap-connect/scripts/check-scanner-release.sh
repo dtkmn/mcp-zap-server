@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCANNER_RELEASE_TAG='v0.18.1'
+SCANNER_RELEASE_TAG='v0.19.0'
 SCANNER_RELEASE_IMAGE="dtkmn/mcp-zap-server:${SCANNER_RELEASE_TAG}"
 
 block() { printf '%s: %s\n' "$1" "$2"; exit 2; }

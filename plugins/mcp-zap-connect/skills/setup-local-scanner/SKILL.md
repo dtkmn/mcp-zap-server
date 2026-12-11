@@ -83,12 +83,12 @@ that client's passive-status call; setup prerequisites must not block it.
   into a new user-owned directory:
 
   ```bash
-  git clone --branch v0.18.1 --single-branch https://github.com/dtkmn/mcp-zap-server.git "<new-scanner-directory>"
+  git clone --branch v0.19.0 --single-branch https://github.com/dtkmn/mcp-zap-server.git "<new-scanner-directory>"
   ```
 
   Never overwrite a directory, clone floating `main`, pull, reset or switch an
-  existing checkout. This release uses the `v0.18.1` scanner checkout and
-  `dtkmn/mcp-zap-server:v0.18.1` image. After the first successful check, the
+  existing checkout. This release uses the `v0.19.0` scanner checkout and
+  `dtkmn/mcp-zap-server:v0.19.0` image. After the first successful check, the
   checker saves the official tag's commit in the user's cache. Later checks
   verify the checkout and setup files against that commit locally and check the
   selected Compose image and container, including a stopped container.

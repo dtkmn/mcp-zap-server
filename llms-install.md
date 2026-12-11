@@ -11,7 +11,7 @@ For the execution options available in `v0.17.1`, use its
 [tagged guide](https://github.com/dtkmn/mcp-zap-server/blob/v0.17.1/docs/src/content/docs/scanning/scan-execution-modes.md).
 Scanner `0.18.0` queues every new crawl and active scan and records each start attempt.
 For Postgres, `0.18.0` requires V9 and `0.17.1` uses V1–V8. To set up
-`0.18.1`, use [Self-Serve First Run](docs/getting-started/SELF_SERVE_FIRST_RUN.md)
+`0.19.0`, use [Self-Serve First Run](docs/getting-started/SELF_SERVE_FIRST_RUN.md)
 after verifying its tag and image. See the [0.18.0 upgrade guide](docs/releases/RELEASE_NOTES_0.18.0.md)
 before changing an existing installation.
 

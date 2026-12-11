@@ -59,7 +59,7 @@ if os.environ.get("CHECK_FIXTURE_FAIL"):
     print("fixture-private-secret", file=sys.stderr)
     raise SystemExit(1)
 settings = dict(line.split("=", 1) for line in Path(args[4]).read_text().splitlines() if "=" in line)
-tag = os.environ.get("IMAGE_TAG", settings.get("IMAGE_TAG", "v0.18.1")) or "v0.18.1"
+tag = os.environ.get("IMAGE_TAG", settings.get("IMAGE_TAG", "v0.19.0")) or "v0.19.0"
 # Compose includes dependencies even when a service name was supplied.
 print(os.environ.get("CHECK_FIXTURE_IMAGE", "zaproxy/zap-stable:2.17.0\\ndtkmn/mcp-zap-server:" + tag))
 '''
@@ -79,7 +79,7 @@ class PluginSetupReleaseTest(unittest.TestCase):
         (self.clients / "settings.json").write_text('{"key":"' + SECRET + '"}\n')
         self.cache = self.directory / "cache"
         self.cache.mkdir(mode=0o700)
-        self.pin = self.cache / "mcp-zap-connect" / "v0.18.1.commit"
+        self.pin = self.cache / "mcp-zap-connect" / "v0.19.0.commit"
         self.lookups = self.directory / "github-lookups"
         self.environment = {
             "PATH": "/usr/bin:/bin", "LC_ALL": "C", "GIT_CONFIG_NOSYSTEM": "1",
@@ -90,10 +90,10 @@ class PluginSetupReleaseTest(unittest.TestCase):
         }
         self.git("init", "-q", "--object-format=sha1")
         contents = {
-            ".env.example": "IMAGE_TAG=v0.18.1\nMCP_API_KEY=placeholder\n",
-            "docker-compose.yml": "services:\n  mcp-server:\n    image: dtkmn/mcp-zap-server:${IMAGE_TAG:-v0.18.1}\n",
-            "build.gradle": "version = '0.18.1'\n",
-            ".mcp/server.json": '{"version":"0.18.1"}\n',
+            ".env.example": "IMAGE_TAG=v0.19.0\nMCP_API_KEY=placeholder\n",
+            "docker-compose.yml": "services:\n  mcp-server:\n    image: dtkmn/mcp-zap-server:${IMAGE_TAG:-v0.19.0}\n",
+            "build.gradle": "version = '0.19.0'\n",
+            ".mcp/server.json": '{"version":"0.19.0"}\n',
             "docs/getting-started/SELF_SERVE_FIRST_RUN.md": "# Released setup\n",
             "README.md": "Unrelated documentation\n",
         }
@@ -108,7 +108,7 @@ class PluginSetupReleaseTest(unittest.TestCase):
         self.git("add", ".")
         self.git("commit", "-qm", "Fixture release")
         self.commit = self.git("rev-parse", "HEAD").stdout.strip()
-        self.git("tag", "v0.18.1")
+        self.git("tag", "v0.19.0")
         self.checker = CHECKER
         fake_bin = self.directory / "fake-bin"
         fake_bin.mkdir()
@@ -120,7 +120,7 @@ class PluginSetupReleaseTest(unittest.TestCase):
         self.environment.update({
             "PATH": str(fake_bin) + ":/usr/bin:/bin",
             "CHECK_FIXTURE_COMMIT": self.commit,
-            "CHECK_FIXTURE_TAG": "v0.18.1", "CHECK_FIXTURE_LOOKUPS": str(self.lookups),
+            "CHECK_FIXTURE_TAG": "v0.19.0", "CHECK_FIXTURE_LOOKUPS": str(self.lookups),
             "CHECK_FIXTURE_ROOT": str(self.checkout), "CHECK_FIXTURE_CALLS": str(self.calls),
         })
 
@@ -181,7 +181,7 @@ class PluginSetupReleaseTest(unittest.TestCase):
         del self.environment["XDG_CACHE_HOME"]
         self.warm_then_disconnect()
         self.check(lookups=0)
-        pin = self.directory / ".cache" / "mcp-zap-connect" / "v0.18.1.commit"
+        pin = self.directory / ".cache" / "mcp-zap-connect" / "v0.19.0.commit"
         self.assertEqual(pin.read_text(), self.commit + "\n")
 
     def test_local_verification_failure_cannot_seed_offline_trust(self):
@@ -197,9 +197,9 @@ class PluginSetupReleaseTest(unittest.TestCase):
         self.warm_then_disconnect()
         self.checker = self.directory / "next-release-checker.sh"
         self.checker.write_text(CHECKER.read_text().replace(
-            "SCANNER_RELEASE_TAG='v0.18.1'", "SCANNER_RELEASE_TAG='v0.18.2'"))
-        self.git("tag", "v0.18.2")
-        self.environment["CHECK_FIXTURE_TAG"] = "v0.18.2"
+            "SCANNER_RELEASE_TAG='v0.19.0'", "SCANNER_RELEASE_TAG='v0.19.1'"))
+        self.git("tag", "v0.19.1")
+        self.environment["CHECK_FIXTURE_TAG"] = "v0.19.1"
         self.check("RELEASE_UNAVAILABLE", docker=False, lookups=1)
 
     def test_corrupt_or_linked_pin_is_rejected(self):
@@ -243,7 +243,7 @@ class PluginSetupReleaseTest(unittest.TestCase):
         self.assertFalse((self.checkout / ".env").exists())
 
     def test_existing_settings_reports_clients_and_unrelated_edits_are_preserved(self):
-        (self.checkout / ".env").write_text("IMAGE_TAG=v0.18.1\nMCP_API_KEY=" + SECRET + "\n")
+        (self.checkout / ".env").write_text("IMAGE_TAG=v0.19.0\nMCP_API_KEY=" + SECRET + "\n")
         (self.checkout / "reports").mkdir()
         (self.checkout / "reports/existing.html").write_text("existing evidence")
         (self.checkout / "README.md").write_text("unrelated local edit")
@@ -254,9 +254,9 @@ class PluginSetupReleaseTest(unittest.TestCase):
         env_file = self.checkout / ".env"
         env_file.write_text("IMAGE_TAG=v0.16.0\nMCP_API_KEY=" + SECRET + "\n")
         self.check("IMAGE_MISMATCH")
-        self.environment["IMAGE_TAG"] = "v0.18.1"
+        self.environment["IMAGE_TAG"] = "v0.19.0"
         self.check()
-        env_file.write_text("IMAGE_TAG=v0.18.1\n")
+        env_file.write_text("IMAGE_TAG=v0.19.0\n")
         self.environment["IMAGE_TAG"] = "latest"
         self.check("IMAGE_MISMATCH")
         env_file.unlink()
@@ -265,7 +265,7 @@ class PluginSetupReleaseTest(unittest.TestCase):
     def test_wrong_head_and_same_named_fake_tag_are_rejected(self):
         self.git("commit", "--allow-empty", "-qm", "Different source")
         self.check("RELEASE_MISMATCH", docker=False)
-        self.git("tag", "-f", "v0.18.1")
+        self.git("tag", "-f", "v0.19.0")
         self.check("RELEASE_MISMATCH", docker=False)
         self.git("checkout", "--detach", self.commit)
         self.check("RELEASE_MISMATCH", docker=False)
@@ -273,11 +273,11 @@ class PluginSetupReleaseTest(unittest.TestCase):
     def test_cached_release_rejects_a_retagged_checkout_while_offline(self):
         self.warm_then_disconnect()
         self.git("commit", "--allow-empty", "-qm", "Different source")
-        self.git("tag", "-f", "v0.18.1")
+        self.git("tag", "-f", "v0.19.0")
         self.check("RELEASE_MISMATCH", docker=False, lookups=0)
 
     def test_older_installation_is_preserved(self):
-        self.git("tag", "-d", "v0.18.1")
+        self.git("tag", "-d", "v0.19.0")
         self.git("tag", "v0.17.1")
         (self.checkout / ".env").write_text("IMAGE_TAG=v0.17.1\nMCP_API_KEY=" + SECRET + "\n")
         self.check("RELEASE_MISMATCH", docker=False)
@@ -293,7 +293,7 @@ class PluginSetupReleaseTest(unittest.TestCase):
 
     def test_existing_container_must_run_the_selected_image(self):
         self.environment["CHECK_FIXTURE_IDS"] = "a" * 64
-        self.environment["CHECK_FIXTURE_RUNNING_IMAGE"] = "dtkmn/mcp-zap-server:v0.18.1"
+        self.environment["CHECK_FIXTURE_RUNNING_IMAGE"] = "dtkmn/mcp-zap-server:v0.19.0"
         self.warm_then_disconnect()
         self.environment["CHECK_FIXTURE_RUNNING_IMAGE"] = "dtkmn/mcp-zap-server:v0.17.1"
         self.check("IMAGE_MISMATCH", lookups=0)
@@ -376,8 +376,8 @@ class PluginSetupReleaseTest(unittest.TestCase):
         self.check("CONFIGURATION_INVALID")
         del self.environment["CHECK_FIXTURE_FAIL"]
         for image in ("", SECRET,
-                      "dtkmn/mcp-zap-server:v0.18.1\ndtkmn/mcp-zap-server:v0.18.1",
-                      "dtkmn/mcp-zap-server:v0.18.1\ndtkmn/mcp-zap-server:v0.16.0"):
+                      "dtkmn/mcp-zap-server:v0.19.0\ndtkmn/mcp-zap-server:v0.19.0",
+                      "dtkmn/mcp-zap-server:v0.19.0\ndtkmn/mcp-zap-server:v0.16.0"):
             with self.subTest(image=image):
                 self.environment["CHECK_FIXTURE_IMAGE"] = image
                 self.check("IMAGE_MISMATCH")

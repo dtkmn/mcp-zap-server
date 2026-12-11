@@ -7,7 +7,7 @@ Docker setup.
 You need Docker 20.10 or newer with its engine running, Docker Compose with
 `--wait` and `--wait-timeout` support, Git, and an MCP client supporting
 Streamable HTTP with custom headers. This standalone guide targets scanner
-`v0.18.1`. Confirm the tag appears in [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases)
+`v0.19.0`. Confirm the tag appears in [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases)
 and that the Docker Hub image is available for your platform before
 running the commands. If either is unavailable, follow [Source Development](#source-development)
 or the [tagged v0.18.0 instructions](https://github.com/dtkmn/mcp-zap-server/blob/v0.18.0/README.md).
@@ -16,7 +16,7 @@ Read the [0.18.0 upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.
 Scanner `0.18.0` queues new crawls and active scans with either
 storage backend. PostgreSQL needs migrations through V9. For agent-assisted
 setup, [MCP ZAP Connect](https://danieltse.org/mcp-zap-server/getting-started/agent-guided-setup/)
-`0.18.1` sets up the matching `v0.18.1` checkout and scanner image. The [Claude Desktop connector](https://github.com/dtkmn/mcp-zap-server/blob/main/packaging/claude-desktop/SETUP.md)
+`0.19.0` sets up the matching `v0.19.0` checkout and scanner image. The [Claude Desktop connector](https://github.com/dtkmn/mcp-zap-server/blob/main/packaging/claude-desktop/SETUP.md)
 uses the same release number and scanner image. Return to step 3 after the chosen client connects.
 
 <a id="1-bootstrap-local-settings"></a>
@@ -29,7 +29,7 @@ For an existing installation, keep its checkout and settings until you are
 ready to follow its upgrade guide.
 
 ```bash
-git clone --branch v0.18.1 --single-branch https://github.com/dtkmn/mcp-zap-server.git
+git clone --branch v0.19.0 --single-branch https://github.com/dtkmn/mcp-zap-server.git
 cd mcp-zap-server
 ./bin/bootstrap-local.sh --start
 ```
@@ -50,7 +50,7 @@ Existing `.env` files and custom client grants are preserved. See
 for the default and optional per-client restrictions. Tool access does not
 replace authorization to scan a target; crawling also sends traffic.
 
-The default MCP image in this checkout is `dtkmn/mcp-zap-server:v0.18.1`.
+The default MCP image in this checkout is `dtkmn/mcp-zap-server:v0.19.0`.
 To select a different published version, set
 `IMAGE_TAG` in `.env`. An existing
 `latest` or development tag must be changed deliberately to a released version;

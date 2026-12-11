@@ -20,7 +20,7 @@ plugins {
 }
 
 group = 'mcp.server.zap'
-version = '0.18.1'
+version = '0.19.0'
 def extensionApiPublicationVersion = version.toString()
 
 springBoot {

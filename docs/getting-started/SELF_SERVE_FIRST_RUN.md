@@ -43,6 +43,8 @@ MCP. ZAP’s API port stays inside Compose. Continue after the doctor reports re
 The packaged local client uses the `*` grant for scan tools,
 including active testing, authentication setup and API imports. The first-report
 workflow below requests only an HTTP crawl, passive analysis and a report.
+Fresh personal setup also lets you release a `TRACKING_LOST` job through
+your client after you verify the original scan has stopped.
 Existing `.env` files and custom client grants are preserved. See
 [Quick-Start Permissions](https://danieltse.org/mcp-zap-server/getting-started/tool-scope-authorization/#quick-start-permissions)
 for the default and optional per-client restrictions. Tool access does not

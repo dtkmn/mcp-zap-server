@@ -19,6 +19,10 @@ public class ScanJobStoreProperties {
         return SQLITE.equalsIgnoreCase(backend);
     }
 
+    public static boolean isPostgres(String backend) {
+        return backend != null && "postgres".equalsIgnoreCase(backend.trim());
+    }
+
     @Getter
     @Setter
     public static class Postgres {

@@ -12,6 +12,7 @@ import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import tools.jackson.databind.ObjectMapper;
@@ -22,13 +23,14 @@ import tools.jackson.databind.ObjectMapper;
 public class ScanJobStoreConfiguration {
 
     @Bean
+    @DependsOnDatabaseInitialization
     ScanJobStore scanJobStore(ScanJobStoreProperties properties, ObjectProvider<ObjectMapper> objectMapperProvider,
                               ScanLaunchSafetyProperties storage, ScanHistoryLedgerProperties history,
                               @Value("${zap.report.directory:/zap/wrk}") String reportRoot,
                               @Value("${zap.automation.local-directory:/zap/wrk/automation}") String automationRoot) {
         ObjectMapper objectMapper = objectMapperProvider.getIfAvailable(ObjectMapper::new);
         String backend = properties.getBackend() == null ? ScanJobStoreProperties.SQLITE : properties.getBackend().trim();
-        if ("postgres".equalsIgnoreCase(backend)) {
+        if (ScanJobStoreProperties.isPostgres(backend)) {
             if (properties.getPostgres().getUrl() == null || properties.getPostgres().getUrl().isBlank()) {
                 throw new IllegalStateException("Postgres scan job storage requires its URL; refusing a local fallback that could lose launch ownership");
             }

@@ -13,11 +13,10 @@ spring:
           keep-alive-interval: 30s
         type: async
   flyway:
-    enabled: ${DB_MIGRATIONS_ENABLED:false}
     locations: classpath:db/postgresql
-    url: ${DB_MIGRATIONS_POSTGRES_URL:${ZAP_SCAN_JOBS_STORE_POSTGRES_URL:${ZAP_SCAN_QUEUE_STORE_POSTGRES_URL:}}}
-    user: ${DB_MIGRATIONS_POSTGRES_USERNAME:${ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME:${ZAP_SCAN_QUEUE_STORE_POSTGRES_USERNAME:}}}
-    password: ${DB_MIGRATIONS_POSTGRES_PASSWORD:${ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD:${ZAP_SCAN_QUEUE_STORE_POSTGRES_PASSWORD:}}}
+    url: ${zap.scan.jobs.store.postgres.url}
+    user: ${zap.scan.jobs.store.postgres.username}
+    password: ${zap.scan.jobs.store.postgres.password}
     validate-on-migrate: ${DB_MIGRATIONS_VALIDATE_ON_MIGRATE:true}
     baseline-on-migrate: ${DB_MIGRATIONS_BASELINE_ON_MIGRATE:false}
     baseline-version: ${DB_MIGRATIONS_BASELINE_VERSION:0}

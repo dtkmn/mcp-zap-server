@@ -4,14 +4,19 @@ import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;
 import mcp.gateway.core.tool.McpToolSurface;
+import mcp.server.zap.core.configuration.ScanLaunchSafetyProperties;
+import mcp.server.zap.core.configuration.ToolAuthorizationProperties;
 import mcp.server.zap.core.service.AddonMaintenanceMcpToolsService;
 import mcp.server.zap.core.service.AuthSessionMcpToolsService;
 import mcp.server.zap.core.service.SecurityMcpToolsService;
 import mcp.server.zap.core.service.PassiveScanMcpToolsService;
 import mcp.server.zap.core.service.ScanHistoryMcpToolsService;
+import mcp.server.zap.core.service.ScanJobQueueService;
+import mcp.server.zap.core.service.ScanJobReconciliationMcpToolsService;
 import mcp.server.zap.core.service.authz.ToolScopeRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.mock.env.MockEnvironment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -47,16 +52,15 @@ class ToolSurfaceProviderTest {
             "zap_scan_policy_view",
             "zap_target_import"
     );
-    private static final Set<String> RECOVERY_TOOLS = Set.of(
-            "zap_scan_job_reconcile", "zap_scan_job_reconciliation_status");
 
     @Test
-    void toolSurfaceOmitsReconciliationCallbacks() {
+    void defaultToolSurfaceOmitsOptInReconciliation() {
         Set<String> callbacks = names(provider());
         ToolScopeRegistry registry = new ToolScopeRegistry();
         assertThat(callbacks).hasSize(28).containsExactlyInAnyOrderElementsOf(EXPECTED);
-        assertThat(registry.getToolRegistry().names()).hasSize(28)
-                .containsExactlyInAnyOrderElementsOf(EXPECTED).doesNotContainAnyElementsOf(RECOVERY_TOOLS);
+        assertThat(registry.getToolRegistry().names()).hasSize(EXPECTED.size() + 1)
+                .containsAll(EXPECTED).contains("zap_scan_job_reconcile")
+                .doesNotContain("zap_scan_job_reconciliation_status");
         assertThat(registry.getToolRegistry().descriptorsForSurface(McpToolSurface.EXPERT)).isEmpty();
     }
 
@@ -68,10 +72,12 @@ class ToolSurfaceProviderTest {
     }
 
     private ToolCallbackProvider provider() {
+        var reconciliation = new ScanJobReconciliationMcpToolsService(mock(ScanJobQueueService.class),
+                new ScanLaunchSafetyProperties(), new ToolAuthorizationProperties(), new MockEnvironment());
         return new McpServerApplication().toolCallbackProvider(
                 mock(SecurityMcpToolsService.class), mock(AuthSessionMcpToolsService.class),
                 mock(PassiveScanMcpToolsService.class), mock(ScanHistoryMcpToolsService.class),
-                mock(AddonMaintenanceMcpToolsService.class));
+                mock(AddonMaintenanceMcpToolsService.class), reconciliation);
     }
 
     private Set<String> names(ToolCallbackProvider provider) {

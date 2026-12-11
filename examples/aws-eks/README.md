@@ -284,10 +284,6 @@ zap:
   persistence:
     storageClass: mcp-zap-gp3-retain
 mcp:
-  scan:
-    jobs:
-      store:
-        backend: sqlite
   launchSafety:
     persistence:
       storageClass: mcp-zap-gp3-retain

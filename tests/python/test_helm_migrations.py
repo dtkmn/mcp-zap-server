@@ -123,6 +123,22 @@ class HelmMigrationTest(unittest.TestCase):
                              and "helm.sh/hook" in resource["metadata"].get("annotations", {})
                              for resource in resources))
 
+    def test_only_the_migration_job_overrides_flyway_in_mcp(self):
+        override = ["--set-string", "mcp.env[0].name=SPRING_FLYWAY_ENABLED",
+                    "--set-string", "mcp.env[0].value=true"]
+        for hook, arguments, expected in (
+            (True, [], ["false"]), (True, override, ["false"]),
+            (False, [], []), (False, override, ["true"]),
+        ):
+            with self.subTest(hook=hook, arguments=arguments):
+                resources = self.render("--set", "mcp.envFrom[0].secretRef.name=runtime",
+                                        *arguments, migrations=hook)
+                deployment = find_resource(resources, "Deployment", component="mcp-server")
+                container = deployment["spec"]["template"]["spec"]["containers"][0]
+                self.assertEqual([entry["value"] for entry in container["env"]
+                                  if entry["name"] == "SPRING_FLYWAY_ENABLED"], expected)
+                self.assertEqual("--spring.flyway.enabled=$(SPRING_FLYWAY_ENABLED)" in container["args"], hook)
+
 
 if __name__ == "__main__":
     unittest.main()

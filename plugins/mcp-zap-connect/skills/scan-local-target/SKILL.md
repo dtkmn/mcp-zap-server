@@ -157,6 +157,12 @@ submit a replacement or start the second pass. If the user asks to stop, end the
 even if the next pass would otherwise be eligible. Report a Client Spider result marked
 stopped or outcome unknown as such, even when progress reaches 100%.
 
+If a job reports `TRACKING_LOST`, stop the workflow and report its Operation ID
+and last known progress. Use `zap_scan_job_reconcile` only when the user
+explicitly asks to release that job and tells you how they verified its
+original execution stopped. Record that reason. A missing scan ID alone
+does not establish that the execution stopped.
+
 Follow the server's Next Actions within the user's request. For a crawl or active
 scan already in progress, poll its existing Operation ID. Generate or retrieve
 reports only when requested. Preserve target restrictions and

@@ -181,6 +181,7 @@ below rather than replacing it with the SBOM label.
 | `spring-boot-autoconfigure-4.1.1.jar` | `org.springframework.boot:spring-boot-autoconfigure:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-autoconfigure/4.1.1/spring-boot-autoconfigure-4.1.1-sources.jar) |
 | `spring-boot-data-commons-4.1.3.jar` | `org.springframework.boot:spring-boot-data-commons:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-data-commons/4.1.3/spring-boot-data-commons-4.1.3-sources.jar) |
 | `spring-boot-data-jdbc-4.1.3.jar` | `org.springframework.boot:spring-boot-data-jdbc:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-data-jdbc/4.1.3/spring-boot-data-jdbc-4.1.3-sources.jar) |
+| `spring-boot-flyway-4.1.3.jar` | `org.springframework.boot:spring-boot-flyway:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-flyway/4.1.3/spring-boot-flyway-4.1.3-sources.jar) |
 | `spring-boot-health-4.1.1.jar` | `org.springframework.boot:spring-boot-health:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-health/4.1.1/spring-boot-health-4.1.1-sources.jar) |
 | `spring-boot-http-codec-4.1.1.jar` | `org.springframework.boot:spring-boot-http-codec:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-http-codec/4.1.1/spring-boot-http-codec-4.1.1-sources.jar) |
 | `spring-boot-jackson-4.1.1.jar` | `org.springframework.boot:spring-boot-jackson:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-jackson/4.1.1/spring-boot-jackson-4.1.1-sources.jar) |
@@ -503,6 +504,7 @@ Original locations:
 
 - `BOOT-INF/lib/spring-boot-data-commons-4.1.3.jar!/META-INF/LICENSE.txt`
 - `BOOT-INF/lib/spring-boot-data-jdbc-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-flyway-4.1.3.jar!/META-INF/LICENSE.txt`
 - `BOOT-INF/lib/spring-boot-jdbc-4.1.3.jar!/META-INF/LICENSE.txt`
 - `BOOT-INF/lib/spring-boot-persistence-4.1.3.jar!/META-INF/LICENSE.txt`
 - `BOOT-INF/lib/spring-boot-sql-4.1.3.jar!/META-INF/LICENSE.txt`
@@ -5318,6 +5320,7 @@ Original locations:
 
 - `BOOT-INF/lib/spring-boot-data-commons-4.1.3.jar!/META-INF/NOTICE.txt`
 - `BOOT-INF/lib/spring-boot-data-jdbc-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-flyway-4.1.3.jar!/META-INF/NOTICE.txt`
 - `BOOT-INF/lib/spring-boot-jdbc-4.1.3.jar!/META-INF/NOTICE.txt`
 - `BOOT-INF/lib/spring-boot-persistence-4.1.3.jar!/META-INF/NOTICE.txt`
 - `BOOT-INF/lib/spring-boot-sql-4.1.3.jar!/META-INF/NOTICE.txt`

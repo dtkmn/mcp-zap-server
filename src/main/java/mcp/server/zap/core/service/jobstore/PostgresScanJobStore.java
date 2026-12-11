@@ -14,7 +14,6 @@ import tools.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.configuration.ScanHistoryLedgerProperties;
 import mcp.server.zap.core.configuration.ScanJobStoreProperties;
-import mcp.server.zap.core.history.JdbcScanHistoryStore;
 import mcp.server.zap.core.history.ScanHistoryStore;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
@@ -89,8 +88,9 @@ public class PostgresScanJobStore implements ScanJobStore {
         manager.setRollbackOnCommitFailure(true);
         this.transactions = new TransactionTemplate(manager);
         transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        this.rows = new SpringScanJobRows(tableName, dataSource, JdbcPostgresDialect.INSTANCE, objectMapper);
-        this.history = JdbcScanHistoryStore.postgres(jdbc::execute, objectMapper, historyTable);
+        this.rows = new SpringScanJobRows(tableName, historyTable, dataSource,
+                JdbcPostgresDialect.INSTANCE, objectMapper);
+        this.history = rows.historyStore(jdbc::execute);
     }
 
     @Override

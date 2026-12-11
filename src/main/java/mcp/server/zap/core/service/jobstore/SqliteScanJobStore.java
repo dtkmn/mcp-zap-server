@@ -1,7 +1,7 @@
 package mcp.server.zap.core.service.jobstore;
 
 import io.arconia.data.jdbc.sqlite.dialect.JdbcSqliteDialect;
-import mcp.server.zap.core.history.JdbcScanHistoryStore;
+import mcp.server.zap.core.configuration.ScanHistoryLedgerProperties;
 import mcp.server.zap.core.history.ScanHistoryStore;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
@@ -80,10 +80,11 @@ public class SqliteScanJobStore implements ScanJobStore, AutoCloseable {
             opened = DriverManager.getConnection(jdbcUrl);
             database = opened;
             var source = new SingleConnectionDataSource(database, true);
-            rows = new SpringScanJobRows(TABLE, source, JdbcSqliteDialect.INSTANCE, mapper);
+            rows = new SpringScanJobRows(TABLE, ScanHistoryLedgerProperties.DEFAULT_TABLE, source,
+                    JdbcSqliteDialect.INSTANCE, mapper);
             files = owned;
             initialize(source);
-            history = JdbcScanHistoryStore.sqlite(this::withHistoryConnection, mapper);
+            history = rows.historyStore(this::withHistoryConnection);
         } catch (Exception e) {
             closeAfterFailure(opened, e);
             closeAfterFailure(owned, e);

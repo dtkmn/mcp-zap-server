@@ -18,13 +18,20 @@ import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
+import mcp.server.zap.core.gateway.TargetDescriptor;
+import mcp.server.zap.core.history.JdbcScanHistoryStore;
+import mcp.server.zap.core.history.ScanHistoryEntry;
+import mcp.server.zap.core.history.ScanHistoryStore;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate;
+import org.springframework.data.jdbc.core.convert.DataAccessStrategy;
 import org.springframework.data.jdbc.core.convert.EntityRowMapper;
 import org.springframework.data.jdbc.core.convert.JdbcConverter;
 import org.springframework.data.jdbc.core.dialect.JdbcDialect;
+import org.springframework.data.jdbc.core.dialect.JdbcPostgresDialect;
+import org.springframework.data.jdbc.repository.config.DefaultQueryMappingConfiguration;
 import org.springframework.data.jdbc.repository.config.JdbcConfiguration;
 import org.springframework.data.relational.RelationalManagedTypes;
 import org.springframework.data.relational.core.mapping.NamingStrategy;
@@ -33,6 +40,7 @@ import org.springframework.data.relational.core.mapping.RelationalPersistentProp
 import org.springframework.data.relational.core.query.Criteria;
 import org.springframework.data.relational.core.query.Query;
 import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
@@ -40,7 +48,7 @@ import tools.jackson.databind.ObjectMapper;
  * Maps one {@link ScanJob} to one database row for both {@link SqliteScanJobStore} and
  * {@link PostgresScanJobStore}. Both stores use the same Spring Data JDBC mapping to read
  * and write jobs, including when a store supplies its own query to lock or select rows.
- * The calling store controls the transaction and its locks.
+ * The history ledger uses the same mapping context and connection. The calling store controls the transaction and its locks.
  */
 final class SpringScanJobRows {
     private static final List<ScanJobStatus> UNFINISHED = Arrays.stream(ScanJobStatus.values())
@@ -58,30 +66,50 @@ final class SpringScanJobRows {
     private final RelationalPersistentEntity<ScanJob> entity;
     private final EntityRowMapper<ScanJob> mapper;
     private final JdbcAggregateTemplate template;
+    private final RowMapper<ScanHistoryEntry> historyMapper;
+    private final DataAccessStrategy historyWrites;
     private final JdbcConverter converter;
     private final List<RelationalPersistentProperty> state = new ArrayList<>();
     private final List<RelationalPersistentProperty> columns = new ArrayList<>();
     private final String sqliteUpsert;
 
-    SpringScanJobRows(String tableName, DataSource source, JdbcDialect dialect, ObjectMapper objectMapper) {
+    SpringScanJobRows(String tableName, String historyTable, DataSource source, JdbcDialect dialect,
+                      ObjectMapper objectMapper) {
         table = tableName.toLowerCase(Locale.ROOT);
+        String ledgerTable = JdbcScanHistoryStore.normalizeTableName(historyTable);
         sqlite = dialect instanceof JdbcSqliteDialect;
         var operations = new NamedParameterJdbcTemplate(source);
         jdbc = operations.getJdbcOperations();
         var conversions = JdbcConfiguration.createCustomConversions(dialect, ScanJobColumnTypes.converters(sqlite, objectMapper));
-        var context = JdbcConfiguration.createMappingContext(RelationalManagedTypes.from(ScanJob.class), conversions,
+        var types = RelationalManagedTypes.from(ScanJob.class, ScanHistoryEntry.class);
+        var context = JdbcConfiguration.createMappingContext(types, conversions,
                 new NamingStrategy() {
                     @Override
                     public String getTableName(Class<?> type) {
-                        return table;
+                        return type == ScanHistoryEntry.class ? ledgerTable : table;
+                    }
+
+                    @Override
+                    public String getColumnName(RelationalPersistentProperty property) {
+                        if (property.getOwner().getType() == TargetDescriptor.class && property.getName().equals("baseUrl")) {
+                            return "url"; // The embedded target lives in target_url.
+                        }
+                        return NamingStrategy.super.getColumnName(property);
                     }
                 });
         context.initialize();
         converter = JdbcConfiguration.createConverter(context, operations, (identifier, path) -> {
             throw new IllegalStateException("ScanJob is a single-row aggregate");
         }, conversions, dialect);
-        var strategy = JdbcConfiguration.createDataAccessStrategy(operations, converter, null, dialect);
+        historyMapper = JdbcScanHistoryStore.rowMapper(converter, sqlite);
+        var rowMappers = new DefaultQueryMappingConfiguration().registerRowMapper(ScanHistoryEntry.class, historyMapper);
+        var strategy = JdbcConfiguration.createDataAccessStrategy(operations, converter, rowMappers, dialect);
         template = new JdbcAggregateTemplate(converter, strategy);
+        // SQLite supports PostgreSQL's ON CONFLICT syntax. Use that renderer only for history upserts,
+        // retaining SQLite's converter, bound parameter types and data source.
+        historyWrites = sqlite
+                ? JdbcConfiguration.createDataAccessStrategy(operations, converter, null, JdbcPostgresDialect.INSTANCE)
+                : strategy;
         @SuppressWarnings("unchecked")
         var mapped = (RelationalPersistentEntity<ScanJob>) context.getRequiredPersistentEntity(ScanJob.class);
         entity = mapped;
@@ -91,6 +119,10 @@ final class SpringScanJobRows {
             if (!property.getName().equals("updatedAt")) state.add(property);
         }
         sqliteUpsert = sqlite ? sqliteUpsertSql() : null;
+    }
+
+    ScanHistoryStore historyStore(JdbcScanHistoryStore.Connections connections) {
+        return new JdbcScanHistoryStore(connections, historyWrites, sqlite, template, historyMapper);
     }
 
     private String sqliteUpsertSql() {

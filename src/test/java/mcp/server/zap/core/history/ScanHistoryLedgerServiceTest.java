@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ScanHistoryLedgerServiceTest {
-    private InMemoryScanHistoryStore historyStore;
+    private ScanHistoryStore historyStore;
     private SqliteScanJobStore scanJobStore;
     private ScanHistoryLedgerService service;
     private ObjectMapper objectMapper;
@@ -32,8 +32,8 @@ class ScanHistoryLedgerServiceTest {
     @BeforeEach
     void setUp() {
         RequestIdentityHolder.set("client-a", "client-a");
-        historyStore = new InMemoryScanHistoryStore();
         scanJobStore = SqliteScanJobStore.inMemory();
+        historyStore = scanJobStore.historyStore();
         objectMapper = new ObjectMapper().rebuild().findAndAddModules().build();
         ScanHistoryLedgerProperties properties = new ScanHistoryLedgerProperties();
         properties.setMaxListEntries(10);
@@ -52,6 +52,7 @@ class ScanHistoryLedgerServiceTest {
     @AfterEach
     void tearDown() {
         RequestIdentityHolder.clear();
+        scanJobStore.close();
     }
 
     @Test
@@ -232,7 +233,6 @@ class ScanHistoryLedgerServiceTest {
 
     @Test
     void evidenceMetadataEnricherAppliesToReportAndQueuedEvidence() throws Exception {
-        SqliteScanJobStore enrichedJobStore = SqliteScanJobStore.inMemory();
         EvidenceMetadataEnricher failingEnricher = request -> {
             throw new IllegalStateException("metadata extension failed");
         };
@@ -245,8 +245,8 @@ class ScanHistoryLedgerServiceTest {
                 "template", "extension-must-not-rewrite-core-metadata"
         );
         ScanHistoryLedgerService enrichedService = new ScanHistoryLedgerService(
-                new InMemoryScanHistoryStore(),
-                enrichedJobStore,
+                historyStore,
+                scanJobStore,
                 properties(),
                 new ClientWorkspaceResolver(new ApiKeyProperties()),
                 new GatewayRecordFactory(),
@@ -270,7 +270,7 @@ class ScanHistoryLedgerServiceTest {
                 "idem-extension"
         );
         job.markRunning("zap-extension");
-        enrichedJobStore.upsertAll(java.util.List.of(job));
+        scanJobStore.upsertAll(java.util.List.of(job));
 
         JsonNode root = objectMapper.readTree(enrichedService.exportHistory(null, null, "api.example.com", 10));
 

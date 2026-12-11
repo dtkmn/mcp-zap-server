@@ -3,7 +3,7 @@ title: "Scan Tools"
 editUrl: false
 description: "Use MCP tools for scans, policy inspection, authentication, findings, reports, and add-on maintenance."
 ---
-Use these tools to crawl a site, run an active scan and retrieve findings or reports. Every new crawl and active scan enters the job queue with either in-memory or PostgreSQL storage.
+Use these tools to crawl a site, run an active scan and retrieve findings or reports. Every new crawl and active scan enters the job queue with either SQLite or PostgreSQL storage.
 
 ## Scan and Authentication Tools
 
@@ -31,10 +31,11 @@ Snapshots and diffs support target-authorized baseline comparisons. See [Finding
 ## Operator Tools
 
 - `zap_addon_inspect`, `zap_addon_update`, `zap_addon_update_status`
+- `zap_scan_job_reconcile` (personal setup or a designated shared operator)
 
 Add-on updates require explicit operator permissions and configuration. A wildcard alone does not grant an update. See [Add-on Maintenance](../../operations/engine-addons/).
 
-Unresolved launches retain their holds and capacity; manual hold resolution is unavailable through MCP. See [Unresolved Launch Holds](../../operations/scan-queue-retry-policy/#operator-reconciliation).
+An approved operator can release a `TRACKING_LOST` job's slot after confirming the original scan stopped. See [Operator Reconciliation](../../operations/scan-queue-retry-policy/#operator-reconciliation).
 
 ## Availability and Permissions
 

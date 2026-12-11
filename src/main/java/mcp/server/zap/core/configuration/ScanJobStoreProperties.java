@@ -9,8 +9,15 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "zap.scan.jobs.store")
 public class ScanJobStoreProperties {
 
-    private String backend = "in-memory";
+    public static final String SQLITE = "sqlite";
+
+    private String backend = SQLITE;
+
     private final Postgres postgres = new Postgres();
+
+    public static boolean isSqlite(String backend) {
+        return SQLITE.equalsIgnoreCase(backend);
+    }
 
     @Getter
     @Setter

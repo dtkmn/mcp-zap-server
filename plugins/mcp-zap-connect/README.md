@@ -179,9 +179,10 @@ The skill preserves unrelated settings and keeps keys in private local
 configuration. Codex may need reconnection before its tools load. Scanning
 requires a separate request identifying your authorized target and intended
 workflow. The packaged local client uses the `*` grant, which covers active scans,
-authentication setup and API imports. Run only the
-requested workflow. Existing settings and scopes are preserved; installing or
-reconnecting this plugin does not change permissions.
+authentication setup and API imports. Run only the requested workflow.
+Fresh personal setup also lets you ask
+the client to release a tracking-lost job once you have verified the original
+scan stopped. Reconnecting to an existing installation preserves its grants.
 See [Quick-Start Permissions](https://danieltse.org/mcp-zap-server/getting-started/tool-scope-authorization/#quick-start-permissions)
 for optional per-client restrictions. Crawling still sends target traffic.
 See the [first-report guide](https://danieltse.org/mcp-zap-server/getting-started/self-serve-first-run/#3-generate-your-first-report)

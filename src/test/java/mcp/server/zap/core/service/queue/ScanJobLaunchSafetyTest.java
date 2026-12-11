@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Path;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,34 +14,19 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
-import mcp.server.zap.core.configuration.ScanLaunchSafetyProperties;
 import mcp.server.zap.core.gateway.EngineBusyException;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
+import mcp.server.zap.core.gateway.ScanTrackingLostException;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
-import mcp.server.zap.core.service.jobstore.InMemoryScanJobStore;
+import mcp.server.zap.core.service.jobstore.ScanJobStore;
+import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class ScanJobLaunchSafetyTest {
     @TempDir Path temporary;
-
-    @Test
-    void memoryJournalCannotBePlacedUnderAutomationRootBeforeAnyWrites() throws Exception {
-        Path root = temporary.toRealPath();
-        Path automation = root.resolve("automation");
-        Path journal = automation.resolve("receipts");
-        ScanLaunchSafetyProperties properties = new ScanLaunchSafetyProperties();
-        properties.setJournalDirectory(journal.toString());
-
-        assertThatThrownBy(() -> new ScanJobLaunchSafety(new InMemoryScanJobStore(), properties,
-                root.resolve("reports").toString(), automation.toString()))
-                .isInstanceOf(IllegalStateException.class).hasMessageContaining("fenced")
-                .hasRootCauseMessage("Launch journal must be separate from report and automation roots");
-        assertThat(automation).doesNotExist();
-        assertThat(journal).doesNotExist();
-    }
 
     @Test
     void legacyJsonIgnoresOnlyUnusedLabelAndRetainsOwnershipValidation() throws Exception {
@@ -67,11 +51,29 @@ class ScanJobLaunchSafetyTest {
     }
 
     @Test
+    void aClaimAloneDoesNotHoldTheLocalQueueAfterRestart() throws Exception {
+        Path db = temporary.toRealPath().resolve("state/scan-jobs.sqlite");
+        var mapper = new tools.jackson.databind.ObjectMapper();
+        try (var first = new SqliteScanJobStore(db, mapper)) {
+            claim(first, "claimed-only", "previous-worker");
+        }
+        try (var reopened = new SqliteScanJobStore(db, mapper);
+             var safety = safety(reopened, "replacement-worker")) {
+            ScanJob job = reopened.load("claimed-only").orElseThrow();
+            assertThat(job.getStatus()).isEqualTo(ScanJobStatus.FAILED);
+            assertThat(job.getClaimOwnerId()).isNull();
+            assertThat(job.getLaunchAttempt()).isNull();
+            assertThat(safety.admissionFenced()).isFalse();
+        }
+    }
+
+    @Test
     void acceptedStartWithLostReplyDoesNotRetryOrReleaseCapacityAcrossControllerRestart() throws Exception {
         AtomicInteger nativeStarts = new AtomicInteger();
-        InMemoryScanJobStore firstStore = new InMemoryScanJobStore();
+        Path db = temporary.toRealPath().resolve("state/scan-jobs.sqlite");
         String jobId;
-        try (ScanJobLaunchSafety first = safety(firstStore, "state", "worker-a")) {
+        try (var firstStore = new SqliteScanJobStore(db, new tools.jackson.databind.ObjectMapper());
+             ScanJobLaunchSafety first = safety(firstStore, "worker-a")) {
             ScanJobStartTarget target = claim(firstStore, "job", "worker-a");
             jobId = target.jobId();
             try (ScanJobDispatcher dispatcher = dispatcher(first, launch -> {
@@ -79,9 +81,8 @@ class ScanJobLaunchSafetyTest {
                 nativeStarts.incrementAndGet();
                 throw new IllegalStateException("fake engine accepted the start but its reply was lost");
             })) {
-                ScanJobDispatchResult result = dispatcher.dispatch(work(target));
-                ScanJobResultApplier applier = applier(firstStore, "worker-a");
-                applier.applyResults(result.pollResults(), result.startResults(), Instant.now().plusSeconds(30));
+                dispatcher.dispatch(work(target), applier(firstStore, "worker-a"), Instant.now().plusSeconds(30))
+                        .get(jobId).get(5, TimeUnit.SECONDS);
             }
             ScanJob held = firstStore.load(jobId).orElseThrow();
             assertThat(held.getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
@@ -92,11 +93,13 @@ class ScanJobLaunchSafetyTest {
                 assertThat(firstStore.claimQueuedJobs("replacement", afterLease, afterLease.plusSeconds(30), 1, 1)).isEmpty();
             }
         }
-        InMemoryScanJobStore restartedStore = new InMemoryScanJobStore();
-        try (ScanJobLaunchSafety restarted = safety(restartedStore, "state", "worker-a")) {
+        try (var restartedStore = new SqliteScanJobStore(db, new tools.jackson.databind.ObjectMapper());
+             ScanJobLaunchSafety restarted = safety(restartedStore, "worker-a")) {
             assertThat(restartedStore.load(jobId).orElseThrow().getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
+            assertThat(restartedStore.load("later").orElseThrow().getStatus()).isEqualTo(ScanJobStatus.FAILED);
+            assertThat(restartedStore.load("later").orElseThrow().getLastError()).contains("before dispatch");
             assertThat(restarted.admissionFenced()).isTrue();
-            assertThatThrownBy(restarted::requireAdmissionSafe).hasMessageContaining("operator reconciliation");
+            assertThatThrownBy(restarted::requireAdmissionSafe).hasMessageContaining("Native starts are fenced");
             restartedStore.admitQueuedJob(job("new-after-restart"));
             Instant later = Instant.now().plusSeconds(1000);
             assertThat(restartedStore.claimQueuedJobs("replacement", later, later.plusSeconds(30), 1, 1)).isEmpty();
@@ -106,14 +109,14 @@ class ScanJobLaunchSafetyTest {
 
     @Test
     void intentPersistenceFailurePreventsNativeEffect() throws Exception {
-        InMemoryScanJobStore store = new InMemoryScanJobStore() {
+        SqliteScanJobStore store = new SqliteScanJobStore() {
             @Override public java.util.Optional<ScanJob> updateClaimedJob(String id, ScanJobClaimToken token,
                     Instant now, java.util.function.UnaryOperator<ScanJob> update) {
                 throw new IllegalStateException("fake persistence failure before native start");
             }
         };
         AtomicInteger effects = new AtomicInteger();
-        try (ScanJobLaunchSafety safety = safety(store, "state", "worker")) {
+        try (store; ScanJobLaunchSafety safety = safety(store, "worker")) {
             ScanJobStartTarget target = claim(store, "job", "worker");
             try (ScanJobDispatcher dispatcher = dispatcher(safety, launch -> {
                 launch.beforeDispatch();
@@ -121,7 +124,10 @@ class ScanJobLaunchSafetyTest {
                 launch.accepted("1");
                 return "1";
             })) {
-                dispatcher.dispatch(work(target));
+                var result = dispatcher.dispatch(work(target), applier(store, "worker"), Instant.now().plusSeconds(30));
+                assertThatThrownBy(() -> result.get(target.jobId()).get(5, TimeUnit.SECONDS))
+                        .isInstanceOf(java.util.concurrent.ExecutionException.class)
+                        .hasRootCauseMessage("fake persistence failure before native start");
             }
         }
         assertThat(effects).hasValue(0);
@@ -129,29 +135,36 @@ class ScanJobLaunchSafetyTest {
 
     @Test
     void lateAcceptedIdAdoptsSameAttemptAndPreservesCancellation() throws Exception {
-        InMemoryScanJobStore store = new InMemoryScanJobStore();
+        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        CountDownLatch returned = new CountDownLatch(1);
         AtomicInteger starts = new AtomicInteger();
-        try (ScanJobLaunchSafety safety = safety(store, "state", "worker")) {
+        try (store; ScanJobLaunchSafety safety = safety(store, "worker")) {
             ScanJobStartTarget target = claim(store, "job", "worker");
             try (ScanJobDispatcher dispatcher = dispatcher(safety, launch -> {
                 launch.beforeDispatch();
                 starts.incrementAndGet();
                 entered.countDown();
                 awaitIgnoringInterrupt(release);
-                try { launch.accepted("native-1"); return "native-1"; }
-                finally { returned.countDown(); }
+                launch.accepted("native-1");
+                return "native-1";
             })) {
-                dispatcher.dispatch(work(target));
-                assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
-                ScanJob held = store.load("job").orElseThrow();
-                String attempt = held.getLaunchAttempt().id();
-                assertThat(held.getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
-                held.requestCancellation(Instant.now(), Instant.now().plusSeconds(30));
-                release.countDown();
-                assertThat(returned.await(2, TimeUnit.SECONDS)).isTrue();
+                var completion = dispatcher.dispatch(work(target), applier(store, "worker"), Instant.now().plusSeconds(30))
+                        .get(target.jobId());
+                String attempt;
+                try {
+                    assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+                    ScanJob starting = store.load("job").orElseThrow();
+                    attempt = starting.getLaunchAttempt().id();
+                    assertThat(starting.getStatus()).isEqualTo(ScanJobStatus.STARTING);
+                    store.updateLaunchAttempt("job", attempt, 0, current -> {
+                        current.requestCancellation(Instant.now(), Instant.now().plusSeconds(30));
+                        return current;
+                    }).orElseThrow();
+                } finally {
+                    release.countDown();
+                }
+                completion.get(5, TimeUnit.SECONDS);
                 ScanJob adopted = store.load("job").orElseThrow();
                 assertThat(adopted.getStatus()).isEqualTo(ScanJobStatus.RUNNING);
                 assertThat(adopted.getZapScanId()).isEqualTo("native-1");
@@ -159,48 +172,45 @@ class ScanJobLaunchSafetyTest {
                 assertThat(adopted.isCancellationRequested()).isTrue();
                 assertThat(adopted.getAttempts()).isEqualTo(1);
             }
-        } finally { release.countDown(); }
+        }
         assertThat(starts).hasValue(1);
     }
 
     @Test
-    void lateAuthoritativeBusyReplyReleasesExactUnacceptedAttempt() throws Exception {
-        InMemoryScanJobStore store = new InMemoryScanJobStore();
-        CountDownLatch release = new CountDownLatch(1);
-        CountDownLatch returned = new CountDownLatch(1);
-        try (ScanJobLaunchSafety safety = safety(store, "state", "worker")) {
+    void authoritativeBusyReplyReleasesExactUnacceptedAttempt() throws Exception {
+        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        try (store; ScanJobLaunchSafety safety = safety(store, "worker")) {
             ScanJobStartTarget target = claim(store, "job", "worker");
             try (ScanJobDispatcher dispatcher = dispatcher(safety, launch -> {
                 launch.beforeDispatch();
-                awaitIgnoringInterrupt(release);
                 throw new EngineBusyException("explicit fake native rejection", null);
-            }, returned)) {
-                dispatcher.dispatch(work(target));
-                assertThat(store.load("job").orElseThrow().getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
-                release.countDown();
-                assertThat(returned.await(2, TimeUnit.SECONDS)).isTrue();
-                // The fake executor has returned; wait on the safety state transition, not elapsed time.
-                org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(2)).untilAsserted(() ->
-                        assertThat(store.load("job").orElseThrow().getStatus()).isEqualTo(ScanJobStatus.QUEUED));
-                assertThat(store.load("job").orElseThrow().getAttempts()).isZero();
-                assertThat(store.load("job").orElseThrow().getLaunchAttempt()).isNull();
+            })) {
+                dispatcher.dispatch(work(target), applier(store, "worker"), Instant.now().plusSeconds(30))
+                        .get(target.jobId()).get(5, TimeUnit.SECONDS);
+                ScanJob waiting = store.load("job").orElseThrow();
+                assertThat(waiting.getStatus()).isEqualTo(ScanJobStatus.QUEUED);
+                assertThat(waiting.getAttempts()).isZero();
+                assertThat(waiting.getLaunchAttempt()).isNull();
+                assertThat(waiting.getBusyWaitCount()).isEqualTo(1);
             }
-        } finally { release.countDown(); }
+        }
     }
 
     @Test
     void staleCallbackAndStopCannotActAfterOperatorAdvancesResolutionVersion() throws Exception {
-        InMemoryScanJobStore store = new InMemoryScanJobStore();
+        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
         AtomicInteger stops = new AtomicInteger();
-        try (ScanJobLaunchSafety safety = safety(store, "state", "worker")) {
+        try (store; ScanJobLaunchSafety safety = safety(store, "worker")) {
             ScanJobStartTarget target = claim(store, "job", "worker");
             ScanJobLaunchSafety.StartAttempt attempt = safety.newAttempt(target);
             attempt.beforeDispatch();
-            attempt.failed();
+            attempt.accepted("7");
             attempt.finished();
             ScanJob held = store.load("job").orElseThrow();
+            held.markTrackingLost();
+            store.upsertAll(List.of(held));
             String id = held.getLaunchAttempt().id();
-            safety.reconcile("job", id, 0, "confirm_stopped", null, true);
+            safety.confirmTrackingLostStopped("job", id, 0, new ScanJob.StopConfirmation("operator", "Execution stopped"), ignored -> {});
             assertThatThrownBy(() -> attempt.accepted("reused-native-id")).hasMessageContaining("ownership changed");
             assertThatThrownBy(() -> safety.executeOwnedStop(
                     new ScanJobStopRequest(ScanJobType.ACTIVE_SCAN, "reused-native-id", "job", id, 0), stops::incrementAndGet))
@@ -213,8 +223,8 @@ class ScanJobLaunchSafetyTest {
 
     @Test
     void outerStartResultCannotCreateLegacyCleanupForAnAlreadyHeldReceipt() throws Exception {
-        InMemoryScanJobStore store = new InMemoryScanJobStore();
-        try (ScanJobLaunchSafety safety = safety(store, "state", "worker")) {
+        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        try (store; ScanJobLaunchSafety safety = safety(store, "worker")) {
             ScanJobStartTarget target = claim(store, "job", "worker");
             ScanJobLaunchSafety.StartAttempt attempt = safety.newAttempt(target);
             attempt.beforeDispatch();
@@ -225,20 +235,19 @@ class ScanJobLaunchSafetyTest {
                 current.markLaunchUnknown("fake controller ownership loss between receipt and result application");
                 return current;
             });
-            ScanJobApplyOutcome applied = applier(store, "worker").applyResults(List.of(),
-                    List.of(ScanJobStartResult.success(target, "7")), Instant.now().plusSeconds(30));
-            assertThat(applied.stopRequests()).isEmpty();
+            applier(store, "worker").applyStartResult(ScanJobStartResult.success(target, "7"));
+            assertThat(store.listUnfinished()).extracting(ScanJob::getId).containsExactly("job");
             assertThat(store.load("job").orElseThrow().getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
         }
     }
 
     @Test
     void liveSiblingReceiptSurvivesJoinButExpiredForeignOwnershipBecomesHeld() throws Exception {
-        InMemoryScanJobStore store = new InMemoryScanJobStore();
-        try (ScanJobLaunchSafety first = safety(store, "first", "worker-a")) {
+        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        try (store; ScanJobLaunchSafety first = safety(store, "worker-a")) {
             ScanJobLaunchSafety.StartAttempt launch = first.newAttempt(claim(store, "job", "worker-a"));
             launch.beforeDispatch(); launch.accepted("8"); launch.finished();
-            try (ScanJobLaunchSafety sibling = safety(store, "second", "worker-b")) {
+            try (ScanJobLaunchSafety sibling = safety(store, "worker-b")) {
                 assertThat(store.load("job").orElseThrow().getStatus()).isEqualTo(ScanJobStatus.RUNNING);
                 ScanJob job = store.load("job").orElseThrow();
                 store.updateLaunchAttempt("job", job.getLaunchAttempt().id(), 0, current -> {
@@ -255,40 +264,44 @@ class ScanJobLaunchSafetyTest {
 
     @Test
     void stopEffectIsSerializedWithReconciliationAndStaleStopIsRejected() throws Exception {
-        InMemoryScanJobStore store = new InMemoryScanJobStore();
+        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
         List<String> events = Collections.synchronizedList(new ArrayList<>());
         CountDownLatch stopEntered = new CountDownLatch(1);
         CountDownLatch releaseStop = new CountDownLatch(1);
-        try (ScanJobLaunchSafety safety = safety(store, "state", "worker")) {
+        try (store; ScanJobLaunchSafety safety = safety(store, "worker")) {
             ScanJobLaunchSafety.StartAttempt attempt = safety.newAttempt(claim(store, "job", "worker"));
             attempt.beforeDispatch(); attempt.accepted("9"); attempt.finished();
             ScanJob job = store.load("job").orElseThrow();
-            job.requestCancellation(Instant.now(), Instant.now().plusSeconds(30));
+            store.updateLaunchAttempt("job", job.getLaunchAttempt().id(), 0, current -> {
+                current.requestCancellation(Instant.now(), Instant.now().plusSeconds(30));
+                return current;
+            }).orElseThrow();
             ScanJobStopRequest stop = ScanJobStopRequest.owned(job);
             try (var threads = Executors.newFixedThreadPool(2)) {
                 var stopping = threads.submit(() -> safety.executeOwnedStop(stop, () -> {
-                    events.add("stop entered"); stopEntered.countDown(); awaitIgnoringInterrupt(releaseStop); events.add("stop returned");
+                    events.add("stop entered");
+                    stopEntered.countDown();
+                    awaitIgnoringInterrupt(releaseStop);
+                    events.add("ID rejected");
+                    throw new ScanTrackingLostException(stop.scanId(), null);
                 }));
                 assertThat(stopEntered.await(2, TimeUnit.SECONDS)).isTrue();
                 var resolving = threads.submit(() -> {
-                    safety.reconcile("job", stop.launchAttemptId(), 0, "confirm_stopped", null, true);
+                    safety.confirmTrackingLostStopped("job", stop.launchAttemptId(), stop.resolutionVersion(),
+                            new ScanJob.StopConfirmation("operator", "Execution stopped"), ignored -> {});
                     events.add("operator resolved");
                 });
                 releaseStop.countDown();
                 stopping.get(2, TimeUnit.SECONDS); resolving.get(2, TimeUnit.SECONDS);
             }
-            assertThat(events).containsExactly("stop entered", "stop returned", "operator resolved");
+            assertThat(events).containsExactly("stop entered", "ID rejected", "operator resolved");
             assertThatThrownBy(() -> safety.executeOwnedStop(stop, () -> events.add("unsafe stale stop")))
                     .hasMessageContaining("receipt changed");
         } finally { releaseStop.countDown(); }
     }
 
-    private ScanJobLaunchSafety safety(InMemoryScanJobStore store, String state, String worker) throws java.io.IOException {
-        ScanLaunchSafetyProperties properties = new ScanLaunchSafetyProperties();
-        Path root = temporary.toRealPath();
-        properties.setJournalDirectory(root.resolve(state).toString());
-        ScanJobLaunchSafety safety = new ScanJobLaunchSafety(store, properties,
-                root.resolve("reports").toString(), root.resolve("automation").toString());
+    private ScanJobLaunchSafety safety(ScanJobStore store, String worker) {
+        ScanJobLaunchSafety safety = new ScanJobLaunchSafety(store);
         safety.configureWorker(worker, 15000);
         safety.recover();
         return safety;
@@ -299,7 +312,7 @@ class ScanJobLaunchSafetyTest {
                 Instant.now(), 3, "requester", null);
     }
 
-    private ScanJobStartTarget claim(InMemoryScanJobStore store, String id, String worker) {
+    private ScanJobStartTarget claim(ScanJobStore store, String id, String worker) {
         store.admitQueuedJob(job(id));
         ScanJob job = store.claimQueuedJobs(worker, Instant.now(), Instant.now().plusSeconds(15), 1, 1).getFirst();
         return new ScanJobStartTarget(id, job.getType(), job.getParameters(), ScanJobClaimToken.from(job));
@@ -307,26 +320,18 @@ class ScanJobLaunchSafetyTest {
 
     private ScanJobWorkPlan work(ScanJobStartTarget target) { return new ScanJobWorkPlan(List.of(), List.of(target)); }
 
-    private ScanJobResultApplier applier(InMemoryScanJobStore store, String worker) {
+    private ScanJobResultApplier applier(ScanJobStore store, String worker) {
         ScanJobRetryPolicy policy = new ScanJobRetryPolicy(3, 0, 0, 1);
-        ScanJobResultApplier applier = new ScanJobResultApplier(store, worker,
-                new ScanJobClaimManager(store, worker, null), policy, policy);
-        return applier;
+        return new ScanJobResultApplier(store, worker, new ScanJobClaimManager(store, worker, null), policy, policy);
     }
 
     private ScanJobDispatcher dispatcher(ScanJobLaunchSafety safety, Function<NativeScanLaunch, String> action) {
-        return dispatcher(safety, action, null);
-    }
-
-    private ScanJobDispatcher dispatcher(ScanJobLaunchSafety safety, Function<NativeScanLaunch, String> action,
-                                         CountDownLatch returned) {
         ScanJobRuntimeExecutor fake = new ScanJobRuntimeExecutor(null, null, null) {
             @Override public String startScan(ScanJobStartTarget target, NativeScanLaunch launch) {
-                try { return action.apply(launch); }
-                finally { if (returned != null) returned.countDown(); }
+                return action.apply(launch);
             }
         };
-        ScanJobDispatcher dispatcher = new ScanJobDispatcher(fake, Executors.newSingleThreadExecutor(), Duration.ofMillis(100));
+        ScanJobDispatcher dispatcher = new ScanJobDispatcher(fake, Executors.newSingleThreadExecutor());
         dispatcher.setLaunchSafety(safety);
         return dispatcher;
     }

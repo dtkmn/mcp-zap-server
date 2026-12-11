@@ -3,6 +3,7 @@ package mcp.server.zap.integration;
 import mcp.server.zap.core.configuration.ApiKeyProperties;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import mcp.server.zap.core.gateway.EnginePassiveScanAccess;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
 import mcp.server.zap.core.gateway.EnginePassiveScanAccess.PassiveScanSnapshot;
@@ -10,6 +11,7 @@ import mcp.server.zap.core.service.ActiveScanService;
 import mcp.server.zap.core.service.FindingsService;
 import mcp.server.zap.core.service.OpenApiService;
 import mcp.server.zap.core.service.ReportService;
+import mcp.server.zap.core.service.ScanJobQueueService;
 import mcp.server.zap.core.service.SpiderScanService;
 import mcp.server.zap.core.service.auth.bootstrap.AuthSessionService;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +27,7 @@ import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import tools.jackson.databind.JsonNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.eq;
@@ -51,6 +54,8 @@ class QuickStartScopeAuthorizationIntegrationTest extends AbstractMcpProtectionI
 
     @Autowired
     private ApiKeyProperties apiKeys;
+    @Autowired
+    private ScanJobQueueService queue;
 
     @MockitoBean
     private EnginePassiveScanAccess passiveScanAccess;
@@ -101,8 +106,11 @@ class QuickStartScopeAuthorizationIntegrationTest extends AbstractMcpProtectionI
                 .doesNotContain("zap_attack_start");
         String operation = started.lines().filter(line -> line.startsWith("Operation ID: "))
                 .findFirst().orElseThrow().substring("Operation ID: ".length());
-        String completed = text(callTool(KEY, session, "zap_crawl_status", Map.of("operationId", operation)));
-        assertThat(completed).contains("zap_passive_scan_wait").doesNotContain("zap_attack_start");
+        queue.processQueue();
+        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> {
+            String completed = text(callTool(KEY, session, "zap_crawl_status", Map.of("operationId", operation)));
+            assertThat(completed).contains("zap_passive_scan_wait").doesNotContain("zap_attack_start");
+        });
 
         for (var call : List.of(
                 Map.entry("zap_passive_scan_wait", Map.<String, Object>of()),

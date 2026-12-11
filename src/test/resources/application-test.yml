@@ -16,7 +16,6 @@ mcp:
       apiKeys:
         - clientId: test-client
           key: test-api-key
-          description: Test client
       
       jwt:
         enabled: true

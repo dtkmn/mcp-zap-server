@@ -75,7 +75,6 @@ mcp:
       apiKeys:
         - clientId: my-client
           key: your-secure-api-key-here
-          description: My MCP Client
 ```
 
 **Environment Variables:**
@@ -146,7 +145,6 @@ mcp:
       apiKeys:
         - clientId: client-1
           key: api-key-for-client-1
-          description: Production Client 1
       jwt:
         enabled: true
         secret: your-256-bit-secret-key-minimum-32-chars

@@ -18,9 +18,9 @@ spring:
     url: ${zap.scan.jobs.store.postgres.url}
     user: ${zap.scan.jobs.store.postgres.username}
     password: ${zap.scan.jobs.store.postgres.password}
-    validate-on-migrate: ${DB_MIGRATIONS_VALIDATE_ON_MIGRATE:true}
-    baseline-on-migrate: ${DB_MIGRATIONS_BASELINE_ON_MIGRATE:false}
-    baseline-version: ${DB_MIGRATIONS_BASELINE_VERSION:0}
+    validate-on-migrate: true
+    baseline-on-migrate: false
+    baseline-version: 0
     clean-disabled: true
 
 logging:
@@ -55,7 +55,6 @@ mcp:
       apiKeys:
         - clientId: ${MCP_CLIENT_ID:default-client}
           key: ${MCP_API_KEY:}
-          description: ${MCP_CLIENT_DESCRIPTION:Default MCP client}
           scopes: "${MCP_BOOTSTRAP_CLIENT_SCOPES:*}"
       
       # JWT Token Configuration

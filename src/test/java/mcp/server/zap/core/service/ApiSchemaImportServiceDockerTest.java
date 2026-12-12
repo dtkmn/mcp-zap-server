@@ -45,21 +45,17 @@ class ApiSchemaImportServiceDockerTest {
                     .waitingFor(Wait.forHttp("/schema.graphql"));
 
     @Container
-    static final GenericContainer<?> ZAP =
-            new GenericContainer<>(ZapDockerTestSupport.zapImage())
-                    .withNetwork(NETWORK)
-                    .dependsOn(FIXTURES)
-                    .withCopyToContainer(MountableFile.forClasspathResource("api-schema/openapi.yaml"), "/zap/wrk/openapi.yaml")
-                    .withExposedPorts(8090)
-                    .withCommand(ZapDockerTestSupport.zapCommand())
-                    .waitingFor(ZapDockerTestSupport.waitForZapPort());
+    static final GenericContainer<?> ZAP = ZapDockerTestSupport.zapContainer()
+            .withNetwork(NETWORK)
+            .dependsOn(FIXTURES)
+            .withCopyToContainer(MountableFile.forClasspathResource("api-schema/openapi.yaml"), "/zap/wrk/openapi.yaml");
 
     private static ClientApi clientApi;
     private static OpenApiService service;
 
     @BeforeAll
     static void setupService() throws Exception {
-        clientApi = ZapDockerTestSupport.clientApi(ZAP.getHost(), ZAP.getMappedPort(8090));
+        clientApi = ZapDockerTestSupport.clientApi(ZAP);
         ZapDockerTestSupport.awaitZapApiReady(clientApi);
         service = new OpenApiService(new ZapEngineApiImportAccess(clientApi), mock(UrlValidationService.class), mock(OpenApiContentImportService.class));
     }

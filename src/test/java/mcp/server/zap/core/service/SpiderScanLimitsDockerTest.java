@@ -84,12 +84,9 @@ class SpiderScanLimitsDockerTest {
             .waitingFor(Wait.forHttp(ROOT_PATH));
 
     @Container
-    static final GenericContainer<?> ZAP = new GenericContainer<>(ZapDockerTestSupport.zapImage())
+    static final GenericContainer<?> ZAP = ZapDockerTestSupport.zapContainer()
             .withNetwork(NETWORK)
-            .dependsOn(TARGET)
-            .withExposedPorts(8090)
-            .withCommand(ZapDockerTestSupport.zapCommand())
-            .waitingFor(ZapDockerTestSupport.waitForZapPort());
+            .dependsOn(TARGET);
 
     private static ClientApi clientApi;
     private SpiderScanService spiderScanService;
@@ -97,7 +94,7 @@ class SpiderScanLimitsDockerTest {
 
     @BeforeAll
     static void awaitEngine() throws Exception {
-        clientApi = ZapDockerTestSupport.clientApi(ZAP.getHost(), ZAP.getMappedPort(8090));
+        clientApi = ZapDockerTestSupport.clientApi(ZAP);
         ZapDockerTestSupport.awaitZapApiReady(clientApi);
     }
 

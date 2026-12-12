@@ -46,7 +46,7 @@ The following advisories apply to dependencies used to build the documentation.
 
 The Dockerfile pins the signed, multi-architecture
 `gcr.io/distroless/java25-debian13:nonroot` base to
-`sha256:1c4ced761d17961c900cba60c33c8c3c46edbdadaa9d5ef9806eb5a6824fd406`.
+`sha256:1824306a43ade0e23658a606e8b6bd4422778a5e5d437cfc7c4035dce32396ca`.
 Images built from this pin include both Debian 13 security updates on Linux
 AMD64 and ARM64.
 

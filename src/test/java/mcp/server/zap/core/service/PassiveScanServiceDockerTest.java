@@ -28,20 +28,16 @@ public class PassiveScanServiceDockerTest {
                     .waitingFor(Wait.forHttp("/"));
 
     @Container
-    static final GenericContainer<?> ZAP =
-            new GenericContainer<>(ZapDockerTestSupport.zapImage())
-                    .withNetwork(NETWORK)
-                    .dependsOn(TARGET)
-                    .withExposedPorts(8090)
-                    .withCommand(ZapDockerTestSupport.zapCommand())
-                    .waitingFor(ZapDockerTestSupport.waitForZapPort());
+    static final GenericContainer<?> ZAP = ZapDockerTestSupport.zapContainer()
+            .withNetwork(NETWORK)
+            .dependsOn(TARGET);
 
     private static ClientApi clientApi;
     private static PassiveScanService service;
 
     @BeforeAll
     static void setupClient() throws Exception {
-        clientApi = ZapDockerTestSupport.clientApi(ZAP.getHost(), ZAP.getMappedPort(8090));
+        clientApi = ZapDockerTestSupport.clientApi(ZAP);
         ZapDockerTestSupport.awaitZapApiReady(clientApi);
         service = new PassiveScanService(new ZapEnginePassiveScanAccess(clientApi));
     }

@@ -6,6 +6,12 @@ buildscript {
         // Build plugins resolve Jackson separately from the application's runtime BOM.
         classpath platform('tools.jackson:jackson-bom:3.1.8')
         classpath platform('com.fasterxml.jackson:jackson-bom:2.22.4')
+
+        constraints {
+            classpath('com.google.guava:guava:33.8.0-jre') {
+                because 'CycloneDX pulls in Guava through Maven Core. Address CVE-2026-102554 and CVE-2026-118042.'
+            }
+        }
     }
 }
 

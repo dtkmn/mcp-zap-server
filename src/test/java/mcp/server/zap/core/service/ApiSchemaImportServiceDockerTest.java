@@ -51,26 +51,7 @@ class ApiSchemaImportServiceDockerTest {
                     .dependsOn(FIXTURES)
                     .withCopyToContainer(MountableFile.forClasspathResource("api-schema/openapi.yaml"), "/zap/wrk/openapi.yaml")
                     .withExposedPorts(8090)
-                    .withCommand(
-                            "zap.sh",
-                            "-daemon",
-                            "-host",
-                            "0.0.0.0",
-                            "-port",
-                            "8090",
-                            "-config",
-                            "api.disablekey=true",
-                            "-config",
-                            "api.addrs.addr.name=.*",
-                            "-config",
-                            "api.addrs.addr.regex=true",
-                            "-addoninstall",
-                            "openapi",
-                            "-addoninstall",
-                            "graphql",
-                            "-addoninstall",
-                            "soap"
-                    )
+                    .withCommand(ZapDockerTestSupport.zapCommand())
                     .waitingFor(ZapDockerTestSupport.waitForZapPort());
 
     private static ClientApi clientApi;

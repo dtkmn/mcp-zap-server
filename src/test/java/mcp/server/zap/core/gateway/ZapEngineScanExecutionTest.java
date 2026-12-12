@@ -239,7 +239,7 @@ class ZapEngineScanExecutionTest {
 
         assertThatThrownBy(() -> execution.startClientSpiderScan(new ClientSpiderScanRequest("http://example.com", 7, 15)))
                 .isExactlyInstanceOf(ZapApiException.class)
-                .hasMessageContaining("-addoninstall client")
+                .hasMessageContaining("Client Side Integration (client)")
                 .hasCause(failure);
     }
 

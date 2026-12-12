@@ -161,8 +161,8 @@ public class ZapEngineScanExecution implements EngineScanExecution {
             return scanId.trim();
         } catch (ClientApiException e) {
             if ("no_implementor".equals(e.getCode())) {
-                throw new ZapApiException("Client Spider is unavailable. Install ZAP's Client Side Integration "
-                        + "add-on with -addoninstall client and restart ZAP.", e);
+                throw new ZapApiException("Client Spider is unavailable. Use a ZAP distribution that includes "
+                        + "the Client Side Integration (client) add-on.", e);
             }
             log.error("Error launching Client Spider for URL {}: {}", request.targetUrl(), e.getMessage(), e);
             throw new ZapApiException("Error launching Client Spider for URL "

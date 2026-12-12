@@ -1,8 +1,8 @@
 name: Snyk Security
 
 on:
+  # Juice Shop also validates gate changes on PRs targeting other branches.
   pull_request:
-    branches: ["main", "dev"]
   push:
     branches: ["main"]
   schedule:
@@ -14,7 +14,7 @@ permissions:
   security-events: write
 
 concurrency:
-  group: snyk-${{ github.ref }}
+  group: snyk-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -24,7 +24,11 @@ env:
 jobs:
   open-source:
     name: Open source dependencies
-    if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: &snyk-eligible >-
+      ${{ github.actor != 'dependabot[bot]' &&
+        (github.event_name != 'pull_request' ||
+          ((github.base_ref == 'main' || github.base_ref == 'dev') &&
+           github.event.pull_request.head.repo.full_name == github.repository)) }}
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -93,21 +97,105 @@ jobs:
         run: |
           python3 scripts/ci/snyk_report.py monitor-source
 
+  pr-image:
+    name: Select PR checks and share the MCP image
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      juice-shop: ${{ steps.changes.outputs.juice-shop }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # Compare the PR merge commit to its base without fetching the full history.
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Check whether the PR affects the Juice Shop gate
+        id: changes
+        env:
+          RUN_SNYK: *snyk-eligible
+        run: |
+          changed="$(git diff --no-renames --name-only HEAD^1 HEAD -- \
+            .github/actions/prepare-mcp-image .github/actions/zap-security-gate \
+            .github/workflows/snyk.yml .github/workflows/zap-security-gate-juice-shop.yml \
+            .github/zap docs/integrations/GITHUB_ACTIONS_INTEGRATION.md \
+            docs/scanning/CI_GATE_CONTRACTS.md examples/github-actions tests/python/test_mcp_zap_gate.py)"
+          if [[ -n "$changed" ]]; then
+            echo "juice-shop=true" >> "$GITHUB_OUTPUT"
+            echo "share=$RUN_SNYK" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the shared MCP image
+        id: image
+        if: steps.changes.outputs.share == 'true'
+        uses: ./.github/actions/prepare-mcp-image
+
+      - name: Save the image for both checks
+        if: steps.changes.outputs.share == 'true'
+        env:
+          IMAGE_REF: ${{ steps.image.outputs.image-ref }}
+        run: docker image save -o "$RUNNER_TEMP/mcp-image.tar" "$IMAGE_REF"
+
+      - name: Upload the shared MCP image
+        id: upload
+        if: steps.changes.outputs.share == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mcp-image-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mcp-image.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+      - name: Require an image artifact for shared builds
+        if: steps.changes.outputs.share == 'true' && !steps.upload.outputs.artifact-id
+        run: |
+          echo "::error::No artifact ID returned for the shared MCP image"
+          exit 1
+
+  juice-shop:
+    needs: pr-image
+    if: needs.pr-image.outputs.juice-shop == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/zap-security-gate-juice-shop.yml
+    with:
+      artifact-id: ${{ needs.pr-image.outputs.artifact-id }}
+
   container:
     name: Container image
-    needs: open-source
-    if: ${{ !cancelled() && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    needs: [open-source, pr-image]
+    # A failed source scan still allows native findings. A failed shared build blocks both consumers.
+    if: >-
+      ${{ !cancelled() &&
+        (github.event_name != 'pull_request' || needs.pr-image.result == 'success') &&
+        (needs.open-source.result != 'skipped' ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
     runs-on: ubuntu-24.04
-    env:
-      IMAGE_REF: mcp-zap-server:snyk-scan
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Set up Snyk CLI
-        uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce # master
+      - name: Install cosign
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Verify Distroless runtime signature
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: ./scripts/verify-distroless-signature.sh
+
+      - name: Prepare MCP image
+        id: image
+        uses: ./.github/actions/prepare-mcp-image
+        with:
+          artifact-id: ${{ needs.pr-image.outputs.artifact-id }}
 
       - name: Require Snyk configuration
+        id: snyk-config
+        if: *snyk-eligible
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         run: |
@@ -120,26 +208,10 @@ jobs:
             exit 1
           fi
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@594f3bf4285d9ea8dc53c9a0c9c4092420091003 # v4
-        with:
-          driver-opts: image=docker.io/moby/buildkit@sha256:2f5adac4ecd194d9f8c10b7b5d7bceb5186853db1b26e5abd3a657af0b7e26ec
-
-      - name: Build image for container scan
-        id: image-build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
-        env:
-          DOCKER_BUILD_SUMMARY: "false"
-          DOCKER_BUILD_RECORD_UPLOAD: "false"
-        with:
-          context: .
-          file: Dockerfile
-          pull: true
-          load: true
-          push: false
-          tags: ${{ env.IMAGE_REF }}
-          cache-from: type=gha,scope=snyk-container
-          cache-to: type=gha,scope=snyk-container,mode=max,ignore-error=true
+      - name: Set up Snyk CLI
+        id: snyk-cli
+        if: steps.snyk-config.outcome == 'success'
+        uses: snyk/actions/setup@11b673cfb4b0dc0d860a1323caa199d54950dcce # master
 
       - name: Download source scan evidence from this workflow run
         if: needs.open-source.result == 'success'
@@ -150,21 +222,22 @@ jobs:
 
       - name: Run Snyk Container test and verify runtime coverage
         # Still collect native findings when source evidence is unavailable.
-        if: ${{ !cancelled() && steps.image-build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.image.outcome == 'success' && steps.snyk-cli.outcome == 'success' }}
         env:
+          IMAGE_REF: ${{ steps.image.outputs.image-ref }}
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         run: |
           python3 scripts/ci/snyk_report.py container --image "${IMAGE_REF}"
 
       - name: Upload Snyk Container SARIF
-        if: always() && hashFiles('build/snyk-reports/container/report.sarif') != ''
+        if: always() && steps.snyk-cli.outcome == 'success' && hashFiles('build/snyk-reports/container/report.sarif') != ''
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:
           sarif_file: build/snyk-reports/container/report.sarif
           category: snyk-container
 
       - name: Upload Snyk Container diagnostics
-        if: always()
+        if: always() && steps.snyk-cli.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: snyk-container-diagnostics
@@ -173,9 +246,10 @@ jobs:
           if-no-files-found: ignore
 
       - name: Monitor container image
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.snyk-cli.outcome == 'success'
         timeout-minutes: 10
         env:
+          IMAGE_REF: ${{ steps.image.outputs.image-ref }}
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         run: |
           snyk container monitor "${IMAGE_REF}" \
@@ -185,7 +259,7 @@ jobs:
 
   infrastructure-as-code:
     name: Rendered Helm manifests
-    if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: *snyk-eligible
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout

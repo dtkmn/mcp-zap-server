@@ -104,22 +104,3 @@ jobs:
             build/reports/tests/dockerTest/**
             build/reports/jacoco/test/**
             build/reports/problems/problems-report.html
-
-  container-build:
-    name: Build main container
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: build
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Install cosign
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-
-      - name: Verify Distroless runtime signature
-        run: ./scripts/verify-distroless-signature.sh
-
-      - name: Build main container
-        run: docker build --platform linux/amd64 --tag mcp-zap-server:main-verify .

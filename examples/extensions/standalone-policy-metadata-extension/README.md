@@ -26,6 +26,11 @@ To stage the API and build the standalone sample separately, use:
 ./gradlew -p examples/extensions/standalone-policy-metadata-extension build
 ```
 
+Both build paths use the server's [Gradle version catalog](../../../gradle/libs.versions.toml)
+for Spring Boot.
+If you copy the sample into its own project, also copy that file to
+`gradle/libs.versions.toml` under the new project root.
+
 Local extension API dependency example (version `0.19.0`, resolved from a locally
 staged Maven repository): the sample reads the artifact from
 `build/extension-api-public-preview-publication`. The optional root build task

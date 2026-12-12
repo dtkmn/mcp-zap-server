@@ -22,7 +22,6 @@ has been upgraded.
 | --- | --- | --- |
 | Go healthcheck standard library | [GO-2026-6809 / CVE-2026-111943](https://pkg.go.dev/vuln/GO-2026-6809) affects `crypto/x509.Certificate.Verify` before Go `1.27.3` on the 1.27 branch. The configured probe uses fixed loopback HTTP, disables proxies and rejects redirects; that operation does not perform TLS certificate verification. | Build the static helper with Go `1.27.3`. Keep the Docker builder and the source module's preferred toolchain aligned. A compiler declaration alone does not update an already built binary. |
 | Debian 13 `libexpat1` | [DSA-6566-1](https://security-tracker.debian.org/tracker/DSA-6566-1) provides a fixed Trixie security package, `2.9.0-1~deb13u1`. Java XML parsing alone does not establish a path to native Expat. | The selected Java 25 / Debian 13 nonroot base contains `2.9.0-1~deb13u1` for Linux AMD64 and ARM64. |
-| Standalone extension sample Spring dependencies | [Spring data-binding advisory](https://spring.io/security/cve-2026-59282/) affects Framework `7.0.0`–`7.0.8` under its stated data-binding conditions. | Align the example's `compileOnly` Boot dependency to `4.1.1`, matching the application's Framework `7.0.9` baseline. The metadata example does not bundle Spring implementation libraries or provide an untrusted data-binding or expression-evaluation service. |
 
 <a id="dependency-patches-in-the-v0160-candidate"></a>
 
@@ -32,6 +31,15 @@ has been upgraded.
 | --- | --- | --- |
 | PostgreSQL JDBC `42.7.12` → `42.7.14` | [GHSA-rhp9-mr79-r74h / CVE-2026-107314](https://github.com/pgjdbc/pgjdbc/security/advisories/GHSA-rhp9-mr79-r74h): an operator-supplied `requireAuth` value excluding every method, or naming none, silently allowed any authentication method. | Adopt the upstream patched driver. Supplied defaults do not set this property; deployment-specific exposure is unproven. Invalid restrictions now reject the connection; valid settings retain their behavior. Review JDBC URL overrides when upgrading. |
 | Docs Zod `4.6.5` → `4.6.7` | [SNYK-JS-ZOD-20510278](https://security.snyk.io/vuln/SNYK-JS-ZOD-20510278): excessive validation issue accumulation in containers. The [upstream patch](https://github.com/colinhacks/zod/pull/6652) checks leading container size limits before parsing elements. | Refresh the existing lockfile within Astro and Sitemap's compatible ranges; no direct dependency or override is needed. This does not impose limits on every unbounded schema. Zod is used by the static docs build and is absent from the Java runtime image. |
+
+## Standalone extension sample
+
+The server and sample share the Spring Boot version in `gradle/libs.versions.toml`.
+Boot `4.1.3` uses Spring Framework `7.0.11`, which includes fixes for
+[WebFlux request decoding](https://spring.io/security/cve-2026-59418/) and
+[indexed data binding](https://spring.io/security/cve-2026-59374/).
+The sample declares Spring as `compileOnly`. The server supplies it at runtime.
+When building an extension separately, match the server's Spring Boot version.
 
 ## Remaining upstream findings
 

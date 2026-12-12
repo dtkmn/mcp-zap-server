@@ -86,9 +86,9 @@ inputs:
     required: false
     default: ""
   zap-image:
-    description: ZAP image ref used by the bundled CI compose stack.
+    description: Override the ZAP image pinned by the bundled Compose file.
     required: false
-    default: "zaproxy/zap-stable:2.17.0"
+    default: ""
   zap-api-key:
     description: Optional ZAP API key override. If omitted, the action generates an ephemeral key.
     required: false

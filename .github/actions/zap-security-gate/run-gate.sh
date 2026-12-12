@@ -130,7 +130,7 @@ export LOCAL_ZAP_WORKSPACE_FOLDER="${local_workspace_folder}"
 export ZAP_API_KEY="${INPUT_ZAP_API_KEY:-}"
 export MCP_API_KEY="${INPUT_MCP_API_KEY:-}"
 export MCP_SERVER_IMAGE="${INPUT_MCP_SERVER_IMAGE:-}"
-export ZAP_IMAGE="${INPUT_ZAP_IMAGE:-zaproxy/zap-stable:2.17.0}"
+export ZAP_IMAGE="${INPUT_ZAP_IMAGE:-}"
 
 if [[ -z "${ZAP_API_KEY}" ]]; then
   ZAP_API_KEY="$(random_hex)"

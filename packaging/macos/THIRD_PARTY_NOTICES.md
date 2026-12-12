@@ -122,37 +122,37 @@ below rather than replacing it with the SBOM label.
 | `mcp-gateway-core-0.11.1.jar` | `io.github.dtkmn:mcp-gateway-core:0.11.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/github/dtkmn/mcp-gateway-core/0.11.1/mcp-gateway-core-0.11.1-sources.jar) |
 | `mcp-gateway-spring-webflux-0.11.1.jar` | `io.github.dtkmn:mcp-gateway-spring-webflux:0.11.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/github/dtkmn/mcp-gateway-spring-webflux/0.11.1/mcp-gateway-spring-webflux-0.11.1-sources.jar) |
 | `mcp-json-jackson3-2.1.0.jar` | `io.modelcontextprotocol.sdk:mcp-json-jackson3:2.1.0` | MIT | [source](https://repo.maven.apache.org/maven2/io/modelcontextprotocol/sdk/mcp-json-jackson3/2.1.0/mcp-json-jackson3-2.1.0-sources.jar) |
-| `mcp-spring-webflux-2.0.2.jar` | `org.springframework.ai:mcp-spring-webflux:2.0.2` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/mcp-spring-webflux/2.0.2/mcp-spring-webflux-2.0.2-sources.jar) |
+| `mcp-spring-webflux-2.0.3.jar` | `org.springframework.ai:mcp-spring-webflux:2.0.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/mcp-spring-webflux/2.0.3/mcp-spring-webflux-2.0.3-sources.jar) |
 | `micrometer-commons-1.17.3.jar` | `io.micrometer:micrometer-commons:1.17.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-commons/1.17.3/micrometer-commons-1.17.3-sources.jar) |
 | `micrometer-core-1.17.3.jar` | `io.micrometer:micrometer-core:1.17.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-core/1.17.3/micrometer-core-1.17.3-sources.jar) |
 | `micrometer-jakarta9-1.17.3.jar` | `io.micrometer:micrometer-jakarta9:1.17.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-jakarta9/1.17.3/micrometer-jakarta9-1.17.3-sources.jar) |
 | `micrometer-observation-1.17.3.jar` | `io.micrometer:micrometer-observation:1.17.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-observation/1.17.3/micrometer-observation-1.17.3-sources.jar) |
 | `micrometer-registry-prometheus-1.17.3.jar` | `io.micrometer:micrometer-registry-prometheus:1.17.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-registry-prometheus/1.17.3/micrometer-registry-prometheus-1.17.3-sources.jar) |
-| `netty-buffer-4.2.20.Final.jar` | `io.netty:netty-buffer:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-buffer/4.2.20.Final/netty-buffer-4.2.20.Final-sources.jar) |
-| `netty-codec-base-4.2.20.Final.jar` | `io.netty:netty-codec-base:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-base/4.2.20.Final/netty-codec-base-4.2.20.Final-sources.jar) |
-| `netty-codec-classes-quic-4.2.20.Final.jar` | `io.netty:netty-codec-classes-quic:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-classes-quic/4.2.20.Final/netty-codec-classes-quic-4.2.20.Final-sources.jar) |
-| `netty-codec-compression-4.2.20.Final.jar` | `io.netty:netty-codec-compression:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-compression/4.2.20.Final/netty-codec-compression-4.2.20.Final-sources.jar) |
-| `netty-codec-dns-4.2.20.Final.jar` | `io.netty:netty-codec-dns:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-dns/4.2.20.Final/netty-codec-dns-4.2.20.Final-sources.jar) |
-| `netty-codec-http-4.2.20.Final.jar` | `io.netty:netty-codec-http:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-http/4.2.20.Final/netty-codec-http-4.2.20.Final-sources.jar) |
-| `netty-codec-http2-4.2.20.Final.jar` | `io.netty:netty-codec-http2:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-http2/4.2.20.Final/netty-codec-http2-4.2.20.Final-sources.jar) |
-| `netty-codec-http3-4.2.20.Final.jar` | `io.netty:netty-codec-http3:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-http3/4.2.20.Final/netty-codec-http3-4.2.20.Final-sources.jar) |
-| `netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar` | `io.netty:netty-codec-native-quic:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.20.Final/netty-codec-native-quic-4.2.20.Final-sources.jar) |
-| `netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar` | `io.netty:netty-codec-native-quic:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.20.Final/netty-codec-native-quic-4.2.20.Final-sources.jar) |
-| `netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar` | `io.netty:netty-codec-native-quic:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.20.Final/netty-codec-native-quic-4.2.20.Final-sources.jar) |
-| `netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar` | `io.netty:netty-codec-native-quic:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.20.Final/netty-codec-native-quic-4.2.20.Final-sources.jar) |
-| `netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar` | `io.netty:netty-codec-native-quic:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.20.Final/netty-codec-native-quic-4.2.20.Final-sources.jar) |
-| `netty-codec-socks-4.2.20.Final.jar` | `io.netty:netty-codec-socks:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-socks/4.2.20.Final/netty-codec-socks-4.2.20.Final-sources.jar) |
-| `netty-common-4.2.20.Final.jar` | `io.netty:netty-common:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-common/4.2.20.Final/netty-common-4.2.20.Final-sources.jar) |
-| `netty-handler-4.2.20.Final.jar` | `io.netty:netty-handler:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-handler/4.2.20.Final/netty-handler-4.2.20.Final-sources.jar) |
-| `netty-handler-proxy-4.2.20.Final.jar` | `io.netty:netty-handler-proxy:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-handler-proxy/4.2.20.Final/netty-handler-proxy-4.2.20.Final-sources.jar) |
-| `netty-resolver-4.2.20.Final.jar` | `io.netty:netty-resolver:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-resolver/4.2.20.Final/netty-resolver-4.2.20.Final-sources.jar) |
-| `netty-resolver-dns-4.2.20.Final.jar` | `io.netty:netty-resolver-dns:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-resolver-dns/4.2.20.Final/netty-resolver-dns-4.2.20.Final-sources.jar) |
-| `netty-resolver-dns-classes-macos-4.2.20.Final.jar` | `io.netty:netty-resolver-dns-classes-macos:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-resolver-dns-classes-macos/4.2.20.Final/netty-resolver-dns-classes-macos-4.2.20.Final-sources.jar) |
-| `netty-resolver-dns-native-macos-4.2.20.Final-osx-x86_64.jar` | `io.netty:netty-resolver-dns-native-macos:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-resolver-dns-native-macos/4.2.20.Final/netty-resolver-dns-native-macos-4.2.20.Final-sources.jar) |
-| `netty-transport-4.2.20.Final.jar` | `io.netty:netty-transport:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-transport/4.2.20.Final/netty-transport-4.2.20.Final-sources.jar) |
-| `netty-transport-classes-epoll-4.2.20.Final.jar` | `io.netty:netty-transport-classes-epoll:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-transport-classes-epoll/4.2.20.Final/netty-transport-classes-epoll-4.2.20.Final-sources.jar) |
-| `netty-transport-native-epoll-4.2.20.Final-linux-x86_64.jar` | `io.netty:netty-transport-native-epoll:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-epoll/4.2.20.Final/netty-transport-native-epoll-4.2.20.Final-sources.jar) |
-| `netty-transport-native-unix-common-4.2.20.Final.jar` | `io.netty:netty-transport-native-unix-common:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-unix-common/4.2.20.Final/netty-transport-native-unix-common-4.2.20.Final-sources.jar) |
+| `netty-buffer-4.2.22.Final.jar` | `io.netty:netty-buffer:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-buffer/4.2.22.Final/netty-buffer-4.2.22.Final-sources.jar) |
+| `netty-codec-base-4.2.22.Final.jar` | `io.netty:netty-codec-base:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-base/4.2.22.Final/netty-codec-base-4.2.22.Final-sources.jar) |
+| `netty-codec-classes-quic-4.2.22.Final.jar` | `io.netty:netty-codec-classes-quic:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-classes-quic/4.2.22.Final/netty-codec-classes-quic-4.2.22.Final-sources.jar) |
+| `netty-codec-compression-4.2.22.Final.jar` | `io.netty:netty-codec-compression:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-compression/4.2.22.Final/netty-codec-compression-4.2.22.Final-sources.jar) |
+| `netty-codec-dns-4.2.22.Final.jar` | `io.netty:netty-codec-dns:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-dns/4.2.22.Final/netty-codec-dns-4.2.22.Final-sources.jar) |
+| `netty-codec-http-4.2.22.Final.jar` | `io.netty:netty-codec-http:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-http/4.2.22.Final/netty-codec-http-4.2.22.Final-sources.jar) |
+| `netty-codec-http2-4.2.22.Final.jar` | `io.netty:netty-codec-http2:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-http2/4.2.22.Final/netty-codec-http2-4.2.22.Final-sources.jar) |
+| `netty-codec-http3-4.2.22.Final.jar` | `io.netty:netty-codec-http3:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-http3/4.2.22.Final/netty-codec-http3-4.2.22.Final-sources.jar) |
+| `netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar` | `io.netty:netty-codec-native-quic:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.22.Final/netty-codec-native-quic-4.2.22.Final-sources.jar) |
+| `netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar` | `io.netty:netty-codec-native-quic:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.22.Final/netty-codec-native-quic-4.2.22.Final-sources.jar) |
+| `netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar` | `io.netty:netty-codec-native-quic:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.22.Final/netty-codec-native-quic-4.2.22.Final-sources.jar) |
+| `netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar` | `io.netty:netty-codec-native-quic:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.22.Final/netty-codec-native-quic-4.2.22.Final-sources.jar) |
+| `netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar` | `io.netty:netty-codec-native-quic:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.22.Final/netty-codec-native-quic-4.2.22.Final-sources.jar) |
+| `netty-codec-socks-4.2.22.Final.jar` | `io.netty:netty-codec-socks:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-socks/4.2.22.Final/netty-codec-socks-4.2.22.Final-sources.jar) |
+| `netty-common-4.2.22.Final.jar` | `io.netty:netty-common:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-common/4.2.22.Final/netty-common-4.2.22.Final-sources.jar) |
+| `netty-handler-4.2.22.Final.jar` | `io.netty:netty-handler:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-handler/4.2.22.Final/netty-handler-4.2.22.Final-sources.jar) |
+| `netty-handler-proxy-4.2.22.Final.jar` | `io.netty:netty-handler-proxy:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-handler-proxy/4.2.22.Final/netty-handler-proxy-4.2.22.Final-sources.jar) |
+| `netty-resolver-4.2.22.Final.jar` | `io.netty:netty-resolver:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-resolver/4.2.22.Final/netty-resolver-4.2.22.Final-sources.jar) |
+| `netty-resolver-dns-4.2.22.Final.jar` | `io.netty:netty-resolver-dns:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-resolver-dns/4.2.22.Final/netty-resolver-dns-4.2.22.Final-sources.jar) |
+| `netty-resolver-dns-classes-macos-4.2.22.Final.jar` | `io.netty:netty-resolver-dns-classes-macos:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-resolver-dns-classes-macos/4.2.22.Final/netty-resolver-dns-classes-macos-4.2.22.Final-sources.jar) |
+| `netty-resolver-dns-native-macos-4.2.22.Final-osx-x86_64.jar` | `io.netty:netty-resolver-dns-native-macos:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-resolver-dns-native-macos/4.2.22.Final/netty-resolver-dns-native-macos-4.2.22.Final-sources.jar) |
+| `netty-transport-4.2.22.Final.jar` | `io.netty:netty-transport:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-transport/4.2.22.Final/netty-transport-4.2.22.Final-sources.jar) |
+| `netty-transport-classes-epoll-4.2.22.Final.jar` | `io.netty:netty-transport-classes-epoll:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-transport-classes-epoll/4.2.22.Final/netty-transport-classes-epoll-4.2.22.Final-sources.jar) |
+| `netty-transport-native-epoll-4.2.22.Final-linux-x86_64.jar` | `io.netty:netty-transport-native-epoll:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-epoll/4.2.22.Final/netty-transport-native-epoll-4.2.22.Final-sources.jar) |
+| `netty-transport-native-unix-common-4.2.22.Final.jar` | `io.netty:netty-transport-native-unix-common:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-unix-common/4.2.22.Final/netty-transport-native-unix-common-4.2.22.Final-sources.jar) |
 | `nimbus-jose-jwt-10.9.1.jar` | `com.nimbusds:nimbus-jose-jwt:10.9.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/nimbusds/nimbus-jose-jwt/10.9.1/nimbus-jose-jwt-10.9.1-sources.jar) |
 | `postgresql-42.7.15.jar` | `org.postgresql:postgresql:42.7.15` | BSD-2-Clause | [source](https://repo.maven.apache.org/maven2/org/postgresql/postgresql/42.7.15/postgresql-42.7.15-sources.jar) |
 | `prometheus-metrics-config-1.7.0.jar` | `io.prometheus:prometheus-metrics-config:1.7.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/prometheus/prometheus-metrics-config/1.7.0/prometheus-metrics-config-1.7.0-sources.jar) |
@@ -168,14 +168,14 @@ below rather than replacing it with the SBOM label.
 | `slf4j-api-2.0.20.jar` | `org.slf4j:slf4j-api:2.0.20` | MIT | [source](https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/2.0.20/slf4j-api-2.0.20-sources.jar) |
 | `snakeyaml-2.6.jar` | `org.yaml:snakeyaml:2.6` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/yaml/snakeyaml/2.6/snakeyaml-2.6-sources.jar) |
 | `snakeyaml-engine-3.0.1.jar` | `org.snakeyaml:snakeyaml-engine:3.0.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/snakeyaml/snakeyaml-engine/3.0.1/snakeyaml-engine-3.0.1-sources.jar) |
-| `spring-ai-autoconfigure-mcp-server-common-2.0.2.jar` | `org.springframework.ai:spring-ai-autoconfigure-mcp-server-common:2.0.2` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-autoconfigure-mcp-server-common/2.0.2/spring-ai-autoconfigure-mcp-server-common-2.0.2-sources.jar) |
-| `spring-ai-autoconfigure-mcp-server-webflux-2.0.2.jar` | `org.springframework.ai:spring-ai-autoconfigure-mcp-server-webflux:2.0.2` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-autoconfigure-mcp-server-webflux/2.0.2/spring-ai-autoconfigure-mcp-server-webflux-2.0.2-sources.jar) |
-| `spring-ai-commons-2.0.2.jar` | `org.springframework.ai:spring-ai-commons:2.0.2` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-commons/2.0.2/spring-ai-commons-2.0.2-sources.jar) |
-| `spring-ai-mcp-2.0.2.jar` | `org.springframework.ai:spring-ai-mcp:2.0.2` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-mcp/2.0.2/spring-ai-mcp-2.0.2-sources.jar) |
-| `spring-ai-mcp-annotations-2.0.2.jar` | `org.springframework.ai:spring-ai-mcp-annotations:2.0.2` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-mcp-annotations/2.0.2/spring-ai-mcp-annotations-2.0.2-sources.jar) |
-| `spring-ai-model-2.0.2.jar` | `org.springframework.ai:spring-ai-model:2.0.2` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-model/2.0.2/spring-ai-model-2.0.2-sources.jar) |
-| `spring-ai-starter-mcp-server-webflux-2.0.2.jar` | `org.springframework.ai:spring-ai-starter-mcp-server-webflux:2.0.2` | Apache-2.0 | [source](https://github.com/spring-projects/spring-ai/tree/v2.0.2/starters/spring-ai-starter-mcp-server-webflux) |
-| `spring-ai-template-st-2.0.2.jar` | `org.springframework.ai:spring-ai-template-st:2.0.2` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-template-st/2.0.2/spring-ai-template-st-2.0.2-sources.jar) |
+| `spring-ai-autoconfigure-mcp-server-common-2.0.3.jar` | `org.springframework.ai:spring-ai-autoconfigure-mcp-server-common:2.0.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-autoconfigure-mcp-server-common/2.0.3/spring-ai-autoconfigure-mcp-server-common-2.0.3-sources.jar) |
+| `spring-ai-autoconfigure-mcp-server-webflux-2.0.3.jar` | `org.springframework.ai:spring-ai-autoconfigure-mcp-server-webflux:2.0.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-autoconfigure-mcp-server-webflux/2.0.3/spring-ai-autoconfigure-mcp-server-webflux-2.0.3-sources.jar) |
+| `spring-ai-commons-2.0.3.jar` | `org.springframework.ai:spring-ai-commons:2.0.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-commons/2.0.3/spring-ai-commons-2.0.3-sources.jar) |
+| `spring-ai-mcp-2.0.3.jar` | `org.springframework.ai:spring-ai-mcp:2.0.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-mcp/2.0.3/spring-ai-mcp-2.0.3-sources.jar) |
+| `spring-ai-mcp-annotations-2.0.3.jar` | `org.springframework.ai:spring-ai-mcp-annotations:2.0.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-mcp-annotations/2.0.3/spring-ai-mcp-annotations-2.0.3-sources.jar) |
+| `spring-ai-model-2.0.3.jar` | `org.springframework.ai:spring-ai-model:2.0.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-model/2.0.3/spring-ai-model-2.0.3-sources.jar) |
+| `spring-ai-starter-mcp-server-webflux-2.0.3.jar` | `org.springframework.ai:spring-ai-starter-mcp-server-webflux:2.0.3` | Apache-2.0 | [source](https://github.com/spring-projects/spring-ai/tree/v2.0.3/starters/spring-ai-starter-mcp-server-webflux) |
+| `spring-ai-template-st-2.0.3.jar` | `org.springframework.ai:spring-ai-template-st:2.0.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-template-st/2.0.3/spring-ai-template-st-2.0.3-sources.jar) |
 | `spring-aop-7.0.11.jar` | `org.springframework:spring-aop:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-aop/7.0.11/spring-aop-7.0.11-sources.jar) |
 | `spring-beans-7.0.11.jar` | `org.springframework:spring-beans:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-beans/7.0.11/spring-beans-7.0.11-sources.jar) |
 | `spring-boot-4.1.3.jar` | `org.springframework.boot:spring-boot:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot/4.1.3/spring-boot-4.1.3-sources.jar) |
@@ -239,7 +239,7 @@ runtime JARs. Identical texts shared by multiple JARs are included once and
 mapped to all original locations. Only line endings and trailing whitespace
 are normalized. The original files remain embedded in the dependency JARs.
 The Netty license and notice collection reproduced here applies across the
-bundled Netty 4.2.20.Final modules, including modules that do not embed their
+bundled Netty 4.2.22.Final modules, including modules that do not embed their
 own copy of that collection.
 
 ### E001: LICENSE
@@ -501,11 +501,11 @@ Original locations:
 - `BOOT-INF/lib/micrometer-commons-1.17.3.jar!/META-INF/LICENSE`
 - `BOOT-INF/lib/context-propagation-1.2.1.jar!/META-INF/LICENSE`
 - `BOOT-INF/lib/spring-security-crypto-7.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.hpack.txt`
 - `BOOT-INF/lib/spring-boot-jarmode-tools-4.1.3.jar!/META-INF/LICENSE.txt`
 - `BOOT-INF/lib/spring-boot-data-commons-4.1.3.jar!/META-INF/LICENSE.txt`
 - `BOOT-INF/lib/spring-boot-data-jdbc-4.1.3.jar!/META-INF/LICENSE.txt`
@@ -3219,11 +3219,11 @@ The Apache Software Foundation (http://www.apache.org/).
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
 
 ````text
 Copyright (c) 2003-2008 Yuta Mori All Rights Reserved.
@@ -3254,36 +3254,36 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.log4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jctools.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.harmony.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jctools.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.log4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.harmony.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.harmony.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.log4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jctools.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jctools.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.harmony.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.log4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.harmony.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.log4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jctools.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.log4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jctools.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jctools.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.log4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.log4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jctools.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jctools.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.log4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.log4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jctools.txt`
 
 ````text
 Apache License
@@ -3468,11 +3468,11 @@ Apache License
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
 
 ````text
 The MIT License (MIT)
@@ -3502,11 +3502,11 @@ THE SOFTWARE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.boringssl.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.boringssl.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.boringssl.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.boringssl.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.boringssl.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.boringssl.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.boringssl.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.boringssl.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.boringssl.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.boringssl.txt`
 
 ````text
 Apache License
@@ -3752,11 +3752,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
 
 ````text
 Copyright (c) 2010-2011 Matthew J. Francis and Contributors of the jbzip2 Project
@@ -3784,11 +3784,11 @@ THE SOFTWARE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
 
 ````text
 The MIT License
@@ -3820,11 +3820,11 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
 
 ````text
 The person or persons who have associated work with this document (the
@@ -3859,11 +3859,11 @@ conceived.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.base64.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.base64.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.base64.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.base64.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.base64.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.base64.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.base64.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.base64.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.base64.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.base64.txt`
 
 ````text
 The person or persons who have associated work with this document (the
@@ -3898,11 +3898,11 @@ conceived.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.protobuf.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.protobuf.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.protobuf.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.protobuf.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.protobuf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.protobuf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.protobuf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.protobuf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.protobuf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.protobuf.txt`
 
 ````text
 Protocol Buffers - Google's data interchange format
@@ -3945,11 +3945,11 @@ support library is itself covered by the above license.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
 
 ````text
 Copyright 2009-2010 Ning, Inc.
@@ -3969,11 +3969,11 @@ the License.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.slf4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.slf4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.slf4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.slf4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.slf4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.slf4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.slf4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.slf4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.slf4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.slf4j.txt`
 
 ````text
 /*
@@ -4005,11 +4005,11 @@ Original locations:
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
 
 ````text
 The MIT License
@@ -4042,36 +4042,36 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.caliper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.lz4.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.lz4.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.caliper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.lz4.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.caliper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.lz4.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.caliper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.caliper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.lz4.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.caliper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.lz4.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.lz4.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.caliper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.lz4.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.caliper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.lz4.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.caliper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.caliper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.lz4.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
 
 ````text
 Apache License
@@ -4281,11 +4281,11 @@ Apache License
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.quiche.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.quiche.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.quiche.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.quiche.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.quiche.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.quiche.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.quiche.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.quiche.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.quiche.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.quiche.txt`
 
 ````text
 Copyright (C) 2018-2019, Cloudflare, Inc.
@@ -4317,11 +4317,11 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
 
 ````text
 Zstd-jni: JNI bindings to Zstd Library
@@ -4356,11 +4356,11 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/NOTICE.txt`
 
 ````text
 The Netty Project
@@ -4647,11 +4647,11 @@ This product is statically linked against boringssl.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
 
 ````text
 This copy of Aalto XML processor is licensed under the
@@ -4673,11 +4673,11 @@ the location should be "release-notes/asl"; and in jar "META-INF/"
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.webbit.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.webbit.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.webbit.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.webbit.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.webbit.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.webbit.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.webbit.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.webbit.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.webbit.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.webbit.txt`
 
 ````text
 (BSD License: https://www.opensource.org/licenses/bsd-license)
@@ -4723,11 +4723,11 @@ POSSIBILITY OF SUCH DAMAGE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
 
 ````text
 The MIT License (MIT)
@@ -4758,11 +4758,11 @@ THE SOFTWARE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.snappy.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.snappy.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.snappy.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.snappy.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.snappy.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.snappy.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.snappy.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.snappy.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.snappy.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.snappy.txt`
 
 ````text
 Copyright 2011, Google Inc.
@@ -4799,11 +4799,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jzlib.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jzlib.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jzlib.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jzlib.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jzlib.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jzlib.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jzlib.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jzlib.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jzlib.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jzlib.txt`
 
 ````text
 Copyright (c) 2000,2001,2002,2003,2004 ymnk, JCraft,Inc. All rights reserved.
@@ -4837,11 +4837,11 @@ EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
 
 ````text
 /*
@@ -4872,11 +4872,11 @@ Original locations:
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/NOTICE.harmony.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/NOTICE.harmony.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/NOTICE.harmony.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/NOTICE.harmony.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/NOTICE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/NOTICE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/NOTICE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/NOTICE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/NOTICE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/NOTICE.harmony.txt`
 
 ````text
 Apache Harmony
@@ -5449,21 +5449,21 @@ release provides that same standard license without project-specific additions,
 the source link and component mapping are recorded below and that full text
 applies. Project-specific notices and other license texts are reproduced in full.
 
-### U001: Spring AI 2.0.2
+### U001: Spring AI 2.0.3
 
 Applies to:
 
-- `spring-ai-starter-mcp-server-webflux-2.0.2.jar`
-- `spring-ai-mcp-2.0.2.jar`
-- `spring-ai-mcp-annotations-2.0.2.jar`
-- `spring-ai-model-2.0.2.jar`
-- `spring-ai-template-st-2.0.2.jar`
-- `spring-ai-commons-2.0.2.jar`
-- `mcp-spring-webflux-2.0.2.jar`
-- `spring-ai-autoconfigure-mcp-server-webflux-2.0.2.jar`
-- `spring-ai-autoconfigure-mcp-server-common-2.0.2.jar`
+- `spring-ai-starter-mcp-server-webflux-2.0.3.jar`
+- `spring-ai-mcp-2.0.3.jar`
+- `spring-ai-mcp-annotations-2.0.3.jar`
+- `spring-ai-model-2.0.3.jar`
+- `spring-ai-template-st-2.0.3.jar`
+- `spring-ai-commons-2.0.3.jar`
+- `mcp-spring-webflux-2.0.3.jar`
+- `spring-ai-autoconfigure-mcp-server-webflux-2.0.3.jar`
+- `spring-ai-autoconfigure-mcp-server-common-2.0.3.jar`
 
-Upstream text: [spring-ai](https://raw.githubusercontent.com/spring-projects/spring-ai/v2.0.2/LICENSE.txt).
+Upstream text: [spring-ai](https://raw.githubusercontent.com/spring-projects/spring-ai/v2.0.3/LICENSE.txt).
 
 License: Apache-2.0; complete standard text in E001.
 

@@ -44,10 +44,12 @@ Current receipt-aware workers also require V9; follow the
 [launch-ownership upgrade procedure](#preserve-launch-ownership-before-replacing-controllers)
 before replacing older controllers.
 
-Set `zap.image.digest` to `sha256:` followed by 64 lowercase hexadecimal
-characters to use `repository@digest` instead of `zap.image.tag`. Leave it empty
-to use the tag. A digest pins the image; startup installation and persisted ZAP
-state can still change installed add-ons.
+The chart pins ZAP 2.17.1 by its multi-platform digest. **When upgrading a
+custom ZAP deployment**, set `zap.image.digest` to your image’s digest
+(`sha256:` followed by 64 lowercase hexadecimal characters). The digest takes
+precedence over `zap.image.tag`. To select a tag alone, explicitly set
+`digest: ""` under `zap.image` or pass `--set-string zap.image.digest=`.
+A persistent ZAP profile can still supply newer add-ons than the image contains.
 
 ## Architecture
 
@@ -239,12 +241,11 @@ helm install mcp-zap ./helm/mcp-zap-server \
 | `mcp.zapClient.existingSecret.name` | Existing Secret for the ZAP API key used by MCP | `""` |
 | `mcp.zapClient.apiKey` | ZAP API key override used by MCP when not using `mcp.zapClient.existingSecret` | `""` |
 | `zap.replicaCount` | Number of ZAP replicas | `1` |
-| `zap.image.tag` | ZAP image tag | `2.17.0` |
-| `zap.image.digest` | Optional `sha256:` image digest; overrides `zap.image.tag` | `""` |
+| `zap.image.tag` | ZAP image tag used when the digest is empty | `2.17.1` |
+| `zap.image.digest` | Multi-platform digest that overrides `zap.image.tag` | [ZAP 2.17.1 digest](values.yaml) |
 | `zap.config.apiKey` | ZAP API key | `""` |
 | `zap.config.existingSecret.name` | Existing Secret for the ZAP API key | `""` |
 | `zap.config.api.allowedAddrRegex` | ZAP API source and Host allowlist regex; custom values must allow both | loopback + RFC1918 + `zap` + chart ZAP service hostname |
-| `zap.config.addons` | ZAP addons installed at startup | `["spiderAjax", "client", "graphql", "soap", "automation"]` |
 | `zap.persistence.enabled` | Enable persistent storage for ZAP | `true` |
 | `zap.persistence.size` | Size of chart-managed persistent volume | `10Gi` |
 | `zap.persistence.existingClaim` | Reuse an existing workspace PVC | `""` |
@@ -317,10 +318,12 @@ scan calls can work, but generated-report readback needs that alternative. Do no
 through `mcp.env`; configure `zap.persistence.mountPath` and
 `zap.persistence.automationSubdirectory` instead.
 
-ZAP startup add-on downloads also require approved network egress. Verify the
-selected image already contains the required add-ons, or configure their download
-access. For a prebuilt image containing them, set `zap.config.addons=[]` to avoid
-runtime installation. DNS-only egress does not permit downloads or scanning.
+The chart disables ZAP startup update checks. The default image includes
+`spiderAjax`, `client`, `graphql`, `soap` and `automation`. When upgrading,
+remove `zap.config.addons` from your values. The chart no longer uses that list.
+If you relied on additional add-ons, include them and their dependencies in
+your image before upgrading. Review `zap.config.extraArgs` for custom install
+or update commands that would still run on every start.
 
 ### Scan Launch Safety Storage
 

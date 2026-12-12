@@ -66,14 +66,10 @@ class FindingsAndReportServiceDockerTest {
                     .waitingFor(Wait.forHttp("/"));
 
     @Container
-    static final GenericContainer<?> ZAP =
-            new GenericContainer<>(ZapDockerTestSupport.zapImage())
-                    .withNetwork(NETWORK)
-                    .dependsOn(TARGET)
-                    .withExposedPorts(8090)
-                    .withCreateContainerCmdModifier(cmd -> addHostBind(cmd, REPORT_DIR))
-                    .withCommand(ZapDockerTestSupport.zapCommand())
-                    .waitingFor(ZapDockerTestSupport.waitForZapPort());
+    static final GenericContainer<?> ZAP = ZapDockerTestSupport.zapContainer()
+            .withNetwork(NETWORK)
+            .dependsOn(TARGET)
+            .withCreateContainerCmdModifier(cmd -> addHostBind(cmd, REPORT_DIR));
 
     private static ClientApi clientApi;
     private static FindingsService findingsService;
@@ -82,7 +78,7 @@ class FindingsAndReportServiceDockerTest {
 
     @BeforeAll
     static void setupServices() throws Exception {
-        clientApi = ZapDockerTestSupport.clientApi(ZAP.getHost(), ZAP.getMappedPort(8090));
+        clientApi = ZapDockerTestSupport.clientApi(ZAP);
         ZapDockerTestSupport.awaitZapApiReady(clientApi);
 
         findingsService = new FindingsService(new ZapEngineFindingAccess(clientApi));

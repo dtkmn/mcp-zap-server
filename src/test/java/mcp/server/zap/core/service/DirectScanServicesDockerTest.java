@@ -4,7 +4,6 @@ import mcp.server.zap.core.configuration.AuthBootstrapProperties;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.gateway.GatewayRecordFactory;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
-import mcp.server.zap.core.gateway.TimeoutZapClientApi;
 import mcp.server.zap.core.gateway.ZapEngineAdapter;
 import mcp.server.zap.core.gateway.ZapEngineAjaxSpiderExecution;
 import mcp.server.zap.core.gateway.ZapEngineContextAccess;
@@ -133,14 +132,10 @@ class DirectScanServicesDockerTest {
                     .waitingFor(Wait.forHttp("/"));
 
     @Container
-    static final GenericContainer<?> ZAP =
-            new GenericContainer<>(ZapDockerTestSupport.zapImage())
-                    .withNetwork(NETWORK)
-                    .dependsOn(TARGET, AUTH_TARGET)
-                    .withExposedPorts(8090)
-                    .withSharedMemorySize(512 * 1024 * 1024L)
-                    .withCommand(ZapDockerTestSupport.zapCommand())
-                    .waitingFor(ZapDockerTestSupport.waitForZapPort());
+    static final GenericContainer<?> ZAP = ZapDockerTestSupport.zapContainer()
+            .withNetwork(NETWORK)
+            .dependsOn(TARGET, AUTH_TARGET)
+            .withSharedMemorySize(512 * 1024 * 1024L);
 
     private static ClientApi clientApi;
     private static ActiveScanService activeScanService;
@@ -149,7 +144,7 @@ class DirectScanServicesDockerTest {
 
     @BeforeAll
     static void setupServices() throws Exception {
-        clientApi = ZapDockerTestSupport.clientApi(ZAP.getHost(), ZAP.getMappedPort(8090));
+        clientApi = ZapDockerTestSupport.clientApi(ZAP);
         ZapDockerTestSupport.awaitZapApiReady(clientApi);
         System.out.println("Crawler test ZAP core: " + clientApi.core.version().toString(0));
         System.out.println("Crawler test installed add-ons: " + clientApi.autoupdate.installedAddons().toString(0));
@@ -411,7 +406,7 @@ class DirectScanServicesDockerTest {
         AuthBootstrapProperties authProperties = new AuthBootstrapProperties();
         authProperties.setProfiles(List.of(profile));
         // Browser authentication is synchronous; deployments can select this existing API read timeout.
-        ClientApi browserAuthApi = new TimeoutZapClientApi(ZAP.getHost(), ZAP.getMappedPort(8090), null, 5000, 60000);
+        ClientApi browserAuthApi = ZapDockerTestSupport.clientApi(ZAP, 60000);
         FormLoginAuthBootstrapProvider authProvider = new FormLoginAuthBootstrapProvider(
                 new ContextUserService(new ZapEngineContextAccess(browserAuthApi)),
                 new CredentialReferenceResolver(), mock(UrlValidationService.class));

@@ -88,17 +88,15 @@ class OpenApiContentImportServiceDockerTest {
     static final GenericContainer<?> FORBIDDEN = fixture("content-import-forbidden");
 
     @Container
-    static final GenericContainer<?> ZAP = new GenericContainer<>(ZapDockerTestSupport.zapImage())
-            .withNetwork(NETWORK)
-            .dependsOn(ALLOWED, FORBIDDEN)
-            .withFileSystemBind(SHARED_ROOT.toString(), CONTAINER_ROOT, BindMode.READ_WRITE)
-            // Match the host writer without weakening the staging directory or file permissions.
-            .withCreateContainerCmdModifier(cmd -> cmd.withUser(HOST_UID + ":" + HOST_GID))
-            .withEnv("HOME", CONTAINER_ROOT + "/zap-home")
-            .withEnv("JAVA_TOOL_OPTIONS", "-Duser.home=" + CONTAINER_ROOT + "/zap-home")
-            .withExposedPorts(8090)
-            .withCommand(ZapDockerTestSupport.zapCommand("-dir", CONTAINER_ROOT + "/zap-home"))
-            .waitingFor(ZapDockerTestSupport.waitForZapPort());
+    static final GenericContainer<?> ZAP =
+            ZapDockerTestSupport.zapContainer("-dir", CONTAINER_ROOT + "/zap-home")
+                    .withNetwork(NETWORK)
+                    .dependsOn(ALLOWED, FORBIDDEN)
+                    .withFileSystemBind(SHARED_ROOT.toString(), CONTAINER_ROOT, BindMode.READ_WRITE)
+                    // Match the host writer without weakening the staging directory or file permissions.
+                    .withCreateContainerCmdModifier(cmd -> cmd.withUser(HOST_UID + ":" + HOST_GID))
+                    .withEnv("HOME", CONTAINER_ROOT + "/zap-home")
+                    .withEnv("JAVA_TOOL_OPTIONS", "-Duser.home=" + CONTAINER_ROOT + "/zap-home");
 
     private static final AtomicInteger FILE_IMPORT_CALLS = new AtomicInteger();
     private static final AtomicReference<Path> LAST_STAGED_FILE = new AtomicReference<>();
@@ -110,7 +108,7 @@ class OpenApiContentImportServiceDockerTest {
 
     @BeforeAll
     static void setupService() throws Exception {
-        clientApi = ZapDockerTestSupport.clientApi(ZAP.getHost(), ZAP.getMappedPort(8090));
+        clientApi = ZapDockerTestSupport.clientApi(ZAP);
         ZapDockerTestSupport.awaitZapApiReady(clientApi);
         assertEquals(HOST_UID, ZAP.execInContainer("id", "-u").getStdout().trim());
         assertEquals(HOST_GID, ZAP.execInContainer("id", "-g").getStdout().trim());

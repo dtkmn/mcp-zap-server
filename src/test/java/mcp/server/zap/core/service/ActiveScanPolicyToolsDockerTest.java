@@ -48,13 +48,9 @@ class ActiveScanPolicyToolsDockerTest {
                     .waitingFor(Wait.forHttp("/"));
 
     @Container
-    static final GenericContainer<?> ZAP =
-            new GenericContainer<>(ZapDockerTestSupport.zapImage())
-                    .withNetwork(NETWORK)
-                    .dependsOn(TARGET)
-                    .withExposedPorts(8090)
-                    .withCommand(ZapDockerTestSupport.zapCommand())
-                    .waitingFor(ZapDockerTestSupport.waitForZapPort());
+    static final GenericContainer<?> ZAP = ZapDockerTestSupport.zapContainer()
+            .withNetwork(NETWORK)
+            .dependsOn(TARGET);
 
     private static ClientApi clientApi;
     private static ZapEngineScanExecution execution;
@@ -64,7 +60,7 @@ class ActiveScanPolicyToolsDockerTest {
 
     @BeforeAll
     static void setupService() throws Exception {
-        clientApi = ZapDockerTestSupport.clientApi(ZAP.getHost(), ZAP.getMappedPort(8090));
+        clientApi = ZapDockerTestSupport.clientApi(ZAP);
         ZapDockerTestSupport.awaitZapApiReady(clientApi);
         execution = new ZapEngineScanExecution(clientApi);
         ScanLimitProperties limits = new ScanLimitProperties();

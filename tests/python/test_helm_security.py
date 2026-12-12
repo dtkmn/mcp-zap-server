@@ -110,11 +110,6 @@ class HelmSecurityTest(unittest.TestCase):
         error = self.render("--set", "mcp.autoscaling.enabled=true", "--set", "mcp.autoscaling.minReplicas=1", "--set", "mcp.autoscaling.maxReplicas=3", succeeds=False)
         self.assertIn("requires mcp.streamableHttp.sessionAffinity.enabled", error)
 
-    def test_hpa_ignores_deployment_replica_count(self):
-        resources = self.render("--set", "mcp.replicaCount=3", "--set", "mcp.autoscaling.enabled=true", "--set", "mcp.autoscaling.maxReplicas=1")
-        self.assertNotIn("replicas", find_resource(resources, "Deployment", component="mcp-server")["spec"])
-        self.assertEqual(find_resource(resources, "HorizontalPodAutoscaler")["spec"]["maxReplicas"], 1)
-
     def test_multi_jwt_rejects_local_state_even_outside_jwt_mode(self):
         for mode in ("api-key", "jwt", "none"):
             with self.subTest(mode=mode):

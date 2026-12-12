@@ -75,9 +75,11 @@ class LaunchSafetyDeploymentTest(unittest.TestCase):
 
     def test_single_controller_hpa_uses_effective_maximum_instead_of_ignored_replica_count(self):
         resources = self.render("--set", "mcp.replicaCount=3", "--set", "mcp.autoscaling.enabled=true",
-                                "--set", "mcp.autoscaling.minReplicas=1", "--set", "mcp.autoscaling.maxReplicas=1")
-        self.assertNotIn("replicas", self.mcp(resources)["spec"])
-        self.assertEqual(self.mcp(resources)["spec"]["strategy"], {"type": "Recreate"})
+                                "--set", "mcp.autoscaling.maxReplicas=1")
+        deployment = self.mcp(resources)["spec"]
+        self.assertNotIn("replicas", deployment)
+        self.assertEqual(deployment["strategy"], {"type": "Recreate"})
+        self.assertEqual(find_resource(resources, "HorizontalPodAutoscaler")["spec"]["maxReplicas"], 1)
 
     def test_profile_selection_is_explicit_in_the_pod_even_with_envfrom(self):
         for profiles, expected in (([], "default,sqlite"), (["prod"], "prod,sqlite"),

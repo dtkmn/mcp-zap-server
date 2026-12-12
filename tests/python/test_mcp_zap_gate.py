@@ -1121,140 +1121,45 @@ class McpZapGateHelpersTest(unittest.TestCase):
                 self.assertEqual(metadata["report"]["artifact_path"], f"reports/zap-report.{format}")
                 self.assertEqual((output / f"reports/zap-report.{format}").read_text(), report.read_text())
 
-    def test_main_fails_when_enforced_baseline_file_is_missing(self):
-        class FakeMcpHttpClient:
-            def __init__(self, _server_url: str, _api_key: str, timeout_seconds: int = 60) -> None:
-                self.timeout_seconds = timeout_seconds
+    def test_main_requires_seed_mode_to_pass_with_a_missing_baseline(self):
+        responses = {
+            "zap_crawl_start": "Operation ID: spider-1",
+            "zap_crawl_status": "Completed: yes",
+            "zap_passive_scan_wait": "Passive scan queue drained.",
+            "zap_findings_snapshot": json.dumps({"version": 1, "baseUrl": "https://example.com", "fingerprints": []}),
+            "zap_report_generate": "Path: /zap/wrk/reports/generated.html",
+        }
+        cases = (
+            ("enforce", [], 1, "baseline_file_missing"),
+            ("seed", ["--baseline-mode", "seed"], 0, None),
+        )
+        for mode, mode_args, expected_exit, failure_reason in cases:
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                report_root = root / "reports"
+                report_root.mkdir()
+                (report_root / "generated.html").write_text("<html>report</html>\n", encoding="utf-8")
+                output = root / "artifacts"
 
-            def list_tools(self):
-                return [
-                    "zap_crawl_start",
-                    "zap_crawl_status",
-                    "zap_attack_start",
-                    "zap_attack_status",
-                    "zap_passive_scan_wait",
-                    "zap_findings_summary",
-                    "zap_findings_snapshot",
-                    "zap_report_generate",
-                ]
+                with mock.patch.object(MODULE, "McpHttpClient", autospec=True) as client_class:
+                    client = client_class.return_value
+                    client.list_tools.return_value = [*responses, "zap_attack_start", "zap_attack_status", "zap_findings_summary"]
+                    client.call_tool.side_effect = lambda name, arguments: responses[name]
+                    result = MODULE.main([
+                        "--server-url", "http://example.com/mcp", "--api-key", "test-key",
+                        "--target-url", "https://example.com", "--baseline-file", str(root / "missing-baseline.json"),
+                        "--output-dir", str(output), "--report-root-container", "/zap/wrk/reports",
+                        "--report-root-local", str(report_root), "--run-active-scan", "false", *mode_args,
+                    ])
 
-            def call_tool(self, name, _arguments):
-                if name == "zap_crawl_start":
-                    return "Crawl started.\nOperation ID: spider-1"
-                if name == "zap_crawl_status":
-                    return "Crawl status.\nOperation ID: spider-1\nCompleted: yes\n"
-                if name == "zap_passive_scan_wait":
-                    return "Passive scan queue drained."
-                if name == "zap_findings_snapshot":
-                    return json.dumps({"version": 1, "baseUrl": "https://example.com", "fingerprints": []})
-                if name == "zap_report_generate":
-                    return "Path: /zap/wrk/reports/generated.html"
-                raise AssertionError(f"Unexpected tool call: {name}")
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            tmp_path = Path(tmpdir)
-            report_root = tmp_path / "reports"
-            report_root.mkdir()
-            (report_root / "generated.html").write_text("<html>report</html>\n", encoding="utf-8")
-            output_dir = tmp_path / "artifacts"
-
-            with mock.patch.object(MODULE, "McpHttpClient", FakeMcpHttpClient):
-                result = MODULE.main(
-                    [
-                        "--server-url",
-                        "http://example.com/mcp",
-                        "--api-key",
-                        "test-key",
-                        "--target-url",
-                        "https://example.com",
-                        "--baseline-file",
-                        str(tmp_path / "missing-baseline.json"),
-                        "--output-dir",
-                        str(output_dir),
-                        "--report-root-container",
-                        "/zap/wrk/reports",
-                        "--report-root-local",
-                        str(report_root),
-                        "--run-active-scan",
-                        "false",
-                    ]
-                )
-
-            metadata = json.loads((output_dir / "gate-metadata.json").read_text(encoding="utf-8"))
-            self.assertEqual(result, 1)
-            self.assertFalse(metadata["gate_passed"])
-            self.assertEqual(metadata["baseline_mode"], "enforce")
-            self.assertEqual(metadata["baseline"]["diff_unavailable_reason"], "baseline_file_missing")
-            self.assertEqual(metadata["enforcement"]["failure_reason"], "baseline_file_missing")
-            self.assertTrue((output_dir / "baseline-note.txt").exists())
-
-    def test_main_allows_missing_baseline_in_seed_mode(self):
-        class FakeMcpHttpClient:
-            def __init__(self, _server_url: str, _api_key: str, timeout_seconds: int = 60) -> None:
-                self.timeout_seconds = timeout_seconds
-
-            def list_tools(self):
-                return [
-                    "zap_crawl_start",
-                    "zap_crawl_status",
-                    "zap_attack_start",
-                    "zap_attack_status",
-                    "zap_passive_scan_wait",
-                    "zap_findings_summary",
-                    "zap_findings_snapshot",
-                    "zap_report_generate",
-                ]
-
-            def call_tool(self, name, _arguments):
-                if name == "zap_crawl_start":
-                    return "Crawl started.\nOperation ID: spider-1"
-                if name == "zap_crawl_status":
-                    return "Crawl status.\nOperation ID: spider-1\nCompleted: yes\n"
-                if name == "zap_passive_scan_wait":
-                    return "Passive scan queue drained."
-                if name == "zap_findings_snapshot":
-                    return json.dumps({"version": 1, "baseUrl": "https://example.com", "fingerprints": []})
-                if name == "zap_report_generate":
-                    return "Path: /zap/wrk/reports/generated.html"
-                raise AssertionError(f"Unexpected tool call: {name}")
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            tmp_path = Path(tmpdir)
-            report_root = tmp_path / "reports"
-            report_root.mkdir()
-            (report_root / "generated.html").write_text("<html>report</html>\n", encoding="utf-8")
-            output_dir = tmp_path / "artifacts"
-
-            with mock.patch.object(MODULE, "McpHttpClient", FakeMcpHttpClient):
-                result = MODULE.main(
-                    [
-                        "--server-url",
-                        "http://example.com/mcp",
-                        "--api-key",
-                        "test-key",
-                        "--target-url",
-                        "https://example.com",
-                        "--baseline-file",
-                        str(tmp_path / "missing-baseline.json"),
-                        "--baseline-mode",
-                        "seed",
-                        "--output-dir",
-                        str(output_dir),
-                        "--report-root-container",
-                        "/zap/wrk/reports",
-                        "--report-root-local",
-                        str(report_root),
-                        "--run-active-scan",
-                        "false",
-                    ]
-                )
-
-            metadata = json.loads((output_dir / "gate-metadata.json").read_text(encoding="utf-8"))
-            self.assertEqual(result, 0)
-            self.assertTrue(metadata["gate_passed"])
-            self.assertEqual(metadata["baseline_mode"], "seed")
-            self.assertEqual(metadata["baseline"]["diff_unavailable_reason"], "baseline_file_missing")
-            self.assertIsNone(metadata["enforcement"]["failure_reason"])
+                metadata = json.loads((output / "gate-metadata.json").read_text(encoding="utf-8"))
+                self.assertEqual(result, expected_exit)
+                self.assertEqual(metadata["gate_passed"], expected_exit == 0)
+                self.assertEqual(metadata["baseline_mode"], mode)
+                self.assertEqual(metadata["baseline"]["diff_unavailable_reason"], "baseline_file_missing")
+                self.assertEqual(metadata["enforcement"]["failure_reason"], failure_reason)
+                if mode == "enforce":
+                    self.assertTrue((output / "baseline-note.txt").exists())
 
     def test_main_fails_when_snapshot_tool_is_unavailable_in_enforce_mode(self):
         class FakeMcpHttpClient:

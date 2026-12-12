@@ -133,7 +133,10 @@ initialize_settings() {
   local credentials="${MCP_ZAP_DATA_DIR}/credentials.env" settings="${MCP_ZAP_DATA_DIR}/settings.conf"
   [[ ! -L "${credentials}" && ! -L "${settings}" ]] || die "Refusing linked configuration files."
   if [[ ! -f "${credentials}" ]]; then
-    printf 'MCP_API_KEY=%s\nZAP_API_KEY=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > "${credentials}"
+    local signing_key
+    signing_key="$(openssl rand -hex 32)"
+    printf 'MCP_API_KEY=%s\nZAP_API_KEY=%s\nMCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET=%s\n' \
+      "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "${signing_key}" > "${credentials}"
   fi
   if [[ ! -f "${settings}" ]]; then
     cat > "${settings}" <<'EOF'
@@ -192,6 +195,10 @@ run_service() {
         -daemon -host 127.0.0.1 -port "${ZAP_PORT}" -dir "${MCP_ZAP_DATA_DIR}/zap-home" -configfile "${MCP_ZAP_DATA_DIR}/run/zap.properties" -loglevel WARN
       ;;
     mcp)
+      MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET="$(read_value MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET "${MCP_ZAP_DATA_DIR}/credentials.env")"
+      if [[ -n "${MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET}" ]]; then
+        export MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET
+      fi
       export MCP_API_KEY ZAP_API_KEY ZAP_ALLOW_LOCALHOST ZAP_ALLOW_PRIVATE_NETWORKS ZAP_URL_WHITELIST
       export SERVER_ADDRESS=127.0.0.1 SERVER_PORT="${MCP_PORT}" ZAP_API_URL=127.0.0.1 ZAP_API_PORT="${ZAP_PORT}"
       export MCP_SECURITY_MODE=api-key MCP_SECURITY_ENABLED=true JWT_ENABLED=false MCP_CLIENT_ID=macos-client

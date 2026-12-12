@@ -5,7 +5,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
-import javax.crypto.spec.SecretKeySpec;
 import mcp.server.zap.core.configuration.ToolAuthorizationProperties;
 import mcp.server.zap.core.exception.ZapApiException;
 import mcp.server.zap.core.gateway.EngineAdapter;
@@ -47,8 +46,6 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class SecurityMcpToolsServiceTest {
-    private static final SecretKeySpec LEGACY_FIXTURE_KEY = new SecretKeySpec(
-            "legacy-guided-fixture-secret".getBytes(StandardCharsets.UTF_8), "HmacSHA256");
 
     @Test
     void contentImportDelegatesActualTextWithoutEchoingDefinitionData() {
@@ -111,9 +108,10 @@ class SecurityMcpToolsServiceTest {
                 authSessionService,
                 engineAdapter,
                 gatewayRecordFactory,
-                toolActionAvailability,
-                LEGACY_FIXTURE_KEY
+                toolActionAvailability
         );
+        org.springframework.test.util.ReflectionTestUtils.setField(scanWorkflowService,
+                "operationSigningSecret", "legacy-guided-fixture-secret");
         when(scanJobQueueService.queueSpiderScan(anyString(), any())).thenReturn("Job ID: default-http\nStatus: RUNNING");
         when(scanJobQueueService.queueAjaxSpiderScan(anyString(), any())).thenReturn("Job ID: default-browser\nStatus: RUNNING");
         when(scanJobQueueService.queueClientSpiderScan(anyString(), any(), any())).thenReturn("Job ID: default-client\nStatus: RUNNING");
@@ -937,8 +935,7 @@ class SecurityMcpToolsServiceTest {
                 authSessionService,
                 unsupportedEngineAdapter,
                 new GatewayRecordFactory(),
-                toolActionAvailability,
-                LEGACY_FIXTURE_KEY
+                toolActionAvailability
         );
 
         assertThatThrownBy(() -> localWorkflow.startCrawl("https://example.com", "http", null, null))

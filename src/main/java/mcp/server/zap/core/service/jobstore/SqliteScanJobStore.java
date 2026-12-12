@@ -15,13 +15,7 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
-import javax.crypto.SecretKey;
-import javax.crypto.spec.SecretKeySpec;
-import java.io.IOException;
-import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -30,7 +24,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,7 +49,6 @@ public class SqliteScanJobStore implements ScanJobStore, AutoCloseable {
     private static final String TABLE = "scan_jobs";
     private static final String SELECT = "SELECT * FROM scan_jobs ";
     private static final String ORDER = " ORDER BY created_at, job_id";
-    private static final String SIGNING_KEY_HASH = "operation_signing_key_sha256";
 
     private final SpringScanJobRows rows;
     private final ScanHistoryStore history;
@@ -133,32 +125,6 @@ public class SqliteScanJobStore implements ScanJobStore, AutoCloseable {
         return files != null;
     }
 
-    /** Pin only the key's fingerprint in SQLite so a lost or replaced key cannot silently invalidate old IDs. */
-    public synchronized SecretKey operationSigningKey() {
-        if (closed || files == null) throw new IllegalStateException("Operation signing requires an open SQLite state directory");
-        try {
-            String expected = readMetadata(SIGNING_KEY_HASH);
-            byte[] key = files.operationSigningKey(expected == null);
-            String fingerprint = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(key));
-            if (expected == null) {
-                try (var insert = database.prepareStatement("INSERT INTO metadata (name, value) VALUES (?, ?)")) {
-                    insert.setString(1, SIGNING_KEY_HASH);
-                    insert.setString(2, fingerprint);
-                    insert.executeUpdate();
-                }
-            } else if (!expected.equals(fingerprint)) {
-                throw new IllegalStateException("SQLite operation signing key does not match the database");
-            }
-            return new SecretKeySpec(key, "HmacSHA256");
-        } catch (FileAlreadyExistsException e) {
-            // A first startup can stop between writing the key and committing its fingerprint.
-            throw new IllegalStateException("Unpaired SQLite operation signing key. Preserve the state directory "
-                    + "and restore a matching backup or set MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET.", e);
-        } catch (IOException | SQLException | NoSuchAlgorithmException e) {
-            throw new IllegalStateException("Cannot load the SQLite operation signing key. Check the private state directory.", e);
-        }
-    }
-
     /** Ledger operations share this store's locked database and serialize with queue transactions and close. */
     @Override
     public ScanHistoryStore historyStore() {
@@ -170,18 +136,12 @@ public class SqliteScanJobStore implements ScanJobStore, AutoCloseable {
     }
 
     private String readDatabaseId() throws SQLException {
-        String identity = readMetadata("database_id");
-        if (identity == null) throw new SQLException("Missing SQLite database identity");
-        UUID.fromString(identity);
-        return identity;
-    }
-
-    private String readMetadata(String name) throws SQLException {
-        try (var query = database.prepareStatement("SELECT value FROM metadata WHERE name = ?")) {
-            query.setString(1, name);
-            try (var result = query.executeQuery()) {
-                return result.next() ? result.getString(1) : null;
-            }
+        try (var sql = database.createStatement();
+             var result = sql.executeQuery("SELECT value FROM metadata WHERE name = 'database_id'")) {
+            if (!result.next()) throw new SQLException("Missing SQLite database identity");
+            String identity = result.getString(1);
+            UUID.fromString(identity);
+            return identity;
         }
     }
 

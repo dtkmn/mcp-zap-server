@@ -152,33 +152,23 @@ cannot automatically detect every engine-only restart.
 
 ## Operation ID signing
 
-To use a `zop_` Operation ID after an MCP restart, keep the same job database,
-signing key, client and workspace. MCP loads one key at startup, in this order.
+Keep the same signing secret, job database, client and workspace to reuse a
+`zop_` ID. Fresh bootstrap setups save `MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET`
+in the private `.env`. The macOS preview uses `credentials.env`. Repeating setup
+preserves these files. Docker bootstrap's `--force` rotates the keys.
 
-1. `MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET` (Spring property
-   `mcp.server.guided.operation-signing-secret`).
-2. An existing `JWT_SECRET`, even when JWT authentication is disabled.
-3. For SQLite only, a private `operation-signing.key` file in `MCP_DATA_DIRECTORY`.
-   MCP generates this file on first use. Keep it with the database and
-   `controller.lock` in your private backup. If the file is lost or changed,
-   restore the matching backup before restarting MCP.
+For an existing installation without a stable key, generate one with
+`openssl rand -hex 32`. Set the variable in the private settings file or
+server environment and recreate MCP. Supply the same value to every replica.
+If you already rely on `JWT_SECRET`, omit the dedicated setting entirely.
+An empty value suppresses that fallback.
 
-**PostgreSQL requires a shared secret.** Generate a dedicated value once with
-`openssl rand -hex 32` and supply it to every MCP replica through your secret
-manager or private Compose `.env`. Use a different value for each independent
-deployment. MCP rejects placeholders and configured keys shorter than 32
-characters. Keep signing secrets separate from API keys.
+**Compose upgrades.** If a custom service `env_file` supplies the signing key,
+move the same value to the project's private `.env` before recreating MCP.
+The Compose `environment` entry takes precedence over the service file.
 
-If first startup stops after writing the file but before SQLite records its
-fingerprint, MCP reports an unpaired key. Preserve the state directory. Restore
-a matching backup or set a new dedicated signing secret and keep it configured
-on subsequent restarts. MCP leaves the unpaired file untouched.
-
-Changing the effective key invalidates previously issued IDs. If you rely on
-the JWT fallback, rotating `JWT_SECRET` also changes the Operation ID key.
-Finish outstanding operations before switching keys and restart all replicas
-together. IDs signed with an earlier process-only key cannot be recovered after
-that process exits. The stored job and history records remain available.
+Without a configured secret, IDs work only in the issuing process. Changing
+the key invalidates previous IDs. Stored jobs and history remain available.
 
 ## Starting fresh with SQLite
 

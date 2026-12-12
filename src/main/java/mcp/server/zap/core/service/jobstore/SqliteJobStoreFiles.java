@@ -12,7 +12,6 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.security.SecureRandom;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -23,7 +22,6 @@ import java.util.concurrent.ConcurrentHashMap;
  * detect a missing or mismatched database on restart.
  */
 final class SqliteJobStoreFiles implements AutoCloseable {
-    private static final int SIGNING_KEY_BYTES = 32;
     private static final LinkOption NOFOLLOW = LinkOption.NOFOLLOW_LINKS;
     private static final FileAttribute<Set<PosixFilePermission>> PRIVATE_FILE =
             PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"));
@@ -122,32 +120,6 @@ final class SqliteJobStoreFiles implements AutoCloseable {
         var marker = StandardCharsets.US_ASCII.encode(identity);
         while (marker.hasRemaining()) channel.write(marker);
         channel.force(true);
-        syncDirectory();
-    }
-
-    /** Only a controller holding the directory lock may provision the private key. Never overwrite a key. */
-    byte[] operationSigningKey(boolean create) throws IOException {
-        Path file = directory.resolve("operation-signing.key");
-        if (create) {
-            byte[] key = new byte[SIGNING_KEY_BYTES];
-            new SecureRandom().nextBytes(key);
-            try (var out = FileChannel.open(file, Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE,
-                    NOFOLLOW), PRIVATE_FILE)) {
-                var data = ByteBuffer.wrap(key);
-                while (data.hasRemaining()) out.write(data);
-                out.force(true);
-            }
-            syncDirectory();
-        }
-        checkFile(file);
-        try (var in = Files.newInputStream(file, NOFOLLOW)) {
-            byte[] key = in.readNBytes(SIGNING_KEY_BYTES + 1);
-            if (key.length != SIGNING_KEY_BYTES) throw new IOException("Invalid SQLite operation signing key size");
-            return key;
-        }
-    }
-
-    private void syncDirectory() throws IOException {
         try (FileChannel parent = FileChannel.open(directory, StandardOpenOption.READ)) {
             parent.force(true);
         }

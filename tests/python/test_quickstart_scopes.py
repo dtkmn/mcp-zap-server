@@ -10,6 +10,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCKER = shutil.which("docker")
+SIGNING_SECRET = "MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET"
 NATIVE_ALIASES = (
     "MCP_SERVER_AUTH_APIKEYS_0_CLIENTID",
     "MCP_SERVER_AUTH_APIKEYS_0_KEY",
@@ -63,9 +64,10 @@ class QuickStartScopesTest(unittest.TestCase):
         self.assertNotIn("MCP_CLIENT_CONFIG_FILE", settings)
         for name in NATIVE_ALIASES:
             self.assertNotIn(name, settings)
-        self.assertRegex(settings["MCP_API_KEY"], r"^[a-f0-9]{64}$")
-        self.assertRegex(settings["ZAP_API_KEY"], r"^[a-f0-9]{64}$")
-        self.assertNotEqual(settings["MCP_API_KEY"], settings["ZAP_API_KEY"])
+        keys = {settings["MCP_API_KEY"], settings["ZAP_API_KEY"], settings[SIGNING_SECRET]}
+        self.assertEqual(len(keys), 3)
+        for key in keys:
+            self.assertRegex(key, r"^[a-f0-9]{64}$")
         self.assertEqual(settings["MCP_SECURITY_MODE"], "api-key")
         self.assertEqual(settings["MCP_SECURITY_ENABLED"], "true")
         self.assertEqual(settings["JWT_ENABLED"], "false")
@@ -140,11 +142,13 @@ class QuickStartScopesTest(unittest.TestCase):
     def test_explicit_force_replaces_legacy_keys_with_personal_settings(self):
         (self.root / ".env").write_text(
             "MCP_API_KEY=legacy-key\nZAP_API_KEY=legacy-zap-key\n"
+            f"{SIGNING_SECRET}=legacy-signing-key\n"
         )
         self.bootstrap("--force")
         settings = self.settings()
         self.assertRegex(settings["MCP_API_KEY"], r"^[a-f0-9]{64}$")
         self.assertRegex(settings["ZAP_API_KEY"], r"^[a-f0-9]{64}$")
+        self.assertRegex(settings[SIGNING_SECRET], r"^[a-f0-9]{64}$")
         self.assertEqual(settings["MCP_BOOTSTRAP_CLIENT_SCOPES"], "*,zap:scan:queue:reconcile")
         self.assertNotIn("MCP_CLIENT_SCOPES", settings)
         self.assertNotIn("MCP_CLIENT_CONFIG_FILE", settings)
@@ -173,8 +177,11 @@ class QuickStartScopesTest(unittest.TestCase):
     def test_fresh_settings_grant_only_the_personal_client_reconciliation(self):
         self.bootstrap()
         settings = self.settings()
-        environment = self.render_compose()
+        services = self.compose_config()["services"]
+        environment = services.pop("mcp-server")["environment"]
         self.assertEqual(environment["MCP_API_KEY"], settings["MCP_API_KEY"])
+        self.assertEqual(environment[SIGNING_SECRET], settings[SIGNING_SECRET])
+        self.assertNotIn(settings[SIGNING_SECRET], json.dumps(services))
         self.assertEqual(environment["MCP_CLIENT_ID"], "default-client")
         self.assertEqual(environment["MCP_BOOTSTRAP_OPERATOR_CLIENT_ID"], environment["MCP_CLIENT_ID"])
         self.assertEqual(environment["MCP_BOOTSTRAP_CLIENT_SCOPES"], "*,zap:scan:queue:reconcile")

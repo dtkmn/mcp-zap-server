@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Breaking:** PostgreSQL requires the same `MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET` or existing `JWT_SECRET` on every MCP replica. Both database profiles reject configured signing keys shorter than 32 characters. SQLite automatically saves a private key in `mcp-data` when neither secret is configured. [Keep Operation IDs valid across restarts](docs/src/content/docs/operations/scan-queue-retry-policy.md#operation-id-signing).
+- Fresh bootstrap and macOS installations save an Operation ID signing secret. If a Compose service `env_file` supplies this secret, [move it to the project’s private `.env`](docs/src/content/docs/operations/scan-queue-retry-policy.md#operation-id-signing) before upgrading.
 - Docker Compose, Helm and the GitHub and GitLab CI gates now pin ZAP `2.17.1` by digest. Existing Compose installations keep their `ZAP_IMAGE` setting. Helm users with a custom tag must replace or clear `zap.image.digest` when upgrading. CI users should seed and review a new findings baseline before resuming enforcement. [Compose upgrade and rollback](docs/getting-started/SELF_SERVE_FIRST_RUN.md#upgrading-the-zap-engine) · [CI baseline provenance](docs/scanning/CI_GATE_CONTRACTS.md#scanner-provenance).
 - ZAP starts with the add-ons from the image and saved profile. The supplied deployments disable startup update checks. **Helm upgrade** — remove `zap.config.addons` and include any additional add-ons in your image before upgrading.
 - The native Apple Silicon preview bundles ZAP `2.17.1` with matching source archives and updated third-party notices.

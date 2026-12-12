@@ -53,7 +53,6 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
-import javax.crypto.KeyGenerator;
 
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -199,7 +198,7 @@ class DirectScanServicesDockerTest {
         ScanWorkflowService scanWorkflow = new ScanWorkflowService(
                 spiderScanService, ajaxSpider, clientSpiderService, activeScanService,
                 queue, mock(AuthSessionService.class), new ZapEngineAdapter(), new GatewayRecordFactory(),
-                mock(ToolActionAvailability.class), KeyGenerator.getInstance("HmacSHA256").generateKey());
+                mock(ToolActionAvailability.class));
         String operationId = null;
         try {
             String started = scanWorkflow.startCrawl(targetUrl, strategy, null, null);
@@ -437,8 +436,7 @@ class DirectScanServicesDockerTest {
         ScanWorkflowService scanWorkflow = new ScanWorkflowService(
                 mock(SpiderScanService.class), mock(AjaxSpiderService.class), clientSpiderService,
                 mock(ActiveScanService.class), queue, authSessions,
-                new ZapEngineAdapter(), new GatewayRecordFactory(), mock(ToolActionAvailability.class),
-                KeyGenerator.getInstance("HmacSHA256").generateKey());
+                new ZapEngineAdapter(), new GatewayRecordFactory(), mock(ToolActionAvailability.class));
         try {
             String started = scanWorkflow.startCrawl(targetUrl, "client", null, sessionId);
             String operationId = started.lines().filter(line -> line.startsWith("Operation ID: "))

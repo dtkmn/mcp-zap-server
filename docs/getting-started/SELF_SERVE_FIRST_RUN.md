@@ -147,8 +147,9 @@ When upgrading from the in-memory queue to SQLite, first follow the
 If you set `MCP_DATA_VOLUME` in the installation's `.env`, keep that value on every restart.
 For routine image updates, set `IMAGE_TAG` to the published version you want, then rerun `--start`. Use
 `docker compose pull` when you deliberately want to refresh cached images.
-Do not use `--force` to restart or recover: it replaces `.env` and rotates
-both API keys, invalidating existing client credentials.
+Do not use `--force` to restart or recover. It replaces `.env`, rotates both
+API keys and the signing secret, and invalidates existing client credentials
+and Operation IDs.
 
 ### Upgrading the ZAP engine
 

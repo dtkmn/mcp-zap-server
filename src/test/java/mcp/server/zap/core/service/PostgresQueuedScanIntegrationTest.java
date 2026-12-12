@@ -1,6 +1,5 @@
 package mcp.server.zap.core.service;
 
-import javax.crypto.SecretKey;
 import mcp.server.zap.core.gateway.EngineRuntimeAccess;
 import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
@@ -19,7 +18,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 /** MCP initializes a fresh PostgreSQL database before the shared queue tests use its job store. */
 @Tag("docker")
 @Testcontainers
-@SpringBootTest(properties = "mcp.server.guided.operation-signing-secret=synthetic-shared-operation-key-for-testing")
+@SpringBootTest
 @ActiveProfiles({"test", "postgres"})
 @DirtiesContext
 // The inherited tests drive their own queue and fake engine against the application's real store.
@@ -34,14 +33,6 @@ class PostgresQueuedScanIntegrationTest extends QueuedScanIntegrationTest {
 
     @Autowired
     private PostgresScanJobStore jobStore;
-
-    @Autowired
-    private SecretKey operationSigningKey;
-
-    @Override
-    protected SecretKey operationSigningKey() {
-        return operationSigningKey;
-    }
 
     @DynamicPropertySource
     static void jobStoreConnection(DynamicPropertyRegistry properties) {

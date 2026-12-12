@@ -98,7 +98,7 @@ The launcher stores its private state in
 | Location | Purpose |
 | --- | --- |
 | `settings.conf` | Ports, heap limits, startup deadline and allowed-target settings |
-| `credentials.env` | Two generated keys; never source it as shell code |
+| `credentials.env` | MCP and ZAP API keys and the Operation ID signing secret. Never source this file as shell code. |
 | `reports/` | Report workspaces and automation storage |
 | `zap-home/` | ZAP configuration and local state |
 | `logs/` | Private process diagnostics; treat them as potentially sensitive |

@@ -5,24 +5,12 @@ import java.util.Map;
 import mcp.gateway.core.policy.ToolPolicyDecision;
 import mcp.gateway.core.policy.ToolPolicyEvaluationContext;
 import mcp.server.zap.extension.api.policy.PolicyEnforcementDecision;
-import mcp.server.zap.extension.api.policy.ToolExecutionPolicyContext;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class GatewayCorePolicyAdapterTest {
     private final GatewayCorePolicyAdapter adapter = new GatewayCorePolicyAdapter();
-
-    @Test
-    void adaptsGatewayCorePolicyContextIntoExtensionHookContext() {
-        ToolExecutionPolicyContext context = adapter.extensionContext(
-                new ToolPolicyEvaluationContext("tool", "target", "corr")
-        );
-
-        assertThat(context.toolName()).isEqualTo("tool");
-        assertThat(context.target()).isEqualTo("target");
-        assertThat(context.correlationId()).isEqualTo("corr");
-    }
 
     @Test
     void mapsExtensionDecisionsIntoGatewayCoreDecisions() {

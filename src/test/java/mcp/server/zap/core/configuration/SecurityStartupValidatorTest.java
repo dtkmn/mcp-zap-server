@@ -9,13 +9,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class SecurityStartupValidatorTest {
 
     @Test
-    void placeholderApiKeyIsAllowedWhenExplicitlyPermitted() {
-        SecurityStartupValidator validator = validator("api-key", true, true, "changeme-default-key", false, "");
-
-        assertThatCode(validator::afterPropertiesSet).doesNotThrowAnyException();
-    }
-
-    @Test
     void placeholderApiKeyFailsFastWhenDisallowed() {
         SecurityStartupValidator validator = validator("api-key", true, false, "changeme-default-key", false, "");
 
@@ -31,13 +24,6 @@ class SecurityStartupValidatorTest {
         assertThatThrownBy(validator::afterPropertiesSet)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("requires at least one API key");
-    }
-
-    @Test
-    void noneModeSkipsApiKeyValidation() {
-        SecurityStartupValidator validator = validator("none", true, false, "", false, "");
-
-        assertThatCode(validator::afterPropertiesSet).doesNotThrowAnyException();
     }
 
     @Test

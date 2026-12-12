@@ -407,6 +407,7 @@ public class ScanJobQueueServiceTest {
         assertNotNull(job);
         assertEquals(ScanJobStatus.RUNNING, job.getStatus());
         assertEquals("A-101", job.getZapScanId());
+        assertEquals(0, job.getQueuePosition());
         assertEquals(1, job.getAttempts());
         verify(urlValidationService).validateUrl("http://example.com");
         verify(activeScanService).startActiveScanJob(eq("http://example.com"), eq("true"), eq(null), any(NativeScanLaunch.class));
@@ -1767,31 +1768,6 @@ public class ScanJobQueueServiceTest {
         assertTrue(cancelMessage.contains("cancelled"));
         assertNotNull(cancelledJob);
         assertEquals(ScanJobStatus.CANCELLED, cancelledJob.getStatus());
-    }
-
-    @Test
-    void scanJobStoreTracksEnqueuedAndRunningJobs() {
-        SqliteScanJobStore scanJobStore = SqliteScanJobStore.inMemory();
-        when(activeScanService.startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(startReplies("A-store"));
-
-        ScanJobQueueService storeBackedService = launches.guarded(new ScanJobQueueService(
-                activeScanService,
-                spiderScanService,
-                urlValidationService,
-                scanLimitProperties,
-                3,
-                false,
-                scanJobStore,
-                new SingleNodeQueueLeadershipCoordinator()
-        ));
-
-        String jobId = extractJobId(storeBackedService.queueActiveScan("http://example.com/store", "true", null, null));
-
-        ScanJob storedJob = scanJobStore.load(jobId).orElse(null);
-        assertNotNull(storedJob);
-        assertEquals(ScanJobStatus.RUNNING, storedJob.getStatus());
-        assertEquals("A-store", storedJob.getZapScanId());
-        assertEquals(0, storedJob.getQueuePosition());
     }
 
     @Test

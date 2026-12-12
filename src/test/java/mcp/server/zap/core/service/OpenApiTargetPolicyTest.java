@@ -49,13 +49,6 @@ class OpenApiTargetPolicyTest {
                 .flatMap(target -> Stream.of(Arguments.of(false, target), Arguments.of(true, target)));
     }
 
-    @ParameterizedTest
-    @MethodSource("blockedTargets")
-    void prohibitedOverrideNeverReachesEngine(boolean file, String target) {
-        assertThrows(IllegalArgumentException.class, () -> importSpec(file, target));
-        verifyNoInteractions(engine);
-    }
-
     static Stream<Arguments> malformedTargets() {
         return Stream.of("https://", "/dev/v3/", "https:///dev/v3/", "ftp://8.8.8.8/api",
                         "http:8.8.8.8", "https://user@8.8.8.8/api", "8.8.8.8/api?key=value",
@@ -66,8 +59,8 @@ class OpenApiTargetPolicyTest {
     }
 
     @ParameterizedTest
-    @MethodSource("malformedTargets")
-    void ambiguousOrUnresolvedOverrideNeverReachesEngine(boolean file, String target) {
+    @MethodSource({"blockedTargets", "malformedTargets"})
+    void blockedOrMalformedOverrideNeverReachesEngine(boolean file, String target) {
         assertThrows(IllegalArgumentException.class, () -> importSpec(file, target));
         verifyNoInteractions(engine);
     }

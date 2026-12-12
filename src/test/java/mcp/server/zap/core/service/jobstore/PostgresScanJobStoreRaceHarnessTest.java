@@ -623,16 +623,17 @@ class PostgresScanJobStoreRaceHarnessTest {
                     () -> newStore().claimQueuedJobs("node-a-" + currentRound, claimAt, claimAt.plusSeconds(30), 1, 1),
                     () -> newStore().claimQueuedJobs("node-b-" + currentRound, claimAt, claimAt.plusSeconds(30), 1, 1)
             );
-            List<ScanJob> persistedJobs = List.of(
-                    newStore().load(firstJobId).orElseThrow(),
-                    newStore().load(secondJobId).orElseThrow()
-            );
+            List<ScanJob> persistedJobs = newStore().list();
+            assertEquals(Set.of(firstJobId, secondJobId),
+                    persistedJobs.stream().map(ScanJob::getId).collect(Collectors.toSet()));
             List<ScanJob> liveClaims = persistedJobs.stream()
                     .filter(job -> job.hasLiveClaim(claimAt.plusSeconds(1)))
                     .toList();
 
             assertEquals(1, claimedJobs.size(), "round " + currentRound + " should return one claimed job");
             assertEquals(1, liveClaims.size(), "round " + currentRound + " should persist one live active claim");
+            assertEquals(ScanJobType.ACTIVE_SCAN, liveClaims.getFirst().getType());
+            assertEquals(ScanJobStatus.QUEUED, liveClaims.getFirst().getStatus());
             assertEquals(claimedJobs.getFirst().getId(), liveClaims.getFirst().getId());
             assertNotNull(liveClaims.getFirst().getClaimFenceId());
             assertEquals(ScanJobClaimToken.from(claimedJobs.getFirst()), ScanJobClaimToken.from(liveClaims.getFirst()));

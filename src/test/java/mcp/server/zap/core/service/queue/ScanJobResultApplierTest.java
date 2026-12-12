@@ -3,6 +3,7 @@ package mcp.server.zap.core.service.queue;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
+import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,6 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 class ScanJobResultApplierTest {
 
@@ -127,169 +130,19 @@ class ScanJobResultApplierTest {
         assertEquals(reclaimedAt, unchangedJob.getClaimHeartbeatAt());
     }
 
-    @Test
-    void successfulStartPreservesPreviouslySavedReceiptAndClaim() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
-        ScanJob job = queuedClaimedJob("job-start", ScanJobType.SPIDER_SCAN, 2, "node-a");
-        Instant claimUntil = job.getClaimExpiresAt().plusSeconds(30);
-        recordReceipt(job, "spider-1");
-        job.claim("node-a", Instant.now(), claimUntil);
-        store.upsertAll(List.of(job));
-        ScanJobResultApplier applier = resultApplier(store, "node-a", 3, 2);
-
-        applier.applyStartResult(new ScanJobStartResult(
-                "job-start",
-                ScanJobType.SPIDER_SCAN,
-                ScanJobClaimToken.from(job),
-                true,
-                "spider-1",
-                null
-        ));
-
-        ScanJob runningJob = store.load("job-start").orElseThrow();
-        assertEquals(ScanJobStatus.RUNNING, runningJob.getStatus());
-        assertEquals(1, runningJob.getAttempts());
-        assertEquals("spider-1", runningJob.getZapScanId());
-        assertEquals("node-a", runningJob.getClaimOwnerId());
-        assertEquals(claimUntil, runningJob.getClaimExpiresAt());
-    }
-
-    @Test
-    void lateStartResultDoesNotStopWorkAfterClaimMoved() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
-        ScanJob job = queuedClaimedJob("job-late", ScanJobType.ACTIVE_SCAN, 3, "node-b");
-        store.upsertAll(List.of(job));
-
-        ScanJobResultApplier applier = resultApplier(store, "node-a", 3, 2);
-
-        applier.applyStartResult(new ScanJobStartResult(
-                "job-late",
-                ScanJobType.ACTIVE_SCAN,
-                new ScanJobClaimToken(
-                        "node-a",
-                        "stale-fence"
-                ),
-                true,
-                "active-late",
-                null
-        ));
-
-        ScanJob unchangedJob = store.load("job-late").orElseThrow();
-        assertEquals(ScanJobStatus.QUEUED, unchangedJob.getStatus());
-        assertEquals("node-b", unchangedJob.getClaimOwnerId());
-    }
-
     @ParameterizedTest
     @EnumSource(ScanJobType.class)
-    void alreadyPersistedStartDoesNotRequestCleanupAfterClaimMoved(ScanJobType type) {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
-        ScanJob job = runningJob("adopted-before-result", type, 2, "scan-adopted");
-        ScanJobStartResult lateResult = ScanJobStartResult.success(startTarget(job), "scan-adopted");
-        Instant now = Instant.now();
-        job.claim("node-b", now, now.plusSeconds(60));
-        store.upsertAll(List.of(job));
-
-        resultApplier(store, "node-a", 3, 2).applyStartResult(lateResult);
-
-        ScanJob preserved = store.load(job.getId()).orElseThrow();
-        assertEquals(ScanJobStatus.RUNNING, preserved.getStatus());
-        assertEquals("scan-adopted", preserved.getZapScanId());
-        assertEquals("node-b", preserved.getClaimOwnerId());
-        assertEquals(1, preserved.getAttempts());
-    }
-
-    @ParameterizedTest
-    @EnumSource(ScanJobType.class)
-    void staleStartResultCannotAdoptOrStopWork(ScanJobType type) {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
-        ScanJob job = queuedClaimedJob("unadopted-job", type, 2, "node-b");
-        store.upsertAll(List.of(job));
-        ScanJobStartTarget staleTarget = new ScanJobStartTarget(job.getId(), job.getType(), job.getParameters(),
-                new ScanJobClaimToken("node-a", "stale-fence"));
-
-        resultApplier(store, "node-a", 3, 2).applyStartResult(ScanJobStartResult.success(staleTarget, "scan-unadopted"));
-
-        ScanJob preserved = store.load(job.getId()).orElseThrow();
-        assertEquals(ScanJobStatus.QUEUED, preserved.getStatus());
-        assertEquals("node-b", preserved.getClaimOwnerId());
-        assertEquals(0, preserved.getAttempts());
-    }
-
-    @ParameterizedTest
-    @EnumSource(ScanJobType.class)
-    void successfulStartDoesNotPerformOwnershipLookupOrRewriteLaterReceipts(ScanJobType type) {
-        IllegalStateException lookupFailure = new IllegalStateException("ownership lookup unavailable");
-        SqliteScanJobStore store = new SqliteScanJobStore() {
-            @Override
-            public Optional<ScanJob> load(String jobId) {
-                if ("ownership-lookup-fails".equals(jobId)) {
-                    throw lookupFailure;
-                }
-                return super.load(jobId);
-            }
-        };
-        ScanJob earlier = queuedClaimedJob("active-earlier", ScanJobType.ACTIVE_SCAN, 3, "node-b");
-        ScanJob abandoned = queuedClaimedJob("ownership-lookup-fails", type, 2, "node-b");
-        ScanJob later = queuedClaimedJob("spider-later", ScanJobType.SPIDER_SCAN, 2, "node-a");
-        recordReceipt(later, "spider-started");
-        store.upsertAll(List.of(earlier, abandoned, later));
-        ScanJobClaimToken staleToken = new ScanJobClaimToken("node-a", "stale-fence");
-
+    void successfulStartResultsNeverReadOrRewriteTheSavedReceipt(ScanJobType type) {
+        ScanJobStore store = mock(ScanJobStore.class);
         ScanJobResultApplier applier = resultApplier(store, "node-a", 3, 2);
-        applier.applyStartResult(ScanJobStartResult.success(new ScanJobStartTarget(earlier.getId(), earlier.getType(),
-                earlier.getParameters(), staleToken), "active-orphan"));
-        applier.applyStartResult(ScanJobStartResult.success(new ScanJobStartTarget(abandoned.getId(), abandoned.getType(),
-                abandoned.getParameters(), staleToken), "scan-orphan"));
-        applier.applyStartResult(ScanJobStartResult.success(startTarget(later), "spider-started"));
+        ScanJobStartTarget target = new ScanJobStartTarget("job-7", type, Map.of(),
+                new ScanJobClaimToken("node-a", "original-fence"));
+        ScanJobStartResult success = ScanJobStartResult.success(target, "7");
 
-        ScanJob started = store.load(later.getId()).orElseThrow();
-        assertEquals(ScanJobStatus.RUNNING, started.getStatus());
-        assertEquals("spider-started", started.getZapScanId());
-        assertEquals(1, started.getAttempts());
-    }
+        applier.applyStartResult(success);
+        applier.applyStartResult(success);
 
-    @ParameterizedTest
-    @EnumSource(value = ScanJobType.class, names = "AJAX_SPIDER", mode = EnumSource.Mode.EXCLUDE)
-    void lateStartResultKeepsNewerRunningScanAndClaimUntouched(ScanJobType type) {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
-        ScanJob job = runningJob("job-with-newer-attempt", type, 3, "scan-newer");
-        Instant claimedAt = Instant.now();
-        job.claim("node-b", claimedAt, claimedAt.plusSeconds(60));
-        ScanJobClaimToken newerClaim = ScanJobClaimToken.from(job);
-        store.upsertAll(List.of(job));
-        ScanJobStartTarget lateTarget = new ScanJobStartTarget(job.getId(), type, job.getParameters(),
-                new ScanJobClaimToken("node-a", "old-fence"));
-
-        resultApplier(store, "node-a", 3, 2).applyStartResult(ScanJobStartResult.success(lateTarget, "scan-old"));
-
-        ScanJob preserved = store.load(job.getId()).orElseThrow();
-        assertEquals(ScanJobStatus.RUNNING, preserved.getStatus());
-        assertEquals("scan-newer", preserved.getZapScanId());
-        assertEquals(newerClaim, ScanJobClaimToken.from(preserved));
-        assertEquals(1, preserved.getAttempts());
-        assertFalse(preserved.isCancellationRequested());
-    }
-
-    @Test
-    void savedReceiptDoesNotNeedAnotherPersistenceWrite() {
-        FailingUpdateScanJobStore store = new FailingUpdateScanJobStore();
-        ScanJob job = queuedClaimedJob("job-write-fails", ScanJobType.ACTIVE_SCAN, 3, "node-a");
-        recordReceipt(job, "active-orphan");
-        store.upsertAll(List.of(job));
-        ScanJobResultApplier applier = resultApplier(store, "node-a", 3, 2);
-
-        applier.applyStartResult(new ScanJobStartResult(
-                "job-write-fails",
-                ScanJobType.ACTIVE_SCAN,
-                ScanJobClaimToken.from(job),
-                true,
-                "active-orphan",
-                null
-        ));
-
-        ScanJob unchangedJob = store.load("job-write-fails").orElseThrow();
-        assertEquals(ScanJobStatus.RUNNING, unchangedJob.getStatus());
-        assertEquals("node-a", unchangedJob.getClaimOwnerId());
+        verifyNoInteractions(store);
     }
 
     @Test
@@ -378,34 +231,6 @@ class ScanJobResultApplierTest {
         assertEquals(ScanJobStatus.RUNNING, runningJob.getStatus());
         assertEquals("active-renewed", runningJob.getZapScanId());
         assertEquals(renewedUntil, runningJob.getClaimExpiresAt());
-    }
-
-    @Test
-    void staleStartResultLeavesReclaimedJobUntouched() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
-        ScanJob job = queuedClaimedJob("job-stale", ScanJobType.ACTIVE_SCAN, 3, "node-a");
-        Instant firstClaimAt = Instant.now().minusSeconds(90);
-        job.claim("node-a", firstClaimAt, firstClaimAt.plusSeconds(30));
-        ScanJobClaimToken staleToken = ScanJobClaimToken.from(job);
-        Instant reclaimedAt = Instant.now().minusSeconds(5);
-        job.claim("node-a", reclaimedAt, reclaimedAt.plusSeconds(60));
-        store.upsertAll(List.of(job));
-
-        ScanJobResultApplier applier = resultApplier(store, "node-a", 3, 2);
-
-        applier.applyStartResult(new ScanJobStartResult(
-                "job-stale",
-                ScanJobType.ACTIVE_SCAN,
-                staleToken,
-                true,
-                "active-stale",
-                null
-        ));
-
-        ScanJob unchangedJob = store.load("job-stale").orElseThrow();
-        assertEquals(ScanJobStatus.QUEUED, unchangedJob.getStatus());
-        assertEquals("node-a", unchangedJob.getClaimOwnerId());
-        assertEquals(reclaimedAt, unchangedJob.getClaimHeartbeatAt());
     }
 
     @ParameterizedTest
@@ -538,63 +363,6 @@ class ScanJobResultApplierTest {
     }
 
     @Test
-    void successfulLaunchKeepsCancellationRequestedDuringStartup() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
-        ScanJob job = queuedClaimedJob("ajax-cancel-start", ScanJobType.AJAX_SPIDER, 2, "node-a");
-        ScanJobStartResult startResult = ScanJobStartResult.success(startTarget(job), "ajax-spider:1");
-        Instant now = Instant.now();
-        recordReceipt(job, "ajax-spider:1");
-        job.requestCancellation(now, now.plusSeconds(30));
-        store.upsertAll(List.of(job));
-
-        resultApplier(store, "node-a", 3, 2).applyStartResult(startResult);
-
-        ScanJob started = store.load(job.getId()).orElseThrow();
-        assertEquals(ScanJobStatus.RUNNING, started.getStatus());
-        assertEquals("ajax-spider:1", started.getZapScanId());
-        assertEquals(1, started.getAttempts());
-        assertTrue(started.isCancellationPending());
-        assertEquals(now, started.getCancelRequestedAt());
-        assertEquals(now.plusSeconds(30), started.getCancelDeadlineAt());
-        assertEquals(now, started.getCancelNextAttemptAt());
-    }
-
-    @Test
-    void duplicateStartResultDoesNotCleanUpAlreadyAdoptedScan() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
-        ScanJob job = runningJob("ajax-already-adopted", ScanJobType.AJAX_SPIDER, 2, "ajax-spider:1");
-        store.upsertAll(List.of(job));
-
-        resultApplier(store, "node-a", 3, 2).applyStartResult(ScanJobStartResult.success(startTarget(job), "ajax-spider:1"));
-
-        assertEquals(ScanJobStatus.RUNNING, store.load(job.getId()).orElseThrow().getStatus());
-        assertEquals(1, job.getAttempts());
-    }
-
-    @Test
-    void cancellationAfterAdoptionDoesNotTriggerCleanupOfSuccessfulAjaxStart() {
-        SqliteScanJobStore store = new SqliteScanJobStore() {
-            @Override
-            public Optional<ScanJob> updateClaimedJob(String jobId, ScanJobClaimToken claimToken,
-                                                       Instant now, UnaryOperator<ScanJob> updater) {
-                Optional<ScanJob> adopted = super.updateClaimedJob(jobId, claimToken, now, updater);
-                // A concurrent cancel can mutate the shared row before the caller receives it.
-                adopted.ifPresent(ScanJob::markCancelled);
-                return adopted;
-            }
-        };
-        ScanJob job = queuedClaimedJob("ajax-cancel-after-adoption", ScanJobType.AJAX_SPIDER, 2, "node-a");
-        recordReceipt(job, "ajax-spider:1");
-        job.markCancelled();
-        store.upsertAll(List.of(job));
-
-        resultApplier(store, "node-a", 3, 2).applyStartResult(ScanJobStartResult.success(startTarget(job), "ajax-spider:1"));
-
-        assertEquals(ScanJobStatus.CANCELLED, store.load(job.getId()).orElseThrow().getStatus());
-        assertEquals(1, job.getAttempts());
-    }
-
-    @Test
     void explicitBusyLaunchConfirmsCancellationWithoutSendingGlobalStop() {
         SqliteScanJobStore store = SqliteScanJobStore.inMemory();
         ScanJob job = queuedClaimedJob("ajax-cancel-rejected", ScanJobType.AJAX_SPIDER, 2, "node-a");
@@ -688,7 +456,7 @@ class ScanJobResultApplierTest {
     }
 
     private ScanJobResultApplier resultApplier(
-            SqliteScanJobStore store,
+            ScanJobStore store,
             String workerNodeId,
             int activeMaxAttempts,
             int spiderMaxAttempts

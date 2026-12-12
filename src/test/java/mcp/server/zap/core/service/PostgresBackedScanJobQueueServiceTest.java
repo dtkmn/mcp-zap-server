@@ -31,7 +31,6 @@ import java.sql.DriverManager;
 import java.sql.Statement;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -497,72 +496,6 @@ class PostgresBackedScanJobQueueServiceTest {
     }
 
     @Test
-    void concurrentQueuedClaimsRespectActiveCapacityOnPostgres() throws Exception {
-        PostgresScanJobStore store = newStore();
-        store.admitQueuedJob(queuedJob(
-                "job-pg-active-race-1",
-                ScanJobType.ACTIVE_SCAN,
-                "http://example.com/race-1",
-                "pg-active-race-1"
-        ));
-        store.admitQueuedJob(queuedJob(
-                "job-pg-active-race-2",
-                ScanJobType.ACTIVE_SCAN,
-                "http://example.com/race-2",
-                "pg-active-race-2"
-        ));
-
-        Instant claimAt = Instant.parse("2026-05-06T00:02:00Z");
-        List<ScanJob> claimedJobs = runConcurrentClaims(
-                () -> newStore().claimQueuedJobs("node-a", claimAt, claimAt.plusSeconds(30), 1, 1),
-                () -> newStore().claimQueuedJobs("node-b", claimAt, claimAt.plusSeconds(30), 1, 1)
-        );
-
-        List<ScanJob> liveActiveClaims = newStore().list().stream()
-                .filter(job -> job.getType().isActiveFamily())
-                .filter(job -> job.getStatus() == ScanJobStatus.QUEUED)
-                .filter(job -> job.hasLiveClaim(claimAt.plusSeconds(1)))
-                .toList();
-
-        assertEquals(1, claimedJobs.size());
-        assertEquals(1, liveActiveClaims.size());
-        assertEquals(claimedJobs.getFirst().getId(), liveActiveClaims.getFirst().getId());
-        assertNotNull(liveActiveClaims.getFirst().getClaimFenceId());
-    }
-
-    @Test
-    void concurrentExpiredRunningRecoveryClaimsSingleOwnerOnPostgres() throws Exception {
-        PostgresScanJobStore store = newStore();
-        ScanJob runningJob = queuedJob(
-                "job-pg-running-race",
-                ScanJobType.ACTIVE_SCAN,
-                "http://example.com/running-race",
-                "pg-running-race"
-        );
-        runningJob.incrementAttempts();
-        runningJob.markRunning("A-running-race");
-        runningJob.claim(
-                "node-old",
-                Instant.parse("2026-05-06T00:01:00Z"),
-                Instant.parse("2026-05-06T00:01:10Z")
-        );
-        store.upsertAll(List.of(runningJob));
-
-        Instant reclaimAt = Instant.parse("2026-05-06T00:02:00Z");
-        List<ScanJob> claimedJobs = runConcurrentClaims(
-                () -> newStore().claimRunningJobs("node-a", reclaimAt, reclaimAt.plusSeconds(30)),
-                () -> newStore().claimRunningJobs("node-b", reclaimAt, reclaimAt.plusSeconds(30))
-        );
-
-        ScanJob persistedJob = newStore().load("job-pg-running-race").orElseThrow();
-        assertEquals(1, claimedJobs.size());
-        assertEquals(ScanJobStatus.RUNNING, persistedJob.getStatus());
-        assertEquals("A-running-race", persistedJob.getZapScanId());
-        assertEquals(claimedJobs.getFirst().getClaimOwnerId(), persistedJob.getClaimOwnerId());
-        assertEquals(ScanJobClaimToken.from(claimedJobs.getFirst()), ScanJobClaimToken.from(persistedJob));
-    }
-
-    @Test
     void postgresRenewalPreservesFenceAndKeepsInFlightTokenUsable() {
         PostgresScanJobStore store = newStore();
         store.admitQueuedJob(queuedJob(
@@ -742,28 +675,6 @@ class PostgresBackedScanJobQueueServiceTest {
         );
     }
 
-    private List<ScanJob> runConcurrentClaims(ClaimCallable firstClaim, ClaimCallable secondClaim) throws Exception {
-        ExecutorService executor = Executors.newFixedThreadPool(2);
-        try {
-            CyclicBarrier barrier = new CyclicBarrier(2);
-            Future<List<ScanJob>> firstResult = executor.submit(() -> {
-                barrier.await();
-                return firstClaim.call();
-            });
-            Future<List<ScanJob>> secondResult = executor.submit(() -> {
-                barrier.await();
-                return secondClaim.call();
-            });
-
-            ArrayList<ScanJob> claimedJobs = new ArrayList<>();
-            claimedJobs.addAll(firstResult.get());
-            claimedJobs.addAll(secondResult.get());
-            return claimedJobs;
-        } finally {
-            executor.shutdownNow();
-        }
-    }
-
     private String extractJobId(String response) {
         for (String line : response.split("\\R")) {
             if (line.startsWith("Job ID: ")) {
@@ -771,11 +682,6 @@ class PostgresBackedScanJobQueueServiceTest {
             }
         }
         throw new AssertionError("Unable to extract job ID from response: " + response);
-    }
-
-    @FunctionalInterface
-    private interface ClaimCallable {
-        List<ScanJob> call() throws Exception;
     }
 
     private static final class SharedLeadershipState {

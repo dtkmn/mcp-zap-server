@@ -1,1 +1,8 @@
 rootProject.name = 'standalone-policy-metadata-extension'
+
+// Gradle loads a local catalog automatically. Otherwise, use the server's.
+def catalogPath = 'gradle/libs.versions.toml'
+if (!file(catalogPath).isFile()) {
+    def libs = dependencyResolutionManagement.versionCatalogs.create('libs')
+    libs.from(files("../../../$catalogPath"))
+}

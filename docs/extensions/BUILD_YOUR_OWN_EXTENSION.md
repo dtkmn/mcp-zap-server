@@ -109,6 +109,9 @@ An external extension should depend on the API artifact instead of depending on
 the full application.
 
 The example resolves extension API `0.19.0` from a locally staged Maven repository.
+The bundled sample shares the server's [Gradle version catalog](../../gradle/libs.versions.toml).
+For an independent project, the snippet below specifies the matching Spring Boot
+version directly.
 
 ```gradle
 plugins {
@@ -141,7 +144,7 @@ repositories {
 
 dependencies {
     compileOnly "${extensionApiGroup}:mcp-zap-extension-api:${extensionApiVersion}"
-    compileOnly 'org.springframework.boot:spring-boot-autoconfigure:4.1.1'
+    compileOnly 'org.springframework.boot:spring-boot-autoconfigure:4.1.3'
 
     testImplementation 'org.junit.jupiter:junit-jupiter:6.0.1'
     testImplementation 'org.assertj:assertj-core:3.27.6'

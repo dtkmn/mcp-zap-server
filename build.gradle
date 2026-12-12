@@ -101,12 +101,6 @@ dependencies {
     testImplementation 'org.testcontainers:testcontainers-postgresql'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
-    constraints {
-        testImplementation("org.apache.commons:commons-compress:${commonsCompressVersion}") {
-            because 'Testcontainers pulls commons-compress onto the test SBOM; keep the test classpath off vulnerable versions.'
-        }
-    }
-
     sampleExtensionCompileOnly 'org.springframework.boot:spring-boot-autoconfigure'
     sampleExtensionCompileOnly 'org.springframework:spring-context'
 }

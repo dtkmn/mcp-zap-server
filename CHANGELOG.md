@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Docker Compose, Helm and the GitHub and GitLab CI gates now pin ZAP `2.17.1` by digest. Existing Compose installations keep their `ZAP_IMAGE` setting. Helm users with a custom tag must replace or clear `zap.image.digest` when upgrading. CI users should seed and review a new findings baseline before resuming enforcement. [Compose upgrade and rollback](docs/getting-started/SELF_SERVE_FIRST_RUN.md#upgrading-the-zap-engine) · [CI baseline provenance](docs/scanning/CI_GATE_CONTRACTS.md#scanner-provenance).
+- ZAP starts with the add-ons from the image and saved profile. The supplied deployments disable startup update checks. **Helm upgrade** — remove `zap.config.addons` and include any additional add-ons in your image before upgrading.
+- The native Apple Silicon preview bundles ZAP `2.17.1` with matching source archives and updated third-party notices.
 - You can remove the optional `name` label from `mcp.server.auth.apiKeys[]` entries. The server identifies each client by `clientId`.
 - If a newly registered scanner tool is missing in Codex CLI, setup now asks you to use `codex resume` to continue the same chat and retry the passive status check.
 - **Breaking:** Spring profiles select the job database. SQLite is the default. For PostgreSQL, add `postgres` to `SPRING_PROFILES_ACTIVE` (for example, `prod,postgres`) or to Helm’s `mcp.profiles` list. Remove `ZAP_SCAN_JOBS_STORE_BACKEND`, its legacy alias `ZAP_SCAN_QUEUE_STORE_BACKEND`, or the old Helm setting `mcp.scan.jobs.store.backend` when upgrading. Keep the existing PostgreSQL connection settings.

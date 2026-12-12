@@ -2,15 +2,12 @@ name: Validate ZAP Security Gate On Juice Shop
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - ".github/actions/zap-security-gate/**"
-      - ".github/workflows/zap-security-gate-juice-shop.yml"
-      - ".github/zap/**"
-      - "docs/integrations/GITHUB_ACTIONS_INTEGRATION.md"
-      - "docs/scanning/CI_GATE_CONTRACTS.md"
-      - "examples/github-actions/**"
-      - "tests/python/test_mcp_zap_gate.py"
+  workflow_call:
+    inputs:
+      artifact-id:
+        description: Same-run image artifact when both PR checks need the image
+        type: string
+        default: ""
 
 concurrency:
   group: zap-security-gate-juice-shop-${{ github.event.pull_request.number || github.ref }}
@@ -31,24 +28,22 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Derive local MCP server image ref
+      - name: Prepare MCP image
         id: image
-        shell: bash
-        run: |
-          echo "ref=mcp-zap-server:gha-${GITHUB_SHA::12}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
-
-      - name: Build current MCP server image
-        shell: bash
-        run: docker build -t "${{ steps.image.outputs.ref }}" .
+        uses: ./.github/actions/prepare-mcp-image
+        with:
+          artifact-id: ${{ inputs.artifact-id }}
 
       - name: Run Juice Shop gate pass 1
         id: pass1
         uses: ./.github/actions/zap-security-gate
+        env:
+          MCP_ZAP_TEST_DOCTOR: "true"
         with:
           target-url: http://juice-shop:3000
           compose-override-file: .github/zap/docker-compose.juice-shop.yml
           compose-services: juice-shop zap mcp-server
-          mcp-server-image: ${{ steps.image.outputs.ref }}
+          mcp-server-image: ${{ steps.image.outputs.image-ref }}
           output-dir: zap-artifacts/juice-shop-pass1
           run-active-scan: "false"
           fail-on-new-findings: "false"
@@ -62,7 +57,7 @@ jobs:
           target-url: http://juice-shop:3000
           compose-override-file: .github/zap/docker-compose.juice-shop.yml
           compose-services: juice-shop zap mcp-server
-          mcp-server-image: ${{ steps.image.outputs.ref }}
+          mcp-server-image: ${{ steps.image.outputs.image-ref }}
           baseline-file: zap-artifacts/juice-shop-pass1/current-findings.json
           output-dir: zap-artifacts/juice-shop-pass2
           run-active-scan: "false"
@@ -98,10 +93,10 @@ jobs:
               )
             return payload
 
-          pass1_metadata = load_json("PASS1_METADATA", "ci_gate_result/v2")
+          pass1_metadata = load_json("PASS1_METADATA", "ci_gate_result/v3")
           pass1_snapshot = load_json("PASS1_SNAPSHOT", "ci_gate_findings_snapshot/v3")
           pass1_manifest = load_json("PASS1_MANIFEST", "ci_gate_artifact_manifest/v1")
-          pass2_metadata = load_json("PASS2_METADATA", "ci_gate_result/v2")
+          pass2_metadata = load_json("PASS2_METADATA", "ci_gate_result/v3")
           pass2_snapshot = load_json("PASS2_SNAPSHOT", "ci_gate_findings_snapshot/v3")
           pass2_manifest = load_json("PASS2_MANIFEST", "ci_gate_artifact_manifest/v1")
           pass2_diff = load_json("PASS2_DIFF_JSON", "ci_gate_findings_diff/v3")

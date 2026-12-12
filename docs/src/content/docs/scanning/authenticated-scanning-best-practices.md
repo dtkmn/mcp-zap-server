@@ -231,11 +231,9 @@ kubectl -n "$NAMESPACE" create secret generic mcp-zap-auth-profile \
 Each protected file must contain only the raw secret value, without a trailing
 newline.
 
-The example below uses the in-memory job store for a single MCP controller.
-Because it uses `mcp.envFrom`, the chart requires an explicit job backend to
-select the matching launch-safety storage. For an existing Postgres deployment,
-keep `mcp.scan.jobs.store.backend: postgres` and its database configuration;
-do not switch stores when adding an authentication profile.
+The example below uses the SQLite job store for a single MCP controller.
+For an existing PostgreSQL deployment, keep `postgres` in `mcp.profiles`
+and preserve its database connection settings when adding an authentication profile.
 
 Merge this into the values used by the deployment as `auth-profile-values.yml`:
 
@@ -247,10 +245,6 @@ zap:
       apiKeyKey: ZAP_API_KEY
 
 mcp:
-  scan:
-    jobs:
-      store:
-        backend: in-memory # Keep postgres for an existing Postgres deployment.
   security:
     existingSecret:
       name: mcp-zap-runtime
@@ -305,7 +299,7 @@ overwriting them. If `SPRING_APPLICATION_JSON` already exists, merge the profile
 object into that value; do not define the variable twice. The default ZAP NetworkPolicy
 permits DNS only, so target egress is mandatory. Private targets also require the
 deployment's explicit URL-policy approval. The commands below target chart
-`0.18.0` and image `v0.18.0` after publication; the profile contract was
+`0.19.0` and image `v0.19.0` after publication; the profile contract was
 introduced in `v0.10.0`.
 Before deploying, check [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases)
 and verify that the release workflow has published the image to your registry.
@@ -323,9 +317,9 @@ Render before applying, then wait for the MCP rollout:
 (
 set -euo pipefail
 : "${NAMESPACE:?set NAMESPACE}"
-MCP_ZAP_IMAGE_TAG=v0.18.0
-[[ "$MCP_ZAP_IMAGE_TAG" == "v0.18.0" ]] || {
-  echo "MCP_ZAP_IMAGE_TAG must be the v0.18.0 release image tag" >&2
+MCP_ZAP_IMAGE_TAG=v0.19.0
+[[ "$MCP_ZAP_IMAGE_TAG" == "v0.19.0" ]] || {
+  echo "MCP_ZAP_IMAGE_TAG must be the v0.19.0 release image tag" >&2
   exit 1
 }
 

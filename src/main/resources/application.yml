@@ -3,7 +3,7 @@ spring:
     mcp:
       server:
         name: mcp-zap-server
-        version: ${MCP_SERVER_VERSION:0.18.0}
+        version: ${MCP_SERVER_VERSION:0.19.0}
         instructions: "Use this server to interact with the ZAP API for security testing."
         protocol: streamable
         resource-change-notification: true
@@ -13,14 +13,14 @@ spring:
           keep-alive-interval: 30s
         type: async
   flyway:
-    enabled: ${DB_MIGRATIONS_ENABLED:false}
-    locations: classpath:db/migration
-    url: ${DB_MIGRATIONS_POSTGRES_URL:${ZAP_SCAN_JOBS_STORE_POSTGRES_URL:${ZAP_SCAN_QUEUE_STORE_POSTGRES_URL:}}}
-    user: ${DB_MIGRATIONS_POSTGRES_USERNAME:${ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME:${ZAP_SCAN_QUEUE_STORE_POSTGRES_USERNAME:}}}
-    password: ${DB_MIGRATIONS_POSTGRES_PASSWORD:${ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD:${ZAP_SCAN_QUEUE_STORE_POSTGRES_PASSWORD:}}}
-    validate-on-migrate: ${DB_MIGRATIONS_VALIDATE_ON_MIGRATE:true}
-    baseline-on-migrate: ${DB_MIGRATIONS_BASELINE_ON_MIGRATE:false}
-    baseline-version: ${DB_MIGRATIONS_BASELINE_VERSION:0}
+    enabled: false
+    locations: classpath:db/postgresql
+    url: ${zap.scan.jobs.store.postgres.url}
+    user: ${zap.scan.jobs.store.postgres.username}
+    password: ${zap.scan.jobs.store.postgres.password}
+    validate-on-migrate: true
+    baseline-on-migrate: false
+    baseline-version: 0
     clean-disabled: true
 
 logging:
@@ -47,7 +47,7 @@ mcp:
       authorization:
         mode: ${MCP_SECURITY_AUTHORIZATION_MODE:enforce}
         allowWildcard: ${MCP_SECURITY_AUTHORIZATION_ALLOW_WILDCARD:true}
-      # Explicit placeholder opt-in requires active profiles exclusively among local, dev, and test.
+      # Placeholder keys require explicit opt-in and only local/dev/test deployment profiles.
       allowPlaceholderApiKey: ${MCP_SECURITY_ALLOW_PLACEHOLDER_API_KEY:false}
     
     # Multi-Client API Key Configuration
@@ -55,7 +55,7 @@ mcp:
       apiKeys:
         - clientId: ${MCP_CLIENT_ID:default-client}
           key: ${MCP_API_KEY:}
-          description: ${MCP_CLIENT_DESCRIPTION:Default MCP client}
+          scopes: "${MCP_BOOTSTRAP_CLIENT_SCOPES:*}"
       
       # JWT Token Configuration
       jwt:
@@ -153,7 +153,7 @@ zap:
       blacklist: ${ZAP_URL_BLACKLIST:}
 
     queue:
-      dispatch-interval-ms: ${ZAP_SCAN_QUEUE_DISPATCH_INTERVAL_MS:2000}
+      dispatch-interval-ms: ${ZAP_SCAN_QUEUE_DISPATCH_INTERVAL_MS:5000}
       engine-busy-max-wait-ms: ${ZAP_SCAN_QUEUE_ENGINE_BUSY_MAX_WAIT_MS:180000}
       cancel-max-wait-ms: ${ZAP_SCAN_QUEUE_CANCEL_MAX_WAIT_MS:${ZAP_SCAN_QUEUE_AJAX_CANCEL_MAX_WAIT_MS:${zap.scan.queue.ajax-cancel-max-wait-ms:30000}}}
       claim-lease-ms: ${ZAP_SCAN_QUEUE_CLAIM_LEASE_MS:15000}
@@ -183,8 +183,8 @@ zap:
     jobs:
       launch-safety:
         journal-directory: ${ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY:${user.home}/.mcp-zap/scan-launch-safety}
+        tracking-lost-operator-client-ids: ${ZAP_TRACKING_LOST_OPERATOR_CLIENT_IDS:${MCP_BOOTSTRAP_OPERATOR_CLIENT_ID:}}
       store:
-        backend: ${ZAP_SCAN_JOBS_STORE_BACKEND:${ZAP_SCAN_QUEUE_STORE_BACKEND:in-memory}}
         postgres:
           url: ${ZAP_SCAN_JOBS_STORE_POSTGRES_URL:${ZAP_SCAN_QUEUE_STORE_POSTGRES_URL:}}
           username: ${ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME:${ZAP_SCAN_QUEUE_STORE_POSTGRES_USERNAME:}}
@@ -192,16 +192,11 @@ zap:
           table-name: ${ZAP_SCAN_JOBS_STORE_POSTGRES_TABLE_NAME:scan_jobs}
           fail-fast: ${ZAP_SCAN_JOBS_STORE_POSTGRES_FAIL_FAST:${ZAP_SCAN_QUEUE_STORE_POSTGRES_FAIL_FAST:false}}
     history:
-      backend: ${ZAP_SCAN_HISTORY_BACKEND:${ZAP_SCAN_JOBS_STORE_BACKEND:${ZAP_SCAN_QUEUE_STORE_BACKEND:in-memory}}}
       retention-days: ${ZAP_SCAN_HISTORY_RETENTION_DAYS:180}
       max-list-entries: ${ZAP_SCAN_HISTORY_MAX_LIST_ENTRIES:50}
       max-export-entries: ${ZAP_SCAN_HISTORY_MAX_EXPORT_ENTRIES:500}
       postgres:
-        url: ${ZAP_SCAN_HISTORY_POSTGRES_URL:${ZAP_SCAN_JOBS_STORE_POSTGRES_URL:${ZAP_SCAN_QUEUE_STORE_POSTGRES_URL:}}}
-        username: ${ZAP_SCAN_HISTORY_POSTGRES_USERNAME:${ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME:${ZAP_SCAN_QUEUE_STORE_POSTGRES_USERNAME:}}}
-        password: ${ZAP_SCAN_HISTORY_POSTGRES_PASSWORD:${ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD:${ZAP_SCAN_QUEUE_STORE_POSTGRES_PASSWORD:}}}
         table-name: ${ZAP_SCAN_HISTORY_POSTGRES_TABLE_NAME:scan_history_entries}
-        fail-fast: ${ZAP_SCAN_HISTORY_POSTGRES_FAIL_FAST:${ZAP_SCAN_JOBS_STORE_POSTGRES_FAIL_FAST:${ZAP_SCAN_QUEUE_STORE_POSTGRES_FAIL_FAST:false}}}
   
   report:
     directory: ${ZAP_REPORT_DIRECTORY:/zap/wrk}

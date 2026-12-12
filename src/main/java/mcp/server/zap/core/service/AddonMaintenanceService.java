@@ -15,6 +15,8 @@ import mcp.server.zap.core.gateway.ZapEngineAddonAccess;
 import mcp.server.zap.core.gateway.ZapEngineAddonAccess.Addon;
 import mcp.server.zap.core.gateway.ZapEngineAddonAccess.Inventory;
 import mcp.server.zap.core.gateway.ZapEngineAddonAccess.PassiveRule;
+import mcp.server.zap.core.service.jobstore.ScanJobStore;
+import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import mcp.server.zap.core.service.protection.RequestIdentityHolder;
 import org.springframework.core.env.Environment;
 import org.springframework.security.access.AccessDeniedException;
@@ -32,16 +34,18 @@ public class AddonMaintenanceService {
     private final AddonMaintenanceProperties properties;
     private final ToolAuthorizationProperties authorization;
     private final Environment environment;
+    private final ScanJobStore jobStore;
     private volatile UpdateResult lastUpdate;
 
     public AddonMaintenanceService(ZapEngineAddonAccess engine, EngineMaintenanceGate gate,
                                    AddonMaintenanceProperties properties, ToolAuthorizationProperties authorization,
-                                   Environment environment) {
+                                   Environment environment, ScanJobStore jobStore) {
         this.engine = engine;
         this.gate = gate;
         this.properties = properties;
         this.authorization = authorization;
         this.environment = environment;
+        this.jobStore = jobStore;
     }
 
     public record Inspection(String status, String observedAt, String addonId, String engineVersion,
@@ -155,7 +159,7 @@ public class AddonMaintenanceService {
         }
         if (!properties.isExclusiveEngine() || properties.getControllerReplicas() != 1
                 || !"single-node".equals(normalizedBackend("zap.scan.queue.coordinator.backend", "single-node"))
-                || !"in-memory".equals(normalizedBackend("zap.scan.jobs.store.backend", "in-memory"))) {
+                || !(jobStore instanceof SqliteScanJobStore)) {
             throw new AccessDeniedException("Add-on updates support only an operator-declared exclusive engine with one controller and single-node coordination.");
         }
     }

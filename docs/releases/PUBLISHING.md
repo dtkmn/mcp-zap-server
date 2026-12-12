@@ -41,22 +41,9 @@ RELEASE_COMMIT=REPLACE_WITH_APPROVED_FULL_COMMIT_SHA
 
 ## 1. Create the tag and save a draft
 
-Before tagging a release that contains MCP ZAP Connect, run its version check
-against the preceding published release, for example:
-
-```bash
-python3 scripts/check-plugin-version.py --base-ref v0.17.1
-```
-
-Use the actual preceding release as the baseline, not the candidate's own tag.
-The check requires the client plugin manifests and Desktop package metadata
-to match `build.gradle`. Changes to either shipped package require a new
-release number. The `v0.17.1` baseline used plugin `0.5.0` and Desktop `0.1.0`. CI runs this check, and the Release workflow runs it
-after verifying that the tag matches the source version, before publishing
-images. It does not verify remote publication or perform an installation.
-Record the shared repository/plugin version and supported scanner release in
-the release notes. Keep published releases unchanged; a plugin-only fix needs
-a new repository release, and a server-only release advances the plugin too.
+Choose the shared version once the release contents are agreed. Update the
+scanner, client packages and installation pins together in the release commit.
+Record the shared version and supported scanner release in the release notes.
 
 Set the plugin's scanner checkout and image to the intended release before
 tagging the reviewed commit. Test fresh setup and existing-installation
@@ -66,12 +53,19 @@ Candidate guides can include the new tag with an explicit publication check
 and a link to the previous published release. Recommend the new tag for
 installation once its tag and image are available. Use `main` only for development.
 
-Verify the selected commit and required checks before creating a new tag. Check
-the Git remote points to the intended repository. Do not move or reuse an
-existing published tag.
+Use a checkout of the approved commit with `origin` pointing to the intended
+repository. The command below fetches the release tags and verifies that
+`HEAD` is the approved SHA. The version check reads the files committed at that
+SHA, checks the intended tag against the shared version, and requires a fresh
+tag with a version above the highest stable release tag. After publication,
+the Release workflow checks the tagged source and package contents again
+before publishing images.
 
 ```bash
 [[ "$RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ ]] &&
+test "$(git rev-parse HEAD)" = "$RELEASE_COMMIT" &&
+git fetch origin --tags &&
+python3 scripts/check-plugin-version.py --prepare-tag "$RELEASE_TAG" &&
 git tag "$RELEASE_TAG" "$RELEASE_COMMIT" &&
 git push origin "refs/tags/$RELEASE_TAG"
 ```

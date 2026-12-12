@@ -1,10 +1,9 @@
 package mcp.server.zap.core.service.queue;
 
+import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -15,8 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+@Slf4j
 public class ScanJobClaimManager {
-    private static final Logger log = LoggerFactory.getLogger(ScanJobClaimManager.class);
 
     private final ScanJobStore scanJobStore;
     private final String workerNodeId;

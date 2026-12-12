@@ -1,4 +1,4 @@
-{{- if and .Values.mcp.enabled (eq (include "mcp-zap-server.scanJobStoreBackend" .) "in-memory") (not .Values.mcp.launchSafety.persistence.existingClaim) }}
+{{- if and .Values.mcp.enabled (not (has "postgres" .Values.mcp.profiles)) (not .Values.mcp.launchSafety.persistence.existingClaim) }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

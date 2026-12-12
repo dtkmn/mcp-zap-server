@@ -8,10 +8,10 @@
     "source_release": "https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.4.1%2B1"
   },
   "zap": {
-    "version": "2.17.0",
-    "filename": "ZAP_2.17.0_Crossplatform.zip",
-    "url": "https://github.com/zaproxy/zaproxy/releases/download/v2.17.0/ZAP_2.17.0_Crossplatform.zip",
-    "sha256": "94c8f767b1c2e94f0db66b3ae56514d5e3f5a728ee1b6c798e0c8fe2d61fbff0",
-    "source_release": "https://github.com/zaproxy/zaproxy/releases/tag/v2.17.0"
+    "version": "2.17.1",
+    "filename": "ZAP_2.17.1_Crossplatform.zip",
+    "url": "https://github.com/zaproxy/zaproxy/releases/download/v2.17.1/ZAP_2.17.1_Crossplatform.zip",
+    "sha256": "128968bed4afebc7bc4d6170d34d31927f69e2b52913b164450c8567eef7100e",
+    "source_release": "https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1"
   }
 }

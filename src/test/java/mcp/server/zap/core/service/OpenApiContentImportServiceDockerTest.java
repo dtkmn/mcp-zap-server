@@ -97,12 +97,7 @@ class OpenApiContentImportServiceDockerTest {
             .withEnv("HOME", CONTAINER_ROOT + "/zap-home")
             .withEnv("JAVA_TOOL_OPTIONS", "-Duser.home=" + CONTAINER_ROOT + "/zap-home")
             .withExposedPorts(8090)
-            .withCommand("zap.sh", "-daemon", "-host", "0.0.0.0", "-port", "8090",
-                    "-dir", CONTAINER_ROOT + "/zap-home",
-                    "-config", "api.disablekey=true",
-                    "-config", "api.addrs.addr.name=.*",
-                    "-config", "api.addrs.addr.regex=true",
-                    "-addoninstall", "openapi")
+            .withCommand(ZapDockerTestSupport.zapCommand("-dir", CONTAINER_ROOT + "/zap-home"))
             .waitingFor(ZapDockerTestSupport.waitForZapPort());
 
     private static final AtomicInteger FILE_IMPORT_CALLS = new AtomicInteger();

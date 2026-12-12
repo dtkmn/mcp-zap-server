@@ -277,16 +277,18 @@ restrict files containing secrets to the current user, and validate the complete
 JSON before replacement. Preserve unrelated servers, headers and credentials;
 remove conflicting Authorization credentials only from this scanner entry.
 
-Start a new local Claude Code session, inspect `/mcp`, and verify through the
-scanner alias just configured:
+Use this prompt in the current Claude Code conversation.
 
 ```text
-Call zap_passive_scan_status through mcp-zap-server only. Do not run a scan.
+Call zap_passive_scan_status through the scanner alias we just configured.
+If the tool is missing, ask me to type /reload-plugins in this same chat
+and wait for me to say “continue”. Then retry the status check. Do not run a scan.
 ```
 
 Expected result: passive completion, remaining records and active tasks without
 an authentication error. Make the status request through Claude Code's own MCP
-connection. Request a scan separately after establishing the connection.
+connection. If the tool is still missing after the reload, inspect the selected
+server in `/mcp`. Treat the connection as verified only after the call succeeds.
 
 ## First Scan And Expected Result
 

@@ -3,102 +3,87 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-import tempfile
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
+COMPOSE = ROOT / "docker-compose.yml"
 DOCKER = shutil.which("docker")
+
+
+def render_config(compose_file=COMPOSE, **settings):
+    env = {
+        key: value for key, value in os.environ.items()
+        if not key.startswith(("MCP_", "ZAP_", "JWT_", "LOCAL_ZAP_"))
+    }
+    command = [
+        DOCKER, "compose", "--env-file", compose_file.with_name(".env.example"),
+        "-f", compose_file, "config", "--format", "json",
+    ]
+    return json.loads(subprocess.check_output(command, cwd=ROOT, env={**env, **settings}, timeout=30))
 
 
 @unittest.skipUnless(DOCKER, "Docker Compose is required for configuration rendering")
 class ComposeAutomationConfigurationTest(unittest.TestCase):
-    def render_environment(self, extra_settings="", compose_path=None, example_path=None):
-        # Render only; these tests never start containers or need a Docker daemon.
-        environment = {
-            name: value
-            for name, value in os.environ.items()
-            if not name.startswith(("MCP_", "ZAP_", "JWT_", "LOCAL_ZAP_"))
+    def assert_mcp_settings(self, expected, compose_file=COMPOSE, **settings):
+        env = render_config(compose_file, **settings)["services"]["mcp-server"]["environment"]
+        for key, value in expected.items():
+            self.assertEqual(env.get(key), value, key)
+
+    def test_zap_api_is_internal_to_the_mcp_control_network(self):
+        config = render_config()
+        services = config["services"]
+        zap = services["zap"]
+        self.assertFalse(zap.get("ports"))
+        command = zap["command"]
+        listener = command[command.index("-host") + 1]
+        self.assertEqual(services["mcp-server"]["environment"]["ZAP_API_URL"], listener)
+        self.assertIn(listener, zap["networks"]["zap-control"]["aliases"])
+        control_members = {
+            name for name, service in services.items()
+            if "zap-control" in service.get("networks", {})
         }
-        with tempfile.TemporaryDirectory() as temporary_directory:
-            dotenv = Path(temporary_directory) / "compose.env"
-            dotenv.write_text(
-                (example_path or ROOT / ".env.example").read_text() + "\n" + extra_settings,
-                encoding="utf-8",
-            )
-            result = subprocess.run(
-                [
-                    DOCKER,
-                    "compose",
-                    "--env-file",
-                    str(dotenv),
-                    "-f",
-                    str(compose_path or ROOT / "docker-compose.yml"),
-                    "config",
-                    "--format",
-                    "json",
-                ],
-                cwd=ROOT,
-                env=environment,
-                text=True,
-                capture_output=True,
-                timeout=30,
-            )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return json.loads(result.stdout)["services"]["mcp-server"]["environment"]
+        self.assertEqual(control_members, {"mcp-server", "zap"})
+        control = config["networks"]["zap-control"]
+        self.assertTrue(control["internal"])
+        self.assertFalse(control.get("enable_ipv6", False))
+        self.assertEqual(control["driver_opts"]["com.docker.network.bridge.inhibit_ipv4"], "true")
+        zap_networks = set(zap["networks"])
+        for target in ("juice-shop", "petstore"):
+            self.assertTrue(zap_networks.intersection(services[target].get("networks", {})), target)
 
     def test_client_and_report_root_drive_both_automation_paths(self):
-        for settings, root, client in (
-            ("", "/zap/wrk", "default-client"),
-            (
-                "MCP_CLIENT_ID=build-client\nZAP_REPORT_DIRECTORY=/zap/wrk/reports\n",
-                "/zap/wrk/reports",
-                "build-client",
-            ),
-        ):
-            with self.subTest(client=client, root=root):
-                environment = self.render_environment(settings)
+        for settings in ({}, {"MCP_CLIENT_ID": "build-client", "ZAP_REPORT_DIRECTORY": "/zap/wrk/reports"}):
+            with self.subTest(settings=settings):
+                root = settings.get("ZAP_REPORT_DIRECTORY", "/zap/wrk")
+                client = settings.get("MCP_CLIENT_ID", "default-client")
                 automation = f"{root}/workspaces/{client}/automation"
-                self.assertEqual(environment["ZAP_REPORT_DIRECTORY"], root)
-                self.assertEqual(environment["ZAP_AUTOMATION_LOCAL_DIRECTORY"], automation)
-                self.assertEqual(environment["ZAP_AUTOMATION_ZAP_DIRECTORY"], automation)
+                expected = {
+                    "ZAP_REPORT_DIRECTORY": root,
+                    "ZAP_AUTOMATION_LOCAL_DIRECTORY": automation,
+                    "ZAP_AUTOMATION_ZAP_DIRECTORY": automation,
+                }
+                self.assert_mcp_settings(expected, **settings)
 
     def test_explicit_directory_settings_reach_the_container(self):
-        environment = self.render_environment(
-            "ZAP_AUTOMATION_LOCAL_DIRECTORY=/zap/wrk/workspaces/default-client/local-plans\n"
-            "ZAP_AUTOMATION_ZAP_DIRECTORY=/zap/wrk/workspaces/default-client/zap-plans\n"
-        )
-        self.assertEqual(
-            environment["ZAP_AUTOMATION_LOCAL_DIRECTORY"],
-            "/zap/wrk/workspaces/default-client/local-plans",
-        )
-        self.assertEqual(
-            environment["ZAP_AUTOMATION_ZAP_DIRECTORY"],
-            "/zap/wrk/workspaces/default-client/zap-plans",
-        )
+        settings = {
+            "ZAP_AUTOMATION_LOCAL_DIRECTORY": "/zap/wrk/workspaces/default-client/local-plans",
+            "ZAP_AUTOMATION_ZAP_DIRECTORY": "/zap/wrk/workspaces/default-client/zap-plans",
+        }
+        self.assert_mcp_settings(settings, **settings)
 
     def test_root_and_ec2_compose_forward_independent_crawl_limits(self):
-        configurations = (
-            (ROOT / "docker-compose.yml", ROOT / ".env.example", ""),
-            (
-                ROOT / "examples/aws-ec2/compose.yaml",
-                ROOT / "examples/aws-ec2/.env.example",
-                "MCP_API_KEY=ci-only-mcp-key\nZAP_API_KEY=ci-only-zap-key\n"
-                "MCP_ZAP_IMAGE=example.invalid/mcp-zap-server@sha256:" + "0" * 64 + "\n",
-            ),
-        )
-        for compose_path, example_path, credentials in configurations:
-            for settings, depth, children in (
-                ("ZAP_SPIDER_MAX_DEPTH=1\nZAP_SPIDER_MAX_CHILDREN=8\n", "1", "8"),
-                ("ZAP_SPIDER_MAX_DEPTH=0\nZAP_SPIDER_MAX_CHILDREN=4\n", "0", "4"),
-                ("ZAP_SPIDER_MAX_DEPTH=2\nZAP_SPIDER_MAX_CHILDREN=0\n", "2", "0"),
-            ):
-                with self.subTest(compose=compose_path.name, depth=depth, children=children):
-                    environment = self.render_environment(
-                        credentials + settings, compose_path, example_path
-                    )
-                    self.assertEqual(environment["ZAP_SPIDER_MAX_DEPTH"], depth)
-                    self.assertEqual(environment["ZAP_SPIDER_MAX_CHILDREN"], children)
+        ec2 = ROOT / "examples/aws-ec2/compose.yaml"
+        ec2_settings = {
+            "MCP_API_KEY": "ci-only-mcp-key",
+            "ZAP_API_KEY": "ci-only-zap-key",
+            "MCP_ZAP_IMAGE": "example.invalid/mcp-zap-server@sha256:" + "0" * 64,
+        }
+        for compose_file, settings in ((COMPOSE, {}), (ec2, ec2_settings)):
+            for depth, children in (("1", "8"), ("0", "4"), ("2", "0")):
+                with self.subTest(compose=compose_file.name, depth=depth, children=children):
+                    limits = {"ZAP_SPIDER_MAX_DEPTH": depth, "ZAP_SPIDER_MAX_CHILDREN": children}
+                    self.assert_mcp_settings(limits, compose_file, **settings, **limits)
 
 
 if __name__ == "__main__":

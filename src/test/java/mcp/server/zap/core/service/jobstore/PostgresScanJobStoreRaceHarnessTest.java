@@ -1,13 +1,14 @@
 package mcp.server.zap.core.service.jobstore;
 
 import tools.jackson.databind.ObjectMapper;
-import mcp.server.zap.core.configuration.ScanHistoryLedgerProperties;
 import mcp.server.zap.core.configuration.ScanJobStoreProperties;
 import mcp.server.zap.core.configuration.TokenRevocationStoreProperties;
+import mcp.server.zap.core.gateway.TargetDescriptor;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.queue.ScanJobClaimToken;
+import mcp.server.zap.core.service.queue.ScanJobLaunchSafety;
 import mcp.server.zap.core.service.postgres.PostgresSchemaReadinessValidator;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
@@ -15,7 +16,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.BeanCreationException;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -25,10 +32,12 @@ import java.sql.DriverManager;
 import java.sql.Statement;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.CountDownLatch;
@@ -41,6 +50,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -68,7 +78,7 @@ class PostgresScanJobStoreRaceHarnessTest {
     static void migrateSchema() {
         Flyway.configure()
                 .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
-                .locations("classpath:db/migration")
+                .locations("classpath:db/postgresql")
                 .load()
                 .migrate();
     }
@@ -79,25 +89,305 @@ class PostgresScanJobStoreRaceHarnessTest {
     }
 
     @Test
+    void generatedCountPreservesStoreFailureAndPostgresSqlState() {
+        var properties = storeProperties(false);
+        properties.setTableName("missing_scan_jobs");
+        var store = new PostgresScanJobStore(properties, new ObjectMapper());
+
+        var failure = assertThrows(IllegalStateException.class, () -> store.countByStatus(ScanJobStatus.RUNNING));
+
+        assertEquals("Cannot count Postgres scan jobs", failure.getMessage());
+        assertEquals("42P01", assertInstanceOf(SQLException.class, failure.getCause()).getSQLState());
+    }
+
+    @Test
+    void insertsUpdatesAndRejectsHistoryWritesInConfiguredTableWithFailFastOff() throws Exception {
+        try (var db = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+             var sql = db.createStatement()) {
+            sql.execute("CREATE TABLE tenant_history (LIKE scan_history_entries INCLUDING ALL)");
+            try {
+                sql.execute("""
+                        CREATE FUNCTION pg_temp.ignore_report() RETURNS trigger LANGUAGE plpgsql AS
+                        $$ BEGIN RETURN NULL; END $$
+                        """);
+                sql.execute("""
+                        CREATE TRIGGER ignore_new_report BEFORE INSERT ON tenant_history FOR EACH ROW
+                        WHEN (NEW.ledger_id = 'report:8' AND NEW.status = 'ignored') EXECUTE FUNCTION pg_temp.ignore_report()
+                        """);
+                sql.execute("""
+                        CREATE TRIGGER ignore_revised_report BEFORE UPDATE ON tenant_history FOR EACH ROW
+                        WHEN (NEW.ledger_id = 'report:7' AND NEW.status = 'ignored') EXECUTE FUNCTION pg_temp.ignore_report()
+                        """);
+                var jobs = new PostgresScanJobStore(storeProperties(false), new ObjectMapper(), "tenant_history");
+                var emptyTargetOnRead = new TargetDescriptor(TargetDescriptor.Kind.WEB, null, null);
+                ScanJobMappingCompatibility.checkHistoryWrites(jobs.historyStore(),
+                        Instant.parse("2026-01-02T03:04:05.123456Z"), emptyTargetOnRead,
+                        failure -> assertEquals("23502", failure.getSQLState()));
+            } finally {
+                sql.execute("DROP TABLE tenant_history");
+            }
+        }
+    }
+
+    @Test
+    void loadsHistoryEntryByIdFromConfiguredTable() throws Exception {
+        try (var db = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+             var sql = db.createStatement()) {
+            sql.execute("CREATE TABLE lookup_history (LIKE scan_history_entries INCLUDING ALL)");
+            try {
+                var store = new PostgresScanJobStore(storeProperties(true), new ObjectMapper(), " Lookup_History ");
+                ScanJobMappingCompatibility.checkHistoryLookup(store.historyStore(), sql, "lookup_history",
+                        Instant.parse("2026-01-02T03:04:05.123456Z"), TargetDescriptor.Kind.WEB);
+            } finally {
+                sql.execute("DROP TABLE lookup_history");
+            }
+        }
+    }
+
+    @Test
+    void reportHistoryPreservesMicrosecondRetentionBoundariesInConfiguredTable() throws Exception {
+        try (var db = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+             var sql = db.createStatement()) {
+            sql.execute("CREATE TABLE retention_history (LIKE scan_history_entries INCLUDING ALL)");
+            try {
+                var store = new PostgresScanJobStore(storeProperties(true), new ObjectMapper(), "retention_history");
+                ScanJobMappingCompatibility.checkHistoryRetention(store.historyStore(), ChronoUnit.MICROS);
+            } finally {
+                sql.execute("DROP TABLE retention_history");
+            }
+        }
+    }
+
+    @Test
+    void listsHistoryWithLiteralFiltersOrderingAndLimit() {
+        ScanJobMappingCompatibility.checkHistoryList(newStore().historyStore());
+    }
+
+    @Test
+    void directlyMapsLegacyRowsInTheConfiguredPostgresTable() throws Exception {
+        try (var connection = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+             var statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE tenant_jobs (LIKE scan_jobs INCLUDING ALL)");
+            try {
+                var properties = storeProperties(true);
+                properties.setTableName("Tenant_Jobs");
+                var store = new PostgresScanJobStore(properties, new ObjectMapper());
+                ScanJobMappingCompatibility.checkLegacyRow(store, connection, "tenant_jobs", "2026-01-02T03:04:05.123456Z");
+                assertTrue(newStore().list().isEmpty());
+            } finally {
+                statement.execute("DROP TABLE tenant_jobs");
+            }
+        }
+    }
+
+    @Test
+    void mixedWriterRowsRemainOrderedAndHoldUpdatesPreserveAnAddedColumnAcrossConnections() throws Exception {
+        try (var db = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+             var sql = db.createStatement()) {
+            sql.execute("CREATE TABLE evolution_jobs (LIKE scan_jobs INCLUDING ALL)");
+            try {
+                var properties = storeProperties(true);
+                properties.setTableName("evolution_jobs");
+                ScanJobMappingCompatibility.seedOlderWriterAndFutureColumn(db, "evolution_jobs");
+                ScanJobMappingCompatibility.saveAroundLegacyTimestamp(
+                        new PostgresScanJobStore(properties, new ObjectMapper()), db, "evolution_jobs");
+                ScanJobMappingCompatibility.checkReopenedHoldAndFutureColumn(
+                        new PostgresScanJobStore(properties, new ObjectMapper()), db, "evolution_jobs");
+            } finally {
+                sql.execute("DROP TABLE evolution_jobs");
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"40001, 2", "22000, 1"})
+    void failedSecondWriteRollsBackTheFirstAndRetriesOnlyRetryableSqlStates(String sqlState, int expectedAttempts)
+            throws Exception {
+        var store = newStore();
+        store.upsertAll(List.of(queuedJob("first", "urn:test:first"), queuedJob("second", "urn:test:second")));
+        try (var db = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+             var sql = db.createStatement()) {
+            sql.execute("""
+                    CREATE FUNCTION fail_second_write() RETURNS trigger LANGUAGE plpgsql AS $$
+                    BEGIN
+                        IF (SELECT last_error FROM scan_jobs WHERE job_id = 'first') IS DISTINCT FROM NEW.last_error THEN
+                            RAISE EXCEPTION 'First write was not visible to the second';
+                        END IF;
+                        RAISE EXCEPTION USING ERRCODE = TG_ARGV[0], MESSAGE = 'Synthetic write failure';
+                    END;
+                    $$
+                    """);
+            try {
+                sql.execute("""
+                        CREATE TRIGGER fail_second_write AFTER UPDATE ON scan_jobs FOR EACH ROW
+                        WHEN (NEW.job_id = 'second' AND NEW.last_error = 'attempt 1')
+                        EXECUTE FUNCTION fail_second_write('%s')
+                        """.formatted(sqlState));
+                var attempts = new AtomicInteger();
+                Supplier<List<ScanJob>> update = () -> store.updateUnfinished(jobs -> {
+                    int attempt = attempts.incrementAndGet();
+                    assertEquals(List.of("first", "second"), jobs.stream().map(ScanJob::getId).toList());
+                    for (ScanJob job : jobs) {
+                        assertNull(job.getLastError(), "Retry must start from rolled-back rows");
+                        job.recordTransientError("attempt " + attempt);
+                    }
+                    return jobs;
+                });
+                if (expectedAttempts == 2) {
+                    assertEquals(List.of("attempt 2", "attempt 2"), update.get().stream().map(ScanJob::getLastError).toList());
+                } else {
+                    var failure = assertThrows(IllegalStateException.class, update::get);
+                    var cause = assertInstanceOf(SQLException.class, NestedExceptionUtils.getMostSpecificCause(failure));
+                    assertEquals(sqlState, cause.getSQLState());
+                }
+                assertEquals(expectedAttempts, attempts.get());
+                String expectedError = expectedAttempts == 2 ? "attempt 2" : null;
+                for (String id : List.of("first", "second")) {
+                    assertEquals(expectedError, newStore().loadStrict(id).orElseThrow().getLastError());
+                }
+            } finally {
+                sql.execute("DROP TRIGGER IF EXISTS fail_second_write ON scan_jobs");
+                sql.execute("DROP FUNCTION fail_second_write()");
+            }
+        }
+    }
+
+    @Test
+    void retryableSqlStateAfterCommitDoesNotReplayACommittedMutation() {
+        var store = newStore();
+        store.upsertAll(List.of(queuedJob("committed-once", "urn:test:commit")));
+        var calls = new AtomicInteger();
+        var failure = assertThrows(IllegalStateException.class, () -> store.updateUnfinished(jobs -> {
+            jobs.getFirst().recordTransientError("committed attempt " + calls.incrementAndGet());
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    throw new IllegalStateException(new SQLException("Synthetic post-commit failure", "40001"));
+                }
+            });
+            return jobs;
+        }));
+        var cause = assertInstanceOf(SQLException.class, NestedExceptionUtils.getMostSpecificCause(failure));
+        assertEquals("40001", cause.getSQLState());
+        assertEquals(1, calls.get());
+        assertEquals("committed attempt 1", newStore().loadStrict("committed-once").orElseThrow().getLastError());
+    }
+
+    @Test
+    void unfinishedTransactionsAndCleanupLookupLeaveTerminalHistoryAlone() throws Exception {
+        var store = newStore();
+        var archived = queuedJob("archive", "https://example.invalid/old");
+        archived.markSucceeded(100);
+        var held = queuedJob("held", "https://example.invalid/held");
+        held.markRunning("7");
+        held.markTrackingLost();
+        var linked = new ScanJob("linked", ScanJobType.ACTIVE_SCAN,
+                Map.of(ScanJob.CLEANUP_OF_JOB_ID, "archive"), BASE_TIME, 1);
+        var unrelated = new ScanJob("other", ScanJobType.ACTIVE_SCAN,
+                Map.of(ScanJob.CLEANUP_OF_JOB_ID, "other-source"), BASE_TIME, 1);
+        var closed = new ScanJob("closed", ScanJobType.ACTIVE_SCAN,
+                Map.of(ScanJob.CLEANUP_OF_JOB_ID, "archive"), BASE_TIME, 1);
+        closed.markCancelled();
+        store.upsertAll(List.of(archived, held, linked, unrelated, closed));
+
+        try (var connection = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+             var sql = connection.createStatement()) {
+            sql.executeUpdate("""
+                    INSERT INTO scan_jobs (job_id, job_type, parameters_json, status, attempt_count, max_attempts,
+                                           created_at, completed_at, last_known_progress, updated_at)
+                    SELECT 'archived-' || n, job_type, parameters_json, status, attempt_count, max_attempts,
+                           created_at, completed_at, last_known_progress, updated_at
+                    FROM scan_jobs CROSS JOIN generate_series(1, 9999) AS n WHERE job_id = 'archive'
+                    """);
+            sql.executeUpdate("UPDATE scan_jobs SET job_type = 'UNKNOWN_TO_THIS_VERSION' WHERE job_id = 'closed'");
+        }
+        assertEquals(List.of("linked"), store.listUnresolvedCleanupJobs("archive").stream().map(ScanJob::getId).toList());
+        var unfinished = store.updateUnfinished(jobs -> {
+            assertEquals(Set.of("held", "linked", "other"), ids(jobs));
+            jobs.stream().filter(job -> job.getId().equals("linked")).findFirst().orElseThrow().markCancelled();
+            return jobs;
+        });
+        assertEquals(Set.of("held", "other"), ids(unfinished));
+        assertEquals(Set.of("held", "other"), ids(store.listUnfinished()));
+        assertTrue(store.listUnresolvedCleanupJobs("archive").isEmpty());
+        assertEquals(ScanJobStatus.CANCELLED, store.load("linked").orElseThrow().getStatus());
+        assertEquals(ScanJobStatus.SUCCEEDED, store.load("archive").orElseThrow().getStatus());
+        assertEquals(10_000L, store.countByStatus(ScanJobStatus.SUCCEEDED));
+    }
+
+    @Test
+    void strictReadDistinguishesMissingJobsFromUnreadableStoredRowsEvenInFailSoftMode() throws Exception {
+        var store = newStore(false);
+        store.upsertAll(List.of(queuedJob("future-job", "https://example.invalid")));
+        try (var connection = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+             var sql = connection.createStatement()) {
+            sql.executeUpdate("UPDATE scan_jobs SET status = 'FUTURE_HOLD' WHERE job_id = 'future-job'");
+        }
+
+        assertTrue(store.loadStrict("missing-job").isEmpty());
+        assertThrows(IllegalStateException.class, () -> store.loadStrict("future-job"));
+        assertTrue(store.load("future-job").isEmpty());
+        try (var safety = new ScanJobLaunchSafety(store)) {
+            assertThrows(IllegalStateException.class, safety::recover);
+        }
+    }
+
+    private static Set<String> ids(List<ScanJob> jobs) {
+        return jobs.stream().map(ScanJob::getId).collect(Collectors.toSet());
+    }
+
+    @Test
+    void startupRequiresArtifactLocationInConfiguredHistoryTable() throws Exception {
+        var jobs = new ScanJobStoreProperties();
+        jobs.getPostgres().setUrl(POSTGRES.getJdbcUrl());
+        jobs.getPostgres().setUsername(POSTGRES.getUsername());
+        jobs.getPostgres().setPassword(POSTGRES.getPassword());
+        try (var db = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+             var sql = db.createStatement()) {
+            sql.execute("CREATE TABLE readiness_history (LIKE scan_history_entries INCLUDING ALL)");
+            try {
+                startReadinessContext(jobs);
+                sql.execute("ALTER TABLE readiness_history DROP COLUMN artifact_location");
+                var failure = assertThrows(BeanCreationException.class, () -> startReadinessContext(jobs));
+                assertTrue(assertInstanceOf(IllegalStateException.class, failure.getCause()).getMessage()
+                        .contains("readiness_history"));
+                var cause = assertInstanceOf(SQLException.class, NestedExceptionUtils.getMostSpecificCause(failure));
+                assertEquals("42703", cause.getSQLState());
+                assertTrue(cause.getMessage().contains("artifact_location"));
+            } finally {
+                sql.execute("DROP TABLE readiness_history");
+            }
+        }
+    }
+
+    private void startReadinessContext(ScanJobStoreProperties jobs) {
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(ScanJobStore.class,
+                    () -> new PostgresScanJobStore(jobs.getPostgres(), new ObjectMapper(), "readiness_history"));
+            context.registerBean(ScanJobStoreProperties.class, () -> jobs);
+            context.register(TokenRevocationStoreProperties.class, PostgresSchemaReadinessValidator.class);
+            context.refresh();
+        }
+    }
+
+    @Test
     void readinessRequiresCancellationRetryMigration() throws Exception {
         String schema = "before_cancellation_retry";
         String url = POSTGRES.getJdbcUrl() + (POSTGRES.getJdbcUrl().contains("?") ? "&" : "?")
                 + "currentSchema=" + schema;
         var migration = Flyway.configure()
                 .dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword())
-                .locations("classpath:db/migration")
+                .locations("classpath:db/postgresql")
                 .schemas(schema)
                 .defaultSchema(schema);
         try {
             migration.target("7").load().migrate();
             ScanJobStoreProperties properties = new ScanJobStoreProperties();
-            properties.setBackend("postgres");
             properties.getPostgres().setUrl(url);
             properties.getPostgres().setUsername(POSTGRES.getUsername());
             properties.getPostgres().setPassword(POSTGRES.getPassword());
-            PostgresSchemaReadinessValidator validator = new PostgresSchemaReadinessValidator(
-                    properties, new ScanHistoryLedgerProperties(), new TokenRevocationStoreProperties()
-            );
+            var store = new PostgresScanJobStore(properties.getPostgres(), new ObjectMapper());
+            var validator = new PostgresSchemaReadinessValidator(store, properties, new TokenRevocationStoreProperties());
 
             IllegalStateException error = assertThrows(IllegalStateException.class, validator::afterPropertiesSet);
             assertTrue(error.getMessage().contains("Apply Flyway migrations"));
@@ -333,20 +623,53 @@ class PostgresScanJobStoreRaceHarnessTest {
                     () -> newStore().claimQueuedJobs("node-a-" + currentRound, claimAt, claimAt.plusSeconds(30), 1, 1),
                     () -> newStore().claimQueuedJobs("node-b-" + currentRound, claimAt, claimAt.plusSeconds(30), 1, 1)
             );
-            List<ScanJob> persistedJobs = List.of(
-                    newStore().load(firstJobId).orElseThrow(),
-                    newStore().load(secondJobId).orElseThrow()
-            );
+            List<ScanJob> persistedJobs = newStore().list();
+            assertEquals(Set.of(firstJobId, secondJobId),
+                    persistedJobs.stream().map(ScanJob::getId).collect(Collectors.toSet()));
             List<ScanJob> liveClaims = persistedJobs.stream()
                     .filter(job -> job.hasLiveClaim(claimAt.plusSeconds(1)))
                     .toList();
 
             assertEquals(1, claimedJobs.size(), "round " + currentRound + " should return one claimed job");
             assertEquals(1, liveClaims.size(), "round " + currentRound + " should persist one live active claim");
+            assertEquals(ScanJobType.ACTIVE_SCAN, liveClaims.getFirst().getType());
+            assertEquals(ScanJobStatus.QUEUED, liveClaims.getFirst().getStatus());
             assertEquals(claimedJobs.getFirst().getId(), liveClaims.getFirst().getId());
             assertNotNull(liveClaims.getFirst().getClaimFenceId());
             assertEquals(ScanJobClaimToken.from(claimedJobs.getFirst()), ScanJobClaimToken.from(liveClaims.getFirst()));
         }
+    }
+
+    @Test
+    void lateProgressForNativeSevenCannotOverwriteAHoldAfterAnotherWorkerClaimsIt() throws Exception {
+        PostgresScanJobStore originalStore = newStore();
+        ScanJob job = queuedJob("job-7", "https://example.invalid");
+        job.markRunning("7");
+        job.updateProgress(41);
+        job.claim("former-owner", BASE_TIME, BASE_TIME.plusSeconds(5));
+        originalStore.upsertAll(List.of(job));
+        ScanJobClaimToken expired = ScanJobClaimToken.from(job);
+        Instant now = BASE_TIME.plusSeconds(10);
+        List<ScanJob> claimed = runConcurrentClaims(
+                () -> newStore().claimRunningJobs("candidate-a", now, now.plusSeconds(30)),
+                () -> newStore().claimRunningJobs("candidate-b", now, now.plusSeconds(30)));
+        assertEquals(1, claimed.size());
+        assertEquals("7", claimed.getFirst().getZapScanId());
+        ScanJobClaimToken current = ScanJobClaimToken.from(claimed.getFirst());
+        assertNotEquals(expired, current);
+        assertTrue(newStore().updateClaimedJob("job-7", current, now.plusSeconds(1), active -> {
+            active.markTrackingLost();
+            return active;
+        }).isPresent());
+        assertTrue(originalStore.updateClaimedJob("job-7", expired, now.plusSeconds(2), stale -> {
+            stale.updateProgress(99);
+            return stale;
+        }).isEmpty());
+        ScanJob held = newStore().loadStrict("job-7").orElseThrow();
+        assertEquals(ScanJobStatus.TRACKING_LOST, held.getStatus());
+        assertEquals("7", held.getZapScanId());
+        assertEquals(41, held.getLastKnownProgress());
+        assertNull(held.getClaimOwnerId());
     }
 
     @Test
@@ -428,12 +751,20 @@ class PostgresScanJobStoreRaceHarnessTest {
     }
 
     private PostgresScanJobStore newStore() {
+        return newStore(true);
+    }
+
+    private PostgresScanJobStore newStore(boolean failFast) {
+        return new PostgresScanJobStore(storeProperties(failFast), new ObjectMapper());
+    }
+
+    private ScanJobStoreProperties.Postgres storeProperties(boolean failFast) {
         ScanJobStoreProperties.Postgres properties = new ScanJobStoreProperties.Postgres();
         properties.setUrl(POSTGRES.getJdbcUrl());
         properties.setUsername(POSTGRES.getUsername());
         properties.setPassword(POSTGRES.getPassword());
-        properties.setFailFast(true);
-        return new PostgresScanJobStore(properties, new ObjectMapper());
+        properties.setFailFast(failFast);
+        return properties;
     }
 
     @Test

@@ -2,6 +2,7 @@ package mcp.server.zap.core.service;
 
 import mcp.server.zap.core.exception.ZapApiException;
 import mcp.server.zap.core.gateway.EngineReportAccess;
+import mcp.server.zap.core.history.ScanHistoryLedgerService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -29,7 +30,7 @@ class ReportChunkServiceTest {
     void setup() throws Exception {
         workspace = root.resolve("workspaces/default-workspace");
         Files.createDirectories(workspace);
-        service = new ReportService(mock(EngineReportAccess.class));
+        service = new ReportService(mock(EngineReportAccess.class), mock(ScanHistoryLedgerService.class));
         ReflectionTestUtils.setField(service, "reportDirectory", root.toString());
     }
 

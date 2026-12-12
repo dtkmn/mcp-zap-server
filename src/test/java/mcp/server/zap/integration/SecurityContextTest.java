@@ -1,10 +1,10 @@
 package mcp.server.zap.integration;
 
+import mcp.server.zap.core.model.TokenResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 import java.util.Map;
@@ -29,20 +29,16 @@ class SecurityContextTest {
         return WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
     }
 
-    private record TokenPair(String accessToken, String refreshToken) {}
-
-    private TokenPair issueTokens() {
-        EntityExchangeResult<Map> result = webTestClient().post()
+    private String issueAccessToken() {
+        TokenResponse tokens = webTestClient().post()
                 .uri("/auth/token")
                 .header("X-API-Key", "test-api-key")
                 .exchange()
                 .expectStatus().isOk()
-                .expectBody(Map.class)
-                .returnResult();
-
-        Map<?, ?> body = result.getResponseBody();
-        assertThat(body).isNotNull();
-        return new TokenPair((String) body.get("accessToken"), (String) body.get("refreshToken"));
+                .expectBody(TokenResponse.class)
+                .returnResult().getResponseBody();
+        assertThat(tokens).isNotNull();
+        return tokens.getAccessToken();
     }
 
     @Test
@@ -68,11 +64,11 @@ class SecurityContextTest {
 
     @Test
     void jwtAuthenticationPopulatesSecurityContextAndAllowsProtectedRequest() {
-        TokenPair tokens = issueTokens();
+        String accessToken = issueAccessToken();
 
         webTestClient().get()
                 .uri("/auth/validate")
-                .header("Authorization", "Bearer " + tokens.accessToken())
+                .header("Authorization", "Bearer " + accessToken)
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -82,17 +78,17 @@ class SecurityContextTest {
 
     @Test
     void revokedAccessTokenIsRejectedBeforeControllerExecution() {
-        TokenPair tokens = issueTokens();
+        String accessToken = issueAccessToken();
 
         webTestClient().post()
                 .uri("/auth/revoke")
-                .bodyValue(Map.of("token", tokens.accessToken()))
+                .bodyValue(Map.of("token", accessToken))
                 .exchange()
                 .expectStatus().isOk();
 
         webTestClient().get()
                 .uri("/auth/validate")
-                .header("Authorization", "Bearer " + tokens.accessToken())
+                .header("Authorization", "Bearer " + accessToken)
                 .exchange()
                 .expectStatus().isUnauthorized();
     }

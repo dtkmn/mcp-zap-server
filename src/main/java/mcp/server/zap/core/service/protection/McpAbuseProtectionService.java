@@ -13,8 +13,7 @@ import mcp.gateway.core.protection.McpQuotaLimit;
 import mcp.gateway.core.rate.TokenBucketRateLimiter;
 import mcp.server.zap.core.configuration.AbuseProtectionProperties;
 import mcp.server.zap.core.model.ScanJob;
-import mcp.server.zap.core.model.ScanJobStatus;
-import mcp.server.zap.core.service.ScanJobQueueService;
+import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.authz.ToolScopeRegistry;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.core.Authentication;
@@ -28,20 +27,20 @@ public class McpAbuseProtectionService {
     private final AbuseProtectionProperties properties;
     private final ClientRateLimiter clientRateLimiter;
     private final ClientWorkspaceResolver clientWorkspaceResolver;
-    private final ObjectProvider<ScanJobQueueService> scanJobQueueServiceProvider;
+    private final ObjectProvider<ScanJobStore> scanJobStoreProvider;
     private final ToolScopeRegistry toolScopeRegistry;
     private final ProtectionMetrics metrics;
 
     public McpAbuseProtectionService(AbuseProtectionProperties properties,
                                      ClientRateLimiter clientRateLimiter,
                                      ClientWorkspaceResolver clientWorkspaceResolver,
-                                     ObjectProvider<ScanJobQueueService> scanJobQueueServiceProvider,
+                                     ObjectProvider<ScanJobStore> scanJobStoreProvider,
                                      ToolScopeRegistry toolScopeRegistry,
                                      ObjectProvider<MeterRegistry> meterRegistryProvider) {
         this.properties = properties;
         this.clientRateLimiter = clientRateLimiter;
         this.clientWorkspaceResolver = clientWorkspaceResolver;
-        this.scanJobQueueServiceProvider = scanJobQueueServiceProvider;
+        this.scanJobStoreProvider = scanJobStoreProvider;
         this.toolScopeRegistry = toolScopeRegistry;
         this.metrics = ProtectionMetrics.create(meterRegistryProvider.getIfAvailable());
     }
@@ -87,11 +86,10 @@ public class McpAbuseProtectionService {
             return McpAbuseProtectionDecision.allow(protectionContext);
         }
 
-        QueueSnapshot queueSnapshot = snapshotQueue();
-
-        if (toolScopeRegistry.hasCapability(normalizedToolName, ToolScopeRegistry.SCAN_ADMISSION_CAPABILITY)) {
+        if (toolScopeRegistry.hasCapability(normalizedToolName, ToolScopeRegistry.SCAN_ADMISSION_CAPABILITY)
+                && (properties.getWorkspaceQuota().isEnabled() || properties.getBackpressure().isEnabled())) {
             McpAbuseProtectionDecision queueDecision =
-                    evaluateQueueAdmissionLimits(queueSnapshot, protectionContext);
+                    evaluateQueueAdmissionLimits(snapshotQueue(), protectionContext);
             if (queueDecision != null) {
                 return queueDecision;
             }
@@ -163,8 +161,8 @@ public class McpAbuseProtectionService {
     }
 
     private QueueSnapshot snapshotQueue() {
-        ScanJobQueueService queueService = scanJobQueueServiceProvider.getIfAvailable();
-        List<ScanJob> jobs = queueService != null ? queueService.listJobsSnapshot() : List.of();
+        ScanJobStore store = scanJobStoreProvider.getIfAvailable();
+        List<ScanJob> jobs = store != null ? store.listUnfinished() : List.of();
         int nonTerminalJobs = 0;
         int runningJobs = 0;
 
@@ -173,7 +171,7 @@ public class McpAbuseProtectionService {
                 continue;
             }
             nonTerminalJobs++;
-            if (job.getStatus() == ScanJobStatus.RUNNING || job.hasUnresolvedLaunch()) {
+            if (job.getStatus().isRunningOrHeld()) {
                 runningJobs++;
             }
         }

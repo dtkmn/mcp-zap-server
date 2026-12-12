@@ -1,10 +1,15 @@
 # Build stage
-FROM --platform=$BUILDPLATFORM gradle:9.9.1-jdk25@sha256:39d599d8df1777d73b00b5bf928254ecd121802d518577fe08d41a3cf86aa45f AS builder
+FROM --platform=$BUILDPLATFORM gradle:9.9.2-jdk25@sha256:a16370cdf4fab2bdec80810ba7f7d577fc2ce86eb1332b067031fcc19d947ed5 AS builder
 WORKDIR /usr/src/app
+# Keep downloaded artifacts in an exportable layer outside the Gradle image's cache volume.
+ENV GRADLE_USER_HOME=/tmp/gradle-home
 COPY build.gradle settings.gradle gradle.properties ./
 COPY gradle ./gradle
-COPY src ./src
-RUN gradle bootJar -x test && \
+# Generate the embedded dependency inventory and cache its JARs before source changes invalidate compilation.
+RUN gradle --no-daemon cyclonedxBom
+
+COPY src/main ./src/main
+RUN --network=none gradle --no-daemon --offline bootJar -x test && \
     boot_jars="$(find build/libs -maxdepth 1 -type f -name '*.jar' \
       ! -name '*-plain.jar' \
       ! -name '*-enterprise-extension.jar' \

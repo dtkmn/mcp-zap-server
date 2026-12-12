@@ -14,9 +14,9 @@ zap:
   image:
     repository: zaproxy/zap-stable
     pullPolicy: IfNotPresent
-    tag: "2.17.0"
-    # Optional sha256 digest overrides tag and pins the image, not runtime add-ons.
-    digest: ""
+    tag: "2.17.1"
+    # Overrides tag. Replace the digest for a custom image or clear it to use the tag.
+    digest: "sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c"
   
   service:
     type: ClusterIP
@@ -44,12 +44,6 @@ zap:
       # hostname "zap" and the chart-managed ZAP service hostname.
       # Custom expressions must permit the client source and API hostname.
       allowedAddrRegex: ""
-    addons:
-      - spiderAjax
-      - client
-      - graphql
-      - soap
-      - automation
     extraArgs: []
       # Flat list of extra CLI args. Keep "-config" pairs as separate items.
       # - -config
@@ -70,7 +64,7 @@ zap:
     # Retained operator-managed automation directory, relative to the shared mount.
     # For one default client, workspaces/default-client/automation keeps native
     # reports within its report-read boundary. No MCP plan tools are exposed.
-    # Keep this root separate from content-import staging and private launch journals.
+    # Keep this root separate from content-import staging and private job storage.
     automationSubdirectory: automation
     # Opt-in shared staging for self-contained OpenAPI content imports.
     # Set workspaceSubPath to a separate sibling (e.g. workspace), and use one
@@ -110,12 +104,14 @@ zap:
 # MCP Server Configuration
 mcp:
   enabled: true
+  # Include postgres for shared job storage. Other profiles can be combined, e.g. [prod, postgres].
+  profiles: []
   replicaCount: 1  # Streamable MCP sessions are in-memory; scale only with explicit affinity.
   
   image:
     repository: ghcr.io/dtkmn/mcp-zap-server  # Override for your own registry if needed
     pullPolicy: IfNotPresent
-    tag: ""  # Defaults to chart appVersion; verify v0.18.0 publication before installing
+    tag: ""  # Defaults to chart appVersion; verify the image is available before installing
   
   service:
     type: ClusterIP  # Expose via ingress or load balancer only when needed
@@ -225,10 +221,6 @@ mcp:
   
   # Scan Configuration
   scan:
-    jobs:
-      store:
-        # Empty uses in-memory. Set explicitly when envFrom could contain backend selection.
-        backend: ""
     limits:
       maxActiveScanDurationInMins: 30
       maxSpiderScanDurationInMins: 15
@@ -252,7 +244,7 @@ mcp:
       blacklist: ""
 
   launchSafety:
-    # Preserve private launch safety storage when using the in-memory job store.
+    # Private SQLite job storage. Select a fresh claim when switching from the old in-memory queue.
     persistence:
       existingClaim: ""
       accessMode: ReadWriteOnce

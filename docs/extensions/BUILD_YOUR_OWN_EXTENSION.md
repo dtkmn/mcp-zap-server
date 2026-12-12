@@ -108,7 +108,7 @@ runtime if Spring has no registration metadata or import hook.
 An external extension should depend on the API artifact instead of depending on
 the full application.
 
-The example resolves extension API `0.18.0` from a locally staged Maven repository.
+The example resolves extension API `0.19.0` from a locally staged Maven repository.
 
 ```gradle
 plugins {
@@ -116,7 +116,7 @@ plugins {
 }
 
 def extensionApiVersion = providers.gradleProperty('extensionApiVersion')
-        .orElse('0.18.0')
+        .orElse('0.19.0')
         .get()
 def extensionApiGroup = providers.gradleProperty('extensionApiGroup')
         .orElse('io.github.dtkmn')

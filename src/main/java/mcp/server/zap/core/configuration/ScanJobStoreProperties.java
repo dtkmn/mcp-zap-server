@@ -9,7 +9,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "zap.scan.jobs.store")
 public class ScanJobStoreProperties {
 
-    private String backend = "in-memory";
     private final Postgres postgres = new Postgres();
 
     @Getter

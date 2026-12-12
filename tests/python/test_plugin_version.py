@@ -95,6 +95,60 @@ class PluginVersionTest(unittest.TestCase):
         self.write_versions("0.18.0")
         self.assertIn("0.18.0", self.assert_passes())
 
+    def test_development_allows_setup_change_at_released_version_without_tag_history(self):
+        workflow = (SCRIPT.parents[1] / ".github/workflows/ci.yml").read_text()
+        self.assertIn("run: python3 scripts/check-plugin-version.py --alignment-only",
+                      [line.strip() for line in workflow.splitlines()])
+        self.write(PLUGIN / "skills/setup/SKILL.md", "Reload tools after registration.\n")
+        self.commit("Update the setup prompt")
+        self.assert_passes("--alignment-only")
+        self.git("tag", "-d", "v0.17.1")
+        self.assert_passes("--alignment-only")
+
+    def test_development_enforces_desktop_and_scanner_alignment(self):
+        self.write_versions("0.17.1", desktop="0.16.0")
+        self.assert_rejected("must match project version 0.17.1", "--alignment-only")
+        self.write_versions("0.17.1")
+        self.write(PLUGIN / "scripts/check-scanner-release.sh", "SCANNER_RELEASE_TAG='v0.16.0'\n")
+        self.assert_rejected("must select v0.17.1", "--alignment-only")
+
+    def test_preparing_tag_uses_the_committed_versions_and_intended_tag(self):
+        self.write_versions("0.18.0")
+        self.assert_rejected("committed version v0.17.1", "--prepare-tag", "v0.18.0")
+        self.commit("Prepare shared release version")
+        self.assert_passes("--prepare-tag", "v0.18.0")
+        self.write_versions("0.19.0")
+        self.assert_passes("--prepare-tag", "v0.18.0")
+        self.assert_rejected("committed version v0.18.0", "--prepare-tag", "v0.19.0")
+
+    def test_preparing_server_only_release_rejects_already_used_tag(self):
+        # setUp committed a server-only change after this release.
+        self.assert_passes("--alignment-only")
+        self.assert_rejected("v0.17.1 already exists", "--prepare-tag", "v0.17.1")
+
+    def test_preparing_prerelease_rejects_existing_tag_at_head(self):
+        self.write_versions("0.18.0-rc.1")
+        self.commit("Prepare a release candidate")
+        self.assert_passes("--prepare-tag", "v0.18.0-rc.1")
+        self.git("tag", "v0.18.0-rc.1")
+        self.assert_rejected("v0.18.0-rc.1 already exists", "--prepare-tag", "v0.18.0-rc.1")
+
+    def test_preparing_release_rejects_build_metadata_in_image_tag(self):
+        self.write_versions("0.18.0+build1")
+        self.commit("Candidate with SemVer build metadata")
+        self.assert_passes("--alignment-only")
+        self.assert_rejected("build metadata", "--prepare-tag", "v0.18.0+build1")
+
+    def test_preparing_unused_version_below_latest_stable_release_fails(self):
+        self.write_versions("0.18.0")
+        self.commit("Prepare the next release")
+        candidate = self.git("rev-parse", "HEAD").decode().strip()
+        self.write_versions("0.19.0")
+        self.commit("Release a newer stable version")
+        self.git("tag", "v0.19.0")
+        self.git("checkout", "--detach", "-q", candidate)
+        self.assert_rejected("does not advance the latest stable tag v0.19.0", "--prepare-tag", "v0.18.0")
+
     def test_untracked_shipped_file_requires_version_advance(self):
         self.write(PLUGIN / "scripts/check-release.sh", "#!/bin/sh\nexit 0\n")
         self.assert_rejected("Plugin payload changed")

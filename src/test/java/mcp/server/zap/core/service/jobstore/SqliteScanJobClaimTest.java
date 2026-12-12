@@ -3,6 +3,7 @@ package mcp.server.zap.core.service.jobstore;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -18,12 +19,12 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class InMemoryScanJobStoreTest {
+class SqliteScanJobClaimTest {
+    @AutoClose private final SqliteScanJobStore store = SqliteScanJobStore.inMemory();
 
     @ParameterizedTest
     @EnumSource(value = ScanJobType.class, names = {"ACTIVE_SCAN", "SPIDER_SCAN", "CLIENT_SPIDER"})
     void cleanupBlocksSourceRetryAndUsesCapacityWithoutBlockingOtherScanFamilies(ScanJobType type) {
-        InMemoryScanJobStore store = new InMemoryScanJobStore();
         Instant now = Instant.parse("2026-05-06T00:00:00Z");
         ScanJob source = new ScanJob("source", type, Map.of(), now, 3);
         ScanJob cleanup = new ScanJob("cleanup", type,
@@ -44,8 +45,8 @@ class InMemoryScanJobStoreTest {
                 .stream().map(ScanJob::getId).collect(Collectors.toSet());
 
         assertEquals(Set.of(unrelated.getId(), otherFamily.getId()), claimed);
-        assertEquals(ScanJobStatus.QUEUED, source.getStatus());
-        assertEquals(ScanJobStatus.QUEUED, queuedCleanup.getStatus());
+        assertEquals(ScanJobStatus.QUEUED, store.load(source.getId()).orElseThrow().getStatus());
+        assertEquals(ScanJobStatus.QUEUED, store.load(queuedCleanup.getId()).orElseThrow().getStatus());
         assertTrue(cleanup.isCleanupJob());
         assertEquals(source.getId(), cleanup.getCleanupOfJobId());
 
@@ -62,7 +63,6 @@ class InMemoryScanJobStoreTest {
 
     @Test
     void ajaxLifecycleSnapshotStaysStableWhileAnotherWorkerUpdatesCancellation() {
-        InMemoryScanJobStore store = new InMemoryScanJobStore();
         Instant now = Instant.now();
         ScanJob job = new ScanJob("ajax-job", ScanJobType.AJAX_SPIDER,
                 Map.of("targetUrl", "http://example.com"), now, 2);

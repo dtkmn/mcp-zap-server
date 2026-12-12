@@ -75,10 +75,13 @@ class HelmMigrationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             chart = Path(directory) / "chart"
             shutil.copytree(CHART, chart)
-            new_migration = chart / "files/db/migration/V999__helm_test.sql"
+            new_migration = chart / "files/db/postgresql/V999__helm_test.sql"
             new_migration.write_text("SELECT 'new-upgrade-sql';\n", encoding="utf-8")
             sql = self.sql_hook(self.render("--is-upgrade", chart=chart))
-            self.assertEqual(sql["data"]["V999__helm_test.sql"].strip(), "SELECT 'new-upgrade-sql';")
+            migrations = (ROOT / "src/main/resources/db/postgresql").glob("*.sql")
+            expected = {path.name: path.read_text(encoding="utf-8") for path in migrations}
+            expected[new_migration.name] = new_migration.read_text(encoding="utf-8")
+            self.assertEqual(sql["data"], expected)
 
     def test_hook_does_not_depend_on_chart_service_account(self):
         job = find_resource(self.render(
@@ -119,6 +122,22 @@ class HelmMigrationTest(unittest.TestCase):
         self.assertFalse(any(resource["kind"] in {"ConfigMap", "Job"}
                              and "helm.sh/hook" in resource["metadata"].get("annotations", {})
                              for resource in resources))
+
+    def test_only_the_migration_job_overrides_flyway_in_mcp(self):
+        override = ["--set-string", "mcp.env[0].name=SPRING_FLYWAY_ENABLED",
+                    "--set-string", "mcp.env[0].value=true"]
+        for hook, arguments, expected in (
+            (True, [], ["false"]), (True, override, ["false"]),
+            (False, [], []), (False, override, ["true"]),
+        ):
+            with self.subTest(hook=hook, arguments=arguments):
+                resources = self.render("--set", "mcp.envFrom[0].secretRef.name=runtime",
+                                        *arguments, migrations=hook)
+                deployment = find_resource(resources, "Deployment", component="mcp-server")
+                container = deployment["spec"]["template"]["spec"]["containers"][0]
+                self.assertEqual([entry["value"] for entry in container["env"]
+                                  if entry["name"] == "SPRING_FLYWAY_ENABLED"], expected)
+                self.assertEqual("--spring.flyway.enabled=$(SPRING_FLYWAY_ENABLED)" in container["args"], hook)
 
 
 if __name__ == "__main__":

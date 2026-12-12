@@ -36,15 +36,17 @@ preflight commands, recovery or another client's status call to that request.
   Do not print credentials, source `.env` as shell code or include secrets in
   command arguments.
 
-## Read-only preflight
+## Check readiness
 
 1. First run the installed plugin's bundled
    `scripts/check-scanner-release.sh --directory <absolute-scanner-directory>`
    with Bash and a bounded command deadline. Resolve the script relative to this
    skill's installed plugin directory, not inside the scanner checkout. It
-   uses the public GitHub API to verify the `v0.18.0` tag and checkout commit,
-   and checks the effective Compose image and any existing scanner container
-   for this directory against `dtkmn/mcp-zap-server:v0.18.0`. Require exit 0 and `COMPATIBLE`. If it blocks or times out, preserve
+   verifies the checkout and setup files against the cached `v0.19.0` release
+   commit. Only a missing release record requires a lookup at GitHub. It also
+   checks the effective Compose image and any existing scanner container for
+   this directory against `dtkmn/mcp-zap-server:v0.19.0`. Require exit 0 and
+   `COMPATIBLE`. If it blocks or times out, preserve
    the selected installation and use its own deployment procedure; do not fetch,
    switch versions, replace files or change client settings to make it pass.
 
@@ -67,7 +69,8 @@ preflight commands, recovery or another client's status call to that request.
    proof. Check that the native call returns successfully; completion or backlog
    values describe existing passive work and are not permission to start more.
 4. If tools are absent, authentication fails or the client connection is stale,
-   stop before any crawl or scan. Offer reconnection of this server, preserving
+   stop before any crawl or scan. Use only the registered MCP connection for
+   scanner operations. Offer reconnection of this server, preserving
    settings and approvals. Codex may need a new session or app restart. In
    Cursor, use the selected server's Reload control under **Customize → MCPs**
    when available. In Claude Code inspect `/mcp` and use its reconnect action
@@ -84,12 +87,12 @@ preflight commands, recovery or another client's status call to that request.
   startup-at-login settings, change Docker contexts or weaken permissions. Wait
   a bounded time after an approved start, then run preflight again. If it still
   fails, report the remaining blocker and stop.
-- **Known scanner containers stopped or removed, with intact private settings:**
+- **Scanner missing:** report `SCANNER_MISSING` and let the user decide how to
+  handle their local installation.
+- **Known scanner containers stopped, with intact private settings:**
   offer to run the existing `./bin/bootstrap-local.sh --start` from the confirmed
-  checkout after approval. Confirm the helper found no ownership, port,
-  environment, context or configuration conflict. Use the existing `.env` and
-  Compose file. A stopped/missing diagnosis does not replace startup checks:
-  follow the setup skill's current port, project ownership and inherited-setting
+  checkout after approval. Use the existing `.env` and Compose file.
+  Follow the setup skill's current port, project ownership and inherited-setting
   checks before bootstrap. Run the bundled release compatibility check again
   immediately before bootstrap. If it does not report `COMPATIBLE`, explain the
   manual recovery path instead of executing checkout helpers. Never use
@@ -153,6 +156,12 @@ submit a replacement or start the second pass. If the user asks to stop, end the
 `zap_crawl_stop` with the current pass’s Operation ID if it is still outstanding,
 even if the next pass would otherwise be eligible. Report a Client Spider result marked
 stopped or outcome unknown as such, even when progress reaches 100%.
+
+If a job reports `TRACKING_LOST`, stop the workflow and report its Operation ID
+and last known progress. Use `zap_scan_job_reconcile` only when the user
+explicitly asks to release that job and tells you how they verified its
+original execution stopped. Record that reason. A missing scan ID alone
+does not establish that the execution stopped.
 
 Follow the server's Next Actions within the user's request. For a crawl or active
 scan already in progress, poll its existing Operation ID. Generate or retrieve

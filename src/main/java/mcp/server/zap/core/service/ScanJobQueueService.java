@@ -6,16 +6,14 @@ import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
-import mcp.server.zap.core.service.jobstore.InMemoryScanJobStore;
+import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import mcp.server.zap.core.service.protection.ScanJobAccessBoundary;
-import mcp.server.zap.core.service.queue.ScanJobApplyOutcome;
 import mcp.server.zap.core.service.queue.ScanJobClaimManager;
 import mcp.server.zap.core.service.queue.ScanJobClaimToken;
 import mcp.server.zap.core.service.queue.ScanJobClaimMetrics;
 import mcp.server.zap.core.service.queue.ScanJobLaunchSafety;
-import mcp.server.zap.core.service.queue.ScanJobDispatchResult;
 import mcp.server.zap.core.service.queue.ScanJobDispatcher;
 import mcp.server.zap.core.service.queue.ScanJobParameterNames;
 import mcp.server.zap.core.service.queue.ScanJobQueueState;
@@ -40,10 +38,8 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.time.Duration;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -51,7 +47,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.UnaryOperator;
@@ -97,13 +94,13 @@ public class ScanJobQueueService {
         if (launchSafety != null) throw new IllegalStateException("Launch safety is already configured");
         launchSafety = Objects.requireNonNull(safety);
         dispatcher.setLaunchSafety(safety);
+        resultApplier.setLaunchSafety(safety);
         safety.configureWorker(workerNodeId, claimLeaseMs);
         safety.recover();
         restoreStateFromStore();
     }
 
-    private final Map<String, ScanJob> jobs = new ConcurrentHashMap<>();
-    private final Deque<String> queuedJobIds = new ArrayDeque<>();
+    private List<ScanJob> unfinishedJobs = List.of();
     private final ReentrantLock queueLock = new ReentrantLock();
 
     @Autowired
@@ -113,7 +110,7 @@ public class ScanJobQueueService {
                                ObjectProvider<ClientSpiderService> clientSpiderServiceProvider,
                                UrlValidationService urlValidationService,
                                ScanLimitProperties scanLimitProperties,
-                               ObjectProvider<ScanJobStore> scanJobStoreProvider,
+                               ScanJobStore scanJobStore,
                                ObjectProvider<QueueLeadershipCoordinator> queueLeadershipCoordinatorProvider,
                                ObjectProvider<MeterRegistry> meterRegistryProvider,
                                ScanJobLaunchSafety launchSafety,
@@ -139,7 +136,7 @@ public class ScanJobQueueService {
                 new RetryPolicy(activeMaxAttempts, activeInitialBackoffMs, activeMaxBackoffMs, activeBackoffMultiplier),
                 new RetryPolicy(spiderMaxAttempts, spiderInitialBackoffMs, spiderMaxBackoffMs, spiderBackoffMultiplier),
                 virtualThreadsEnabled,
-                scanJobStoreProvider.getIfAvailable(InMemoryScanJobStore::new),
+                scanJobStore,
                 queueLeadershipCoordinatorProvider.getIfAvailable(SingleNodeQueueLeadershipCoordinator::new)
         );
         this.claimLeaseMs = sanitizeClaimLeaseMs(claimLeaseMs);
@@ -165,7 +162,7 @@ public class ScanJobQueueService {
                 this.spiderRetryPolicy,
                 this.engineBusyMaxWait
         );
-        this.queueStateMetrics = QueueStateMetrics.create(meterRegistry);
+        this.queueStateMetrics = QueueStateMetrics.create(meterRegistry, scanJobStore);
         configureLaunchSafety(launchSafety);
     }
 
@@ -211,7 +208,7 @@ public class ScanJobQueueService {
                 scanLimitProperties,
                 maxAttempts,
                 virtualThreadsEnabled,
-                new InMemoryScanJobStore(),
+                SqliteScanJobStore.inMemory(),
                 new SingleNodeQueueLeadershipCoordinator()
         );
     }
@@ -336,7 +333,7 @@ public class ScanJobQueueService {
                 activeRetryPolicy,
                 spiderRetryPolicy,
                 virtualThreadsEnabled,
-                new InMemoryScanJobStore(),
+                SqliteScanJobStore.inMemory(),
                 new SingleNodeQueueLeadershipCoordinator()
         );
     }
@@ -438,7 +435,7 @@ public class ScanJobQueueService {
         this.scanLimitProperties = scanLimitProperties;
         this.activeRetryPolicy = activeRetryPolicy.sanitized();
         this.spiderRetryPolicy = spiderRetryPolicy.sanitized();
-        this.scanJobStore = scanJobStore != null ? scanJobStore : new InMemoryScanJobStore();
+        this.scanJobStore = Objects.requireNonNull(scanJobStore);
         this.queueLeadershipCoordinator = queueLeadershipCoordinator != null
                 ? queueLeadershipCoordinator
                 : new SingleNodeQueueLeadershipCoordinator();
@@ -468,6 +465,9 @@ public class ScanJobQueueService {
 
     @PreDestroy
     void shutdownExecutor() {
+        if (launchSafety != null) {
+            launchSafety.close();
+        }
         dispatcher.close();
         queueLeadershipCoordinator.close();
     }
@@ -554,22 +554,40 @@ public class ScanJobQueueService {
             String jobId
     ) {
         String normalizedJobId = requireText(jobId, "jobId");
-        processQueue();
-
-        ScanJob job = scanJobStore.load(normalizedJobId).orElse(null);
-        job = requireVisibleJob(normalizedJobId, job);
+        ScanJob job = loadVisibleJob(normalizedJobId);
         String detail = responseFormatter.formatJobDetail(job, job.getQueuePosition(), Instant.now());
-        List<String> cleanupIds = filterVisibleJobs(scanJobStore.list()).stream()
-                .filter(candidate -> normalizedJobId.equals(candidate.getCleanupOfJobId()) && !candidate.getStatus().isTerminal())
+        List<String> cleanupIds = scanJobStore.listUnresolvedCleanupJobs(normalizedJobId).stream()
+                .filter(this::canCurrentRequesterAccess)
                 .map(ScanJob::getId).toList();
         return cleanupIds.isEmpty() ? detail : detail + "\nUnresolved cleanup jobs: " + String.join(", ", cleanupIds);
     }
 
+    /** Record an authorized operator's confirmation locally. The next queue cycle observes the released slot. */
+    public String confirmTrackingLostStopped(String jobId, String launchAttemptId, long expectedResolutionVersion,
+                                             String operatorId, String reason) {
+        String id = requireText(jobId, "jobId");
+        String attempt = requireText(launchAttemptId, "launchAttemptId");
+        ScanJob visible = requireReconciliationAccess(id, scanJobStore.loadStrict(id).orElse(null));
+        if (visible.getStatus() != ScanJobStatus.TRACKING_LOST) {
+            throw new IllegalStateException("Only a TRACKING_LOST job can be confirmed stopped");
+        }
+        ScanJob resolved = requireLaunchSafety().confirmTrackingLostStopped(id, attempt, expectedResolutionVersion,
+                new ScanJob.StopConfirmation(operatorId, reason), job -> requireReconciliationAccess(id, job));
+        return responseFormatter.formatJobDetail(resolved, resolved.getQueuePosition(), Instant.now());
+    }
+
+    private ScanJob requireReconciliationAccess(String id, ScanJob job) {
+        if (job == null || !inCurrentWorkspace(job)
+                || (scanJobAccessBoundary != null && !scanJobAccessBoundary.canCurrentRequesterAccess(job))) {
+            throw new IllegalArgumentException("No scan job found for ID: " + id);
+        }
+        return job;
+    }
+
     /**
-     * Return the current durable job snapshot for runtime protection and diagnostics.
+     * Return the retained job history for diagnostics.
      */
     public List<ScanJob> listJobsSnapshot() {
-        processQueue();
         return scanJobStore.list().stream()
                 .sorted(Comparator.comparing(ScanJob::getCreatedAt).thenComparing(ScanJob::getId))
                 .toList();
@@ -579,12 +597,25 @@ public class ScanJobQueueService {
             String jobId
     ) {
         String normalizedJobId = requireText(jobId, "jobId");
+        ScanJob stored = loadVisibleJob(normalizedJobId);
+        if (stored.getStatus().isTerminal()) {
+            return alreadyTerminalResponse(stored);
+        }
         String[] response = new String[1];
         boolean[] durableCancellation = new boolean[1];
 
         List<ScanJob> committedJobs = updateQueueState(currentState -> {
             ScanJob job = currentState.jobs().get(normalizedJobId);
-            job = requireVisibleJob(normalizedJobId, job);
+            if (job == null) {
+                // Terminal jobs stay in history and can finish concurrently with cancellation.
+                return currentState;
+            }
+            requireVisibleJob(normalizedJobId, job);
+
+            if (job.getStatus() == ScanJobStatus.TRACKING_LOST) {
+                durableCancellation[0] = true;
+                return currentState;
+            }
 
             Instant now = Instant.now();
             if (job.hasUnresolvedLaunch()
@@ -611,24 +642,34 @@ public class ScanJobQueueService {
                 return currentState;
             }
 
-            response[0] = "Scan job " + normalizedJobId + " is already terminal with status " + job.getStatus() + ".";
-            return currentState;
+            throw new IllegalStateException("Unexpected unfinished job status during cancellation: " + job.getStatus());
         });
+        if (response[0] == null && !durableCancellation[0]) {
+            ScanJob job = loadVisibleJob(normalizedJobId);
+            if (!job.getStatus().isTerminal()) {
+                throw new IllegalStateException("Scan job changed during cancellation; check its current status");
+            }
+            return alreadyTerminalResponse(job);
+        }
         applyCommittedStoredJobs(committedJobs);
 
         processQueue();
         if (durableCancellation[0]) {
-            ScanJob job = requireVisibleJob(normalizedJobId, scanJobStore.load(normalizedJobId).orElse(null));
+            ScanJob job = loadVisibleJob(normalizedJobId);
             return responseFormatter.formatJobDetail(job, job.getQueuePosition(), Instant.now());
         }
         return response[0];
     }
 
     /**
-     * Dispatch queued work, refresh running progress, and persist resulting state.
+     * Reserve eligible jobs together. Workers persist their results independently.
      */
-    @Scheduled(fixedDelayString = "${zap.scan.queue.dispatch-interval-ms:2000}")
+    @Scheduled(fixedDelayString = "${zap.scan.queue.dispatch-interval-ms:5000}")
     public void processQueue() {
+        dispatchReadyJobs(null);
+    }
+
+    private Map<String, CompletableFuture<Void>> dispatchReadyJobs(String waitForStartId) {
         requireLaunchSafety();
         observeLeadership();
         launchSafety.refreshHolds();
@@ -649,23 +690,25 @@ public class ScanJobQueueService {
                 now,
                 claimUntil
         );
-        if (workPlan.pollTargets().isEmpty() && workPlan.startTargets().isEmpty()) {
-            applyCommittedStoredJobs(scanJobStore.list());
-            launchSafety.clearTerminalReceipts();
-            return;
+        var completions = dispatcher.dispatch(workPlan, resultApplier, claimUntil);
+        applyCommittedStoredJobs(scanJobStore.listUnfinished());
+        // An enqueue reply can include its own native receipt. A scheduled tick waits for no worker.
+        if (waitForStartId != null && workPlan.startTargets().stream()
+                .anyMatch(start -> waitForStartId.equals(start.jobId()))) {
+            awaitCompletion(completions.get(waitForStartId));
         }
+        return completions;
+    }
 
-        ScanJobDispatchResult dispatchResult = dispatcher.dispatch(workPlan);
-        ScanJobApplyOutcome applyOutcome = resultApplier.applyResults(
-                dispatchResult.pollResults(),
-                dispatchResult.startResults(),
-                claimUntil
-        );
-        if (applyOutcome.persistenceFailure() != null) {
-            throw applyOutcome.persistenceFailure();
+    private static void awaitCompletion(CompletableFuture<Void> completion) {
+        try {
+            completion.join();
+        } catch (CompletionException failure) {
+            if (failure.getCause() instanceof RuntimeException cause) {
+                throw cause;
+            }
+            throw failure;
         }
-        applyCommittedStoredJobs(scanJobStore.list());
-        launchSafety.clearTerminalReceipts();
     }
 
     private ScanJobLaunchSafety requireLaunchSafety() {
@@ -736,7 +779,7 @@ public class ScanJobQueueService {
                 return job;
             });
         }
-        applyCommittedStoredJobs(scanJobStore.list());
+        applyCommittedStoredJobs(scanJobStore.listUnfinished());
     }
 
     private void processAjaxCancellations(Instant now) {
@@ -830,12 +873,7 @@ public class ScanJobQueueService {
     }
 
     ScanJob getJobForTesting(String jobId) {
-        queueLock.lock();
-        try {
-            return jobs.get(jobId);
-        } finally {
-            queueLock.unlock();
-        }
+        return scanJobStore.load(jobId).orElse(null);
     }
 
     private void expireEngineBusyWaits(Instant now) {
@@ -864,7 +902,8 @@ public class ScanJobQueueService {
     }
 
     void processQueueOnceForTesting() {
-        processQueue();
+        var submitted = dispatchReadyJobs(null).values();
+        awaitCompletion(CompletableFuture.allOf(submitted.toArray(CompletableFuture<?>[]::new)));
     }
 
     /**
@@ -890,13 +929,7 @@ public class ScanJobQueueService {
     }
 
     private void restoreStateFromStore(boolean verbose) {
-        List<ScanJob> persistedJobs = scanJobStore.list();
-        if (persistedJobs.isEmpty()) {
-            if (verbose) {
-                log.info("No durable scan job state found; starting with empty queue state");
-            }
-            return;
-        }
+        List<ScanJob> persistedJobs = scanJobStore.listUnfinished();
 
         ScanJobQueueState normalizedState = queueStateNormalizer.normalize(persistedJobs);
         int repairedRunningJobs = 0;
@@ -924,7 +957,7 @@ public class ScanJobQueueService {
         }
         if (verbose) {
             log.info(
-                    "Restored durable scan job state with {} jobs (queue depth {})",
+                    "Restored {} unfinished scan jobs (queue depth {})",
                     normalizedState.jobs().size(),
                     normalizedState.queuedJobIds().size()
             );
@@ -947,44 +980,18 @@ public class ScanJobQueueService {
                 normalizedIdempotencyKey
         );
 
-        String[] admittedJobId = new String[1];
-        boolean[] idempotentReplay = new boolean[1];
-
         ScanJob admitted = scanJobStore.admitQueuedJob(candidate);
-        admittedJobId[0] = admitted.getId();
-        idempotentReplay[0] = !candidate.getId().equals(admitted.getId());
-        if (idempotentReplay[0]) {
+        boolean idempotentReplay = !candidate.getId().equals(admitted.getId());
+        if (idempotentReplay) {
             validateIdempotentReplay(admitted, candidate);
-        }
-        List<ScanJob> committedJobs = scanJobStore.list();
-
-        applyCommittedStoredJobs(committedJobs);
-
-        if (idempotentReplay[0]) {
-            log.info(
-                    "Reused existing scan job {} for requester {} idempotency key {}",
-                    admittedJobId[0],
-                    requesterId,
-                    normalizedIdempotencyKey
-            );
+            log.info("Reused existing scan job {} for requester {} idempotency key {}",
+                    admitted.getId(), requesterId, normalizedIdempotencyKey);
         } else {
-            log.info("Enqueued scan job {} ({})", admittedJobId[0], type);
+            log.info("Enqueued scan job {} ({})", admitted.getId(), type);
         }
 
-        processQueue();
-        queueLock.lock();
-        try {
-            ScanJob admittedJob = jobs.get(admittedJobId[0]);
-            if (admittedJob == null) {
-                admittedJob = committedJobs.stream()
-                        .filter(job -> job != null && job.getId().equals(admittedJobId[0]))
-                        .findFirst()
-                        .orElse(candidate);
-            }
-            return new AdmittedJob(admittedJob, idempotentReplay[0]);
-        } finally {
-            queueLock.unlock();
-        }
+        dispatchReadyJobs(admitted.getId());
+        return new AdmittedJob(scanJobStore.load(admitted.getId()).orElse(admitted), idempotentReplay);
     }
 
     private String submitQueuedScan(ScanJobType type, Map<String, String> parameters, String idempotencyKey) {
@@ -993,13 +1000,12 @@ public class ScanJobQueueService {
         return responseFormatter.formatSubmission(admission.job(), admission.idempotentReplay(), Instant.now());
     }
 
-    private List<ScanJob> filterVisibleJobs(List<ScanJob> jobs) {
-        if (jobs == null || jobs.isEmpty()) {
-            return List.of();
-        }
-        return jobs.stream()
-                .filter(this::canCurrentRequesterAccess)
-                .toList();
+    private String alreadyTerminalResponse(ScanJob job) {
+        return "Scan job " + job.getId() + " is already terminal with status " + job.getStatus() + ".";
+    }
+
+    private ScanJob loadVisibleJob(String jobId) {
+        return requireVisibleJob(jobId, scanJobStore.loadStrict(jobId).orElse(null));
     }
 
     private ScanJob requireVisibleJob(String jobId, ScanJob job) {
@@ -1016,9 +1022,11 @@ public class ScanJobQueueService {
         if (scanJobAccessBoundary != null) {
             return scanJobAccessBoundary.canCurrentRequesterAccess(job);
         }
-        String currentWorkspaceId = resolveCurrentWorkspaceId();
-        String jobWorkspaceId = resolveWorkspaceId(job.getRequesterId());
-        return currentWorkspaceId.equals(jobWorkspaceId);
+        return inCurrentWorkspace(job);
+    }
+
+    private boolean inCurrentWorkspace(ScanJob job) {
+        return resolveCurrentWorkspaceId().equals(resolveWorkspaceId(job.getRequesterId()));
     }
 
     private void validateIdempotentReplay(ScanJob existingJob, ScanJob requestedJob) {
@@ -1032,18 +1040,15 @@ public class ScanJobQueueService {
     }
 
     private void applyNormalizedStateLocked(ScanJobQueueState state, Instant now) {
-        jobs.clear();
-        jobs.putAll(state.jobs());
-        queuedJobIds.clear();
-        queuedJobIds.addAll(state.queuedJobIds());
-        queueStateMetrics.refresh(state.jobs().values(), now);
+        unfinishedJobs = List.copyOf(state.jobs().values());
+        queueStateMetrics.refresh(unfinishedJobs, now);
 
         // This view can be older than live dispatch work. Only dispatch results
         // release in-flight IDs; refreshing durable state must not discard them.
     }
 
     private List<ScanJob> updateQueueState(UnaryOperator<ScanJobQueueState> mutator) {
-        return scanJobStore.updateAndGet(currentJobs -> {
+        return scanJobStore.updateUnfinished(currentJobs -> {
             ScanJobQueueState currentState = queueStateNormalizer.normalize(currentJobs);
             ScanJobQueueState mutatedState = mutator.apply(currentState);
             ScanJobQueueState effectiveState = mutatedState != null ? mutatedState : currentState;
@@ -1063,7 +1068,7 @@ public class ScanJobQueueService {
     private List<ScanJob> snapshotJobsForClaimObservation() {
         queueLock.lock();
         try {
-            return new ArrayList<>(claimManager.copyJobs(jobs.values()));
+            return new ArrayList<>(claimManager.copyJobs(unfinishedJobs));
         } finally {
             queueLock.unlock();
         }
@@ -1204,18 +1209,20 @@ public class ScanJobQueueService {
             this.expiredClaimsGauge = expiredClaimsGauge;
         }
 
-        static QueueStateMetrics create(MeterRegistry meterRegistry) {
+        static QueueStateMetrics create(MeterRegistry meterRegistry, ScanJobStore store) {
             if (meterRegistry == null) {
                 return noop();
             }
 
             Map<ScanJobStatus, AtomicInteger> statusGauges = new LinkedHashMap<>();
             for (ScanJobStatus status : ScanJobStatus.values()) {
-                AtomicInteger gauge = meterRegistry.gauge(
-                        "mcp.zap.queue.jobs",
-                        List.of(io.micrometer.core.instrument.Tag.of("status", status.name().toLowerCase(Locale.ROOT))),
-                        new AtomicInteger(0)
-                );
+                var tags = List.of(io.micrometer.core.instrument.Tag.of("status", status.name().toLowerCase(Locale.ROOT)));
+                if (status.isTerminal()) {
+                    // Read retained totals on metrics collection, outside the dispatch cycle.
+                    meterRegistry.gauge("mcp.zap.queue.jobs", tags, store, db -> db.countByStatus(status));
+                    continue;
+                }
+                AtomicInteger gauge = meterRegistry.gauge("mcp.zap.queue.jobs", tags, new AtomicInteger(0));
                 statusGauges.put(status, gauge);
             }
 

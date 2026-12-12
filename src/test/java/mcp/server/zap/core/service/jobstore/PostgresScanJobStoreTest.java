@@ -19,28 +19,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class PostgresScanJobStoreTest {
 
     @Test
-    void upsertAllSupportsInstantFieldsWhenConstructedWithRawObjectMapper() {
+    void upsertAllToleratesAnUnavailableDatabaseWhenFailFastIsDisabled() {
         ScanJobStoreProperties.Postgres properties = new ScanJobStoreProperties.Postgres();
         properties.setUrl("jdbc:postgresql://127.0.0.1:1/mcp_zap");
         properties.setFailFast(false);
 
         PostgresScanJobStore store = new PostgresScanJobStore(properties, new ObjectMapper());
-        ScanJob job = ScanJob.restore(
-                "job-1",
-                ScanJobType.ACTIVE_SCAN,
-                Map.of("targetUrl", "http://example.com", "recurse", "true", "policy", ""),
-                Instant.now(),
-                3,
-                ScanJobStatus.QUEUED,
-                0,
-                null,
-                null,
-                null,
-                null,
-                null,
-                0,
-                0
-        );
+        ScanJob job = new ScanJob("job-1", ScanJobType.ACTIVE_SCAN, Map.of(), Instant.EPOCH, 1);
 
         assertDoesNotThrow(() -> store.upsertAll(List.of(job)));
     }

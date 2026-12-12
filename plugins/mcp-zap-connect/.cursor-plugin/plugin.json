@@ -1,7 +1,7 @@
 {
   "name": "mcp-zap-connect",
   "displayName": "MCP ZAP Connect",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "description": "Set up MCP ZAP locally with Codex, Cursor or Claude Code. Check readiness before scans and approve recovery steps when needed.",
   "author": {
     "name": "Daniel Tse"

@@ -5,15 +5,14 @@ and baseline enforcement. Snapshot version 3 records the scanner that produced
 the export. A missing finding is only a comparable observation when the ZAP
 engine and complete add-on inventory match the baseline.
 
-These provenance contracts are included in released `v0.16.0`.
+Scanner provenance in snapshots and diffs is available from `v0.16.0`.
 Upgrade the server and gate together, following the
 [release and upgrade guide](../releases/RELEASE_NOTES_0.16.0.md). A `v0.15.0`
 server does not export snapshot v3.
 
 The helper now emits these stable contracts under the configured output directory:
 
-- `gate-metadata.json`: `ci_gate_result/v2`
-- `seed-requests-results.json`: `ci_gate_seed_requests/v1` when seed requests are configured
+- `gate-metadata.json`: `ci_gate_result/v3`
 - `current-findings.json`: `ci_gate_findings_snapshot/v3`, including normalized
   legacy inputs with their original identity mode and unknown provenance
 - `findings-diff.json`: `ci_gate_findings_diff/v3` when a baseline is used and snapshot support is available
@@ -26,7 +25,7 @@ Human-readable companions remain alongside those contracts:
 - `gate-summary.md`
 - copied report artifacts under `reports/`
 
-## CI Gate Result v2
+## CI Gate Result v3
 
 `gate-metadata.json` is now the canonical gate result contract.
 
@@ -43,7 +42,6 @@ Top-level fields include:
 - `baseline`
 - `enforcement`
 - `suppressions`
-- `seed_requests`
 - `findings`
 - `scanner`
 - `scanner_comparison`
@@ -68,49 +66,6 @@ Important behavior:
   gate artifacts; this does not rewrite ZAP's native report metadata
 - `enforcement.diff_available` is `true` only for matching scanner provenance,
   even when an informational diff artifact exists for another status
-
-## Seed Requests v1
-
-`seed-requests-results.json` is emitted when a GitHub Actions `seed-requests-file`
-or GitLab `ZAP_SEED_REQUESTS_FILE` is configured.
-
-The seed file shape is:
-
-```json
-{
-  "requests": [
-    {
-      "name": "valid-api-request",
-      "method": "POST",
-      "url": "http://app:8080/api/resource",
-      "headers": {
-        "Content-Type": "application/json"
-      },
-      "body": {
-        "example": true
-      },
-      "expectedStatus": [200, 201, 204]
-    }
-  ]
-}
-```
-
-The result contract includes:
-
-- `contract_version`
-- `proxy_url`
-- `request_count`
-- `failure_count`
-- `requests`
-
-Each request result includes only bounded audit data: `name`, `method`,
-sanitized `url`, `status`, `expected_status`, `ok`, and `response_bytes`.
-Request headers and bodies are intentionally not copied into CI artifacts.
-URL userinfo is removed, query strings are reduced to `?redacted`, and the
-stored proxy URL is sanitized the same way.
-
-If any seed request returns an unexpected status or cannot be sent through the
-ZAP proxy, the helper fails before it claims scan coverage.
 
 ## Findings Snapshot v3
 
@@ -264,11 +219,20 @@ The helper intentionally avoids legacy exported-at timestamps in the diff output
 
 ### Contract Migration
 
-Update the bundled gate with the server. External consumers must explicitly
-handle snapshot v3, diff v3, and result v2 before upgrading. Node-based
-comparisons keep identity version `2`, with legacy fallback `1`; adding
-provenance does not change node fingerprints.
-Suppression and artifact-manifest contract versions remain `v1`.
+Update the bundled gate with the server. Consumers upgrading from `ci_gate_result/v2`
+must accept `ci_gate_result/v3` and remove any dependency on the `seed_requests`
+field or the `seed-requests-results.json` artifact. If your CI job archives an
+entire output directory across runs, use a fresh directory on upgrade so old
+replay results are excluded from the new archive. For older results, use the
+[v2 contract reference](https://github.com/dtkmn/mcp-zap-server/blob/v0.18.0/docs/scanning/CI_GATE_CONTRACTS.md#ci-gate-result-v2).
+
+Remove `seed-requests-file`, `zap-proxy-url` and `seed-request-timeout-seconds`
+from GitHub workflows. For GitLab, remove `ZAP_SEED_REQUESTS_FILE`, `ZAP_PROXY_URL`
+and `ZAP_SEED_REQUEST_TIMEOUT_SECONDS`. Review scan coverage for any endpoints
+that your old pipeline exercised only by replaying requests.
+
+Snapshot and diff contracts remain at v3, and suppression and manifest contracts
+at v1. Node-based comparisons use identity version `2` with legacy fallback `1`.
 
 Consumers must check comparability before using new/resolved counts, accept
 `null` counts for non-comparable results, and display observed changes as

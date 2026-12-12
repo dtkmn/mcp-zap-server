@@ -18,16 +18,15 @@ Starting with `0.18.0`, fresh scanner setup uses the same release as the plugin.
 
 | Release tag | Plugin version | Scanner checkout and image for fresh setup |
 | --- | --- | --- |
+| `v0.19.0` | `0.19.0` | `v0.19.0` |
 | `v0.18.0` | `0.18.0` | `v0.18.0` |
 | `v0.17.1` | `0.5.0` | `v0.17.1` |
 
-Use the `0.18.0` installation commands below once its tag is available in
+Use the `0.19.0` installation commands below once its tag is available in
 [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases) and the
-`dtkmn/mcp-zap-server:v0.18.0` image is available for your platform on Docker Hub.
-Until then, use `v0.17.1` in the marketplace and checkout commands to install
-plugin `0.5.0`. For that version, give the setup skill the prepared `v0.17.1`
-checkout at commit `02161be8f30cd3d3b18e7eb0a4d3dcd77c0bec7a` and select
-the `v0.17.1` image. See the [tagged scanner guide](https://github.com/dtkmn/mcp-zap-server/blob/v0.17.1/README.md).
+`dtkmn/mcp-zap-server:v0.19.0` image is available for your platform on Docker Hub.
+Until then, use `v0.18.0` for the marketplace, checkout and image. See the
+[tagged plugin guide](https://github.com/dtkmn/mcp-zap-server/blob/v0.18.0/plugins/mcp-zap-connect/README.md).
 
 ## Requirements
 
@@ -38,7 +37,7 @@ the `v0.17.1` image. See the [tagged scanner guide](https://github.com/dtkmn/mcp
   Claude Code commands require `claude`.
 - Docker with its engine running and Compose supporting `--wait` and
   `--wait-timeout`.
-- Bash, Git, curl and HTTPS access to `api.github.com` for release verification before setup, recovery or the start of a new scan workflow.
+- Bash and Git. The first verification of each scanner release also requires curl and HTTPS access to `api.github.com`.
 
 Java and ZAP run in containers, so a separate Java installation is unnecessary.
 Web-only chats cannot reach the local scanner.
@@ -113,7 +112,7 @@ run these commands from your home directory using your normal Codex installation
 
 ```bash
 cd "$HOME"
-codex plugin marketplace add dtkmn/mcp-zap-server --ref v0.18.0
+codex plugin marketplace add dtkmn/mcp-zap-server --ref v0.19.0
 codex plugin add mcp-zap-connect@mcp-zap-local-preview
 ```
 
@@ -130,23 +129,26 @@ public-directory listing.
 
 ### Prepare a Pinned Scanner Checkout
 
-The `0.18.0` setup skill clones the `v0.18.0` release into a new directory.
+The `0.19.0` setup skill clones the `v0.19.0` release into a new directory.
 If you prepare the checkout yourself, use the same tag and give the skill that directory:
 
 ```bash
-git clone --branch v0.18.0 --single-branch \
+git clone --branch v0.19.0 --single-branch \
   https://github.com/dtkmn/mcp-zap-server.git \
-  "$HOME/mcp-zap-server-v0.18.0"
+  "$HOME/mcp-zap-server-v0.19.0"
 ```
 
-Before running setup helpers, the installed plugin verifies the checkout against the official
-GitHub tag, checks the setup files and confirms Docker Compose selects
-`dtkmn/mcp-zap-server:v0.18.0`. If GitHub cannot verify the tag, restore access and retry.
+The plugin looks up the official GitHub tag on the first check of each release.
+After the checkout, setup files, and Docker installation pass, it saves the verified
+commit in `$XDG_CACHE_HOME/mcp-zap-connect/` (default `~/.cache/mcp-zap-connect/`).
+Later checks use that commit locally and still confirm that Compose selects
+`dtkmn/mcp-zap-server:v0.19.0`. Removing a release's `.commit` file makes its
+next check contact GitHub again.
 Setup finishes by checking readiness and making an authenticated status call through the selected client.
 
 For an existing scanner, use its checkout and keep its settings, credentials, workspace and reports.
-If the version differs, the plugin reports the mismatch. To move to `v0.18.0`, follow the
-[scanner upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.18.0/).
+If the version differs, the plugin reports the mismatch. For an upgrade, follow the instructions for the selected
+[scanner release](https://github.com/dtkmn/mcp-zap-server/releases).
 You can still request status through an existing MCP connection.
 
 ## Use In Codex
@@ -168,18 +170,24 @@ Ask:
 ```text
 Set up MCP ZAP Server in Codex using Docker Compose.
 Reuse my existing scanner installation if it matches the release.
-For a fresh setup, use the v0.18.0 checkout and scanner image.
+For a fresh setup, use the v0.19.0 checkout and scanner image.
 Preserve my settings and other MCP connections.
-Verify with a status call only; do not run a scan.
+Verify with zap_passive_scan_status on the scanner you just registered.
+If the tool is missing in the CLI, ask me to exit Codex, run codex resume in
+the same directory, select this setup conversation, and type “continue”.
+Wait for my reply, then retry zap_passive_scan_status on that connection.
+Only report success when the status returns. Do not run a scan.
 ```
 
 The skill preserves unrelated settings and keeps keys in private local
-configuration. Codex may need reconnection before its tools load. Scanning
+configuration. On desktop, if Codex asks you to refresh, select **Restart** in
+**Settings → MCP servers** and reply `continue` in the setup conversation. Scanning
 requires a separate request identifying your authorized target and intended
 workflow. The packaged local client uses the `*` grant, which covers active scans,
-authentication setup and API imports. Run only the
-requested workflow. Existing settings and scopes are preserved; installing or
-reconnecting this plugin does not change permissions.
+authentication setup and API imports. Run only the requested workflow.
+Fresh personal setup also lets you ask
+the client to release a tracking-lost job once you have verified the original
+scan stopped. Reconnecting to an existing installation preserves its grants.
 See [Quick-Start Permissions](https://danieltse.org/mcp-zap-server/getting-started/tool-scope-authorization/#quick-start-permissions)
 for optional per-client restrictions. Crawling still sends target traffic.
 See the [first-report guide](https://danieltse.org/mcp-zap-server/getting-started/self-serve-first-run/#3-generate-your-first-report)
@@ -200,7 +208,7 @@ analysis, summarize this target's findings, and return its complete HTML report.
 Do not start an active attack or change client settings or target restrictions.
 ```
 
-With version 0.18.0 of the plugin, you can request a crawl in plain language:
+Starting with version 0.18.0 of the plugin, you can request a crawl in plain language:
 
 | Ask the agent | What it runs |
 | --- | --- |
@@ -262,7 +270,10 @@ Then ask:
 ```text
 Set up MCP ZAP Server in Claude Code using Docker Compose.
 Reuse any existing scanner installation and preserve my Codex and Cursor settings.
-Verify with zap_passive_scan_status only; do not run a scan.
+Verify the connection by calling zap_passive_scan_status through the scanner you
+just registered. If the tool is missing, ask me to type /reload-plugins in this
+same chat and wait for me to say “continue”. Then retry the status check.
+Finish setup only after it returns the status. Do not run a scan.
 ```
 
 The skill reuses healthy containers and existing API keys, checks for conflicting
@@ -272,10 +283,9 @@ HTTP entry with `type: "http"` in private Claude configuration, normally
 command arguments. If `CLAUDE_CONFIG_DIR` is set, use that active profile's global
 configuration rather than creating a second default profile.
 
-Use `/mcp` to inspect the scanner connection. If tools have not loaded, reconnect
-that server when the panel offers it, or start a new local Claude Code session.
-Complete setup with `zap_passive_scan_status` through that Claude connection.
-Server readiness and another client's status call do not verify Claude Code.
+If the status tool is still missing after the reload, use `/mcp` to inspect the
+selected scanner connection. You can also exit and run `claude --continue` in
+the same directory to resume this conversation and retry the status check.
 See [Claude Code MCP scopes and configuration](https://code.claude.com/docs/en/mcp).
 
 ### Install From A Marketplace
@@ -284,11 +294,11 @@ Once the [matching release and image are available](#versions-and-release-pins),
 install from the tagged GitHub marketplace:
 
 ```bash
-claude plugin marketplace add 'dtkmn/mcp-zap-server#v0.18.0'
+claude plugin marketplace add 'dtkmn/mcp-zap-server#v0.19.0'
 claude plugin install mcp-zap-connect@mcp-zap-connect --scope user
 ```
 
-This selects plugin `0.18.0`. Its setup skill verifies the `v0.18.0` checkout
+This selects plugin `0.19.0`. Its setup skill verifies the `v0.19.0` checkout
 and scanner image. See the
 [Claude Code ref syntax](https://code.claude.com/docs/en/plugins/cli-reference#plugin-marketplace-add).
 
@@ -333,12 +343,12 @@ in a new repository release. Claude Code uses the manifest version for updates,
 so changed files must not reuse a published version. See [Claude Code version management](https://code.claude.com/docs/en/plugins/host-marketplace#release-a-new-version).
 
 Updating the plugin leaves your existing scanner in place. To upgrade the scanner as well,
-follow the [0.18.0 upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.18.0/).
+follow the upgrade instructions for the selected [scanner release](https://github.com/dtkmn/mcp-zap-server/releases).
 
 ### Select a Different Release for an Existing Marketplace
 
 Back up the client's private configuration first. Use a verified published tag;
-use the `v0.18.0` examples below once its tag is published. Keep `v0.17.1`
+use the `v0.19.0` examples below once its tag is published. Keep `v0.17.1`
 if you want the older `0.5.0` plugin. Preserve unrelated entries, permissions and plugin
 enabled states. Managed or project settings can override user configuration;
 resolve those through the deployment's existing administration process.
@@ -351,7 +361,7 @@ Codex home). Retain its existing `source`, `source_type` and any other fields:
 [marketplaces.mcp-zap-local-preview]
 source_type = "git"
 source = "https://github.com/dtkmn/mcp-zap-server.git"
-ref = "v0.18.0"
+ref = "v0.19.0"
 ```
 
 Merge this into the existing table, then refresh that marketplace:
@@ -374,7 +384,7 @@ the named marketplace into `extraKnownMarketplaces`:
       "source": {
         "source": "github",
         "repo": "dtkmn/mcp-zap-server",
-        "ref": "v0.18.0"
+        "ref": "v0.19.0"
       }
     }
   }
@@ -388,7 +398,7 @@ After selecting the ref, register the same marketplace at its new tag, refresh i
 and update the installed plugin. For an existing user-scoped installation, run:
 
 ```bash
-claude plugin marketplace add 'dtkmn/mcp-zap-server#v0.18.0' --scope user
+claude plugin marketplace add 'dtkmn/mcp-zap-server#v0.19.0' --scope user
 claude plugin marketplace update mcp-zap-connect
 claude plugin update mcp-zap-connect@mcp-zap-connect --scope user
 ```

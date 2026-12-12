@@ -17,7 +17,7 @@ import mcp.server.zap.core.service.auth.bootstrap.FormLoginAuthBootstrapProvider
 import mcp.server.zap.core.service.auth.bootstrap.AuthSessionService;
 import mcp.server.zap.core.service.authz.ToolActionAvailability;
 import mcp.server.zap.core.service.auth.bootstrap.InMemoryPreparedAuthSessionRegistry;
-import mcp.server.zap.core.service.jobstore.InMemoryScanJobStore;
+import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import mcp.server.zap.core.service.queue.leadership.SingleNodeQueueLeadershipCoordinator;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
@@ -139,24 +139,7 @@ class DirectScanServicesDockerTest {
                     .dependsOn(TARGET, AUTH_TARGET)
                     .withExposedPorts(8090)
                     .withSharedMemorySize(512 * 1024 * 1024L)
-                    .withCommand(
-                            "zap.sh",
-                            "-daemon",
-                            "-host",
-                            "0.0.0.0",
-                            "-port",
-                            "8090",
-                            "-config",
-                            "api.disablekey=true",
-                            "-config",
-                            "api.addrs.addr.name=.*",
-                            "-config",
-                            "api.addrs.addr.regex=true",
-                            "-addoninstall",
-                            "client",
-                            "-addoninstall",
-                            "spiderAjax"
-                    )
+                    .withCommand(ZapDockerTestSupport.zapCommand())
                     .waitingFor(ZapDockerTestSupport.waitForZapPort());
 
     private static ClientApi clientApi;
@@ -208,7 +191,7 @@ class DirectScanServicesDockerTest {
         boolean browserCrawl = !"http".equals(effectiveStrategy);
         String targetUrl = origin + (browserCrawl ? "/client-crawl.html" : "/http-stop.html") + query;
         String discoveredUrl = origin + "/client-discovered" + query;
-        InMemoryScanJobStore store = new InMemoryScanJobStore();
+        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
         AjaxSpiderService ajaxSpider = new AjaxSpiderService(
                 new ZapEngineAjaxSpiderExecution(clientApi), mock(UrlValidationService.class));
         ajaxSpider.setScanJobStore(store);
@@ -449,7 +432,7 @@ class DirectScanServicesDockerTest {
             assertTrue(nativePoll.getStringValue("responseBody").contains("Signed in as scan-user"));
         }
 
-        InMemoryScanJobStore store = new InMemoryScanJobStore();
+        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
         var retryPolicy = new ScanJobQueueService.RetryPolicy(1, 0, 0, 1.0);
         ScanJobQueueService queue = launches.guarded(new ScanJobQueueService(
                 activeScanService, spiderScanService, mock(AjaxSpiderService.class), clientSpiderService,

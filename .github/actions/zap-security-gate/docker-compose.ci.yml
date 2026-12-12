@@ -1,9 +1,11 @@
 services:
   zap:
-    image: ${ZAP_IMAGE}
+    image: ${ZAP_IMAGE:-zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c}
     command:
       - zap.sh
       - -daemon
+      - -config
+      - start.checkForUpdates=false
       - -host
       - 0.0.0.0
       - -port
@@ -14,21 +16,8 @@ services:
       - api.addrs.addr.name=.*
       - -config
       - api.addrs.addr.regex=true
-      - -addoninstall
-      - spiderAjax
-      - -addoninstall
-      - client
-      - -addoninstall
-      - graphql
-      - -addoninstall
-      - soap
-      - -addoninstall
-      - automation
-    ports:
-      - "127.0.0.1:8090:8090"
     environment:
       ZAP_API_KEY: ${ZAP_API_KEY}
-      ZAP_MEMORY: ${ZAP_MEMORY:-4G}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8090/"]
       interval: 15s

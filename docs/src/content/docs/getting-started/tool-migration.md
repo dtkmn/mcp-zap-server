@@ -9,7 +9,7 @@ Use this guide when upgrading an installation or client that used the former exp
 
 ## Replace Former Tool Calls
 
-Every new crawl or active scan enters the job queue, whether it uses in-memory or PostgreSQL storage.
+Every new crawl or active scan enters the job queue, whether it uses SQLite or PostgreSQL storage.
 
 | Previous workflow | Current interface |
 | --- | --- |
@@ -53,15 +53,11 @@ If an older client received a signed Operation ID for a direct start, it can sti
 
 ## Unresolved Launches and Reconciliation
 
-Manual launch reconciliation is unavailable through MCP. Neither `zap_scan_job_reconciliation_status` nor `zap_scan_job_reconcile` is registered, and granting `zap:scan:queue:reconcile` cannot expose them.
+Calling `zap_scan_job_reconcile` confirms that a `TRACKING_LOST` job has stopped and releases its slot. Omit the former `resolution` parameter. Operators can read the attempt details in the job's scan history entry. The originating client can use its Operation ID with the usual attack or crawl status tool. Remove `zap_scan_job_reconciliation_status` from clients and runtime policy bundles. See [operator setup and confirmation](../../operations/scan-queue-retry-policy/#operator-reconciliation).
 
-Remove the obsolete `ZAP_SCAN_RECONCILE_OPERATOR_CLIENT_IDS` environment variable, `zap.scan.jobs.launch-safety.operator-client-ids` property and Helm `mcp.launchSafety.operatorClientIds` value from existing configurations. Keep the launch-journal and persistence settings; they still protect uncertain starts. The separate add-on maintenance operator settings remain in use.
+Remove the obsolete `ZAP_SCAN_RECONCILE_OPERATOR_CLIENT_IDS` environment variable, `zap.scan.jobs.launch-safety.operator-client-ids` property and Helm `mcp.launchSafety.operatorClientIds` value from existing configurations. The separate add-on maintenance operator settings remain in use. When replacing an in-memory queue, finish outstanding work on the old installation and start SQLite with fresh storage. [Queue upgrade instructions](../../operations/scan-queue-retry-policy/#starting-fresh-with-sqlite).
 
-Remove the two tool names from runtime policy-bundle rules as well: policy validation rejects names outside the current catalog. Keep all other access restrictions; unavailable tools are rejected before policy evaluation.
-
-Internal launch protection remains active. Uncertain jobs keep their holds and capacity, and an unresolved start is not automatically submitted again. A trusted late receipt can still resolve its exact outstanding attempt.
-
-There is no supported MCP command to attach a native scan ID, manually clear a launch receipt or restore tracking after controller replacement. Preserve the job database and journal; do not delete recovery state or submit a replacement scan to bypass an unknown outcome. See [Queue Retry and Launch Recovery](../../operations/scan-queue-retry-policy/#operator-reconciliation) for status interpretation, restart limitations and existing cleanup jobs.
+`START_OUTCOME_UNKNOWN` continues to reserve capacity. Preserve the job database. A trusted late receipt can resolve its exact outstanding start. Manual attachment of a native scan ID remains unsupported.
 
 ## Automation Framework
 

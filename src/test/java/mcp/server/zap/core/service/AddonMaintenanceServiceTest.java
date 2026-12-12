@@ -23,6 +23,9 @@ import mcp.server.zap.core.gateway.ZapEngineAddonAccess;
 import mcp.server.zap.core.gateway.ZapEngineAddonAccess.Addon;
 import mcp.server.zap.core.gateway.ZapEngineAddonAccess.Inventory;
 import mcp.server.zap.core.gateway.ZapEngineAddonAccess.PassiveRule;
+import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
+import mcp.server.zap.core.service.jobstore.ScanJobStore;
+import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import mcp.server.zap.core.service.protection.RequestIdentityHolder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,7 +61,7 @@ class AddonMaintenanceServiceTest {
         environment = new MockEnvironment();
         engine = mock(ZapEngineAddonAccess.class);
         gate = new EngineMaintenanceGate(properties);
-        service = new AddonMaintenanceService(engine, gate, properties, authorization, environment);
+        service = new AddonMaintenanceService(engine, gate, properties, authorization, environment, mock(SqliteScanJobStore.class));
         before = inventory(addon("pscanrules", "76.0.0", "INSTALLED"));
         after = inventory(addon("pscanrules", "77.0.0", "INSTALLED"));
         when(engine.inventory()).thenReturn(before, after);
@@ -132,15 +135,12 @@ class AddonMaintenanceServiceTest {
         properties.setControllerReplicas(1);
         environment.setProperty("zap.scan.queue.coordinator.backend", "postgres");
         assertThatThrownBy(this::update).isInstanceOf(AccessDeniedException.class);
-        environment.setProperty("zap.scan.queue.coordinator.backend", "single-node");
-        environment.setProperty("zap.scan.jobs.store.backend", "postgres");
-        assertThatThrownBy(this::update).isInstanceOf(AccessDeniedException.class);
         verifyNoInteractions(engine);
     }
 
-    @ParameterizedTest @ValueSource(strings = {"POSTGRES", " postgres ", "unknown", "", "file", "in_memory"})
-    void onlyNormalizedInMemoryJobStoreCanAuthorizeUpdates(String backend) {
-        environment.setProperty("zap.scan.jobs.store.backend", backend);
+    @ParameterizedTest @ValueSource(classes = {PostgresScanJobStore.class, ScanJobStore.class})
+    void onlyLocalJobStoreCanAuthorizeUpdates(Class<? extends ScanJobStore> storeType) {
+        service = new AddonMaintenanceService(engine, gate, properties, authorization, environment, mock(storeType));
         assertThatThrownBy(this::update).isInstanceOf(AccessDeniedException.class);
         verifyNoInteractions(engine);
     }
@@ -152,9 +152,7 @@ class AddonMaintenanceServiceTest {
         verifyNoInteractions(engine);
     }
 
-    @ParameterizedTest @ValueSource(strings = {"in-memory", "IN-MEMORY", " in-memory "})
-    void normalizedSupportedTopologyRetainsUpdateWorkflow(String backend) throws Exception {
-        environment.setProperty("zap.scan.jobs.store.backend", backend);
+    @Test void localStoreAndSingleNodeCoordinatorAllowUpdates() throws Exception {
         environment.setProperty("zap.scan.queue.coordinator.backend", " SINGLE-NODE ");
         assertThat(update().status()).isEqualTo("configured");
         verify(engine).install("pscanrules");

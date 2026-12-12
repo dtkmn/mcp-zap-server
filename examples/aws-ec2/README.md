@@ -1,6 +1,6 @@
 # Private EC2 example
 
-This source example targets MCP ZAP Server v0.18.0 after publication and ZAP 2.17.0.
+This source example targets MCP ZAP Server v0.18.0 after publication and ZAP 2.17.1.
 Verify the matching image before deployment; until then use the published
 `v0.17.1` source release and its image.
 It uses a dedicated Amazon Linux 2023 x86_64 instance

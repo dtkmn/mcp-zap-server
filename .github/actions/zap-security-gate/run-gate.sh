@@ -118,10 +118,6 @@ suppressions_file=""
 if [[ -n "${INPUT_SUPPRESSIONS_FILE:-}" ]]; then
   suppressions_file="$(resolve_path "${INPUT_SUPPRESSIONS_FILE:-}")"
 fi
-seed_requests_file=""
-if [[ -n "${INPUT_SEED_REQUESTS_FILE:-}" ]]; then
-  seed_requests_file="$(resolve_path "${INPUT_SEED_REQUESTS_FILE:-}")"
-fi
 
 mkdir -p "${local_workspace_folder}/reports" "${local_workspace_folder}/automation" "${local_workspace_folder}/zap-home" "${output_dir}"
 ensure_writable_workspace_dirs \
@@ -134,7 +130,7 @@ export LOCAL_ZAP_WORKSPACE_FOLDER="${local_workspace_folder}"
 export ZAP_API_KEY="${INPUT_ZAP_API_KEY:-}"
 export MCP_API_KEY="${INPUT_MCP_API_KEY:-}"
 export MCP_SERVER_IMAGE="${INPUT_MCP_SERVER_IMAGE:-}"
-export ZAP_IMAGE="${INPUT_ZAP_IMAGE:-zaproxy/zap-stable:2.17.0}"
+export ZAP_IMAGE="${INPUT_ZAP_IMAGE:-}"
 
 if [[ -z "${ZAP_API_KEY}" ]]; then
   ZAP_API_KEY="$(random_hex)"
@@ -212,8 +208,6 @@ python_args=(
   "--active-timeout-seconds" "${INPUT_ACTIVE_TIMEOUT_SECONDS:-1200}"
   "--report-root-container" "/zap/wrk"
   "--report-root-local" "${local_workspace_folder}"
-  "--zap-proxy-url" "${INPUT_ZAP_PROXY_URL:-http://127.0.0.1:8090}"
-  "--seed-request-timeout-seconds" "${INPUT_SEED_REQUEST_TIMEOUT_SECONDS:-30}"
 )
 
 if [[ -n "${baseline_file}" ]]; then
@@ -224,12 +218,14 @@ if [[ -n "${suppressions_file}" ]]; then
   python_args+=("--suppressions-file" "${suppressions_file}")
 fi
 
-if [[ -n "${seed_requests_file}" ]]; then
-  python_args+=("--seed-requests-file" "${seed_requests_file}")
-fi
-
 if [[ -n "${INPUT_SCAN_POLICY:-}" ]]; then
   python_args+=("--scan-policy" "${INPUT_SCAN_POLICY:-}")
 fi
 
 python3 "${python_args[@]}"
+
+if [[ "${MCP_ZAP_TEST_DOCTOR:-false}" == "true" ]]; then
+  repo_root="${action_root}/../../.."
+  # CI supplies MCP_API_KEY in the environment and owns its Compose project.
+  bash "${repo_root}/bin/self-serve-doctor.sh" --env-file "${repo_root}/.env.example" --skip-docker
+fi

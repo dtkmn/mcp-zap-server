@@ -7,7 +7,7 @@ import mcp.server.zap.core.gateway.EngineBusyException;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobType;
-import mcp.server.zap.core.service.jobstore.InMemoryScanJobStore;
+import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.queue.ScanJobClaimToken;
 import org.junit.jupiter.api.BeforeEach;
@@ -324,7 +324,7 @@ class AjaxSpiderServiceTest {
     }
 
     private void setStoredJobs(ScanJob... jobs) {
-        InMemoryScanJobStore store = new InMemoryScanJobStore();
+        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
         store.upsertAll(List.of(jobs));
         service.setScanJobStore(store);
     }

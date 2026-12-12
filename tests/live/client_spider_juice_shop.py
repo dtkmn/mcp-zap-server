@@ -283,6 +283,7 @@ class Suite:
         except AssertionError:
             job = None
         self.job_by_operation_id[operation] = job
+        self.check_tracking(operation, response)
         return operation
 
     def start_crawl(self, arguments=None):
@@ -314,12 +315,22 @@ class Suite:
             raise AssertionError(f"Operation changed its job ID: {response}")
         if operation in self.job_by_operation_id:
             self.job_by_operation_id[operation] = job
+        self.check_tracking(operation, response)
         native = self.optional_field(response, "ZAP Scan ID")
         if native:
             if self.native_ids.get(job) not in {None, native}:
                 raise AssertionError(f"Job changed its native ID: {response}")
             self.native_ids[job] = native
         return response
+
+    def check_tracking(self, operation, response):
+        if self.optional_field(response, "Status") == "TRACKING_LOST":
+            job = self.job_by_operation_id.get(operation)
+            if job:
+                self.forget_job(job)
+            else:
+                self.job_by_operation_id.pop(operation, None)
+            raise AssertionError(f"Tracking lost for operation {operation}. Final scan result unknown.\n{response}")
 
     @staticmethod
     def optional_field(response, label):
@@ -331,7 +342,8 @@ class Suite:
     @staticmethod
     def queue_state(response):
         state = field(response, "Status").split()[0]
-        if state not in {"QUEUED", "STARTING", "START_OUTCOME_UNKNOWN", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"}:
+        if state not in {"QUEUED", "STARTING", "START_OUTCOME_UNKNOWN", "RUNNING", "TRACKING_LOST",
+                         "SUCCEEDED", "FAILED", "CANCELLED"}:
             raise AssertionError(f"Unrecognized queue state: {response}")
         return state
 
@@ -350,7 +362,8 @@ class Suite:
         self.job_by_operation_id = {operation: owner for operation, owner in self.job_by_operation_id.items() if owner != job}
 
     def stop_crawl(self, operation, native_id=None):
-        self.mcp.call("zap_crawl_stop", {"operationId": operation})
+        response = self.mcp.call("zap_crawl_stop", {"operationId": operation})
+        self.check_tracking(operation, response)
         stopped = self.wait_for_state(operation, "CANCELLED")
         self.check("cancelled crawl does not establish successful coverage",
                    "before trusting this scan as evidence" in stopped, stopped)

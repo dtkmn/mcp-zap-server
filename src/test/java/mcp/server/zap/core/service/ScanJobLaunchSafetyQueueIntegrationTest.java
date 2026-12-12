@@ -1,23 +1,30 @@
 package mcp.server.zap.core.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import mcp.server.zap.core.configuration.ScanLaunchSafetyProperties;
+import java.util.function.ToIntFunction;
+import mcp.server.zap.core.configuration.ApiKeyProperties;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
+import mcp.server.zap.core.gateway.ScanTrackingLostException;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
-import mcp.server.zap.core.service.jobstore.InMemoryScanJobStore;
+import mcp.server.zap.core.service.jobstore.ScanJobStore;
+import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
+import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import mcp.server.zap.core.service.protection.RequestIdentityHolder;
 import mcp.server.zap.core.service.queue.ScanJobLaunchSafety;
 import mcp.server.zap.core.service.queue.leadership.SingleNodeQueueLeadershipCoordinator;
@@ -28,6 +35,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Answers;
 import org.mockito.stubbing.Answer;
+import org.zaproxy.clientapi.core.ClientApiException;
 
 class ScanJobLaunchSafetyQueueIntegrationTest {
     private static final String TARGET = "https://example.invalid";
@@ -36,6 +44,173 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
     @AfterEach
     void clearRequestIdentity() {
         RequestIdentityHolder.clear();
+    }
+
+    @Test
+    void confirmingScan7ReleasesExactlyOneSlotAndSurvivesSqliteRestart() throws Exception {
+        StartReply unexpectedStart = launch -> { throw new AssertionError("Confirmation must not start native work"); };
+        try (Fixture live = fixture(() -> {}, unexpectedStart)) {
+            assertConfirmingScan7ReleasesOneSlot(live.queue, live.queue, live.store);
+            assertThat(live.nativeStarts).hasValue(0);
+            assertThat(live.nativeStops).hasValue(0);
+        }
+        try (Fixture restarted = fixture(() -> {}, unexpectedStart)) {
+            assertThat(restarted.queue.getScanJobStatus("job-7"))
+                    .contains("Status: CANCELLED", "Last known progress: 42%", "Final scan result: unknown",
+                            "Confirmed stopped by: operator", "Confirmation reason: Verified the original execution ended");
+        }
+    }
+
+    @Test
+    void permissiveAccessBoundaryCannotReleaseAnotherWorkspacesHold() throws Exception {
+        try (Fixture live = fixture(() -> {}, launch -> { throw new AssertionError(); })) {
+            var job = new ScanJob("job-7", ScanJobType.ACTIVE_SCAN, Map.of(), Instant.now(), 1, "owner-a", null);
+            job.beginLaunch(new ScanJob.LaunchAttempt("attempt-7", "controller", Instant.now(), 0));
+            job.markRunning("7");
+            job.markTrackingLost();
+            live.store.upsertAll(List.of(job));
+            live.queue.setClientWorkspaceResolver(new ClientWorkspaceResolver(new ApiKeyProperties()));
+            live.queue.setScanJobAccessBoundary(ignored -> true);
+            RequestIdentityHolder.set("operator-b", "workspace-b");
+
+            assertThatThrownBy(() -> live.queue.confirmTrackingLostStopped("job-7", "attempt-7", 0, "operator-b", "Execution ended"))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("No scan job found for ID: job-7");
+            assertThat(live.job("job-7").getStatus()).isEqualTo(ScanJobStatus.TRACKING_LOST);
+        }
+    }
+
+    // Run the same admission scenario through both real stores.
+    static void assertConfirmingScan7ReleasesOneSlot(ScanJobQueueService queue, ScanJobQueueService competingQueue,
+                                                    ScanJobStore store) throws Exception {
+        Instant now = Instant.now();
+        for (int id = 7; id <= 10; id++) {
+            ScanJobType type = id == 10 ? ScanJobType.SPIDER_SCAN : ScanJobType.ACTIVE_SCAN;
+            ScanJob held = new ScanJob("job-" + id, type, Map.of(), now, 1);
+            held.beginLaunch(new ScanJob.LaunchAttempt("attempt-" + id, "controller", now, 0));
+            held.markRunning(Integer.toString(id));
+            held.updateProgress(42);
+            held.markTrackingLost();
+            store.upsertAll(List.of(held));
+        }
+        store.admitQueuedJob(new ScanJob("waiting-active", ScanJobType.ACTIVE_SCAN, Map.of(), now, 1));
+        store.admitQueuedJob(new ScanJob("another-active", ScanJobType.ACTIVE_SCAN, Map.of(), now, 1));
+        store.admitQueuedJob(new ScanJob("waiting-spider", ScanJobType.SPIDER_SCAN, Map.of(), now, 1));
+
+        assertThat(queue.getScanJobStatus("job-7"))
+                .contains("Status: TRACKING_LOST", "Last known progress: 42%", "Launch Attempt ID: attempt-7", "Reconciliation Version: 0");
+        String reason = "Verified the original execution ended";
+        assertThatThrownBy(() -> queue.confirmTrackingLostStopped("job-7", "attempt-8", 0, "operator", reason))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> queue.confirmTrackingLostStopped("job-7", "attempt-7", 1, "operator", reason))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(store.claimQueuedJobs("worker", now, now.plusSeconds(60), 3, 1)).isEmpty();
+
+        // Two requests may present the same valid receipt; only one can retire it.
+        var ready = new CountDownLatch(2);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> tryConfirmingScan7(queue, reason, ready));
+            var second = executor.submit(() -> tryConfirmingScan7(competingQueue, reason, ready));
+            assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        }
+        ScanJob confirmed = store.loadStrict("job-7").orElseThrow();
+        assertThat(confirmed.getLaunchAttempt().resolutionVersion()).isEqualTo(1);
+        assertThat(confirmed.getLaunchAttempt().stopConfirmation()).isEqualTo(new ScanJob.StopConfirmation("operator", reason));
+        assertThat(confirmed.getCompletedAt()).isNotNull();
+        assertThat(store.claimQueuedJobs("worker", now, now.plusSeconds(60), 3, 1))
+                .extracting(ScanJob::getId).containsExactly("waiting-active");
+        assertThatThrownBy(() -> queue.confirmTrackingLostStopped("job-7", "attempt-7", 0, "operator", reason))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(store.claimQueuedJobs("other-worker", now, now.plusSeconds(60), 3, 1)).isEmpty();
+        assertThat(store.countByStatus(ScanJobStatus.TRACKING_LOST)).isEqualTo(3);
+    }
+
+    private static boolean tryConfirmingScan7(ScanJobQueueService queue, String reason, CountDownLatch ready) throws Exception {
+        ready.countDown();
+        assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+        try {
+            assertThat(queue.confirmTrackingLostStopped("job-7", "attempt-7", 0, "operator", reason))
+                    .contains("Status: CANCELLED", "Final scan result: unknown");
+            return true;
+        } catch (IllegalStateException rejected) {
+            assertThat(rejected.getMessage()).containsAnyOf("Only a TRACKING_LOST job", "reconciliation version changed");
+            return false;
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ScanJobType.class, mode = EnumSource.Mode.EXCLUDE, names = "AJAX_SPIDER")
+    void missingAcknowledgedIdHoldsTheJobThroughCancellationAndRestart(ScanJobType type) throws Exception {
+        AtomicInteger polls = new AtomicInteger();
+        AtomicBoolean timeout = new AtomicBoolean(true);
+        AtomicBoolean missingId = new AtomicBoolean();
+        AtomicInteger progress = new AtomicInteger(7);
+        boolean duringStopConfirmation = type == ScanJobType.CLIENT_SPIDER;
+        StartReply accepted = launch -> {
+            launch.accepted("42");
+            return "42";
+        };
+        String id;
+        String attemptId;
+        try (Fixture live = fixture(() -> { }, accepted, scanId -> {
+            polls.incrementAndGet();
+            if (timeout.getAndSet(false)) throw new IllegalStateException("Timed out reading scan status");
+            if (missingId.get()) {
+                String code = type == ScanJobType.CLIENT_SPIDER ? "illegal_parameter" : "does_not_exist";
+                throw new ScanTrackingLostException(scanId, new ClientApiException("Unknown scan", code, "scanId"));
+            }
+            return progress.get();
+        })) {
+            enqueue(live.queue, type, "original");
+            id = live.onlyJob().getId();
+            attemptId = live.job(id).getLaunchAttempt().id();
+            live.queue.processQueueOnceForTesting();
+            assertThat(live.job(id).getStatus()).isEqualTo(ScanJobStatus.RUNNING);
+            assertThat(live.job(id).getLastError()).contains("Timed out");
+            live.queue.processQueueOnceForTesting();
+            assertThat(live.job(id).getLastKnownProgress()).isEqualTo(7);
+            assertThat(live.job(id).getLastError()).isNull();
+            assertThat(live.job(id).getZapScanId()).isEqualTo("42");
+            missingId.set(true);
+            if (duringStopConfirmation) live.queue.cancelScanJob(id);
+            else live.queue.processQueueOnceForTesting();
+            ScanJob held = live.job(id);
+            assertThat(held.getStatus()).isEqualTo(ScanJobStatus.TRACKING_LOST);
+            assertThat(held.getClaimOwnerId()).isNull();
+            assertThat(held.getCompletedAt()).isNull();
+            assertThat(held.isCancellationPending()).isFalse();
+            assertThat(held.isCancellationRequested()).isEqualTo(duringStopConfirmation);
+            int observedPolls = polls.get();
+            // A different scan can subsequently appear under the original number.
+            missingId.set(false);
+            progress.set(100);
+            enqueue(live.queue, type, "next");
+            live.queue.getScanJobStatus(id);
+            live.queue.cancelScanJob(id);
+            live.queue.processQueueOnceForTesting();
+            assertThat(live.job(id).getStatus()).isEqualTo(ScanJobStatus.TRACKING_LOST);
+            assertThat(live.otherJob(id).getStatus()).isEqualTo(ScanJobStatus.QUEUED);
+            assertThat(live.nativeStarts).hasValue(1);
+            assertThat(live.nativeStops).hasValue(duringStopConfirmation ? 1 : 0);
+            assertThat(polls).hasValue(observedPolls);
+        }
+        int pollsBeforeRestart = polls.get();
+        try (Fixture restarted = fixture(() -> { }, accepted, scanId -> {
+            polls.incrementAndGet();
+            return 100;
+        })) {
+            restarted.queue.processQueueOnceForTesting();
+            restarted.queue.cancelScanJob(id);
+            ScanJob held = restarted.job(id);
+            assertThat(held.getStatus()).isEqualTo(ScanJobStatus.TRACKING_LOST);
+            assertThat(held.getLastKnownProgress()).isEqualTo(7);
+            assertThat(held.getZapScanId()).isEqualTo("42");
+            assertThat(held.getLaunchAttempt().id()).isEqualTo(attemptId);
+            assertThat(restarted.safety.admissionFenced()).isTrue();
+            assertThat(restarted.nativeStarts).hasValue(0);
+            assertThat(restarted.nativeStops).hasValue(0);
+            assertThat(polls).hasValue(pollsBeforeRestart);
+        }
     }
 
     @ParameterizedTest
@@ -63,7 +238,7 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
             enqueue(fixture.queue, type, "follower");
             String followerId = fixture.otherJob(id).getId();
             fixture.expireAndLoseWorkerClaim(id);
-            for (int cycle = 0; cycle < 3; cycle++) fixture.queue.processQueue();
+            for (int cycle = 0; cycle < 3; cycle++) fixture.queue.processQueueOnceForTesting();
 
             assertThat(fixture.job(id).getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
             assertThat(fixture.job(id).getLaunchAttempt().id()).isEqualTo(attempt);
@@ -72,6 +247,45 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
             assertThat(fixture.job(followerId).getStatus()).isEqualTo(ScanJobStatus.QUEUED);
             assertThat(fixture.nativeStarts).hasValue(1);
             assertThat(fixture.nativeStops).hasValue(0);
+        }
+    }
+
+    @Test
+    void failedNumberedStopKeepsRetryingUntilStatusRejectsTheExactId() throws Exception {
+        AtomicInteger statusCalls = new AtomicInteger();
+        try (Fixture live = fixture(() -> { }, launch -> {
+            launch.accepted("42");
+            return "42";
+        }, scanId -> {
+            assertThat(scanId).isEqualTo("42");
+            return switch (statusCalls.incrementAndGet()) {
+                case 1 -> 100;
+                case 2 -> throw new IllegalStateException("Status temporarily unavailable");
+                case 3 -> throw new ScanTrackingLostException("43", new ClientApiException("Unknown scan", "does_not_exist", "scanId"));
+                default -> throw new ScanTrackingLostException(scanId, new ClientApiException("Unknown scan", "does_not_exist", "scanId"));
+            };
+        }, true)) {
+            enqueue(live.queue, ScanJobType.SPIDER_SCAN, "original");
+            String id = live.onlyJob().getId();
+            live.queue.cancelScanJob(id);
+            Instant deadline = live.job(id).getCancelDeadlineAt();
+            for (int attempt = 1; attempt <= 3; attempt++) {
+                ScanJob pending = live.job(id);
+                assertThat(pending.getStatus()).isEqualTo(ScanJobStatus.RUNNING);
+                assertThat(pending.getLastError()).contains("STOP failed");
+                assertThat(pending.getCancelDeadlineAt()).isEqualTo(deadline);
+                assertThat(pending.isCancellationPending()).isTrue();
+                assertThat(live.nativeStops).hasValue(attempt);
+                assertThat(statusCalls).hasValue(attempt);
+                live.queue.processQueueOnceForTesting();
+            }
+            assertThat(live.job(id).getStatus()).isEqualTo(ScanJobStatus.TRACKING_LOST);
+            live.queue.cancelScanJob(id);
+            live.queue.getScanJobStatus(id);
+            live.queue.processQueueOnceForTesting();
+            assertThat(live.nativeStops).hasValue(4);
+            assertThat(statusCalls).hasValue(4);
+            assertThat(live.nativeStarts).hasValue(1);
         }
     }
 
@@ -104,7 +318,7 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
                 enqueue(fixture.queue, type, "follower");
                 String followerId = fixture.otherJob(id).getId();
                 fixture.expireAndLoseWorkerClaim(id);
-                for (int cycle = 0; cycle < 2; cycle++) fixture.queue.processQueue();
+                for (int cycle = 0; cycle < 2; cycle++) fixture.queue.processQueueOnceForTesting();
                 assertThat(fixture.job(followerId).getStatus()).isEqualTo(ScanJobStatus.QUEUED);
                 assertThat(fixture.nativeStarts).hasValue(1);
                 assertThat(fixture.nativeStops).hasValue(0);
@@ -121,7 +335,7 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
                 assertThat(fixture.nativeStops).hasValue(0);
 
                 // Acknowledging a stop without a positive termination status must retain ownership.
-                fixture.queue.processQueue();
+                fixture.queue.processQueueOnceForTesting();
                 assertThat(fixture.nativeStops.get()).isGreaterThan(0);
                 assertThat(fixture.job(id).getStatus()).isEqualTo(ScanJobStatus.RUNNING);
                 assertThat(fixture.job(id).isCancellationRequested()).isTrue();
@@ -131,7 +345,8 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
                 fixture.nativeTerminated.set(true);
                 fixture.queue.cancelScanJob(id);
                 assertThat(fixture.job(id).getStatus()).isEqualTo(ScanJobStatus.CANCELLED);
-                assertThat(fixture.job(followerId).getStatus()).isEqualTo(ScanJobStatus.RUNNING);
+                await().atMost(3, TimeUnit.SECONDS).untilAsserted(() ->
+                        assertThat(fixture.job(followerId).getStatus()).isEqualTo(ScanJobStatus.RUNNING));
                 assertThat(fixture.nativeStarts).hasValue(2);
             } finally {
                 releaseReply.countDown();
@@ -165,7 +380,7 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
                 assertThat(fixture.queue.getScanJobStatus(id)).contains(id);
                 enqueue(fixture.queue, ScanJobType.ACTIVE_SCAN, "follower");
                 String followerId = fixture.otherJob(id).getId();
-                fixture.queue.processQueue();
+                fixture.queue.processQueueOnceForTesting();
 
                 assertThat(fixture.job(id).getStatus()).isEqualTo(ScanJobStatus.QUEUED);
                 assertThat(fixture.job(id).getLaunchAttempt()).isNull();
@@ -206,8 +421,17 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
     }
 
     private Fixture fixture(StartPreflight preflight, StartReply reply) throws Exception {
+        return fixture(preflight, reply, null);
+    }
+
+    private Fixture fixture(StartPreflight preflight, StartReply reply, ToIntFunction<String> progress) throws Exception {
+        return fixture(preflight, reply, progress, false);
+    }
+
+    private Fixture fixture(StartPreflight preflight, StartReply reply, ToIntFunction<String> progress,
+                            boolean rejectStop) throws Exception {
         Path root = temporary.toRealPath();
-        InMemoryScanJobStore store = new InMemoryScanJobStore();
+        SqliteScanJobStore store = new SqliteScanJobStore(root.resolve("launch-state/scan-jobs.sqlite"), new tools.jackson.databind.ObjectMapper());
         AtomicInteger starts = new AtomicInteger();
         AtomicInteger stops = new AtomicInteger();
         AtomicBoolean terminated = new AtomicBoolean();
@@ -223,10 +447,14 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
             if (method.equals("stopActiveScanJob") || method.equals("stopSpiderScanJob")
                     || method.equals("stopClientSpiderJob") || method.equals("stopAjaxSpiderJob")) {
                 stops.incrementAndGet();
+                if (rejectStop) throw new IllegalStateException("STOP failed");
                 return null;
             }
             if (method.equals("getActiveScanProgressPercent") || method.equals("getSpiderScanProgressPercent")
-                    || method.equals("getClientSpiderProgressPercent")) return terminated.get() ? 100 : 0;
+                    || method.equals("getClientSpiderProgressPercent")) {
+                if (progress != null) return progress.applyAsInt(invocation.getArgument(0));
+                return terminated.get() ? 100 : 0;
+            }
             if (method.equals("isAjaxSpiderRunning")) return !terminated.get();
             return Answers.RETURNS_DEFAULTS.answer(invocation);
         };
@@ -239,10 +467,7 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
                 new ScanJobQueueService.RetryPolicy(3, 0, 0, 1),
                 new ScanJobQueueService.RetryPolicy(3, 0, 0, 1), false, store,
                 new SingleNodeQueueLeadershipCoordinator());
-        ScanLaunchSafetyProperties properties = new ScanLaunchSafetyProperties();
-        properties.setJournalDirectory(root.resolve("launch-state").toString());
-        ScanJobLaunchSafety safety = new ScanJobLaunchSafety(store, properties,
-                root.resolve("reports").toString(), root.resolve("automation").toString());
+        ScanJobLaunchSafety safety = new ScanJobLaunchSafety(store);
         queue.configureLaunchSafety(safety);
         return new Fixture(queue, store, safety, starts, stops, terminated);
     }
@@ -257,7 +482,7 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
         String receive(NativeScanLaunch launch) throws Exception;
     }
 
-    private record Fixture(ScanJobQueueService queue, InMemoryScanJobStore store, ScanJobLaunchSafety safety,
+    private record Fixture(ScanJobQueueService queue, SqliteScanJobStore store, ScanJobLaunchSafety safety,
                            AtomicInteger nativeStarts, AtomicInteger nativeStops,
                            AtomicBoolean nativeTerminated) implements AutoCloseable {
         ScanJob onlyJob() {
@@ -288,6 +513,7 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
         public void close() throws Exception {
             queue.shutdownExecutor();
             safety.close();
+            store.close();
         }
     }
 }

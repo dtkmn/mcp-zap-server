@@ -182,7 +182,7 @@ Updates require all of the following:
 - an explicitly configured maintenance client with the exact
   `zap:engine:addons:update` scope; a wildcard alone is insufficient;
 - the requested add-on already installed and on the operator's allowlist;
-- a declared single controller, a `single-node` coordinator, and an `in-memory`
+- a declared single controller, a `single-node` coordinator, and a `sqlite`
   scan-job store;
 - a private, durable maintenance state directory that survives MCP restarts;
 - an idle engine, including zero passive records and zero active passive tasks.
@@ -336,7 +336,7 @@ because a version appears in inventory.
 | A tool is missing from discovery | Check the running MCP build and selected endpoint, then refresh the client's tool discovery. A source push does not update the runtime. Do not widen permissions to make a tool appear. |
 | Authentication fails or the client declines a tool call | Check the selected connection's credential or client approval. Preserve unrelated client settings; do not put credentials in the prompt. |
 | `updatesEnabled: false`, or update reports disabled by the operator | Have the operator apply the maintenance configuration. Inspection alone cannot enable it. |
-| Update authority or deployment topology is rejected | Check enforced API-key/JWT authorization, the exact update scope, matching allowlisted client identity, exclusivity, one controller, `single-node` coordination and an `in-memory` job store. A wildcard alone is insufficient. |
+| Update authority or deployment topology is rejected | Check enforced API-key/JWT authorization, the exact update scope, matching allowlisted client identity, exclusivity, one controller, `single-node` coordination and a local SQLite job store. A wildcard alone is insufficient. |
 | Installed add-on is not approved, or a dependency acknowledgment is missing | Review the root add-on allowlist and installed inventory, or explicitly approve possible dependency changes. These tools do not install a new root add-on. |
 | Engine is busy or inactivity cannot be established | Let existing work complete and verify passive records and active tasks are zero. Resolve unknown activity with the operator; do not force an update. |
 | Candidate is equal/older, missing, or inspected versions have changed | Skip an unnecessary install, or inspect again and review the fresh candidate before approving a new request. This workflow cannot refresh or pin arbitrary Marketplace versions. |

@@ -31,7 +31,9 @@ All calls from this server to ZAP use configurable HTTP timeouts:
 
 Both values must be positive; startup rejects zero or negative values. The connection timeout limits connection establishment, and the read timeout limits inactivity while receiving a response. They are per-request limits, not a total scan duration or a strict overall call deadline. Configure them in `.env`/Docker Compose, deployment environment variables, or Helm's `mcp.zapClient.connectTimeoutMs` and `mcp.zapClient.readTimeoutMs` values.
 
-A timeout does not prove that ZAP rejected an action: ZAP may still process it or may have completed it before its response was lost. An uncertain scan start is held rather than automatically submitted again. Cancellation stays unconfirmed until native status establishes termination. The current MCP catalog does not expose manual launch-hold resolution.
+The queue saves each worker’s result as it arrives. A slow status response from one job leaves other jobs free to report progress and release their slots.
+
+A timeout leaves the outcome unknown. ZAP may still process the action or may have completed it before its response was lost. An uncertain scan start keeps its slot. Only a job in `TRACKING_LOST` is eligible for [operator confirmation](#operator-reconciliation).
 
 `ZAP_CONNECTION_TIMEOUT` controls ZAP's connections to scan targets in seconds and is applied at startup through `zap.initialization.connectionTimeoutInSecs`. An existing `ZAP_INIT_CONNECTION_TIMEOUT` value takes precedence; when neither variable is set, the effective default remains 300 seconds. The example environment and Helm value `mcp.scan.limits.connectionTimeoutInSecs` specify 60 seconds. These values were previously ignored and now take effect. The unused application property `zap.scan.limits.connectionTimeoutInSecs` has been removed; deployments that set that property directly should use `zap.initialization.connectionTimeoutInSecs`.
 
@@ -46,6 +48,22 @@ The attempt remains associated with that job until its outcome is resolved.
 | `STARTING` | A recorded native start is in flight | Reserved |
 | `START_OUTCOME_UNKNOWN` | ZAP may have accepted the start, but its outcome is unconfirmed | Reserved |
 | `RUNNING` | The accepted native scan ID is recorded | Reserved until completion or cancellation is established |
+| `TRACKING_LOST` (unreleased) | ZAP no longer recognizes the saved HTTP Spider, Active Scan or Client Spider ID. The final scan result is unknown. | Reserved until an operator confirms the original scan has stopped |
+
+If your client receives `START_OUTCOME_UNKNOWN` or `TRACKING_LOST`, stop the
+workflow and report the Operation ID and returned status to the user. A
+replacement scan requires a new decision from the user.
+
+Checking a queued operation by its Operation ID returns the latest saved status and any unresolved cleanup jobs you can access. The queue updates progress on its scheduled tick, so two status requests between ticks can return the same percentage.
+
+For a tracking-lost job, status labels the last recorded percentage as **last known**.
+If the queue never recorded progress above 0%, it reports that percentage as unknown.
+The queue stops polling ZAP for that scan,
+withholds stop requests for the missing ID and does not start a replacement scan.
+Other jobs can use any remaining slots. A timeout while reading progress leaves
+tracking active so the queue can poll again on a later tick. If a stop request fails,
+the queue checks the same ID before retrying. Only a confirmed missing ID puts
+the job in `TRACKING_LOST`. AJAX Spider uses a separate status mechanism.
 
 A timeout, malformed reply, lost worker claim or missing native scan ID does not
 prove that a scan never started. An unresolved launch cannot be retried, replayed
@@ -64,6 +82,11 @@ Without a trusted native ID, the queue cannot claim that a stop has completed.
 
 ## Restart and Ownership
 
+When upgrading to a version that reports `TRACKING_LOST`, stop all earlier MCP
+workers sharing the engine and queue before starting the new version. Earlier
+versions cannot account for this held state. Keep the new version in place
+while a tracking-lost job remains in the job store.
+
 When upgrading from a version without launch receipts, drain outstanding work
 where possible, then stop all old controllers before starting receipt-aware
 workers. Preserve the job database and journal and apply migration V9 for Postgres.
@@ -76,34 +99,36 @@ while outstanding receipt-bearing work remains.
 
 Postgres stores retain launch attempts and accepted scan receipts with their job
 records. Migration V9 adds the launch receipt fields. An explicitly configured
-Postgres job store must initialize successfully; a missing URL or unavailable
-store stops startup instead of falling back to empty in-memory state. The legacy
-job-store `fail-fast=false` setting does not permit this unsafe fallback.
+Postgres store must initialize successfully. A missing URL or unavailable store
+stops startup even when the legacy job-store `fail-fast` setting is false.
 
-In-memory job history remains process-local, but a private durable
-launch journal protects outstanding native work when the controller restarts.
-Losing in-memory job history does not establish that ZAP is idle. Unresolved
-journal entries can hold new queued starts. The current MCP catalog cannot
-manually clear those holds.
+SQLite is the default job store for a single MCP controller. Jobs, including
+held launches, are stored in `scan-jobs.sqlite` in the directory selected by
+`ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY`. The default for a standalone server is
+`~/.mcp-zap/scan-launch-safety`. The supplied containers use
+`/var/lib/mcp-zap/scan-launch-safety/receipts` on an MCP-only volume, outside
+the report and automation directories. Preserve this directory across restarts.
+Use a local filesystem that supports file locking. MCP creates the private
+state directory with mode `0700` and the database with mode `0600`. If you
+create the directory yourself, give the MCP process ownership and set the same
+permissions. Stop the controller before copying the entire directory for an
+offline backup, including `controller.lock`.
 
-Keep the journal on persistent, MCP-only storage outside report and automation
-directories. Do not delete it to make a held job retryable. The provided container
-configuration uses `/var/lib/mcp-zap/scan-launch-safety/receipts`, separately from
-shared ZAP workspaces. Local installations can configure a private persistent
-directory through `ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY`.
-Unreadable, corrupt or unwritable recovery state fails closed.
+On a single-controller SQLite restart, a queued job with no outstanding launch
+attempt or native scan ID becomes `FAILED`, even if a worker had claimed it.
+If cancellation was already requested, it becomes `CANCELLED`. Review the
+recorded status before deciding whether to submit a new request with a fresh
+idempotency key. A job whose launch may already have reached ZAP is held as
+`START_OUTCOME_UNKNOWN`. An existing
+`TRACKING_LOST` hold keeps its last known progress.
 
-Helm's in-memory mode requires one MCP controller, retains its journal on a
-separate PVC, and uses `Recreate` rollouts so two controllers cannot own that
-journal at once. Controller replacement briefly interrupts service. Configure
-an existing volume through `mcp.launchSafety.persistence.existingClaim` if needed.
-Select Postgres through `mcp.scan.jobs.store.backend=postgres` for multiple
-workers; that mode uses the database receipts and does not mount the memory
-journal PVC. Existing literal backend entries in `mcp.env` remain supported.
-When using `mcp.envFrom`, declare the backend explicitly so the chart can choose
-the matching persistence and rollout behavior. The chart fixes the journal path
-to its private mount and rejects overrides that would bypass that selection.
-Use a claim separate from ZAP's workspace volume.
+Helm selects a separate SQLite PVC and uses a one-controller `Recreate` rollout.
+To reuse an existing claim, set `mcp.launchSafety.persistence.existingClaim`.
+For multiple workers, add `postgres` to the Helm `mcp.profiles` list and configure
+the shared PostgreSQL connection. Helm uses that list for both the MCP pods and
+their storage and rollout strategy. For Docker Compose or standalone Java, set
+`SPRING_PROFILES_ACTIVE=postgres`, or append it to existing profiles, such as
+`SPRING_PROFILES_ACTIVE=prod,postgres`.
 
 Outstanding receipts are held conservatively after controller replacement.
 Controller replacement alone does not establish ownership of a recorded native ID.
@@ -122,24 +147,83 @@ Keep engine lifecycle changes under the same operator's control. Outstanding
 work can remain held after an engine restart or session replacement. The controller
 cannot automatically detect every engine-only restart.
 
+## Starting fresh with SQLite
+
+Upgrading from the old `in-memory` job backend starts an empty SQLite queue.
+Existing job IDs, queued work and launch receipts do not transfer. MCP refuses
+to open a queue directory containing the old `launches.properties` journal.
+
+1. Pause new submissions on the old installation. Finish or stop outstanding
+   jobs and confirm their outcomes there. If a start or cancellation is still
+   uncertain, keep submissions paused and resolve it before switching.
+2. Stop the old MCP controller and keep its private queue directory or volume
+   intact. Keep the existing ZAP workspace, reports and credentials.
+3. Remove the old job backend setting and give the new controller an unused
+   private queue directory or volume. SQLite is the default without the `postgres` profile. Keep using that same storage for
+   subsequent SQLite restarts and upgrades.
+
+**Docker Compose.** After draining the old queue, run `docker compose stop mcp-server`
+from the existing project. Keep its project name. With the SQLite-capable
+image selected, merge the following into the project's `docker-compose.override.yml`.
+Choose an unused volume name for this installation.
+
+```yaml
+volumes:
+  mcp-launch-safety:
+    name: "${COMPOSE_PROJECT_NAME}-sqlite-jobs"
+```
+
+Start the new controller with `docker compose up -d mcp-server`. Keep the override
+for subsequent commands. If you specify Compose files with `-f`, include this
+override alongside your usual files. The original launch volume stays available
+for inspection.
+
+**Standalone Java.** Set `ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY` to an unused
+absolute path outside the report and automation directories, for example
+`"$HOME/.mcp-zap/sqlite-jobs"`, before starting MCP. Use the same setting on
+each launch.
+
+**Helm.** With the default SQLite profile selection, point
+`mcp.launchSafety.persistence.existingClaim` at a fresh, writable MCP-only PVC. Retain the old PVC. See the [Helm storage instructions](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#scan-launch-safety-storage).
+
 ## Operator Reconciliation
 
-Manual resolution of launch holds is unavailable through MCP. For older
-reconciliation tools and configuration, see
-[Migrating Older Clients](../../getting-started/tool-migration/#unresolved-launches-and-reconciliation).
+An operator can use `zap_scan_job_reconcile` to release one `TRACKING_LOST`
+job's slot after independently confirming its original scan has stopped.
+A missing scan ID or an idle snapshot alone is insufficient evidence.
 
-Internal launch protection remains active. Uncertain jobs retain their holds and
-capacity reservations, and unresolved launches are not automatically started
-again. A late trusted receipt can still resolve its exact outstanding attempt.
-If you have the Operation ID, use it to check the scan status.
-Checking status does not provide manual hold resolution.
+1. Fresh personal installs through Claude Code or Codex configure the local
+   client as an operator during setup. On a shared deployment, use API-key or
+   JWT authentication and authorization mode `enforce`. List your chosen operator's client ID in
+   `ZAP_TRACKING_LOST_OPERATOR_CLIENT_IDS` and grant that client the exact
+   `zap:scan:queue:reconcile` scope. Grant `mcp:tools:list` for discovery and
+   `zap:scan:read` to read status. Use a dedicated operator credential in the
+   job's workspace. With Docker Compose, pass the allowlist to the
+   `mcp-server` service under `environment` in a Compose override and
+   recreate that service. With Helm, supply it through `mcp.envFrom`.
+2. Find the `TRACKING_LOST` entry in `zap_scan_history_list`. Open it with
+   `zap_scan_history_get`. For an entry named `job:<jobId>`, take the
+   `jobId` after the prefix and copy the `launchAttemptId` and
+   `reconciliationVersion` from its metadata. The originating client can
+   also supply these values from `zap_attack_status` or `zap_crawl_status`
+   using its own Operation ID. A ZAP scan ID such as `7` can be reused.
+3. Call `zap_scan_job_reconcile` with `jobId`, `launchAttemptId`,
+   `expectedResolutionVersion` and a short
+   single-line `reason` of up to 512 characters describing how you verified
+   the scan stopped. The reason is saved with the job. Keep credentials and
+   sensitive target details out of it.
 
-There is no supported MCP command to attach a native scan ID, retire an unresolved
-launch receipt or manually restore tracking after controller replacement.
-Held work may therefore continue to reserve capacity or block new queued starts.
-Preserve the job database and journal; do not delete recovery state or submit a
-replacement scan to bypass an unknown outcome. An idle snapshot alone cannot
-prove that a delayed start will never execute.
+On success the queue records the operator, reason and completion time, marks the
+job `CANCELLED` and releases its slot. The final scan result remains unknown.
+Confirmation sends no command to ZAP. If the job
+state or version has changed, read its status again before taking further action.
+
+`START_OUTCOME_UNKNOWN` remains held. A trusted late receipt can still resolve
+its exact launch attempt. The confirmation tool cannot attach a native scan ID
+or adopt work after controller replacement.
+
+After a single-controller SQLite restart, new starts remain paused while any
+other recovered hold is outstanding. Confirming one job releases its own slot.
 
 ## Waiting for a Busy Engine
 
@@ -147,7 +231,7 @@ An explicit engine-busy rejection keeps the job `QUEUED (waiting for engine)` wi
 
 `ZAP_SCAN_QUEUE_ENGINE_BUSY_MAX_WAIT_MS` sets the maximum wait from the first busy response. The default is `180000` (three minutes); `0` disables waiting and fails immediately. Negative values are rejected. This limit applies to engine-busy waiting, not time spent queued before the first launch attempt. It is separate from the startup retry budget.
 
-The waiting timestamp and backoff count are persisted, so restarts and worker changes do not renew the budget. On the next dispatch cycle after expiry, the job becomes `FAILED` with a timeout reason, even if capacity is full or its next retry is later. A start already in flight retains the existing dispatch timeout and claim rules.
+The queue stores the first waiting timestamp and backoff count with the job. PostgreSQL workers use that original deadline after a handoff. On a SQLite controller restart, waiting jobs follow the restart rules above. On the next dispatch cycle after expiry, the job becomes `FAILED` with a timeout reason, even if capacity is full or its next retry is later. For a start already in flight, the HTTP connection and read timeouts above still apply.
 
 Engine integrations identify explicit busy responses; the queue does not guess from error-message text. ZAP's `scan_in_progress` launch response is currently recognized. Other failures follow the launch-outcome rules above; an unknown outcome does not consume retries by launching another scan. This handles the period when AJAX Spider reports stopped but ZAP is still cleaning up; it does not repair ZAP's immediate-stop error.
 
@@ -163,7 +247,7 @@ A slow native stop or confirmation request can delay other queue changes while
 it remains in flight. Ownership cannot be reassigned during that stop
 operation.
 
-The original deadline and retry schedule survive worker changes and PostgreSQL-backed restarts. Repeating cancellation while it is pending preserves the deadline. Once the window expires, automatic stop retries end and status reports that cancellation is unconfirmed and the scan may still be running. An explicit new cancellation request opens a new window. A stop acknowledgement alone does not release capacity: native status must also confirm termination. Manual hold resolution is not exposed through the current MCP catalog.
+The original deadline and retry schedule survive worker changes and PostgreSQL-backed restarts. Repeating cancellation while it is pending preserves the deadline. Once the window expires, automatic stop retries end and status reports that cancellation is unconfirmed and the scan may still be running. An explicit new cancellation request opens a new window. After a stop acknowledgement, the queue checks native status before releasing capacity. If ZAP rejects the saved ID, follow the [operator confirmation steps](#operator-reconciliation).
 
 Cancelling a running active scan, traditional Spider, or Client Spider, including authenticated scans, saves cancellation on the existing job before attempting to stop its ZAP scan ID. A failed stop remains pending and retries within this window; it does not create a cleanup record. Other scans can continue using the remaining capacity.
 
@@ -175,15 +259,15 @@ The job retains its AJAX slot until native status confirms the crawler is stoppe
 
 AJAX crawl starts and cancellations share a lifecycle lock, including across PostgreSQL workers, because ZAP's stop API is global. Use the same job store for all replicas controlling one ZAP instance, and do not start unrelated AJAX crawls through ZAP's API/UI while this server owns it: synthetic AJAX IDs cannot fence those external callers.
 
-If an AJAX start returns its ID after dispatch times out, the queue adopts it on the same launch attempt. Timeout alone does not request cancellation. An existing cancellation request remains pending and uses the same stop retry window. Delayed responses must still match the job's launch attempt and resolution version; they cannot take ownership of a resolved attempt.
+If an AJAX start returns its ID after a cancellation request, the queue records it against the same launch attempt. Timeout alone does not request cancellation. An existing cancellation request remains pending and uses the same stop retry window. Delayed responses must still match the job's launch attempt and resolution version; they cannot take ownership of a resolved attempt.
 
 The cancellation deadline bounds retry scheduling, separately from the connection and read timeouts above. An in-flight stop can outlast the cancellation retry window; its lifecycle lock is retained until the call returns, and a timed-out stop leaves cancellation unconfirmed. PostgreSQL deployments require migration V8, included in the application and Helm migration bundles.
 
 ## Late Scan Receipts and Existing Cleanup Jobs
 
-When an active scan, traditional Spider, or Client Spider returns its native ID after dispatch times out, the queue records it against the same unresolved launch attempt. This includes authenticated scans. The job can then resume status tracking, or finish an explicitly requested cancellation. A late receipt cannot change an already resolved attempt, and does not authorize stopping an unrelated or reused native ID.
+When an active scan, traditional Spider, or Client Spider returns a delayed native ID, the queue records it against the same unresolved launch attempt. This includes authenticated scans. The job can then resume status tracking, or finish an explicitly requested cancellation. A late receipt cannot change an already resolved attempt, and does not authorize stopping an unrelated or reused native ID.
 
-Cleanup jobs retained from earlier versions remain visible with `Cleanup for Job ID` / `cleanupForJob`. They retain their scan family's capacity and use the shared cancellation retry window. They cannot be retried or replayed as new scans. PostgreSQL retains these records; ordinary in-memory history remains process-local.
+Cleanup jobs retained from earlier versions remain visible with `Cleanup for Job ID` / `cleanupForJob`. They retain their scan family's capacity and use the shared cancellation retry window. They cannot be retried or replayed as new scans. Both SQLite and PostgreSQL retain these jobs.
 
 After the retry deadline, an unresolved cleanup remains visible as cancellation unconfirmed and continues to reserve capacity. Background status polling can confirm the scan has finished. The current MCP catalog has no generic cleanup-job control. Historical cleanup-job IDs cannot be used as Operation IDs. Controller or engine replacement does not establish ownership of a saved native ID, and the current MCP catalog cannot manually clear a resulting hold.
 
@@ -191,7 +275,7 @@ After the retry deadline, an unresolved cleanup remains visible as cancellation 
 
 Auto-retry applies to transient startup failures known to occur before native dispatch. A possible accepted start remains held instead.
 
-Runtime polling failures preserve the running job and its engine scan ID for the next status refresh; they do not restart the scan or consume startup attempts.
+Temporary errors reading progress preserve the running job and its engine scan ID for the next status refresh. They do not restart the scan or consume startup attempts. An explicit missing-ID response follows the `TRACKING_LOST` rule above.
 
 Non-retryable paths:
 

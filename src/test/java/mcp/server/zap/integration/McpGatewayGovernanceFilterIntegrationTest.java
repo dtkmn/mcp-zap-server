@@ -1,17 +1,12 @@
 package mcp.server.zap.integration;
 
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
-
-import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -28,13 +23,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 )
 @ActiveProfiles("test")
 class McpGatewayGovernanceFilterIntegrationTest {
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-
     @LocalServerPort
     private int port;
 
     @Test
-    void activeGovernanceRejectsInvalidJsonRpcRequestBeforeToolDispatchAndRecordsTelemetry() throws Exception {
+    void activeGovernanceRejectsInvalidJsonRpcRequestBeforeToolDispatchAndRecordsTelemetry() {
         client().post()
                 .uri("/mcp")
                 .header("X-API-Key", "governance-api-key")
@@ -51,18 +44,15 @@ class McpGatewayGovernanceFilterIntegrationTest {
                 .jsonPath("$.reason").isEqualTo("invalid_request_shape")
                 .jsonPath("$.correlationId").isEqualTo("invalid-governance-request");
 
-        EntityExchangeResult<String> metric = actuator("/actuator/metrics/mcp.zap.invalid_mcp_requests");
-        assertThat(metric.getResponseBody())
-                .contains("\"name\":\"mcp.zap.invalid_mcp_requests\"")
-                .contains("\"tag\":\"reason\"");
+        actuator("/actuator/metrics/mcp.zap.invalid_mcp_requests")
+                .jsonPath("$.name").isEqualTo("mcp.zap.invalid_mcp_requests")
+                .jsonPath("$.availableTags[?(@.tag == 'reason')]").isNotEmpty();
 
-        JsonNode auditEvent = findAuditEvent(
-                actuator("/actuator/auditevents").getResponseBody(),
-                "invalid_mcp_request",
-                "invalid-governance-request"
-        );
-        assertThat(auditEvent.path("data").path("reason").asString()).isEqualTo("invalid_request_shape");
-        assertThat(auditEvent.path("principal").asString()).isEqualTo("anonymous");
+        actuator("/actuator/auditevents")
+                .jsonPath("$.events[?(@.type == 'invalid_mcp_request'"
+                        + " && @.data.correlationId == 'invalid-governance-request'"
+                        + " && @.data.reason == 'invalid_request_shape'"
+                        + " && @.principal == 'anonymous')]").isNotEmpty();
     }
 
     @Test
@@ -114,24 +104,12 @@ class McpGatewayGovernanceFilterIntegrationTest {
         return WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
     }
 
-    private EntityExchangeResult<String> actuator(String path) {
+    private WebTestClient.BodyContentSpec actuator(String path) {
         return client().get()
                 .uri(path)
                 .header("X-API-Key", "governance-api-key")
                 .exchange()
                 .expectStatus().isOk()
-                .expectBody(String.class)
-                .returnResult();
-    }
-
-    private JsonNode findAuditEvent(String responseBody, String type, String correlationId) throws Exception {
-        JsonNode root = OBJECT_MAPPER.readTree(responseBody);
-        for (JsonNode event : root.path("events")) {
-            if (type.equals(event.path("type").asString())
-                    && correlationId.equals(event.path("data").path("correlationId").asString())) {
-                return event;
-            }
-        }
-        throw new AssertionError("Missing audit event type=" + type + " correlationId=" + correlationId);
+                .expectBody();
     }
 }

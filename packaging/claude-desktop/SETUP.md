@@ -6,15 +6,15 @@ Claude Code, Node.js, npm, Git, or a repository checkout.
 
 ## 1. Get the extension
 
-For connector `0.18.0`, check [scanner releases](https://github.com/dtkmn/mcp-zap-server/releases)
-for `v0.18.0` and confirm its four matching downloads are present. If that
-release or its scanner image is unavailable, use the `0.1.0` connector and
-matching guide from the [v0.17.1 scanner release](https://github.com/dtkmn/mcp-zap-server/releases/tag/v0.17.1).
+For connector `0.19.0`, check [scanner releases](https://github.com/dtkmn/mcp-zap-server/releases)
+for `v0.19.0` and confirm its four matching downloads are present. If that
+release or its scanner image is unavailable, use the connector and matching guide
+from the [v0.18.0 scanner release](https://github.com/dtkmn/mcp-zap-server/releases/tag/v0.18.0).
 
 Under **Assets**, download:
 
-- `mcp-zap-connect-claude-desktop-0.18.0.mcpb` — the extension to install.
-- `mcp-zap-connect-claude-desktop-0.18.0-setup.md` — this matching guide.
+- `mcp-zap-connect-claude-desktop-0.19.0.mcpb` — the extension to install.
+- `mcp-zap-connect-claude-desktop-0.19.0-setup.md` — this matching guide.
 
 From `v0.18.0` onward, the bundle and guide use the scanner release number.
 Download both from the same release. Download the adjacent `.sha256` files and check the bundle
@@ -105,12 +105,12 @@ with a different key. Reuse the existing scanner when you want to keep those
 connections working without reconfiguration.
 
 The extension bundles a snapshot of the scanner setup files and defaults.
-Connector `0.18.0` selects `dtkmn/mcp-zap-server:v0.18.0` for new installs.
+Connector `0.19.0` selects `dtkmn/mcp-zap-server:v0.19.0` for new installs.
 Verify the image is available for your platform on Docker Hub before setup.
 That scanner queues every new crawl and active scan. Connector `0.1.0` from
 `v0.17.1` continues to select its original scanner. Reusing an existing
 installation preserves its version, credentials and settings. Read the
-[0.18.0 upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.18.0/)
+[upgrade instructions for your scanner release](https://github.com/dtkmn/mcp-zap-server/releases)
 before changing that installation.
 
 If a prerequisite is missing, resolve it and ask Claude to check again. If it

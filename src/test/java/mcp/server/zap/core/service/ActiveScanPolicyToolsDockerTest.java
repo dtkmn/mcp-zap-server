@@ -53,20 +53,7 @@ class ActiveScanPolicyToolsDockerTest {
                     .withNetwork(NETWORK)
                     .dependsOn(TARGET)
                     .withExposedPorts(8090)
-                    .withCommand(
-                            "zap.sh",
-                            "-daemon",
-                            "-host",
-                            "0.0.0.0",
-                            "-port",
-                            "8090",
-                            "-config",
-                            "api.disablekey=true",
-                            "-config",
-                            "api.addrs.addr.name=.*",
-                            "-config",
-                            "api.addrs.addr.regex=true"
-                    )
+                    .withCommand(ZapDockerTestSupport.zapCommand())
                     .waitingFor(ZapDockerTestSupport.waitForZapPort());
 
     private static ClientApi clientApi;

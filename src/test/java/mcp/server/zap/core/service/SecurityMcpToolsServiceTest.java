@@ -192,7 +192,7 @@ class SecurityMcpToolsServiceTest {
         when(clientSpiderService.stopClientSpider("7")).thenReturn("Client Spider stop requested.");
         String operationId = legacyHandle("crawl", "client", "7");
         assertThat(service.getCrawlStatus(operationId)).contains("Execution Mode: direct", "Progress: 35%");
-        assertThat(service.stopCrawl(operationId)).contains("Client Spider stop requested.");
+        assertThat(service.stopCrawl(operationId)).contains("Execution Mode: direct", "Client Spider stop requested.");
         verify(clientSpiderService).getClientSpiderStatus("7");
         verify(clientSpiderService).stopClientSpider("7");
         verifyNoInteractions(spiderScanService, ajaxSpiderService, scanJobQueueService);
@@ -261,7 +261,7 @@ class SecurityMcpToolsServiceTest {
     }
 
     @Test
-    void completedCrawlStatusPointsToAttackOrPassiveWait() {
+    void legacyHttpHandleReportsCompletedCrawlAndRoutesStopToItsNativeId() {
 
         when(spiderScanService.getSpiderScanStatus("spider-100"))
                 .thenReturn("""
@@ -270,30 +270,36 @@ class SecurityMcpToolsServiceTest {
                         Progress: 100%
                         Completed: yes
                         """);
+        when(spiderScanService.stopSpiderScan("spider-100")).thenReturn("HTTP legacy stop");
 
         String operationId = legacyHandle("crawl", "http", "spider-100");
         String statusResponse = service.getCrawlStatus(operationId);
 
-        assertThat(statusResponse).contains("Crawl status.")
+        assertThat(statusResponse).contains("Crawl status.", "Execution Mode: direct", "Scan ID: spider-100")
             .contains("Next Actions:")
             .contains("Continue security testing: call zap_attack_start")
             .contains("Crawl-only path: call zap_passive_scan_wait");
+        assertThat(service.stopCrawl(operationId)).contains("Execution Mode: direct", "HTTP legacy stop");
+        verifyNoInteractions(scanJobQueueService);
     }
 
     @Test
-    void stoppedDirectBrowserCrawlDoesNotClaimSuccessOrKeepPolling() {
+    void legacyBrowserHandleReportsUnconfirmedCrawlAndRoutesStopToAjax() {
 
         when(ajaxSpiderService.getAjaxSpiderStatus())
                 .thenReturn("AJAX Spider Status: stopped\nPages/URLs discovered: 3");
+        when(ajaxSpiderService.stopAjaxSpider()).thenReturn("AJAX legacy stop");
 
         String operationId = legacyHandle("crawl", "browser", "legacy-browser");
         String statusResponse = service.getCrawlStatus(operationId);
 
         assertThat(statusResponse)
-                .contains("AJAX Spider Status: stopped")
+                .contains("Execution Mode: direct", "AJAX Spider Status: stopped")
                 .contains("successful completion is unconfirmed")
                 .contains("zap_passive_scan_wait before reviewing available findings")
                 .doesNotContain("Continue security testing: call zap_attack_start", "Continue: call zap_crawl_status");
+        assertThat(service.stopCrawl(operationId)).contains("Execution Mode: direct", "AJAX legacy stop");
+        verifyNoInteractions(scanJobQueueService);
     }
 
     @Test
@@ -384,6 +390,41 @@ class SecurityMcpToolsServiceTest {
         verify(scanJobQueueService).cancelScanJob("job-11");
     }
 
+    @Test
+    void lostTrackingReturnsTheHeldOperationWithoutAdviceToPollOrStop() {
+        String response = "Job ID: held-scan\nStatus: TRACKING_LOST\nTracking lost. Final scan result unknown.\nLast known progress: 7%";
+        when(scanJobQueueService.queueSpiderScan("https://example.com", (String) null)).thenReturn(response);
+        when(scanJobQueueService.getScanJobStatus("held-scan")).thenReturn(response);
+        when(scanJobQueueService.cancelScanJob("held-scan")).thenReturn(response);
+
+        String started = service.startCrawl("https://example.com", "http", null, null);
+        String operationId = extractOperationId(started);
+        String stop = service.stopCrawl(operationId);
+        assertThat(stop).startsWith("Crawl stop unavailable.");
+        for (String message : List.of(started, service.getCrawlStatus(operationId), stop)) {
+            assertThat(message).contains(operationId, "Capacity remains reserved.", "Tracking lost. Final scan result unknown.",
+                    "Last known progress: 7%")
+                    .doesNotContain("zap_crawl_status", "zap_crawl_stop", "zap_attack_start", "Start a new", "Retry only");
+        }
+    }
+
+    @Test
+    void cancelledScan7UsesItsStatusEvenWhenTheOperatorsReasonMentionsCancellationPending() {
+        String operation = extractOperationId(service.startCrawl("https://example.com", "http", null, null));
+        when(scanJobQueueService.getScanJobStatus("default-http")).thenReturn("""
+                Status: CANCELLED
+                Last known progress: 42%
+                Final scan result: unknown
+                Confirmed stopped by: operator
+                Confirmation reason: Verified cessation after cancellation pending
+                """);
+
+        assertThat(service.getCrawlStatus(operation))
+                .contains("Status: CANCELLED", "Review the status/error above before trusting this scan as evidence",
+                        "Last known progress: 42%", "Final scan result: unknown")
+                .doesNotContain("call zap_crawl_status", "Capacity remains reserved");
+    }
+
     @ParameterizedTest
     @CsvSource({
             "crawl,STARTING", "attack,STARTING",
@@ -415,7 +456,7 @@ class SecurityMcpToolsServiceTest {
                     .doesNotContain("Start a new", "until the scan is complete", "zap_attack_start",
                             "zap_passive_scan_wait", "zap_findings_summary", "zap_report_generate");
             if (status.startsWith("START_OUTCOME_UNKNOWN")) {
-                assertThat(response).contains("An authorized operator must reconcile", "Do not submit a replacement or retry");
+                assertThat(response).contains("Report the unknown outcome to the requester", "Do not submit a replacement or retry");
             } else if (status.contains("cancellation")) {
                 assertThat(response).contains("Cancellation is not confirmed", "Do not submit a replacement");
             } else {
@@ -425,36 +466,14 @@ class SecurityMcpToolsServiceTest {
     }
 
     @Test
-    void legacyAttackHandleStillStopsItsNativeScan() {
+    void legacyAttackHandleUsesItsNativeIdForStatusAndStop() {
+        when(activeScanService.getActiveScanStatus("active-9")).thenReturn("Progress: 35%");
         when(activeScanService.stopActiveScan("active-9")).thenReturn("Active scan stop requested for ID: active-9");
-        String response = service.stopAttack(legacyHandle("attack", "active", "active-9"));
+        String operationId = legacyHandle("attack", "active", "active-9");
+        assertThat(service.getAttackStatus(operationId)).contains("Execution Mode: direct", "Progress: 35%");
+        String response = service.stopAttack(operationId);
         assertThat(response).contains("Active scan stop requested.", "Execution Mode: direct", "Active scan stop requested for ID: active-9");
         verify(activeScanService).stopActiveScan("active-9");
-        verifyNoInteractions(scanJobQueueService);
-    }
-
-    @ParameterizedTest
-    @CsvSource({"crawl,http,spider-100", "crawl,client,7", "crawl,browser,legacy-browser", "attack,active,active-100"})
-    void signedLegacyDirectHandlesKeepTheirStatusAndStopRoutes(String kind, String strategy, String backendId) {
-        when(spiderScanService.getSpiderScanStatus("spider-100")).thenReturn("HTTP legacy status");
-        when(spiderScanService.stopSpiderScan("spider-100")).thenReturn("HTTP legacy stop");
-        when(clientSpiderService.getClientSpiderStatus("7")).thenReturn("Client legacy status");
-        when(clientSpiderService.stopClientSpider("7")).thenReturn("Client legacy stop");
-        when(ajaxSpiderService.getAjaxSpiderStatus()).thenReturn("AJAX legacy status");
-        when(ajaxSpiderService.stopAjaxSpider()).thenReturn("AJAX legacy stop");
-        when(activeScanService.getActiveScanStatus("active-100")).thenReturn("Active legacy status");
-        when(activeScanService.stopActiveScan("active-100")).thenReturn("Active legacy stop");
-        String operationId = legacyHandle(kind, strategy, backendId);
-        String status = "attack".equals(kind) ? service.getAttackStatus(operationId) : service.getCrawlStatus(operationId);
-        String stopped = "attack".equals(kind) ? service.stopAttack(operationId) : service.stopCrawl(operationId);
-        String family = switch (strategy) {
-            case "http" -> "HTTP";
-            case "client" -> "Client";
-            case "browser" -> "AJAX";
-            default -> "Active";
-        };
-        assertThat(status).contains("Execution Mode: direct", family + " legacy status");
-        assertThat(stopped).contains("Execution Mode: direct", family + " legacy stop");
         verifyNoInteractions(scanJobQueueService);
     }
 

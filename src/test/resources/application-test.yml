@@ -16,7 +16,6 @@ mcp:
       apiKeys:
         - clientId: test-client
           key: test-api-key
-          description: Test client
       
       jwt:
         enabled: true
@@ -41,8 +40,6 @@ zap:
     queue:
       coordinator:
         backend: single-node
-      store:
-        backend: in-memory
     
     url:
       allowLocalhost: true

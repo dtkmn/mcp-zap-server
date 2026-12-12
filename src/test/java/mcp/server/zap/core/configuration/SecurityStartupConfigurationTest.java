@@ -50,7 +50,6 @@ class SecurityStartupConfigurationTest {
                 .withPropertyValues(
                         "mcp.server.auth.apiKeys[0].clientId=reader",
                         "mcp.server.auth.apiKeys[0].key=reader-key",
-                        "mcp.server.auth.apiKeys[0].name=Report reader",
                         "mcp.server.auth.apiKeys[0].workspaceId=report-workspace",
                         "mcp.server.auth.apiKeys[0].scopes[0]=zap:report:read",
                         "mcp.server.auth.apiKeys[1].clientId=legacy-client",
@@ -64,7 +63,6 @@ class SecurityStartupConfigurationTest {
                             .containsExactly("reader-key", "legacy-key");
                     assertThat(clients.getFirst().getClientId()).isEqualTo("reader");
                     assertThat(clients.getFirst().getKey()).isEqualTo("reader-key");
-                    assertThat(clients.getFirst().getName()).isEqualTo("Report reader");
                     assertThat(clients.getFirst().getWorkspaceId()).isEqualTo("report-workspace");
                     assertThat(clients.getFirst().getScopes()).containsExactly("zap:report:read");
                     assertThat(clients.getLast().getClientId()).isEqualTo("legacy-client");
@@ -155,7 +153,7 @@ class SecurityStartupConfigurationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"local", "dev", "test", "local,test"})
+    @ValueSource(strings = {"local", "dev", "test", "local,test", "dev,postgres", "test,sqlite"})
     void placeholdersRequireAnExplicitIsolatedProfileAndAllowance(String profiles) {
         runner(Map.of("MCP_API_KEY", "changeme-default-key", "MCP_SECURITY_ALLOW_PLACEHOLDER_API_KEY", "true"))
                 .withPropertyValues("spring.profiles.active=" + profiles)
@@ -163,7 +161,8 @@ class SecurityStartupConfigurationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "prod", "production", "dev,prod", "test,staging"})
+    @ValueSource(strings = {"", "prod", "production", "dev,prod", "test,staging",
+            "postgres", "sqlite", "prod,postgres", "test,prod,sqlite"})
     void placeholderAllowanceDoesNotApplyToProductionOrUnspecifiedProfiles(String profiles) {
         runner(Map.of("MCP_API_KEY", "changeme-default-key", "MCP_SECURITY_ALLOW_PLACEHOLDER_API_KEY", "true"))
                 .withPropertyValues("spring.profiles.active=" + profiles)

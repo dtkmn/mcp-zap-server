@@ -1,0 +1,68 @@
+name: Prepare MCP image
+description: Build the MCP image locally or load a build from this workflow run.
+
+inputs:
+  artifact-id:
+    description: Single image artifact ID from this run. Leave empty to build from source.
+    required: false
+    default: ""
+
+outputs:
+  image-ref:
+    description: Local Docker image tag used for the container scan and security gate.
+    value: ${{ steps.image.outputs.image-ref }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate artifact ID and set image tag
+      id: image
+      shell: bash
+      env:
+        ARTIFACT_ID: ${{ inputs.artifact-id }}
+      run: |
+        if [[ -n "$ARTIFACT_ID" && ! "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]; then
+          echo "::error::Expected a single numeric image artifact ID"
+          exit 1
+        fi
+        echo "image-ref=mcp-zap-server:snyk-scan" >> "$GITHUB_OUTPUT"
+
+    - name: Set up Docker Buildx
+      if: inputs.artifact-id == ''
+      uses: docker/setup-buildx-action@594f3bf4285d9ea8dc53c9a0c9c4092420091003 # v4
+      with:
+        driver-opts: image=docker.io/moby/buildkit@sha256:2f5adac4ecd194d9f8c10b7b5d7bceb5186853db1b26e5abd3a657af0b7e26ec
+
+    - name: Build MCP image
+      if: inputs.artifact-id == ''
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+      env:
+        DOCKER_BUILD_SUMMARY: "false"
+        DOCKER_BUILD_RECORD_UPLOAD: "false"
+      with:
+        context: .
+        file: Dockerfile
+        platforms: linux/amd64
+        pull: true
+        load: true
+        push: false
+        tags: ${{ steps.image.outputs.image-ref }}
+        cache-from: type=gha,scope=snyk-container
+        cache-to: type=gha,scope=snyk-container,mode=max,ignore-error=true
+
+    - name: Download MCP image
+      if: inputs.artifact-id != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        artifact-ids: ${{ inputs.artifact-id }}
+        path: ${{ runner.temp }}/mcp-image
+        merge-multiple: true
+
+    - name: Load MCP image and verify its tag
+      if: inputs.artifact-id != ''
+      shell: bash
+      env:
+        IMAGE_REF: ${{ steps.image.outputs.image-ref }}
+      run: |
+        docker load --input "$RUNNER_TEMP/mcp-image/mcp-image.tar"
+        docker image inspect "$IMAGE_REF" > /dev/null

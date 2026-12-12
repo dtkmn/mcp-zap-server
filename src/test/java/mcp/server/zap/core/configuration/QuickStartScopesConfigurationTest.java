@@ -67,13 +67,11 @@ class QuickStartScopesConfigurationTest {
                 Map.entry("MCP_API_KEY", "unused-packaged-key"),
                 Map.entry("MCP_SERVER_AUTH_APIKEYS_0_CLIENTID", "reader"),
                 Map.entry("MCP_SERVER_AUTH_APIKEYS_0_KEY", "reader-key"),
-                Map.entry("MCP_SERVER_AUTH_APIKEYS_0_NAME", "Report reader"),
                 Map.entry("MCP_SERVER_AUTH_APIKEYS_0_WORKSPACEID", "shared-report-workspace"),
                 Map.entry("MCP_SERVER_AUTH_APIKEYS_0_SCOPES_0", "zap:report:read"),
                 Map.entry("MCP_SERVER_AUTH_APIKEYS_0_SCOPES_1", "mcp:tools:list"),
                 Map.entry("MCP_SERVER_AUTH_APIKEYS_1_CLIENTID", "legacy-client"),
                 Map.entry("MCP_SERVER_AUTH_APIKEYS_1_KEY", "legacy-key"),
-                Map.entry("MCP_SERVER_AUTH_APIKEYS_1_NAME", "Legacy operator"),
                 Map.entry("MCP_SERVER_AUTH_APIKEYS_1_WORKSPACEID", "legacy-workspace"));
 
         runner(variables).run(context -> {
@@ -83,13 +81,11 @@ class QuickStartScopesConfigurationTest {
             ApiKeyProperties.ApiKeyClient reader = clients.getFirst();
             assertThat(reader.getClientId()).isEqualTo("reader");
             assertThat(reader.getKey()).isEqualTo("reader-key");
-            assertThat(reader.getName()).isEqualTo("Report reader");
             assertThat(reader.getWorkspaceId()).isEqualTo("shared-report-workspace");
             assertThat(reader.getScopes()).containsExactly("zap:report:read", "mcp:tools:list");
             ApiKeyProperties.ApiKeyClient legacy = clients.getLast();
             assertThat(legacy.getClientId()).isEqualTo("legacy-client");
             assertThat(legacy.getKey()).isEqualTo("legacy-key");
-            assertThat(legacy.getName()).isEqualTo("Legacy operator");
             assertThat(legacy.getWorkspaceId()).isEqualTo("legacy-workspace");
             assertThat(legacy.getScopes()).containsExactly("*");
             ToolAuthorizationService authorization = authorization(context.getBean(ToolAuthorizationProperties.class));

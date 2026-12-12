@@ -50,9 +50,9 @@ editUrl: false
     </div>
   </div>
 
-  <p><strong>Scanner 0.18.0.</strong> Crawls and active scans use the job queue. PostgreSQL deployments require migration V9. Check <a href="https://github.com/dtkmn/mcp-zap-server/releases">GitHub Releases</a> for the tag and Desktop downloads, and check the registry your installation pulls from. The default Compose setup uses Docker Hub. Read the <a href="./releases/0.18.0/">0.18.0 upgrade guide</a> before replacing an existing scanner.</p>
+  <p><strong>Scanner 0.19.0.</strong> Crawls and active scans use the job queue. PostgreSQL deployments require migration V9. Check <a href="https://github.com/dtkmn/mcp-zap-server/releases">GitHub Releases</a> for the tag and Desktop downloads, and check the registry your installation pulls from. The default Compose setup uses Docker Hub. Read the <a href="./releases/0.18.0/">0.18.0 upgrade guide</a> before replacing an existing scanner.</p>
 
-  <p>Standalone Compose, Helm, and MCP ZAP Connect for Codex, Claude Code and Claude Desktop all select scanner v0.18.0 for fresh installs. Until the v0.18.0 tag and image are available, use the <a href="https://github.com/dtkmn/mcp-zap-server/blob/v0.17.1/README.md">published v0.17.1 installation guide</a>.</p>
+  <p>Standalone Compose, Helm, and MCP ZAP Connect for Codex, Claude Code and Claude Desktop all select scanner v0.19.0 for fresh installs. Until the v0.19.0 tag and image are available, use the <a href="https://github.com/dtkmn/mcp-zap-server/blob/v0.18.0/README.md">published v0.18.0 installation guide</a>.</p>
 
   <p>Ask Codex to handle your local scanner setup. <a href="./getting-started/agent-guided-setup/#codex-local-installation">Install MCP ZAP Connect locally</a>, then ask it to check prerequisites, start the Docker stack, configure your private MCP connection and verify status. The skill can help install missing prerequisites with your approval, then recheck and continue setup. Scans are a separate request.</p>
 
@@ -79,12 +79,8 @@ editUrl: false
       <h3>&gt; [05] OBSERVABILITY</h3>
       <p>Trace requests with correlation IDs, audit events, and bounded metrics.</p>
     </a>
-    <a class="mission-card" href="./scanning/seeded-api-gate-playbook/">
-      <h3>&gt; [06] SEEDED_API_GATE</h3>
-      <p>Adopt seeded API traffic, reviewed baselines, and enforcement without turning CI into noise.</p>
-    </a>
     <a class="mission-card" href="./extensions/extension-api-release-policy/">
-      <h3>&gt; [07] EXTENSION_POLICY</h3>
+      <h3>&gt; [06] EXTENSION_POLICY</h3>
       <p>See what must be true before the extension API becomes a public compatibility promise.</p>
     </a>
     <a class="mission-card" href="./releases/0.18.0/">
@@ -110,7 +106,7 @@ editUrl: false
   <p>The capabilities below describe current source.</p>
 
   <ul class="capability-list">
-    <li><strong>Scan_Tracking</strong>: Queue a crawl or active scan, then use its Operation ID to check progress or stop it. Both in-memory and PostgreSQL storage support this workflow.</li>
+    <li><strong>Scan_Tracking</strong>: Queue a crawl or active scan, then use its Operation ID to check progress or stop it. Both SQLite and PostgreSQL storage support this workflow.</li>
     <li><strong>Findings_Evidence</strong>: Read target-scoped findings, export snapshots, compare baselines and retrieve reports.</li>
     <li><strong>Operational_Guardrails</strong>: Enforce scopes, rate limits, correlation IDs, queue observability, and scan-history evidence.</li>
   </ul>

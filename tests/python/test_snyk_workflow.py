@@ -595,17 +595,63 @@ class SnykReportingTest(unittest.TestCase):
 
     def test_workflow_preserves_events_guards_and_always_uploads(self):
         self.assertEqual(WORKFLOW["on"]["push"]["branches"], ["main"])
-        self.assertEqual(WORKFLOW["on"]["pull_request"]["branches"], ["main", "dev"])
+        self.assertIn("pull_request", WORKFLOW["on"])
         self.assertEqual(WORKFLOW["env"]["SNYK_SEVERITY_THRESHOLD"], "high")
-        for job in WORKFLOW["jobs"].values():
-            self.assertIn("github.actor != 'dependabot[bot]'", job["if"])
-            self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", job["if"])
-            for step in job["steps"]:
+        jobs = WORKFLOW["jobs"]
+        eligible = jobs["open-source"]["if"]
+        self.assertIn("github.actor != 'dependabot[bot]'", eligible)
+        self.assertIn("github.base_ref == 'main' || github.base_ref == 'dev'", eligible)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", eligible)
+        self.assertEqual(jobs["infrastructure-as-code"]["if"], eligible)
+        for job in jobs.values():
+            for step in job.get("steps", []):
                 self.assertNotEqual(step.get("continue-on-error"), "true")
                 if "upload-sarif@" in step.get("uses", ""):
                     self.assertIn("always()", step["if"])
                 if "Monitor" in step.get("name", ""):
-                    self.assertEqual(step["if"], "github.event_name != 'pull_request'")
+                    self.assertIn("github.event_name != 'pull_request'", step["if"])
+
+    def test_juice_shop_can_run_without_snyk_and_uses_the_same_image_when_shared(self):
+        jobs = WORKFLOW["jobs"]
+        producer = jobs["pr-image"]
+        gate = jobs["juice-shop"]
+        self.assertNotIn("needs", producer)
+        self.assertEqual(gate["needs"], "pr-image")
+        self.assertEqual(gate["if"], "needs.pr-image.outputs.juice-shop == 'true'")
+        self.assertNotIn("secrets", gate)
+        changes = next(step for step in producer["steps"] if step.get("id") == "changes")
+        self.assertEqual(changes["env"]["RUN_SNYK"], jobs["open-source"]["if"])
+        self.assertEqual(producer["outputs"]["artifact-id"], "${{ steps.upload.outputs.artifact-id }}")
+        image = next(step for step in jobs["container"]["steps"] if step.get("id") == "image")
+        self.assertEqual(gate["with"]["artifact-id"], "${{ needs.pr-image.outputs.artifact-id }}")
+        self.assertEqual(image["with"]["artifact-id"], gate["with"]["artifact-id"])
+
+        workflow = yaml.load((ROOT / gate["uses"]).read_text(), Loader=yaml.BaseLoader)
+        self.assertIn("workflow_dispatch", workflow["on"])
+        steps = workflow["jobs"]["validate-gate"]["steps"]
+        prepare = next(step for step in steps if step.get("id") == "image")
+        self.assertEqual(prepare["uses"], image["uses"])
+        self.assertEqual(prepare["with"]["artifact-id"], "${{ inputs.artifact-id }}")
+        passes = [step["with"]["mcp-server-image"] for step in steps if step.get("id") in ("pass1", "pass2")]
+        self.assertEqual(passes, ["${{ steps.image.outputs.image-ref }}"] * 2)
+
+    def test_main_build_runs_before_snyk_and_includes_dependabot_pushes(self):
+        job = WORKFLOW["jobs"]["container"]
+        main_push = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+        self.assertIn(main_push, job["if"])
+        self.assertIn("needs.open-source.result != 'skipped'", job["if"])
+        steps = job["steps"]
+        verify = next(step for step in steps if step.get("run") == "./scripts/verify-distroless-signature.sh")
+        by_id = {step["id"]: step for step in steps if "id" in step}
+        image = by_id["image"]
+        config = by_id["snyk-config"]
+        cli = by_id["snyk-cli"]
+        self.assertEqual(verify["if"], main_push)
+        self.assertLess(steps.index(verify), steps.index(image))
+        self.assertLess(steps.index(image), steps.index(config))
+        self.assertLess(steps.index(config), steps.index(cli))
+        self.assertEqual(config["if"], WORKFLOW["jobs"]["open-source"]["if"])
+        self.assertEqual(cli["if"], "steps.snyk-config.outcome == 'success'")
 
     def test_container_uses_same_run_source_artifact_and_still_scans_after_download_failure(self):
         job = WORKFLOW["jobs"]["container"]
@@ -615,12 +661,15 @@ class SnykReportingTest(unittest.TestCase):
         artifact = next(step for step in steps if step.get("uses", "").startswith("actions/download-artifact@"))
         self.assertEqual(artifact["with"], {"name": "snyk-source-diagnostics", "path": "build/snyk-reports/source"})
         self.assertIn("needs.open-source.result == 'success'", artifact["if"])
-        build = next(step for step in steps if step.get("id") == "image-build")
+        cli = next(step for step in steps if step.get("id") == "snyk-cli")
         scan = next(step for step in steps if "snyk_report.py container" in step.get("run", ""))
-        self.assertLess(steps.index(build), steps.index(artifact))
+        self.assertLess(steps.index(cli), steps.index(artifact))
         self.assertLess(steps.index(artifact), steps.index(scan))
+        self.assertIn('--image "${IMAGE_REF}"', scan["run"])
         self.assertIn("!cancelled()", scan["if"])
-        self.assertIn("steps.image-build.outcome == 'success'", scan["if"])
+        self.assertEqual(scan["env"]["IMAGE_REF"], "${{ steps.image.outputs.image-ref }}")
+        self.assertIn("steps.image.outcome == 'success'", scan["if"])
+        self.assertIn("steps.snyk-cli.outcome == 'success'", scan["if"])
 
 
 if __name__ == "__main__":

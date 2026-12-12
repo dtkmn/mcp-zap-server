@@ -2,7 +2,7 @@
 
 This example creates a new, dedicated **standard EKS cluster** in your existing
 VPC, then hands application installation to the existing Helm chart. It targets
-chart `0.18.0` and MCP `v0.18.0` after publication. The
+chart `0.19.0` and MCP `v0.19.0` after publication. The
 [release guide](../../docs/releases/RELEASE_NOTES_0.18.0.md) explains image
 selection and upgrade requirements. Verify image availability before deployment;
 until then use the published `v0.17.1` source release and matching chart/image. CloudFormation
@@ -275,19 +275,15 @@ checkout:
 cp helm/mcp-zap-server/values-aws.yaml "$MCP_EKS_OPERATOR_DIR/values.yaml"
 ```
 
-Edit that file before installing. This single-controller example uses in-memory
+Edit that file before installing. This single-controller example uses SQLite
 jobs, so select `mcp-zap-gp3-retain` for **both** the workspace and the separate
-MCP-only launch journal:
+MCP-only SQLite job database:
 
 ```yaml
 zap:
   persistence:
     storageClass: mcp-zap-gp3-retain
 mcp:
-  scan:
-    jobs:
-      store:
-        backend: in-memory
   launchSafety:
     persistence:
       storageClass: mcp-zap-gp3-retain
@@ -295,14 +291,15 @@ mcp:
 
 Merge these fields into the copied values file; preserve its other settings.
 The StorageClass created above is not marked as the cluster default. Setting
-only the workspace class leaves the journal dependent on a separate default,
+only the workspace class leaves the database dependent on a separate default,
 which may be absent or use different retention settings. The two claims may
-use this same class but must remain separate; do not share the journal with ZAP.
-For an existing installation, preserve its backend and actual claims instead of
-creating empty replacements. Follow the [storage and upgrade instructions](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#scan-launch-safety-storage)
+use this same class but must remain separate; do not share the database with ZAP.
+For an existing SQLite installation, preserve its actual claims. When replacing
+an in-memory queue, drain the old installation, keep its PVC and provision a
+fresh private SQLite PVC. Follow the [storage and upgrade instructions](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#scan-launch-safety-storage)
 for `existingClaim` reuse or Postgres/V9 requirements.
 
-Keep one MCP replica, one ZAP engine and both services on `ClusterIP`. In-memory
+Keep one MCP replica, one ZAP engine and both services on `ClusterIP`. SQLite
 jobs use `Recreate` rollouts with a brief MCP interruption. Preserve the chart's
 shared RWO workspace placement, verify both claims bind and mount, and leave
 worker capacity for system pods. Infrastructure creation does not prove scan capacity.
@@ -316,13 +313,14 @@ connection for initial MCP access, or configure authenticated TLS ingress before
 remote exposure. Never expose the ZAP API as a client endpoint.
 
 Use a chart and application image from the same **published** release. Verify the
-image workflow and registry digest. This source chart selects `v0.18.0`; install it only after matching image publication.
+image workflow and registry digest. This source chart selects `v0.19.0`; install it only after matching image publication.
 To pin MCP,
 set `mcp.image.repository` to the verified registry repository and
-`mcp.image.tag` to `v0.18.0@sha256:` followed by its actual 64-character digest.
-For ZAP, set the chart's separate `zap.image.digest`. Record the rendered image
-references and actual running image IDs; image pinning does not pin add-ons
-installed later or restored from persistent ZAP state.
+`mcp.image.tag` to `v0.19.0@sha256:` followed by its actual 64-character digest.
+The chart pins ZAP by default. For a custom ZAP image, set
+`zap.image.repository` and `zap.image.digest` together. Record the rendered
+image references and running image IDs. Persistent ZAP state can supply newer
+add-ons than the image contains.
 
 After provisioning the referenced Secret through the Helm guide and reviewing
 storage, secrets, network rules and image references in your values file, install:
@@ -352,9 +350,8 @@ load balancers you created. Uninstall the application and remove its ingress or
 LoadBalancer services before deleting the cluster; allow their controllers to
 finish cleanup. AWS documents the [cluster deletion order](https://docs.aws.amazon.com/eks/latest/userguide/delete-cluster.html).
 
-The chart retains the workspace and in-memory launch-journal PVCs by default;
-verify both claims' retention before uninstalling. Preserve any job database and
-launch journal needed for reinstallation or unresolved scans, separately from
+The chart retains the workspace and SQLite job database PVCs by default;
+verify both claims' retention before uninstalling. Preserve the job database and any legacy launch journal separately from
 exported reports. Follow the [uninstall and reinstall guidance](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#uninstalling);
 do not replace a journal or database with empty state to bypass a hold.
 This StorageClass retains the underlying PV/EBS volume even after a PVC is

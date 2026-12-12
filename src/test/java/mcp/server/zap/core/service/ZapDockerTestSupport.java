@@ -8,9 +8,13 @@ import org.zaproxy.clientapi.core.ClientApi;
 import org.zaproxy.clientapi.core.ClientApiException;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 
 final class ZapDockerTestSupport {
-    private static final String DEFAULT_ZAP_IMAGE = "zaproxy/zap-stable:2.17.0";
+    // ZAP 2.17.1 multi-platform image. Testcontainers rejects a tag combined with a digest.
+    private static final String DEFAULT_ZAP_IMAGE =
+            "zaproxy/zap-stable@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c";
     private static final Duration ZAP_CONTAINER_STARTUP_TIMEOUT = Duration.ofMinutes(2);
     private static final Duration ZAP_API_READY_TIMEOUT = Duration.ofSeconds(120);
     private static final Duration ZAP_API_READY_POLL_INTERVAL = Duration.ofMillis(500);
@@ -27,6 +31,18 @@ final class ZapDockerTestSupport {
         return DockerImageName.parse(configuredImage == null || configuredImage.isBlank()
                 ? DEFAULT_ZAP_IMAGE
                 : configuredImage.trim());
+    }
+
+    static String[] zapCommand(String... extraArgs) {
+        // Exercise the add-ons bundled with the test image, even when the marketplace is reachable.
+        List<String> command = new ArrayList<>(List.of(
+                "zap.sh", "-daemon", "-host", "0.0.0.0", "-port", "8090",
+                "-config", "start.checkForUpdates=false",
+                "-config", "api.disablekey=true",
+                "-config", "api.addrs.addr.name=.*",
+                "-config", "api.addrs.addr.regex=true"));
+        command.addAll(List.of(extraArgs));
+        return command.toArray(String[]::new);
     }
 
     static WaitStrategy waitForZapPort() {

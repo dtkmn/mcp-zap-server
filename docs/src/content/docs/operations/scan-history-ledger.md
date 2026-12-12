@@ -35,22 +35,27 @@ All five use the existing `zap:scan:read` scope.
 
 ## Storage Backends
 
-By default the ledger follows the scan-job store backend configured for this
-deployment. Local development stays in memory. Multi-replica or release-evidence
-deployments should use Postgres.
+The ledger uses the same database as the job queue. On a local
+SQLite installation, `scan-jobs.sqlite` stores jobs in `scan_jobs` and report
+metadata in `scan_history_entries`. Both survive an MCP restart. Report files
+stay at their recorded locations.
+
+Activate the `postgres` Spring profile to use PostgreSQL. Jobs and history share
+one connection. The database user needs permission to read and write both tables.
 
 ```yaml
+spring:
+  profiles:
+    active: postgres
 zap:
   scan:
     jobs:
       store:
-        backend: postgres
         postgres:
           url: jdbc:postgresql://postgres:5432/mcp_zap
           username: mcp
           password: ${POSTGRES_PASSWORD}
     history:
-      backend: postgres
       retention-days: 180
       max-list-entries: 50
       max-export-entries: 500
@@ -61,19 +66,23 @@ zap:
 Environment variables:
 
 ```bash
-ZAP_SCAN_HISTORY_BACKEND=postgres
 ZAP_SCAN_HISTORY_RETENTION_DAYS=180
 ZAP_SCAN_HISTORY_MAX_LIST_ENTRIES=50
 ZAP_SCAN_HISTORY_MAX_EXPORT_ENTRIES=500
-ZAP_SCAN_HISTORY_POSTGRES_URL=jdbc:postgresql://postgres:5432/mcp_zap
-ZAP_SCAN_HISTORY_POSTGRES_USERNAME=mcp
-ZAP_SCAN_HISTORY_POSTGRES_PASSWORD=...
 ZAP_SCAN_HISTORY_POSTGRES_TABLE_NAME=scan_history_entries
-ZAP_SCAN_HISTORY_POSTGRES_FAIL_FAST=true
 ```
 
-If `ZAP_SCAN_HISTORY_POSTGRES_URL` is blank, the ledger falls back to the scan-job
-Postgres URL when the scan-job backend is Postgres.
+### Upgrading from a separate history database
+
+If you used `ZAP_SCAN_HISTORY_BACKEND` or a dedicated PostgreSQL history
+connection, remove those settings during the upgrade. If the old ledger lived
+in a different database, preserve it and copy the entries you want to keep
+into the job database before switching. Preserve their ledger IDs, workspace
+IDs and recorded times so existing history lookups still work. Verify a known
+entry with `zap_scan_history_get` after the switch.
+
+MCP reports an error if it cannot save a history entry. A generated report
+file can already exist even if saving its ledger entry fails.
 
 ## Retention And Export
 
@@ -130,7 +139,9 @@ forking the shared ledger implementation.
 
 Before relying on the ledger for release evidence:
 
-1. Run Flyway migrations so `scan_history_entries` exists.
+1. Verify that `scan_history_entries` exists in the job database. MCP migrates
+   it at startup by default. If you manage PostgreSQL migrations externally,
+   apply them before starting MCP.
 2. Confirm `zap_scan_history_list` returns queue jobs after a scan.
 3. When upgrading, confirm retained `scan_run` history remains readable without treating it as completion evidence.
 4. Generate a report and confirm a `report_artifact` entry appears.

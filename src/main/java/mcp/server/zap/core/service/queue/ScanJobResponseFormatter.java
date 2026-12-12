@@ -53,7 +53,7 @@ public class ScanJobResponseFormatter {
                 .append("Type: ").append(job.getType()).append('\n')
                 .append("Status: ").append(formatStatus(job)).append('\n')
                 .append("Attempts: ").append(job.getAttempts()).append('/').append(job.getMaxAttempts()).append('\n')
-                .append("Progress: ").append(formatProgress(job)).append('\n')
+                .append(formatProgress(job)).append('\n')
                 .append("Submitted: ").append(job.getCreatedAt());
 
         if (job.isCleanupJob()) {
@@ -65,6 +65,17 @@ public class ScanJobResponseFormatter {
         }
         if (job.getCompletedAt() != null) {
             sb.append('\n').append("Completed: ").append(job.getCompletedAt());
+        }
+        ScanJob.LaunchAttempt attempt = job.getLaunchAttempt();
+        if (attempt != null && job.getStatus() == ScanJobStatus.TRACKING_LOST) {
+            sb.append('\n').append("Launch Attempt ID: ").append(attempt.id())
+                    .append('\n').append("Reconciliation Version: ").append(attempt.resolutionVersion());
+        }
+        ScanJob.StopConfirmation confirmation = job.stopConfirmation();
+        if (confirmation != null) {
+            sb.append("\nFinal scan result: unknown")
+                    .append("\nConfirmed stopped by: ").append(confirmation.operatorId())
+                    .append("\nConfirmation reason: ").append(confirmation.reason());
         }
         if (queuePosition > 0) {
             sb.append('\n').append("Queue Position: ").append(queuePosition);
@@ -79,10 +90,8 @@ public class ScanJobResponseFormatter {
         if (hasText(job.getIdempotencyKey())) {
             sb.append('\n').append("Idempotency Key: ").append(job.getIdempotencyKey());
         }
-        if (hasText(job.getLastError())) {
-            if (!isWaitingForEngine(job)) {
-                sb.append('\n').append("Last Error: ").append(job.getLastError());
-            }
+        if (hasText(job.getLastError()) && !isWaitingForEngine(job) && job.getStatus() != ScanJobStatus.TRACKING_LOST) {
+            sb.append('\n').append("Last Error: ").append(job.getLastError());
         }
         appendEngineWaitDetail(sb, job);
         appendCancellationDetail(sb, job);
@@ -94,6 +103,9 @@ public class ScanJobResponseFormatter {
     }
 
     private String formatStatus(ScanJob job) {
+        if (job.getStatus() == ScanJobStatus.TRACKING_LOST) {
+            return job.getStatus().name() + "\n" + ScanJob.TRACKING_LOST_MESSAGE;
+        }
         if (job.isCancellationRequested()) {
             return job.getStatus().name() + (job.isCancellationPending()
                     ? " (cancellation pending)" : " (cancellation unconfirmed; automatic stop retries ended)");
@@ -109,10 +121,13 @@ public class ScanJobResponseFormatter {
     }
 
     private String formatProgress(ScanJob job) {
-        if (job.hasUnresolvedLaunch()) return "unknown (possible execution remains held)";
+        if (job.trackingWasLost()) {
+            return "Last known progress: " + (job.getLastKnownProgress() > 0 ? job.getLastKnownProgress() + "%" : "unknown");
+        }
+        if (job.hasUnresolvedLaunch()) return "Progress: unknown (possible execution remains held)";
         return job.getType() == ScanJobType.AJAX_SPIDER
-                ? "unavailable (ZAP does not report a percentage)"
-                : job.getLastKnownProgress() + "%";
+                ? "Progress: unavailable (ZAP does not report a percentage)"
+                : "Progress: " + job.getLastKnownProgress() + "%";
     }
 
     private boolean isWaitingForEngine(ScanJob job) {
@@ -122,8 +137,9 @@ public class ScanJobResponseFormatter {
 
     private void appendCancellationDetail(StringBuilder output, ScanJob job) {
         if (job.isCancellationRequested()) {
-            output.append('\n').append("Cancellation Requested: ").append(job.getCancelRequestedAt())
-                    .append('\n').append("Cancellation Retry Deadline: ").append(job.getCancelDeadlineAt());
+            output.append('\n').append("Cancellation Requested: ").append(job.getCancelRequestedAt());
+            if (job.getStatus() == ScanJobStatus.TRACKING_LOST) return;
+            output.append('\n').append("Cancellation Retry Deadline: ").append(job.getCancelDeadlineAt());
             if (job.getCancelNextAttemptAt() != null) {
                 output.append('\n').append("Next Stop Attempt: ").append(job.getCancelNextAttemptAt());
             }

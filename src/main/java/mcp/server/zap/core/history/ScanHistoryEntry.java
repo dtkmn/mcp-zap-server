@@ -3,18 +3,21 @@ package mcp.server.zap.core.history;
 import java.time.Instant;
 import java.util.Map;
 import mcp.server.zap.core.gateway.TargetDescriptor;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.relational.core.mapping.Column;
+import org.springframework.data.relational.core.mapping.Embedded;
 
 /**
  * Shared evidence-ledger entry for scan runs, durable queue jobs, and report artifacts.
  */
 public record ScanHistoryEntry(
-        String id,
+        @Id @Column("ledger_id") String id,
         Instant recordedAt,
         String evidenceType,
         String operationKind,
         String status,
         String engineId,
-        TargetDescriptor target,
+        @Embedded(prefix = "target_", onEmpty = Embedded.OnEmpty.USE_NULL) TargetDescriptor target,
         String executionMode,
         String backendReference,
         String artifactId,
@@ -23,7 +26,7 @@ public record ScanHistoryEntry(
         String mediaType,
         String clientId,
         String workspaceId,
-        Map<String, String> metadata
+        @Column("metadata_json") Map<String, String> metadata
 ) {
     public ScanHistoryEntry {
         metadata = metadata == null ? Map.of() : Map.copyOf(metadata);

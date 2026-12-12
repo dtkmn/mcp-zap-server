@@ -1,15 +1,18 @@
 {{- if .Values.mcp.enabled }}
-{{- $jobStoreBackend := include "mcp-zap-server.scanJobStoreBackend" . }}
-{{- $memoryLaunchSafety := eq $jobStoreBackend "in-memory" }}
+{{- $profiles := default (list "default") .Values.mcp.profiles }}
+{{- $localStore := not (has "postgres" $profiles) }}
+{{- if and $localStore (not (has "sqlite" $profiles)) }}
+{{- $profiles = append $profiles "sqlite" }}
+{{- end }}
 {{- $maximumControllers := int .Values.mcp.replicaCount }}
 {{- if .Values.mcp.autoscaling.enabled }}{{- $maximumControllers = int .Values.mcp.autoscaling.maxReplicas }}{{- end }}
-{{- if and $memoryLaunchSafety (gt $maximumControllers 1) }}
-{{- fail "In-memory launch safety requires one MCP controller; use Postgres for multiple workers" }}
+{{- if and $localStore (gt $maximumControllers 1) }}
+{{- fail "SQLite storage requires one MCP controller; use Postgres for multiple workers" }}
 {{- end }}
 {{- $sharedWorkspace := and .Values.zap.persistence.enabled .Values.zap.persistence.shareWithMcp }}
 {{- $workspaceClaim := default (printf "%s-zap-pvc" (include "mcp-zap-server.fullname" .)) .Values.zap.persistence.existingClaim }}
 {{- $launchClaim := default (printf "%s-mcp-launch-safety" (include "mcp-zap-server.fullname" .)) .Values.mcp.launchSafety.persistence.existingClaim }}
-{{- if and $memoryLaunchSafety .Values.zap.persistence.enabled (eq $launchClaim $workspaceClaim) }}
+{{- if and $localStore .Values.zap.persistence.enabled (eq $launchClaim $workspaceClaim) }}
 {{- fail "Launch safety requires an MCP-only claim separate from the ZAP/report workspace claim" }}
 {{- end }}
 {{- $automationDirectory := "" }}
@@ -26,7 +29,7 @@ metadata:
 spec:
   revisionHistoryLimit: {{ .Values.mcp.revisionHistoryLimit }}
   strategy:
-    {{- if $memoryLaunchSafety }}
+    {{- if $localStore }}
     type: Recreate
     {{- else }}
     type: {{ .Values.mcp.deploymentStrategy.type }}
@@ -75,6 +78,11 @@ spec:
           {{- toYaml .Values.securityContext | nindent 12 }}
         image: "{{ .Values.mcp.image.repository }}:{{ default .Chart.AppVersion .Values.mcp.image.tag }}"
         imagePullPolicy: {{ .Values.mcp.image.pullPolicy }}
+        args:
+        - {{ printf "--spring.profiles.active=%s" (join "," $profiles) | quote }}
+        {{- if .Values.migrations.enabled }}
+        - "--spring.flyway.enabled=$(SPRING_FLYWAY_ENABLED)"
+        {{- end }}
         ports:
         - name: http
           containerPort: {{ .Values.mcp.service.targetPort }}
@@ -84,9 +92,7 @@ spec:
           value: "{{ .Values.mcp.service.targetPort }}"
         - name: ZAP_API_URL
           value: "{{ default (printf "%s-zap" (include "mcp-zap-server.fullname" .)) .Values.mcp.zapClient.url }}"
-        - name: ZAP_SCAN_JOBS_STORE_BACKEND
-          value: {{ $jobStoreBackend | quote }}
-        {{- if $memoryLaunchSafety }}
+        {{- if $localStore }}
         - name: ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY
           value: /var/lib/mcp-zap/scan-launch-safety/receipts
         {{- end }}
@@ -203,8 +209,14 @@ spec:
           value: "{{ .Values.mcp.scan.url.whitelist }}"
         - name: ZAP_URL_BLACKLIST
           value: "{{ .Values.mcp.scan.url.blacklist }}"
-        {{- with .Values.mcp.env }}
-        {{- toYaml . | nindent 8 }}
+        {{- if .Values.migrations.enabled }}
+        - name: SPRING_FLYWAY_ENABLED
+          value: "false"
+        {{- end }}
+        {{- range .Values.mcp.env }}
+        {{- if not (and $.Values.migrations.enabled (eq .name "SPRING_FLYWAY_ENABLED")) }}
+        {{- toYaml (list .) | nindent 8 }}
+        {{- end }}
         {{- end }}
         {{- with .Values.mcp.envFrom }}
         envFrom:
@@ -245,7 +257,7 @@ spec:
         {{- end }}
         resources:
           {{- toYaml .Values.mcp.resources | nindent 12 }}
-        {{- if or $sharedWorkspace $memoryLaunchSafety }}
+        {{- if or $sharedWorkspace $localStore }}
         volumeMounts:
         {{- if $sharedWorkspace }}
         - name: zap-data
@@ -259,19 +271,19 @@ spec:
           subPath: {{ .Values.zap.persistence.contentImport.subPath | quote }}
         {{- end }}
         {{- end }}
-        {{- if $memoryLaunchSafety }}
+        {{- if $localStore }}
         - name: mcp-launch-safety
           mountPath: /var/lib/mcp-zap/scan-launch-safety
         {{- end }}
         {{- end }}
-      {{- if or $sharedWorkspace $memoryLaunchSafety }}
+      {{- if or $sharedWorkspace $localStore }}
       volumes:
       {{- if $sharedWorkspace }}
       - name: zap-data
         persistentVolumeClaim:
           claimName: {{ $workspaceClaim | quote }}
       {{- end }}
-      {{- if $memoryLaunchSafety }}
+      {{- if $localStore }}
       - name: mcp-launch-safety
         persistentVolumeClaim:
           claimName: {{ $launchClaim | quote }}

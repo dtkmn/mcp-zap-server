@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Docker Compose, Helm and the GitHub and GitLab CI gates now pin ZAP `2.17.1` by digest. Existing Compose installations keep their `ZAP_IMAGE` setting. Helm users with a custom tag must replace or clear `zap.image.digest` when upgrading. CI users should seed and review a new findings baseline before resuming enforcement. [Compose upgrade and rollback](docs/getting-started/SELF_SERVE_FIRST_RUN.md#upgrading-the-zap-engine) · [CI baseline provenance](docs/scanning/CI_GATE_CONTRACTS.md#scanner-provenance).
+- ZAP starts with the add-ons from the image and saved profile. The supplied deployments disable startup update checks. **Helm upgrade** — remove `zap.config.addons` and include any additional add-ons in your image before upgrading.
+- The native Apple Silicon preview bundles ZAP `2.17.1` with matching source archives and updated third-party notices.
+- You can remove the optional `name` label from `mcp.server.auth.apiKeys[]` entries. The server identifies each client by `clientId`.
+- If a newly registered scanner tool is missing in Codex CLI, setup now asks you to use `codex resume` to continue the same chat and retry the passive status check.
+- **Breaking:** Spring profiles select the job database. SQLite is the default. For PostgreSQL, add `postgres` to `SPRING_PROFILES_ACTIVE` (for example, `prod,postgres`) or to Helm’s `mcp.profiles` list. Remove `ZAP_SCAN_JOBS_STORE_BACKEND`, its legacy alias `ZAP_SCAN_QUEUE_STORE_BACKEND`, or the old Helm setting `mcp.scan.jobs.store.backend` when upgrading. Keep the existing PostgreSQL connection settings.
+- Selecting PostgreSQL for scan jobs now runs pending migrations during MCP startup. If another process manages the schema, replace `DB_MIGRATIONS_ENABLED=false` with `SPRING_FLYWAY_ENABLED=false` before upgrading. Helm sets the override automatically when its migration job is enabled.
+- If you configured a separate migration connection, rename `DB_MIGRATIONS_POSTGRES_URL` to `SPRING_FLYWAY_URL`, `DB_MIGRATIONS_POSTGRES_USERNAME` to `SPRING_FLYWAY_USER`, and `DB_MIGRATIONS_POSTGRES_PASSWORD` to `SPRING_FLYWAY_PASSWORD`. Omit all three to use the job store connection.
+- If you set `DB_MIGRATIONS_VALIDATE_ON_MIGRATE`, `DB_MIGRATIONS_BASELINE_ON_MIGRATE`, or `DB_MIGRATIONS_BASELINE_VERSION`, rename them to `SPRING_FLYWAY_VALIDATEONMIGRATE`, `SPRING_FLYWAY_BASELINEONMIGRATE`, or `SPRING_FLYWAY_BASELINEVERSION`, respectively. The defaults remain `true`, `false`, and `0`.
+- PostgreSQL Flyway scripts moved to `classpath:db/postgresql`. If you override Flyway's migration location, point it to the new path. Existing migration versions and checksums are unchanged.
+- **Breaking:** SQLite replaces the `in-memory` scan queue. Finish outstanding work on the old installation and start SQLite with fresh private storage. Old jobs and launch receipts do not transfer. [Upgrade instructions](docs/src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).
+- **Breaking:** Scan history uses the job database on SQLite and PostgreSQL. A failed history write returns an error. If you used a separate history database, copy the entries you need before switching. [History upgrade instructions](docs/src/content/docs/operations/scan-history-ledger.md#upgrading-from-a-separate-history-database).
+- **Breaking:** GitHub Actions and GitLab CI no longer replay HTTP seed requests or publish ZAP port `8090` on the runner. Update gate result consumers to `ci_gate_result/v3`. [Migration instructions](docs/scanning/CI_GATE_CONTRACTS.md#contract-migration).
+
+### Fixed
+
+- HTTP Spider, Active Scan and Client Spider now report `TRACKING_LOST` when ZAP no longer recognizes a saved scan ID. The job keeps its slot and shows its last known progress. Its final result is unknown.
+- An explicitly authorized operator can release a `TRACKING_LOST` job's slot with `zap_scan_job_reconcile` after confirming the scan has stopped. [Operator setup and confirmation](docs/src/content/docs/operations/scan-queue-retry-policy.md#operator-reconciliation).
+
 ## [0.18.0]
 
 Read the [0.18.0 upgrade guide](./docs/releases/RELEASE_NOTES_0.18.0.md)

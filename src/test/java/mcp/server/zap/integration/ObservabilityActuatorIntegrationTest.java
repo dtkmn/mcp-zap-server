@@ -1,11 +1,18 @@
 package mcp.server.zap.integration;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import mcp.server.zap.core.model.ScanJob;
+import mcp.server.zap.core.model.ScanJobType;
+import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import tools.jackson.databind.ObjectMapper;
+import java.time.Instant;
+import java.util.List;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpHeaders;
@@ -43,6 +50,18 @@ class ObservabilityActuatorIntegrationTest {
 
     @LocalServerPort
     private int port;
+
+    @Test
+    void completedJobGaugeIncludesNewHistoryBetweenQueueTicks(@Autowired ScanJobStore store,
+                                                              @Autowired MeterRegistry metrics) {
+        var completed = metrics.get("mcp.zap.queue.jobs").tag("status", "succeeded").gauge();
+        double before = completed.value();
+        var job = new ScanJob("metrics-completed", ScanJobType.SPIDER_SCAN, Map.of(), Instant.now(), 1);
+        job.markSucceeded(100);
+        store.upsertAll(List.of(job));
+
+        assertThat(completed.value()).isEqualTo(before + 1);
+    }
 
     @BeforeAll
     static void createReportFile() throws Exception {

@@ -1,12 +1,14 @@
 services:
   zap:
-    image: ${ZAP_IMAGE:-zaproxy/zap-stable:2.17.0}
+    image: ${ZAP_IMAGE:-zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c}
     restart: always
     command:
       - zap.sh
       - -daemon
+      - -config
+      - start.checkForUpdates=false
       - -host
-      - 0.0.0.0
+      - zap-control
       - -port
       - "8090"
       - -config
@@ -15,20 +17,18 @@ services:
       - api.addrs.addr.name=.*
       - -config
       - api.addrs.addr.regex=true
-      - -addoninstall
-      - spiderAjax
-      - -addoninstall
-      - client
-    ports:
-      - "${MCP_ZAP_BIND_ADDRESS:-127.0.0.1}:8090:8090"
+    networks:
+      # Bind the API only on the MCP-facing network. The default network reaches scan targets.
+      zap-control:
+        aliases: [zap-control]
+      default: {}
     environment:
       ZAP_API_KEY: ${ZAP_API_KEY}
-      ZAP_MEMORY: ${ZAP_MEMORY:-4G}
     healthcheck:
       test:
         [
           "CMD-SHELL",
-          "curl -fsS \"http://127.0.0.1:8090/JSON/core/view/version/?apikey=$$ZAP_API_KEY\" >/dev/null",
+          "curl -fsS \"http://zap-control:8090/JSON/core/view/version/?apikey=$$ZAP_API_KEY\" >/dev/null",
         ]
       interval: 10s
       timeout: 10s
@@ -40,15 +40,18 @@ services:
 
   mcp-server:
     # Use the matching published release for Linux AMD64 and ARM64.
-    image: dtkmn/mcp-zap-server:${IMAGE_TAG:-v0.18.0}
+    image: dtkmn/mcp-zap-server:${IMAGE_TAG:-v0.19.0}
     restart: always
     depends_on:
       zap:
         condition: service_healthy
     ports:
       - "${MCP_ZAP_BIND_ADDRESS:-127.0.0.1}:7456:7456"
+    networks:
+      - default
+      - zap-control
     environment:
-      ZAP_API_URL: zap
+      ZAP_API_URL: zap-control
       ZAP_API_PORT: 8090
       ZAP_API_KEY: ${ZAP_API_KEY:-ZAP_API_KEY}
       ZAP_API_CONNECT_TIMEOUT_MS: ${ZAP_API_CONNECT_TIMEOUT_MS:-5000}
@@ -61,7 +64,8 @@ services:
       ZAP_INIT_CONNECTION_TIMEOUT: ${ZAP_INIT_CONNECTION_TIMEOUT:-${ZAP_CONNECTION_TIMEOUT:-300}}
       MCP_API_KEY: ${MCP_API_KEY:-}
       MCP_CLIENT_ID: ${MCP_CLIENT_ID:-default-client}
-      MCP_CLIENT_DESCRIPTION: ${MCP_CLIENT_DESCRIPTION:-Default MCP client}
+      MCP_BOOTSTRAP_CLIENT_SCOPES: "${MCP_BOOTSTRAP_CLIENT_SCOPES-*}"
+      MCP_BOOTSTRAP_OPERATOR_CLIENT_ID: ${MCP_BOOTSTRAP_OPERATOR_CLIENT_ID:-}
       ZAP_REPORT_DIRECTORY: ${ZAP_REPORT_DIRECTORY:-/zap/wrk}
       ZAP_AUTOMATION_LOCAL_DIRECTORY: ${ZAP_AUTOMATION_LOCAL_DIRECTORY:-${ZAP_REPORT_DIRECTORY:-/zap/wrk}/workspaces/${MCP_CLIENT_ID:-default-client}/automation}
       ZAP_AUTOMATION_ZAP_DIRECTORY: ${ZAP_AUTOMATION_ZAP_DIRECTORY:-${ZAP_REPORT_DIRECTORY:-/zap/wrk}/workspaces/${MCP_CLIENT_ID:-default-client}/automation}
@@ -86,7 +90,7 @@ services:
       ZAP_SPIDER_MAX_CHILDREN: ${ZAP_SPIDER_MAX_CHILDREN:-10}
       ZAP_MAX_CONCURRENT_ACTIVE_SCANS: ${ZAP_MAX_CONCURRENT_ACTIVE_SCANS:-3}
       ZAP_MAX_CONCURRENT_SPIDER_SCANS: ${ZAP_MAX_CONCURRENT_SPIDER_SCANS:-5}
-      ZAP_SCAN_QUEUE_DISPATCH_INTERVAL_MS: ${ZAP_SCAN_QUEUE_DISPATCH_INTERVAL_MS:-2000}
+      ZAP_SCAN_QUEUE_DISPATCH_INTERVAL_MS: ${ZAP_SCAN_QUEUE_DISPATCH_INTERVAL_MS:-5000}
       ZAP_SCAN_QUEUE_ENGINE_BUSY_MAX_WAIT_MS: ${ZAP_SCAN_QUEUE_ENGINE_BUSY_MAX_WAIT_MS:-180000}
       ZAP_SCAN_QUEUE_CANCEL_MAX_WAIT_MS: ${ZAP_SCAN_QUEUE_CANCEL_MAX_WAIT_MS:-${ZAP_SCAN_QUEUE_AJAX_CANCEL_MAX_WAIT_MS:-30000}}
       ZAP_SCAN_QUEUE_VIRTUAL_THREADS_ENABLED: ${ZAP_SCAN_QUEUE_VIRTUAL_THREADS_ENABLED:-false}
@@ -106,13 +110,24 @@ services:
       ZAP_SCAN_QUEUE_RETRY_SPIDER_INITIAL_BACKOFF_MS: ${ZAP_SCAN_QUEUE_RETRY_SPIDER_INITIAL_BACKOFF_MS:-1000}
       ZAP_SCAN_QUEUE_RETRY_SPIDER_MAX_BACKOFF_MS: ${ZAP_SCAN_QUEUE_RETRY_SPIDER_MAX_BACKOFF_MS:-10000}
       ZAP_SCAN_QUEUE_RETRY_SPIDER_MULTIPLIER: ${ZAP_SCAN_QUEUE_RETRY_SPIDER_MULTIPLIER:-2.0}
-      ZAP_SCAN_JOBS_STORE_BACKEND: ${ZAP_SCAN_JOBS_STORE_BACKEND:-in-memory}
+      SPRING_PROFILES_ACTIVE:
+      # Pass retired settings through so MCP can stop an old deployment before it opens a new queue.
+      ZAP_SCAN_JOBS_STORE_BACKEND:
+      ZAP_SCAN_QUEUE_STORE_BACKEND:
       ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY: /var/lib/mcp-zap/scan-launch-safety/receipts
       ZAP_SCAN_JOBS_STORE_POSTGRES_URL: ${ZAP_SCAN_JOBS_STORE_POSTGRES_URL:-}
       ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME: ${ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME:-}
       ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD: ${ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD:-}
       ZAP_SCAN_JOBS_STORE_POSTGRES_TABLE_NAME: ${ZAP_SCAN_JOBS_STORE_POSTGRES_TABLE_NAME:-scan_jobs}
       ZAP_SCAN_JOBS_STORE_POSTGRES_FAIL_FAST: ${ZAP_SCAN_JOBS_STORE_POSTGRES_FAIL_FAST:-false}
+      SPRING_FLYWAY_ENABLED:
+      # Leave overrides unset to let MCP use the job store connection.
+      SPRING_FLYWAY_URL:
+      SPRING_FLYWAY_USER:
+      SPRING_FLYWAY_PASSWORD:
+      SPRING_FLYWAY_VALIDATEONMIGRATE:
+      SPRING_FLYWAY_BASELINEONMIGRATE:
+      SPRING_FLYWAY_BASELINEVERSION:
       ZAP_URL_VALIDATION_ENABLED: ${ZAP_URL_VALIDATION_ENABLED:-true}
       ZAP_ALLOW_LOCALHOST: ${ZAP_ALLOW_LOCALHOST:-true}
       ZAP_ALLOW_PRIVATE_NETWORKS: ${ZAP_ALLOW_PRIVATE_NETWORKS:-true}
@@ -132,6 +147,14 @@ services:
     restart: always
     ports:
       - "${MCP_ZAP_BIND_ADDRESS:-127.0.0.1}:3002:8080"
+
+networks:
+  zap-control:
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      # Keep this bridge off the Docker host's IP interfaces as well.
+      com.docker.network.bridge.inhibit_ipv4: "true"
 
 volumes:
   mcp-launch-safety:

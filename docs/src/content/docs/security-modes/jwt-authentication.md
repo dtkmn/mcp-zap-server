@@ -164,12 +164,12 @@ Tradeoff:
 - survives process restarts
 - introduces a database dependency
 
-Apply the bundled, opt-in Flyway migrations to the revocation database before
-starting replicas. Set `DB_MIGRATIONS_ENABLED=true` and the
-`DB_MIGRATIONS_POSTGRES_URL`, `DB_MIGRATIONS_POSTGRES_USERNAME`, and
-`DB_MIGRATIONS_POSTGRES_PASSWORD` settings to the same database used by
-`JWT_REVOCATION_STORE_POSTGRES_*`. The migrations create the default
-`jwt_token_revocation` table; a custom table must match that schema.
+When jobs and revocations share a PostgreSQL database, MCP creates the default
+`jwt_token_revocation` table as part of job database migration at startup.
+With SQLite jobs and PostgreSQL revocations, set `SPRING_FLYWAY_ENABLED=true`
+and point `SPRING_FLYWAY_URL`, `SPRING_FLYWAY_USER`, and
+`SPRING_FLYWAY_PASSWORD` at the revocation database, or migrate
+that database separately. A custom revocation table must match the bundled schema.
 
 <a id="development-postgresql-failure-behavior"></a>
 

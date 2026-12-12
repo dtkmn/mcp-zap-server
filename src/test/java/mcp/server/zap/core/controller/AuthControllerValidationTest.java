@@ -2,6 +2,7 @@ package mcp.server.zap.core.controller;
 
 import mcp.server.zap.core.configuration.ApiKeyProperties;
 import mcp.server.zap.core.exception.GlobalExceptionHandler;
+import mcp.server.zap.core.model.TokenResponse;
 import mcp.server.zap.core.service.JwtService;
 import mcp.server.zap.core.service.TokenBlacklistService;
 import org.junit.jupiter.api.Test;
@@ -10,7 +11,6 @@ import org.springframework.http.MediaType;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import org.springframework.test.web.reactive.server.EntityExchangeResult;
 
 import java.util.Map;
 
@@ -29,35 +29,29 @@ class AuthControllerValidationTest {
         return WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
     }
 
-    private record TokenPair(String accessToken, String refreshToken) {}
-
-    private TokenPair issueTokens() {
-        EntityExchangeResult<Map> result = webTestClient().post()
+    private TokenResponse issueTokens() {
+        TokenResponse tokens = webTestClient().post()
                 .uri("/auth/token")
                 .header("X-API-Key", "test-api-key")
                 .exchange()
                 .expectStatus().isOk()
-                .expectBody(Map.class)
-                .returnResult();
-
-        Map<?, ?> body = result.getResponseBody();
-        assertThat(body).isNotNull();
-        return new TokenPair((String) body.get("accessToken"), (String) body.get("refreshToken"));
+                .expectBody(TokenResponse.class)
+                .returnResult().getResponseBody();
+        assertThat(tokens).isNotNull();
+        return tokens;
     }
 
-    private TokenPair refreshWith(String refreshToken) {
-        EntityExchangeResult<Map> result = webTestClient().post()
+    private TokenResponse refreshWith(String refreshToken) {
+        TokenResponse tokens = webTestClient().post()
                 .uri("/auth/refresh")
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("refreshToken", refreshToken))
                 .exchange()
                 .expectStatus().isOk()
-                .expectBody(Map.class)
-                .returnResult();
-
-        Map<?, ?> body = result.getResponseBody();
-        assertThat(body).isNotNull();
-        return new TokenPair((String) body.get("accessToken"), (String) body.get("refreshToken"));
+                .expectBody(TokenResponse.class)
+                .returnResult().getResponseBody();
+        assertThat(tokens).isNotNull();
+        return tokens;
     }
 
     @Test
@@ -119,12 +113,12 @@ class AuthControllerValidationTest {
 
     @Test
     void revokeRefreshTokenBlocksFurtherRefresh() {
-        TokenPair tokens = issueTokens();
+        TokenResponse tokens = issueTokens();
 
         webTestClient().post()
                 .uri("/auth/revoke")
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("token", tokens.refreshToken()))
+                .bodyValue(Map.of("token", tokens.getRefreshToken()))
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
@@ -133,47 +127,47 @@ class AuthControllerValidationTest {
         webTestClient().post()
                 .uri("/auth/refresh")
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("refreshToken", tokens.refreshToken()))
+                .bodyValue(Map.of("refreshToken", tokens.getRefreshToken()))
                 .exchange()
                 .expectStatus().isUnauthorized();
     }
 
     @Test
     void refreshShouldRotateTokenAndRejectReplay() {
-        TokenPair initial = issueTokens();
+        TokenResponse initial = issueTokens();
 
-        TokenPair rotated = refreshWith(initial.refreshToken());
-        assertThat(rotated.refreshToken()).isNotBlank();
-        assertThat(rotated.refreshToken()).isNotEqualTo(initial.refreshToken());
-        assertThat(rotated.accessToken()).isNotEqualTo(initial.accessToken());
+        TokenResponse rotated = refreshWith(initial.getRefreshToken());
+        assertThat(rotated.getRefreshToken()).isNotBlank();
+        assertThat(rotated.getRefreshToken()).isNotEqualTo(initial.getRefreshToken());
+        assertThat(rotated.getAccessToken()).isNotEqualTo(initial.getAccessToken());
 
         // Replay attempt using consumed refresh token must be rejected.
         webTestClient().post()
                 .uri("/auth/refresh")
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("refreshToken", initial.refreshToken()))
+                .bodyValue(Map.of("refreshToken", initial.getRefreshToken()))
                 .exchange()
                 .expectStatus().isUnauthorized();
 
         // New refresh token remains valid (one-time use) and rotates again.
-        TokenPair rotatedAgain = refreshWith(rotated.refreshToken());
-        assertThat(rotatedAgain.refreshToken()).isNotEqualTo(rotated.refreshToken());
+        TokenResponse rotatedAgain = refreshWith(rotated.getRefreshToken());
+        assertThat(rotatedAgain.getRefreshToken()).isNotEqualTo(rotated.getRefreshToken());
     }
 
     @Test
     void validateTokenReportsRevokedAccessToken() {
-        TokenPair tokens = issueTokens();
+        TokenResponse tokens = issueTokens();
 
         webTestClient().post()
                 .uri("/auth/revoke")
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("token", tokens.accessToken()))
+                .bodyValue(Map.of("token", tokens.getAccessToken()))
                 .exchange()
                 .expectStatus().isOk();
 
         webTestClient().get()
                 .uri("/auth/validate")
-                .header("Authorization", "Bearer " + tokens.accessToken())
+                .header("Authorization", "Bearer " + tokens.getAccessToken())
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()

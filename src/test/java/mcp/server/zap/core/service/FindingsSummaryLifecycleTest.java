@@ -12,15 +12,14 @@ import mcp.server.zap.core.gateway.EngineFindingAccess.AlertSnapshot;
 import mcp.server.zap.core.gateway.GatewayRecordFactory;
 import mcp.server.zap.core.gateway.TargetDescriptor;
 import mcp.server.zap.core.gateway.ZapEngineAdapter;
-import mcp.server.zap.core.history.InMemoryScanHistoryStore;
 import mcp.server.zap.core.history.ScanHistoryEntry;
 import mcp.server.zap.core.history.ScanHistoryLedgerService;
+import mcp.server.zap.core.history.ScanHistoryStore;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.authz.ToolActionAvailability;
-import mcp.server.zap.core.service.jobstore.InMemoryScanJobStore;
-import mcp.server.zap.core.service.jobstore.ScanJobStore;
+import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import mcp.server.zap.core.service.protection.RequestIdentityHolder;
 import mcp.server.zap.extension.api.evidence.EvidenceMetadataEnricher;
@@ -43,8 +42,8 @@ class FindingsSummaryLifecycleTest {
     private static final String WORKSPACE = "client-a";
 
     private final GatewayRecordFactory records = new GatewayRecordFactory();
-    private InMemoryScanHistoryStore history;
-    private InMemoryScanJobStore jobs;
+    private ScanHistoryStore history;
+    private SqliteScanJobStore jobs;
     private EngineFindingAccess findingAccess;
     private FindingsService findings;
     private SecurityMcpToolsService securityTools;
@@ -52,13 +51,12 @@ class FindingsSummaryLifecycleTest {
     @BeforeEach
     void setUp() {
         RequestIdentityHolder.set(WORKSPACE, WORKSPACE);
-        history = new InMemoryScanHistoryStore();
-        jobs = new InMemoryScanJobStore();
+        jobs = SqliteScanJobStore.inMemory();
+        history = jobs.historyStore();
         StaticListableBeanFactory dependencies = new StaticListableBeanFactory();
-        dependencies.addBean("scanJobStore", jobs);
         ScanHistoryLedgerService ledger = new ScanHistoryLedgerService(
                 history,
-                dependencies.getBeanProvider(ScanJobStore.class),
+                jobs,
                 new ScanHistoryLedgerProperties(),
                 new ClientWorkspaceResolver(new ApiKeyProperties()),
                 records,
@@ -76,8 +74,9 @@ class FindingsSummaryLifecycleTest {
     }
 
     @AfterEach
-    void clearIdentity() {
+    void tearDown() {
         RequestIdentityHolder.clear();
+        jobs.close();
     }
 
     @ParameterizedTest
@@ -94,7 +93,7 @@ class FindingsSummaryLifecycleTest {
     @ParameterizedTest
     @EnumSource(EntryPoint.class)
     void emptyFindingsRemainReadableWithoutLifecycleMetadata(EntryPoint entryPoint) {
-        history.append(entry("scan_run", null, TARGET, WORKSPACE, Instant.now()));
+        history.append(entry("scan_run", "", TARGET, WORKSPACE, Instant.now()));
         when(findingAccess.loadAlerts(TARGET)).thenReturn(List.of());
 
         assertNeutralEmptySummary(read(entryPoint, TARGET));

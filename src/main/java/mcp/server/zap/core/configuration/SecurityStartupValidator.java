@@ -117,12 +117,15 @@ public class SecurityStartupValidator implements InitializingBean {
         }
 
         throw new IllegalStateException(message + ". Placeholder API keys require explicit opt-in and "
-                + "active profiles exclusively among local, dev, and test.");
+                + "one or more deployment profiles chosen only from local, dev, and test. "
+                + "The sqlite and postgres storage profiles may accompany them.");
     }
 
     private boolean hasOnlyPlaceholderProfiles() {
-        String[] profiles = environment.getActiveProfiles();
-        return profiles.length > 0 && Arrays.stream(profiles).allMatch(PLACEHOLDER_PROFILES::contains);
+        var deploymentProfiles = Arrays.stream(environment.getActiveProfiles())
+                .filter(profile -> !"sqlite".equals(profile) && !"postgres".equals(profile))
+                .toList();
+        return !deploymentProfiles.isEmpty() && PLACEHOLDER_PROFILES.containsAll(deploymentProfiles);
     }
 
     private void validateJwtConfiguration(SecurityConfig.SecurityMode mode) {

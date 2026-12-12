@@ -1,31 +1,30 @@
 package mcp.server.zap.core.service.queue;
 
+import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.gateway.EngineBusyException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import mcp.server.zap.core.gateway.ScanTrackingLostException;
+import mcp.server.zap.core.model.ScanJobType;
 
-import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.CompletionService;
-import java.util.concurrent.ExecutorCompletionService;
-import java.util.concurrent.ExecutionException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+@Slf4j
 public class ScanJobDispatcher implements AutoCloseable {
-    private static final Logger log = LoggerFactory.getLogger(ScanJobDispatcher.class);
     private static final AtomicInteger PLATFORM_THREAD_COUNTER = new AtomicInteger(0);
-    private static final Duration DEFAULT_TARGET_TIMEOUT = Duration.ofSeconds(10);
+    private static final int SHUTDOWN_GRACE_SECONDS = 5;
 
     private final ScanJobRuntimeExecutor runtimeExecutor;
     private final ExecutorService ioExecutor;
-    private final Duration targetTimeout;
     private ScanJobLaunchSafety launchSafety;
 
     public void setLaunchSafety(ScanJobLaunchSafety launchSafety) {
@@ -34,13 +33,8 @@ public class ScanJobDispatcher implements AutoCloseable {
     }
 
     public ScanJobDispatcher(ScanJobRuntimeExecutor runtimeExecutor, ExecutorService ioExecutor) {
-        this(runtimeExecutor, ioExecutor, DEFAULT_TARGET_TIMEOUT);
-    }
-
-    ScanJobDispatcher(ScanJobRuntimeExecutor runtimeExecutor, ExecutorService ioExecutor, Duration targetTimeout) {
         this.runtimeExecutor = Objects.requireNonNull(runtimeExecutor);
         this.ioExecutor = Objects.requireNonNull(ioExecutor);
-        this.targetTimeout = requirePositiveTimeout(targetTimeout);
     }
 
     public static ScanJobDispatcher create(ScanJobRuntimeExecutor runtimeExecutor, boolean virtualThreadsEnabled) {
@@ -62,195 +56,92 @@ public class ScanJobDispatcher implements AutoCloseable {
         return Objects.requireNonNull(launchSafety, "Queued execution requires configured launch safety");
     }
 
-    public ScanJobDispatchResult dispatch(ScanJobWorkPlan workPlan) {
-        requireLaunchSafety();
-        CompletionService<IndexedDispatchResult> completionService = new ExecutorCompletionService<>(ioExecutor);
-        List<SubmittedDispatch> submittedDispatches = new ArrayList<>(
-                workPlan.pollTargets().size() + workPlan.startTargets().size()
-        );
-        List<ScanJobPollResult> pollResults = new ArrayList<>(
-                Collections.nCopies(workPlan.pollTargets().size(), null)
-        );
-        List<ScanJobStartResult> startResults = new ArrayList<>(
-                Collections.nCopies(workPlan.startTargets().size(), null)
-        );
+    /** Returns a completion per job. A completion includes its fenced store update and claim-marker release. */
+    public Map<String, CompletableFuture<Void>> dispatch(ScanJobWorkPlan workPlan, ScanJobResultApplier applier,
+                                                          Instant claimUntil) {
+        ScanJobLaunchSafety safety = requireLaunchSafety();
+        Map<String, CompletableFuture<Void>> completions = new LinkedHashMap<>();
+        for (ScanJobPollTarget target : workPlan.pollTargets()) {
+            completions.put(target.jobId(), submit(target.jobId(), () -> {
+                ScanJobPollResult result = executePollTarget(target);
+                ScanJobLaunchSafety.persistCompletion(() -> applier.applyPollResult(result, claimUntil));
+            }, () -> applier.release(target)));
+        }
+        for (ScanJobStartTarget target : workPlan.startTargets()) {
+            completions.put(target.jobId(), submit(target.jobId(), () -> {
+                ScanJobStartResult result = executeStartTarget(target, safety.newAttempt(target));
+                ScanJobLaunchSafety.persistCompletion(() -> applier.applyStartResult(result));
+            }, () -> applier.release(target)));
+        }
+        return completions;
+    }
 
-        submitPollTargets(workPlan.pollTargets(), completionService, submittedDispatches);
-        submitStartTargets(workPlan.startTargets(), completionService, submittedDispatches);
-        collectCompletedResults(
-                completionService,
-                submittedDispatches,
-                pollResults,
-                startResults
-        );
-        fillMissingResults(workPlan, pollResults, startResults);
-
-        return new ScanJobDispatchResult(pollResults, startResults);
+    private CompletableFuture<Void> submit(String jobId, Runnable apply, Runnable release) {
+        CompletableFuture<Void> completion = new CompletableFuture<>();
+        FutureTask<Void> task = new FutureTask<>(apply, null) {
+            @Override
+            protected void done() {
+                release.run();
+                if (isCancelled()) {
+                    completion.cancel(false);
+                } else if (state() == Future.State.FAILED) {
+                    Throwable failure = exceptionNow();
+                    log.error("Failed to process scan queue job {}", jobId, failure);
+                    completion.completeExceptionally(failure);
+                } else {
+                    completion.complete(null);
+                }
+            }
+        };
+        try {
+            ioExecutor.execute(task);
+        } catch (RejectedExecutionException closed) {
+            task.cancel(false);
+        }
+        return completion;
     }
 
     public void executeStopRequest(ScanJobStopRequest stopRequest) {
         requireLaunchSafety().executeOwnedStop(stopRequest, () -> {
-            runtimeExecutor.stopScan(stopRequest.type(), stopRequest.scanId());
+            try {
+                runtimeExecutor.stopScan(stopRequest.type(), stopRequest.scanId());
+            } catch (RuntimeException stopFailure) {
+                throw checkTrackingAfterFailedStop(stopRequest, stopFailure);
+            }
             if (runtimeExecutor.readProgress(stopRequest.type(), stopRequest.scanId()) < 100) {
                 throw new IllegalStateException("Stop request returned, but native termination is not yet confirmed");
             }
         });
     }
 
+    private RuntimeException checkTrackingAfterFailedStop(ScanJobStopRequest request, RuntimeException stopFailure) {
+        if (request.type() == ScanJobType.AJAX_SPIDER) return stopFailure;
+        try {
+            runtimeExecutor.readProgress(request.type(), request.scanId());
+        } catch (RuntimeException statusFailure) {
+            if (statusFailure instanceof ScanTrackingLostException loss && Objects.equals(request.scanId(), loss.scanId())) {
+                return loss;
+            }
+        }
+        // A status read alone cannot acknowledge a failed STOP.
+        return stopFailure;
+    }
+
     @Override
     public void close() {
-        ioExecutor.shutdownNow();
-    }
-
-    private void submitPollTargets(
-            List<ScanJobPollTarget> pollTargets,
-            CompletionService<IndexedDispatchResult> completionService,
-            List<SubmittedDispatch> submittedDispatches
-    ) {
-        for (int i = 0; i < pollTargets.size(); i++) {
-            int index = i;
-            ScanJobPollTarget target = pollTargets.get(i);
-            Future<IndexedDispatchResult> future = completionService.submit(() ->
-                    IndexedDispatchResult.poll(index, executePollTarget(target))
-            );
-            submittedDispatches.add(SubmittedDispatch.poll(index, future));
-        }
-    }
-
-    private void submitStartTargets(
-            List<ScanJobStartTarget> startTargets,
-            CompletionService<IndexedDispatchResult> completionService,
-            List<SubmittedDispatch> submittedDispatches
-    ) {
-        for (int i = 0; i < startTargets.size(); i++) {
-            int index = i;
-            ScanJobStartTarget target = startTargets.get(i);
-            ScanJobLaunchSafety.StartAttempt attempt = requireLaunchSafety().newAttempt(target);
-            Future<IndexedDispatchResult> future = completionService.submit(() ->
-                    IndexedDispatchResult.start(index, executeStartTarget(target, attempt))
-            );
-            submittedDispatches.add(SubmittedDispatch.start(index, future, attempt));
-        }
-    }
-
-    private void collectCompletedResults(
-            CompletionService<IndexedDispatchResult> completionService,
-            List<SubmittedDispatch> submittedDispatches,
-            List<ScanJobPollResult> pollResults,
-            List<ScanJobStartResult> startResults
-    ) {
-        long deadlineNanos = System.nanoTime() + targetTimeout.toNanos();
-        int completed = 0;
-        while (completed < submittedDispatches.size()) {
-            long remainingNanos = deadlineNanos - System.nanoTime();
-            if (remainingNanos <= 0) {
-                break;
-            }
-            try {
-                Future<IndexedDispatchResult> completedFuture = completionService.poll(
-                        remainingNanos,
-                        TimeUnit.NANOSECONDS
-                );
-                if (completedFuture == null) {
-                    break;
-                }
-
-                applyCompletedResult(awaitFuture(completedFuture), pollResults, startResults);
-                completed += 1;
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                break;
+        // A task removed before it runs must release its reservation and settle its completion too.
+        for (Runnable pending : ioExecutor.shutdownNow()) {
+            if (pending instanceof Future<?> future) {
+                future.cancel(false);
             }
         }
-
-        drainCompletedResults(completionService, pollResults, startResults);
-        for (SubmittedDispatch submittedDispatch : submittedDispatches) {
-            if (hasResult(submittedDispatch, pollResults, startResults)) {
-                continue;
+        try {
+            if (!ioExecutor.awaitTermination(SHUTDOWN_GRACE_SECONDS, TimeUnit.SECONDS)) {
+                log.warn("Scan queue workers are still running after {} seconds of shutdown", SHUTDOWN_GRACE_SECONDS);
             }
-            if (submittedDispatch.future().isDone()) {
-                applyCompletedResult(awaitFuture(submittedDispatch.future()), pollResults, startResults);
-            }
-        }
-
-        int timedOut = 0;
-        for (SubmittedDispatch submittedDispatch : submittedDispatches) {
-            if (hasResult(submittedDispatch, pollResults, startResults)) {
-                continue;
-            }
-            if (submittedDispatch.future().isDone()) {
-                applyCompletedResult(awaitFuture(submittedDispatch.future()), pollResults, startResults);
-                continue;
-            }
-            submittedDispatch.markTimedOut();
-            if (submittedDispatch.future().cancel(true)) {
-                timedOut += 1;
-            }
-        }
-        if (timedOut > 0) {
-            log.warn(
-                    "Timed out {} scan queue dispatch task(s) after {} ms",
-                    timedOut,
-                    targetTimeout.toMillis()
-            );
-        }
-    }
-
-    private void drainCompletedResults(
-            CompletionService<IndexedDispatchResult> completionService,
-            List<ScanJobPollResult> pollResults,
-            List<ScanJobStartResult> startResults
-    ) {
-        Future<IndexedDispatchResult> completedFuture = completionService.poll();
-        while (completedFuture != null) {
-            applyCompletedResult(awaitFuture(completedFuture), pollResults, startResults);
-            completedFuture = completionService.poll();
-        }
-    }
-
-    private void applyCompletedResult(
-            IndexedDispatchResult result,
-            List<ScanJobPollResult> pollResults,
-            List<ScanJobStartResult> startResults
-    ) {
-        if (result != null && result.pollResult() != null) {
-            pollResults.set(result.index(), result.pollResult());
-        } else if (result != null && result.startResult() != null) {
-            startResults.set(result.index(), result.startResult());
-        }
-    }
-
-    private boolean hasResult(
-            SubmittedDispatch submittedDispatch,
-            List<ScanJobPollResult> pollResults,
-            List<ScanJobStartResult> startResults
-    ) {
-        if (submittedDispatch.kind() == DispatchKind.POLL) {
-            return pollResults.get(submittedDispatch.index()) != null;
-        }
-        return startResults.get(submittedDispatch.index()) != null;
-    }
-
-    private void fillMissingResults(
-            ScanJobWorkPlan workPlan,
-            List<ScanJobPollResult> pollResults,
-            List<ScanJobStartResult> startResults
-    ) {
-        for (int i = 0; i < pollResults.size(); i++) {
-            if (pollResults.get(i) == null) {
-                pollResults.set(i, ScanJobPollResult.failure(
-                        workPlan.pollTargets().get(i),
-                        "Runtime status check failed: dispatch timed out"
-                ));
-            }
-        }
-        for (int i = 0; i < startResults.size(); i++) {
-            if (startResults.get(i) == null) {
-                startResults.set(i, ScanJobStartResult.failure(
-                        workPlan.startTargets().get(i),
-                        "Startup failed: dispatch timed out"
-                ));
-            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            log.warn("Interrupted while waiting for scan queue workers to shut down");
         }
     }
 
@@ -258,6 +149,11 @@ public class ScanJobDispatcher implements AutoCloseable {
         try {
             int progress = runtimeExecutor.readProgress(target.type(), target.scanId());
             return ScanJobPollResult.success(target, progress);
+        } catch (ScanTrackingLostException e) {
+            if (target.type() == ScanJobType.AJAX_SPIDER || !Objects.equals(e.scanId(), target.scanId())) {
+                return ScanJobPollResult.failure(target, "Runtime status check failed without a matching native scan ID");
+            }
+            return ScanJobPollResult.trackingLost(target);
         } catch (Exception e) {
             return ScanJobPollResult.failure(target, "Runtime status check failed: " + e.getMessage());
         }
@@ -277,68 +173,4 @@ public class ScanJobDispatcher implements AutoCloseable {
             attempt.finished();
         }
     }
-
-    private IndexedDispatchResult awaitFuture(Future<IndexedDispatchResult> future) {
-        try {
-            return future.get();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return null;
-        } catch (ExecutionException e) {
-            return null;
-        }
-    }
-
-    private Duration requirePositiveTimeout(Duration timeout) {
-        Duration candidate = Objects.requireNonNull(timeout, "targetTimeout must not be null");
-        if (candidate.isZero() || candidate.isNegative()) {
-            throw new IllegalArgumentException("targetTimeout must be positive");
-        }
-        return candidate;
-    }
-
-    private record IndexedDispatchResult(
-            int index,
-            ScanJobPollResult pollResult,
-            ScanJobStartResult startResult
-    ) {
-        static IndexedDispatchResult poll(int index, ScanJobPollResult result) {
-            return new IndexedDispatchResult(index, result, null);
-        }
-
-        static IndexedDispatchResult start(int index, ScanJobStartResult result) {
-            return new IndexedDispatchResult(index, null, result);
-        }
-    }
-
-    private enum DispatchKind {
-        POLL,
-        START
-    }
-
-    private record SubmittedDispatch(
-            DispatchKind kind,
-            int index,
-            Future<IndexedDispatchResult> future,
-            ScanJobLaunchSafety.StartAttempt attempt
-    ) {
-        static SubmittedDispatch poll(int index, Future<IndexedDispatchResult> future) {
-            return new SubmittedDispatch(DispatchKind.POLL, index, future, null);
-        }
-
-        static SubmittedDispatch start(
-                int index,
-                Future<IndexedDispatchResult> future,
-                ScanJobLaunchSafety.StartAttempt attempt
-        ) {
-            return new SubmittedDispatch(DispatchKind.START, index, future, attempt);
-        }
-
-        void markTimedOut() {
-            if (attempt != null) {
-                attempt.timedOut();
-            }
-        }
-    }
-
 }

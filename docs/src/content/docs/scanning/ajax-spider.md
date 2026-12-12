@@ -22,11 +22,11 @@ Keep AJAX Spider for existing workflows that need its API or crawl behavior. Cho
 - `browser`: queue-managed AJAX Spider.
 - `auto` or omitted: queued HTTP Spider, with no automatic browser fallback after a failure.
 
-These strategies work with both in-memory and PostgreSQL storage.
+These strategies work with both SQLite and PostgreSQL storage.
 
 `auto` does not inspect JavaScript coverage. HTTP start success alone is not a reason to assume a modern application's routes were explored.
 
-The supplied Compose and Helm configurations explicitly install both `spiderAjax` and `client`. ZAP [removed AJAX Spider from weekly/nightly defaults](https://www.zaproxy.org/blog/2026-10-01-zap-updates-september-2026/) but keeps it available in the Marketplace and provides legacy compatibility through Client Spider when AJAX is absent. That compatibility belongs to ZAP. An alternate or minimal image still needs compatible APIs, a browser, and the required add-ons; verify those before using it with this server.
+The default ZAP image used by Compose and Helm includes both `spiderAjax` and `client`. ZAP [removed AJAX Spider from weekly/nightly defaults](https://www.zaproxy.org/blog/2026-10-01-zap-updates-september-2026/) but keeps it available in the Marketplace and provides legacy compatibility through Client Spider when AJAX is absent. That compatibility belongs to ZAP. An alternate or minimal image still needs compatible APIs, a browser, and the required add-ons; verify those before using it with this server.
 
 ## Queue Tracking
 

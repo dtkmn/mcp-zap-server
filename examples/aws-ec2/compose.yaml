@@ -17,12 +17,14 @@ services:
     networks: [isolated]
 
   zap:
-    image: zaproxy/zap-stable:2.17.0@sha256:781a2bdaea47324e7bab583e2263f21d257b0aee61ed51521a5be45f5f5081ef
+    image: zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
     platform: linux/amd64
     command:
       - zap.sh
       - -Xmx2g
       - -daemon
+      - -config
+      - start.checkForUpdates=false
       - -host
       - 0.0.0.0
       - -port
@@ -61,7 +63,6 @@ services:
       ZAP_API_KEY: ${ZAP_API_KEY:?Set a separate random ZAP_API_KEY in .env}
       MCP_API_KEY: ${MCP_API_KEY:?Set a separate random MCP_API_KEY in .env}
       MCP_CLIENT_ID: ec2-operator
-      MCP_CLIENT_DESCRIPTION: Private EC2 operator
       MCP_SECURITY_MODE: api-key
       MCP_SECURITY_ENABLED: "true"
       MCP_SECURITY_ALLOW_PLACEHOLDER_API_KEY: "false"

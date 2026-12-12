@@ -257,7 +257,7 @@ record_process() {
 doctor() {
   owned_process "${MCP_ZAP_DATA_DIR}/run/zap.pid" && owned_process "${MCP_ZAP_DATA_DIR}/run/mcp.pid" || die "Bundled services are stopped or incomplete. Run start."
   "${PACKAGE_DIR}/lib/self-serve-doctor.sh" --skip-docker --env-file "${MCP_ZAP_DATA_DIR}/credentials.env" \
-    --server-url "${MCP_ZAP_SERVER_URL}" --health-url "http://127.0.0.1:${MCP_PORT}/actuator/health" --zap-url "http://127.0.0.1:${ZAP_PORT}/"
+    --server-url "${MCP_ZAP_SERVER_URL}" --health-url "http://127.0.0.1:${MCP_PORT}/actuator/health"
 }
 
 case "${COMMAND}" in

@@ -27,7 +27,7 @@ ZAP describes Client Spider's direct access to page content in its [Client Spide
 
 ## Prerequisites and Limits
 
-- ZAP Client Side Integration (`client`) add-on version **0.27.0 or newer**, Selenium, Firefox, and a compatible WebDriver. The supplied Compose and Helm configurations explicitly install both `client` and `spiderAjax`; the default ZAP image includes the browser and WebDriver.
+- ZAP Client Side Integration (`client`) add-on version **0.27.0 or newer**, Selenium, Firefox, and a compatible WebDriver. The default ZAP image used by Compose and Helm includes `client`, `spiderAjax`, Firefox and the WebDriver.
 - For browser login: Authentication Helper and ZAP **2.16.1 or newer** for API configuration. Set `ZAP_API_READ_TIMEOUT_MS=60000` (`mcp.zapClient.readTimeoutMs: 60000` in Helm) so browser login has time to finish.
 - `ZAP_SPIDER_MAX_DEPTH` sets the default depth (**10**). **0** means unlimited.
 - `ZAP_MAX_SPIDER_SCAN_DURATION` sets the duration in minutes (**15** by default, **0** means unlimited) for queued crawls. The server sets ZAP's native duration option before starting; if that fails, it does not launch the crawl. Keep the setting consistent across replicas sharing ZAP.
@@ -51,7 +51,7 @@ Call `zap_crawl_start` with these arguments:
 
 Use an authorized target reachable from the ZAP browser. For the supplied Juice Shop lab, use its address on ZAP's network rather than assuming the browser shares your machine's `localhost`.
 
-Crawl requests always use the queue, with either in-memory or PostgreSQL storage. An optional `idempotencyKey` deduplicates equivalent admissions by the same requester; changed parameters with the same key are rejected. Use the returned **Operation ID** as `operationId` for `zap_crawl_status` and `zap_crawl_stop`. Acceptance does not mean the crawl has started: it may still be waiting for capacity.
+Crawl requests always use the queue, with either SQLite or PostgreSQL storage. An optional `idempotencyKey` deduplicates equivalent admissions by the same requester; changed parameters with the same key are rejected. Use the returned **Operation ID** as `operationId` for `zap_crawl_status` and `zap_crawl_stop`. Acceptance does not mean the crawl has started: it may still be waiting for capacity.
 
 ## Crawl Behind a Login
 
@@ -105,25 +105,16 @@ findings independently of authentication success.
 
 ### Visit the home page before login
 
-1. Ask the **same ZAP instance and session** that will handle login and crawling to visit the application's home page once. Wait for the request to complete and check that ZAP received the expected page successfully.
+The default Compose installation keeps ZAP’s API internal. MCP has no standalone
+tool for this previsit. If browser-storage findings are missing, review the
+warnings above when interpreting the report.
+
+This workaround requires a deployment with separately configured operator access
+to ZAP. Use a fresh session.
+
+1. Use the [`core/accessUrl` operation](https://www.zaproxy.org/docs/api/#coreactionaccessurl) in the same ZAP instance and session that will handle login. Check the returned page’s status and body to confirm the request reached the application.
 2. Prepare and validate the browser-authentication session as described above. Continue only after `Valid: true` and positive evidence of the expected user.
-3. Run the authenticated Client Spider, wait for passive scanning, and inspect both the findings and ZAP logs.
-
-The first step is one ordinary page request through ZAP; it does not need a full spider run or discovery of all links. Opening the page in an unrelated browser does not create that record in ZAP. The public home-page response itself is not proof of authentication.
-
-An operator can make this request through ZAP's native [`core/accessUrl` API](https://www.zaproxy.org/docs/api/#coreactionaccessurl). For the supplied Compose lab, with `ZAP_API_KEY` already set:
-
-```bash
-curl --fail --silent --show-error --get \
-  'http://127.0.0.1:8090/JSON/core/action/accessUrl/' \
-  --header "X-ZAP-API-Key: ${ZAP_API_KEY:?Set the ZAP API key}" \
-  --data-urlencode 'url=http://juice-shop:3000/' \
-  --data-urlencode 'followRedirects=true'
-```
-
-Adjust the ZAP API address and target for your deployment. The target URL must be reachable **from ZAP**, so the lab uses `juice-shop:3000` on its container network. Use the ZAP API key, not the MCP API key. Check the returned JSON for an API error and inspect the page's `responseHeader` and body in `accessUrl`; a successful API HTTP response alone does not prove the target page loaded.
-
-This is an operator step using ZAP's API. There is no standalone MCP `accessUrl` tool, and Client Spider with browser authentication does not perform this previsit automatically. Apply it before browser login in a fresh session; it does not retroactively restore alerts that were already dropped.
+3. Run the authenticated Client Spider, wait for passive scanning, and inspect the findings and ZAP logs.
 
 <a id="evidence-and-scope"></a>
 

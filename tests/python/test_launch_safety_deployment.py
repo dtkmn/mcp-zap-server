@@ -29,63 +29,73 @@ class LaunchSafetyDeploymentTest(unittest.TestCase):
     def mcp(self, resources):
         return find_resource(resources, "Deployment", name="launch-safety-mcp-zap-server-mcp")
 
-    def journal_claims(self, resources):
+    def job_claims(self, resources):
         return [r for r in resources if r.get("kind") == "PersistentVolumeClaim"
                 and r["metadata"]["name"].endswith("-mcp-launch-safety")]
 
-    def test_memory_has_private_persistent_mcp_only_state_and_recreate(self):
+    def test_sqlite_has_private_persistent_mcp_only_state_and_recreate(self):
         resources = self.render()
         mcp = self.mcp(resources)
         self.assertEqual(mcp["spec"]["strategy"], {"type": "Recreate"})
         container = mcp["spec"]["template"]["spec"]["containers"][0]
-        self.assertEqual(env_values(container)["ZAP_SCAN_JOBS_STORE_BACKEND"], "in-memory")
+        self.assertIn("--spring.profiles.active=default,sqlite", container["args"])
         self.assertNotIn("ZAP_SCAN_RECONCILE_OPERATOR_CLIENT_IDS", env_values(container))
         self.assertEqual(env_values(container)["ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY"],
                          "/var/lib/mcp-zap/scan-launch-safety/receipts")
-        self.assertEqual(len(self.journal_claims(resources)), 1)
+        self.assertEqual(len(self.job_claims(resources)), 1)
         zap = find_resource(resources, "Deployment", name="launch-safety-mcp-zap-server-zap")
         self.assertNotIn("mcp-launch-safety", [v["name"] for v in zap["spec"]["template"]["spec"].get("volumes", [])])
 
-    def test_postgres_keeps_multiworker_strategy_without_memory_journal(self):
-        resources = self.render("--set", "mcp.scan.jobs.store.backend=postgres", *self.multi_flags())
+    def test_removed_backend_reports_how_to_upgrade(self):
+        self.render("--set", "mcp.scan.jobs.store.backend=postgres", error="use mcp.profiles")
+        for name in ("ZAP_SCAN_QUEUE_STORE_BACKEND", "ZAP_SCAN_JOBS_STORE_BACKEND", "SPRING_PROFILES_ACTIVE"):
+            with self.subTest(name=name):
+                self.render("--set-string", f"mcp.env[0].name={name}", "--set-string", "mcp.env[0].value=postgres",
+                            error="set mcp.profiles")
+
+    def test_postgres_keeps_multiworker_strategy_without_local_job_volume(self):
+        resources = self.render("--set-json", 'mcp.profiles=["prod","postgres"]', *self.multi_flags())
         mcp = self.mcp(resources)
         self.assertEqual(mcp["spec"]["strategy"]["type"], "RollingUpdate")
         self.assertEqual(mcp["spec"]["replicas"], 2)
-        self.assertEqual(self.journal_claims(resources), [])
+        container = mcp["spec"]["template"]["spec"]["containers"][0]
+        self.assertIn("--spring.profiles.active=prod,postgres", container["args"])
+        self.assertEqual(self.job_claims(resources), [])
         self.assertNotIn("mcp-launch-safety", [v["name"] for v in mcp["spec"]["template"]["spec"].get("volumes", [])])
 
-    def test_legacy_literal_postgres_override_is_not_shadowed_by_memory_default(self):
-        resources = self.render("--set", "mcp.env[0].name=ZAP_SCAN_QUEUE_STORE_BACKEND",
-                                "--set", "mcp.env[0].value=postgres", *self.multi_flags())
-        container = self.mcp(resources)["spec"]["template"]["spec"]["containers"][0]
-        self.assertEqual(env_values(container)["ZAP_SCAN_JOBS_STORE_BACKEND"], "postgres")
-        self.assertEqual(self.journal_claims(resources), [])
+    def test_conflicting_database_profiles_and_malformed_lists_fail_rendering(self):
+        self.render("--set-json", 'mcp.profiles=["sqlite","postgres"]', error="Choose only one database profile")
+        self.render("--set-json", 'mcp.profiles=["prod,postgres"]', error="one Spring profile name")
+        self.render("--set-string", "mcp.profiles=postgres", error="list of Spring profile names")
 
-    def test_canonical_backend_retains_precedence_over_legacy_alias(self):
-        resources = self.render("--set", "mcp.env[0].name=ZAP_SCAN_QUEUE_STORE_BACKEND", "--set", "mcp.env[0].value=postgres",
-                                "--set", "mcp.env[1].name=ZAP_SCAN_JOBS_STORE_BACKEND", "--set", "mcp.env[1].value=in-memory")
-        self.assertEqual(len(self.journal_claims(resources)), 1)
-
-    def test_memory_multiple_controllers_or_autoscaling_fail_clearly(self):
+    def test_sqlite_multiple_controllers_or_autoscaling_fail_clearly(self):
         self.render(*self.multi_flags(), error="requires one MCP controller")
         self.render(*self.multi_flags(), "--set", "mcp.autoscaling.enabled=true", "--set", "mcp.autoscaling.maxReplicas=2",
                     error="requires one MCP controller")
 
     def test_single_controller_hpa_uses_effective_maximum_instead_of_ignored_replica_count(self):
         resources = self.render("--set", "mcp.replicaCount=3", "--set", "mcp.autoscaling.enabled=true",
-                                "--set", "mcp.autoscaling.minReplicas=1", "--set", "mcp.autoscaling.maxReplicas=1")
-        self.assertNotIn("replicas", self.mcp(resources)["spec"])
-        self.assertEqual(self.mcp(resources)["spec"]["strategy"], {"type": "Recreate"})
+                                "--set", "mcp.autoscaling.maxReplicas=1")
+        deployment = self.mcp(resources)["spec"]
+        self.assertNotIn("replicas", deployment)
+        self.assertEqual(deployment["strategy"], {"type": "Recreate"})
+        self.assertEqual(find_resource(resources, "HorizontalPodAutoscaler")["spec"]["maxReplicas"], 1)
 
-    def test_opaque_backend_and_undeclared_envfrom_fail_instead_of_guessing_authority(self):
-        self.render("--set", "mcp.env[0].name=ZAP_SCAN_JOBS_STORE_BACKEND",
-                    "--set", "mcp.env[0].valueFrom.secretKeyRef.name=backend", error="must be an explicit literal")
-        self.render("--set", "mcp.envFrom[0].secretRef.name=runtime", error="Set mcp.scan.jobs.store.backend explicitly")
-        self.render("--set", "mcp.scan.jobs.store.backend=postgres", "--set", "mcp.envFrom[0].secretRef.name=runtime")
+    def test_profile_selection_is_explicit_in_the_pod_even_with_envfrom(self):
+        for profiles, expected in (([], "default,sqlite"), (["prod"], "prod,sqlite"),
+                                   (["sqlite"], "sqlite"), (["postgres"], "postgres")):
+            with self.subTest(profiles=profiles):
+                resources = self.render("--set-json", "mcp.profiles=" + json.dumps(profiles),
+                                        "--set", "mcp.envFrom[0].secretRef.name=runtime")
+                container = self.mcp(resources)["spec"]["template"]["spec"]["containers"][0]
+                self.assertEqual(container["envFrom"], [{"secretRef": {"name": "runtime"}}])
+                self.assertNotIn("SPRING_PROFILES_ACTIVE", env_values(container))
+                self.assertIn("--spring.profiles.active=" + expected, container["args"])
+                self.assertEqual(bool(self.job_claims(resources)), "postgres" not in profiles)
 
     def test_existing_private_claim_is_reused_without_publishing_a_new_one(self):
         resources = self.render("--set", "mcp.launchSafety.persistence.existingClaim=operator-private-state")
-        self.assertEqual(self.journal_claims(resources), [])
+        self.assertEqual(self.job_claims(resources), [])
         volumes = self.mcp(resources)["spec"]["template"]["spec"]["volumes"]
         journal = next(v for v in volumes if v["name"] == "mcp-launch-safety")
         self.assertEqual(journal["persistentVolumeClaim"]["claimName"], "operator-private-state")
@@ -102,14 +112,14 @@ class LaunchSafetyDeploymentTest(unittest.TestCase):
 
     def test_json_and_jvm_aliases_cannot_change_storage_authority_after_mount_selection(self):
         for value in ({"zap.scan.jobs.store.backend": "in-memory"},
-                      {"zap.scan.queue.store.backend": "in-memory"},
+                      {"spring": {"profiles": {"include": ["postgres"]}}},
                       {"zap": {"scan": {"jobs": {"launch-safety": {"journal-directory": "/tmp/unsafe"}}}}}):
             with self.subTest(value=value):
-                self.render("--set", "mcp.scan.jobs.store.backend=postgres", "--set-json",
+                self.render("--set", "mcp.profiles[0]=postgres", "--set-json",
                             "mcp.env=" + json.dumps([{"name": "SPRING_APPLICATION_JSON", "value": json.dumps(value)}]),
                             error="launch ownership property")
         for name, value in (("JAVA_TOOL_OPTIONS", "-Dzap.scan.jobs.launch-safety.journal-directory=/tmp/unsafe"),
-                            ("JDK_JAVA_OPTIONS", "-Dzap.scan.jobs.store.backend=in-memory")):
+                            ("JDK_JAVA_OPTIONS", "-Dspring.profiles.active=postgres")):
             with self.subTest(name=name):
                 self.render("--set-json", "mcp.env=" + json.dumps([{"name": name, "value": value}]),
                             error="launch ownership property")

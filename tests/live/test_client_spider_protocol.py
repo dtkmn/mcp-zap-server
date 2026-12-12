@@ -249,6 +249,30 @@ class ClientSpiderHarnessTests(unittest.TestCase):
         self.assertIn("op1", suite.job_by_operation_id)
         self.assertEqual(1, len(suite.evidence["cleanupErrors"]))
 
+    def test_tracking_lost_aborts_on_first_observation_and_excludes_all_aliases_from_cleanup(self):
+        lost = ("Operation ID: op1\nJob ID: job1\nStatus: TRACKING_LOST\n"
+                "Tracking lost. Final scan result unknown.\nLast known progress: 7%\nZAP Scan ID: 11")
+        for source in ("start", "status", "stop"):
+            with self.subTest(source=source):
+                suite = self.suite()
+                suite.job_by_operation_id = {"op1": "job1", "alias": "job1", "other": "job2"}
+                suite.native_ids["job1"] = "11"
+                suite.mcp.call.side_effect = [lost, "stop requested", self.status("other", "job2", "CANCELLED", None)]
+                with self.assertRaisesRegex(AssertionError, "Tracking lost for operation op1. Final scan result unknown"):
+                    if source == "start":
+                        suite.start_crawl()
+                    elif source == "status":
+                        suite.wait_for_state("op1", "SUCCEEDED")
+                    else:
+                        suite.stop_crawl("op1", "11")
+                suite.cleanup()
+                calls = [item.args for item in suite.mcp.call.call_args_list]
+                self.assertEqual(f"zap_crawl_{source}", calls[0][0])
+                self.assertEqual([("zap_crawl_stop", {"operationId": "other"}),
+                                  ("zap_crawl_status", {"operationId": "other"})], calls[1:])
+                self.assertEqual([], suite.evidence["cleanupErrors"])
+                suite.zap.view.assert_not_called()
+
     def test_unexpected_accepted_conflict_is_tracked_and_cleaned_by_operation_id(self):
         suite = self.suite()
         suite.mcp.call.side_effect = [self.status("new-op", "new-job", native="22", strategy="http"),

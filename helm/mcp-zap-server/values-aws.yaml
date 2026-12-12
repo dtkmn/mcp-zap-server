@@ -2,9 +2,11 @@
 # For multiple MCP replicas, start from values-ha.yaml instead.
 # Copy this file and replace placeholders before production use.
 # Set a working EBS CSI RWO StorageClass for zap.persistence.storageClass and
-# mcp.launchSafety.persistence.storageClass (in-memory jobs); these use separate
-# claims. Preserve existing claims/backend on upgrade. Verify CNI NetworkPolicy
-# enforcement. Target/add-on/background HTTP egress remains opt-in; see README.
+# mcp.launchSafety.persistence.storageClass (SQLite jobs); these use separate
+# claims. Keep the ZAP workspace. For an upgrade from the old in-memory queue,
+# preserve the old claim and select a fresh private PVC for SQLite. Reuse that
+# SQLite PVC on later upgrades. Verify CNI NetworkPolicy enforcement.
+# Target/add-on/background HTTP egress remains opt-in; see README.
 # Review the VPC CNI's standard/strict startup behavior and system-pod policies.
 # Kubernetes NetworkPolicy does not isolate pods from their hosting node;
 # verify node-service protection separately. See README's EKS/network guidance.

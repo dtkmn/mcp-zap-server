@@ -3,7 +3,7 @@ package mcp.server.zap.core.service.queue;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobType;
-import mcp.server.zap.core.service.jobstore.InMemoryScanJobStore;
+import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -19,7 +19,7 @@ class ScanJobClaimManagerTest {
 
     @Test
     void claimsQueuedWorkAndSuppressesDuplicateStartTargetsWhileInFlight() {
-        InMemoryScanJobStore store = new InMemoryScanJobStore();
+        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
         ScanJob job = new ScanJob(
                 "job-queued",
                 ScanJobType.ACTIVE_SCAN,
@@ -47,7 +47,7 @@ class ScanJobClaimManagerTest {
 
     @Test
     void renewsOnlyJobsOwnedByCurrentWorkerAndMarkedInFlight() {
-        InMemoryScanJobStore store = new InMemoryScanJobStore();
+        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
         ScanJob job = new ScanJob(
                 "job-renew",
                 ScanJobType.SPIDER_SCAN,
@@ -79,7 +79,7 @@ class ScanJobClaimManagerTest {
 
     @Test
     void recordsOnlyConfirmedRenewedClaims() {
-        InMemoryScanJobStore store = new InMemoryScanJobStore();
+        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
         ScanJob job = new ScanJob(
                 "job-expired-renewal",
                 ScanJobType.SPIDER_SCAN,
@@ -97,9 +97,9 @@ class ScanJobClaimManagerTest {
                 ScanJobClaimMetrics.create(meterRegistry)
         );
         claimManager.claimWork(List.of(), 1, 1, now, now.plusSeconds(10));
-        store.load("job-expired-renewal")
-                .orElseThrow()
-                .claim("node-a", now.minusSeconds(30), now.minusSeconds(1));
+        ScanJob expired = store.load(job.getId()).orElseThrow();
+        expired.claim("node-a", now.minusSeconds(30), now.minusSeconds(1));
+        store.upsertAll(List.of(expired));
 
         claimManager.renewInFlightClaims(now.plusSeconds(5), now.plusSeconds(45));
 
@@ -110,7 +110,7 @@ class ScanJobClaimManagerTest {
 
     @Test
     void expiredClaimCanBeRedispatchedAfterInFlightTargetReleased() {
-        InMemoryScanJobStore store = new InMemoryScanJobStore();
+        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
         ScanJob job = new ScanJob(
                 "job-expired",
                 ScanJobType.SPIDER_SCAN,
@@ -145,7 +145,7 @@ class ScanJobClaimManagerTest {
 
     @Test
     void recoversExpiredRunningClaimAsPollTargetWithoutStartingDuplicateWork() {
-        InMemoryScanJobStore store = new InMemoryScanJobStore();
+        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
         Instant createdAt = Instant.parse("2026-05-06T00:00:00Z");
         Instant now = Instant.parse("2026-05-06T00:01:00Z");
         ScanJob runningJob = new ScanJob(

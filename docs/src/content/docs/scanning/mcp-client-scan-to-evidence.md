@@ -335,7 +335,7 @@ start an active scan.
 | --- | --- | --- |
 | Operation ID | Stable handle for `zap_crawl_status`, `zap_attack_status`, and stop tools. | Pass this ID to the matching status or stop tool. |
 | ZAP scan ID | Engine diagnostic from the underlying ZAP adapter. | Use this when inspecting the scan on the ZAP engine. |
-| Queue job ID | Worker job handle; history persists across server restarts with PostgreSQL. | Use this when inspecting a job in the server queue. |
+| Queue job ID | Worker job handle stored in SQLite or PostgreSQL. | Use this when inspecting a job in the server queue. |
 | Scan history entry ID | Evidence ledger record. | Use it when reading a specific ledger entry. |
 | Report path | Local or mounted report artifact location. | Use it for report readback or artifact collection. |
 
@@ -345,15 +345,15 @@ lower-level IDs.
 ## Queued Execution Evidence
 
 New crawls and active scans always use the queue and return
-`Execution Mode: queue`, with either in-memory or PostgreSQL storage. Acceptance
+`Execution Mode: queue`, with either SQLite or PostgreSQL storage. Acceptance
 records a job; it does not prove ZAP has started it. Poll the Operation ID to
 follow the actual lifecycle. An uncertain start remains held for recovery and
 must not be submitted again automatically.
 
-In-memory job history is lost when the server restarts. For evidence that must
-survive restart, use PostgreSQL and configure a stable private operation-signing
-key so existing Operation IDs remain valid. Preserve the scan-history storage
-required by your evidence workflow as well.
+Both SQLite and PostgreSQL retain queue records across server restarts. Keep
+the job store and the private operation-signing key to continue looking up an
+existing Operation ID. The job database also contains the scan-history ledger.
+Back up the report files separately.
 
 Clients can still check status or stop a scan using a valid Operation ID
 from an older direct scan. Their records do not establish the terminal lifecycle of a queued job;

@@ -114,10 +114,6 @@ suppressions_file=""
 if [[ -n "${ZAP_SUPPRESSIONS_FILE:-}" ]]; then
   suppressions_file="$(resolve_path "${ZAP_SUPPRESSIONS_FILE}")"
 fi
-seed_requests_file=""
-if [[ -n "${ZAP_SEED_REQUESTS_FILE:-}" ]]; then
-  seed_requests_file="$(resolve_path "${ZAP_SEED_REQUESTS_FILE}")"
-fi
 
 mkdir -p "${local_workspace_folder}/reports" "${local_workspace_folder}/automation" "${local_workspace_folder}/zap-home" "${output_dir}"
 ensure_writable_workspace_dirs \
@@ -130,7 +126,7 @@ export LOCAL_ZAP_WORKSPACE_FOLDER="${local_workspace_folder}"
 export ZAP_API_KEY="${ZAP_API_KEY:-$(random_hex)}"
 export MCP_API_KEY="${MCP_API_KEY:-$(random_hex)}"
 export MCP_SERVER_IMAGE="${MCP_SERVER_IMAGE:-}"
-export ZAP_IMAGE="${ZAP_IMAGE:-zaproxy/zap-stable:2.17.0}"
+export ZAP_IMAGE="${ZAP_IMAGE:-}"
 
 compose_args=(-f "${workspace_root}/examples/gitlab/docker-compose.gitlab-ci.yml")
 if [[ -n "${ZAP_COMPOSE_OVERRIDE_FILE:-}" ]]; then
@@ -195,8 +191,6 @@ python_args=(
   "--active-timeout-seconds" "${ZAP_ACTIVE_TIMEOUT_SECONDS:-1200}"
   "--report-root-container" "/zap/wrk"
   "--report-root-local" "${local_workspace_folder}"
-  "--zap-proxy-url" "${ZAP_PROXY_URL:-http://docker:8090}"
-  "--seed-request-timeout-seconds" "${ZAP_SEED_REQUEST_TIMEOUT_SECONDS:-30}"
 )
 
 if [[ -n "${baseline_file}" ]]; then
@@ -205,10 +199,6 @@ fi
 
 if [[ -n "${suppressions_file}" ]]; then
   python_args+=("--suppressions-file" "${suppressions_file}")
-fi
-
-if [[ -n "${seed_requests_file}" ]]; then
-  python_args+=("--seed-requests-file" "${seed_requests_file}")
 fi
 
 if [[ -n "${ZAP_SCAN_POLICY:-}" ]]; then

@@ -11,7 +11,7 @@ For the execution options available in `v0.17.1`, use its
 [tagged guide](https://github.com/dtkmn/mcp-zap-server/blob/v0.17.1/docs/src/content/docs/scanning/scan-execution-modes.md).
 Scanner `0.18.0` queues every new crawl and active scan and records each start attempt.
 For Postgres, `0.18.0` requires V9 and `0.17.1` uses V1–V8. To set up
-`0.18.0`, use [Self-Serve First Run](docs/getting-started/SELF_SERVE_FIRST_RUN.md)
+`0.19.0`, use [Self-Serve First Run](docs/getting-started/SELF_SERVE_FIRST_RUN.md)
 after verifying its tag and image. See the [0.18.0 upgrade guide](docs/releases/RELEASE_NOTES_0.18.0.md)
 before changing an existing installation.
 
@@ -72,7 +72,7 @@ export MCP_API_KEY="$(openssl rand -hex 32)"
 docker run --rm \
   --user root \
   -v mcp-zap-wrk:/zap/wrk \
-  zaproxy/zap-stable:2.17.0 \
+  zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
   sh -c 'mkdir -p /zap/wrk && chown -R 1000:1000 /zap/wrk && chmod -R u+rwX,g+rwX /zap/wrk'
 ```
 
@@ -84,8 +84,9 @@ docker run -d \
   --network mcp-zap-network \
   -v mcp-zap-wrk:/zap/wrk \
   -e ZAP_API_KEY="$ZAP_API_KEY" \
-  zaproxy/zap-stable:2.17.0 \
+  zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
   zap.sh -daemon -host 0.0.0.0 -port 8090 \
+  -config start.checkForUpdates=false \
   -config "api.key=$ZAP_API_KEY" \
   -config "api.addrs.addr.name=.*" \
   -config "api.addrs.addr.regex=true"
@@ -130,18 +131,19 @@ X-API-Key: $MCP_API_KEY
 
 The `mcp-zap-wrk:/zap/wrk` volume must be mounted into both containers. ZAP writes report artifacts there, and the MCP server reads those same paths back for report and evidence-handoff tools. The MCP container is run as UID/GID `1000:1000` to match the standard `zaproxy/zap-stable` container user, so report directories remain writable by both containers.
 
-Released `v0.17.1` does not implement the current-source launch journal; adding
-a journal volume or environment variable cannot enable that safeguard.
+The pinned `v0.17.1` image predates both the launch journal and SQLite job storage.
 
 For a **current-source deployment**, follow [contributor setup](CONTRIBUTING.md#local-stack)
 and [launch recovery](docs/src/content/docs/operations/scan-queue-retry-policy.md#restart-and-ownership)
-before starting it. In-memory deployments need a persistent, MCP-only journal
-outside report and automation directories, writable by the configured MCP user.
-The source Compose configuration supplies this storage. Custom containers must
-mount it and set `ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY` to a directory within that
-mount. Preserve it across container replacement; do not delete unresolved
-receipts to unblock scans. It does not make in-memory job history durable.
-Postgres deployments use database receipts and require migration V9 instead.
+before starting it. The default single-controller job store uses SQLite. The
+source Compose configuration supplies a persistent MCP-only volume. Custom
+containers must mount writable private storage outside report and automation
+directories and set `ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY` to a directory within
+it. When replacing the old in-memory queue, finish outstanding work and stop
+the old MCP instance before selecting a fresh private volume for SQLite. See
+[Starting fresh with SQLite](docs/src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).
+PostgreSQL deployments use database receipts
+and require migration V9.
 
 The tools support crawling, status checks, findings, snapshots and reports,
 including complete report readback. For migration from older tool settings, use

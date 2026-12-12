@@ -17,6 +17,7 @@ zap:
     size: 20Gi
 
 mcp:
+  profiles: [postgres]
   replicaCount: 3
 
   service:
@@ -79,8 +80,6 @@ mcp:
   # Queue HA + durable state configuration for multi-replica deployments.
   # Replace <rds-endpoint> and <db> with your Amazon RDS details.
   env:
-    - name: ZAP_SCAN_JOBS_STORE_BACKEND
-      value: postgres
     - name: ZAP_SCAN_JOBS_STORE_POSTGRES_URL
       value: jdbc:postgresql://<rds-endpoint>:5432/<db>
     - name: ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME

@@ -27,7 +27,7 @@ ZAP describes Client Spider's direct access to page content in its [Client Spide
 
 ## Prerequisites and Limits
 
-- ZAP Client Side Integration (`client`) add-on version **0.27.0 or newer**, Selenium, Firefox, and a compatible WebDriver. The supplied Compose and Helm configurations explicitly install both `client` and `spiderAjax`; the default ZAP image includes the browser and WebDriver.
+- ZAP Client Side Integration (`client`) add-on version **0.27.0 or newer**, Selenium, Firefox, and a compatible WebDriver. The default ZAP image used by Compose and Helm includes `client`, `spiderAjax`, Firefox and the WebDriver.
 - For browser login: Authentication Helper and ZAP **2.16.1 or newer** for API configuration. Set `ZAP_API_READ_TIMEOUT_MS=60000` (`mcp.zapClient.readTimeoutMs: 60000` in Helm) so browser login has time to finish.
 - `ZAP_SPIDER_MAX_DEPTH` sets the default depth (**10**). **0** means unlimited.
 - `ZAP_MAX_SPIDER_SCAN_DURATION` sets the duration in minutes (**15** by default, **0** means unlimited) for queued crawls. The server sets ZAP's native duration option before starting; if that fails, it does not launch the crawl. Keep the setting consistent across replicas sharing ZAP.

@@ -6,7 +6,7 @@ API supplied with the example. This path is useful when you have an AWS account
 and want to evaluate the server without creating a Kubernetes cluster.
 
 The [example configuration](../../../examples/aws-ec2/) targets MCP ZAP
-Server **v0.18.0** after publication and ZAP **2.17.0**, with images pinned by digest. The
+Server **v0.18.0** after publication and ZAP **2.17.1**, with images pinned by digest. The
 [release and upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.18.0/)
 explains image availability; step 4 selects and verifies the published digest
 for this instance. Until `v0.18.0` is published, use the `v0.17.1` source release

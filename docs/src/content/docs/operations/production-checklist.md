@@ -10,7 +10,7 @@ For Kubernetes, follow the [private EKS deployment guidance](https://github.com/
 
 ## 1. Image and Release Control
 
-- [ ] Pin `zaproxy/zap-stable` to a full release tag or digest.
+- [ ] Verify that `zaproxy/zap-stable` uses the approved image digest. A release tag can be republished.
 - [ ] Pin the MCP server image to an explicit application version.
 - [ ] Verify required add-ons are installed explicitly for the features you plan to use.
 - [ ] Avoid mutable `latest` tags in production release manifests.

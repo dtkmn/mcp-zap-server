@@ -137,13 +137,29 @@ docker compose --project-directory "$PWD" --env-file "$PWD/.env" -f "$PWD/docker
 ./bin/bootstrap-local.sh --start
 ```
 
-Stopping retains containers and workspace files; restarting reuses settings,
-keys, and downloaded images without forcing a registry refresh. ZAP add-on
-installation and scans can still require network access. To change releases,
+Restarting reuses settings, keys and downloaded images. Compose disables ZAP
+startup update checks and uses the add-ons in the image and saved profile.
+Restarting keeps any newer add-ons already in `zap-home`. If you use a custom
+image, include the add-ons your workflows need. To change releases,
 set `IMAGE_TAG` to the published version you want, then rerun `--start`. Use
 `docker compose pull` when you deliberately want to refresh cached images.
 Do not use `--force` to restart or recover: it replaces `.env` and rotates
 both API keys, invalidating existing client credentials.
+
+### Upgrading the ZAP engine
+
+Finish outstanding jobs and stop the stack before copying the ZAP profile
+(`zap-home` under `LOCAL_ZAP_WORKPLACE_FOLDER`). Save the current ZAP image
+digest alongside that backup. If you run a CI gate, also keep the matching
+findings baseline.
+
+To adopt the pinned ZAP 2.17.1 build, copy the entire `ZAP_IMAGE` line from
+this release’s `.env.example` into your existing `.env`, replacing any previous
+`ZAP_IMAGE` line. Keep the digest because the version tag can change.
+Run `./bin/bootstrap-local.sh --start`. The doctor
+checks the new engine through MCP. To roll back, stop the stack, restore the
+saved profile, set `ZAP_IMAGE=zaproxy/zap-stable@sha256:<saved-digest>`
+using the saved 64-character digest, and start the stack again.
 
 ## Readiness And Recovery After Environment Changes
 

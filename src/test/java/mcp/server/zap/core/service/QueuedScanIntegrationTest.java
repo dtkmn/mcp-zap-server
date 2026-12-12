@@ -5,8 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.security.NoSuchAlgorithmException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.gateway.GatewayRecordFactory;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
@@ -44,6 +47,10 @@ class QueuedScanIntegrationTest {
 
     protected ScanJobStore newStore() throws Exception {
         return SqliteScanJobStore.inMemory();
+    }
+
+    protected SecretKey operationSigningKey() throws NoSuchAlgorithmException {
+        return KeyGenerator.getInstance("HmacSHA256").generateKey();
     }
 
     @BeforeEach
@@ -89,7 +96,8 @@ class QueuedScanIntegrationTest {
         ToolActionAvailability actions = mock(ToolActionAvailability.class);
         when(actions.canCall(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
         scanWorkflow = new ScanWorkflowService(spider, ajax, client, active, queue,
-                mock(AuthSessionService.class), new ZapEngineAdapter(), new GatewayRecordFactory(), actions);
+                mock(AuthSessionService.class), new ZapEngineAdapter(), new GatewayRecordFactory(), actions,
+                operationSigningKey());
     }
 
     @ParameterizedTest

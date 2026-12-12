@@ -7,7 +7,7 @@ import java.util.Base64;
 import java.util.Locale;
 import java.util.UUID;
 import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
+import javax.crypto.SecretKey;
 import mcp.server.zap.core.gateway.EngineAdapter;
 import mcp.server.zap.core.gateway.EngineCapability;
 import mcp.server.zap.core.gateway.GatewayRecordFactory;
@@ -17,7 +17,6 @@ import mcp.server.zap.core.service.auth.bootstrap.PreparedAuthSession;
 import mcp.server.zap.core.service.authz.ToolActionAvailability;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
@@ -26,8 +25,6 @@ import org.springframework.stereotype.Service;
 @Service
 public class ScanWorkflowService {
     private static final String PREFIX_OPERATION_ID = "zop_";
-    private static final byte[] PROCESS_OPERATION_SIGNING_SECRET =
-            UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8);
     private static final String STRATEGY_ACTIVE = "active";
     private static final String STRATEGY_AUTO = "auto";
     private static final String STRATEGY_BROWSER = "browser";
@@ -49,10 +46,8 @@ public class ScanWorkflowService {
     private final EngineAdapter engineAdapter;
     private final GatewayRecordFactory gatewayRecordFactory;
     private final ToolActionAvailability toolActionAvailability;
+    private final SecretKey operationSigningKey;
     private ClientWorkspaceResolver clientWorkspaceResolver;
-
-    @Value("${mcp.server.guided.operation-signing-secret:${JWT_SECRET:}}")
-    private String operationSigningSecret;
 
     public ScanWorkflowService(SpiderScanService spiderScanService,
                                AjaxSpiderService ajaxSpiderService,
@@ -62,7 +57,8 @@ public class ScanWorkflowService {
                                AuthSessionService authSessionService,
                                EngineAdapter engineAdapter,
                                GatewayRecordFactory gatewayRecordFactory,
-                               ToolActionAvailability toolActionAvailability) {
+                               ToolActionAvailability toolActionAvailability,
+                               SecretKey operationSigningKey) {
         this.spiderScanService = spiderScanService;
         this.ajaxSpiderService = ajaxSpiderService;
         this.clientSpiderService = clientSpiderService;
@@ -72,6 +68,7 @@ public class ScanWorkflowService {
         this.engineAdapter = engineAdapter;
         this.gatewayRecordFactory = gatewayRecordFactory;
         this.toolActionAvailability = toolActionAvailability;
+        this.operationSigningKey = operationSigningKey;
     }
 
     @Autowired(required = false)
@@ -687,20 +684,13 @@ public class ScanWorkflowService {
     private String signPayload(String payload) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(operationSigningSecretBytes(), "HmacSHA256"));
+            mac.init(operationSigningKey);
             return Base64.getUrlEncoder()
                     .withoutPadding()
                     .encodeToString(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("Unable to sign the scan operation ID", e);
         }
-    }
-
-    private byte[] operationSigningSecretBytes() {
-        if (hasText(operationSigningSecret)) {
-            return operationSigningSecret.trim().getBytes(StandardCharsets.UTF_8);
-        }
-        return PROCESS_OPERATION_SIGNING_SECRET;
     }
 
     private String currentClientId() {

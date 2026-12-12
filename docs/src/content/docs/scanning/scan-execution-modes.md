@@ -57,7 +57,7 @@ The corrected HTTP depth handling was introduced in `v0.15.0`; `v0.14.0` sent th
 
 ## Storage and Recovery
 
-The default SQLite database retains jobs across restarts of a single controller. Use PostgreSQL for shared claim-based worker ownership. Preserve the configured operation-signing key to keep Operation IDs valid across server restarts. Database persistence alone does not prove the outcome of an external ZAP call.
+SQLite retains jobs and, by default, the Operation ID key in the private MCP data directory. PostgreSQL workers must share a database and [the same signing key](../../operations/scan-queue-retry-policy/#operation-id-signing). A valid Operation ID lets the original requester look up the job. It cannot confirm the outcome of an interrupted ZAP call.
 
 Both stores use the same launch-safety checks. Unresolved launches retain capacity and require evidence or an explicit authorized resolution. See [Queue Retry and Launch Recovery](../../operations/scan-queue-retry-policy/).
 

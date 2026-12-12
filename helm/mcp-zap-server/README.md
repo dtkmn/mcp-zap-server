@@ -349,6 +349,26 @@ history. The shared workspace and content import mounts cannot use
 The default claim name ends in `-mcp-data`. Continue to configure the claim
 through `mcp.launchSafety.persistence`.
 
+By default, SQLite keeps `operation-signing.key` on the private MCP claim.
+PostgreSQL requires a shared signing secret. The HA preset already supplies
+`JWT_SECRET` to every replica. To sign Operation IDs independently of JWT
+rotation, add this entry to the existing `mcp.env` list, preserving the
+database settings. Generate a value once with `openssl rand -hex 32` and put
+it in the referenced Kubernetes Secret.
+
+```yaml
+mcp:
+  env:
+    - name: MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: mcp-zap-runtime
+          key: OPERATION_SIGNING_SECRET
+```
+
+Use the same value across upgrades and replacements. Changing the effective
+key invalidates existing Operation IDs. See [Operation ID signing](../../docs/src/content/docs/operations/scan-queue-retry-policy.md#operation-id-signing).
+
 **Replacing the in-memory queue is a breaking change.** Pause submissions and
 finish or stop outstanding work on the old installation. Confirm the outcome
 of any uncertain launch before stopping all old controllers. Preserve the old

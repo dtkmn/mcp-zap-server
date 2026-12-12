@@ -150,6 +150,36 @@ Keep engine lifecycle changes under the same operator's control. Outstanding
 work can remain held after an engine restart or session replacement. The controller
 cannot automatically detect every engine-only restart.
 
+## Operation ID signing
+
+To use a `zop_` Operation ID after an MCP restart, keep the same job database,
+signing key, client and workspace. MCP loads one key at startup, in this order.
+
+1. `MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET` (Spring property
+   `mcp.server.guided.operation-signing-secret`).
+2. An existing `JWT_SECRET`, even when JWT authentication is disabled.
+3. For SQLite only, a private `operation-signing.key` file in `MCP_DATA_DIRECTORY`.
+   MCP generates this file on first use. Keep it with the database and
+   `controller.lock` in your private backup. If the file is lost or changed,
+   restore the matching backup before restarting MCP.
+
+**PostgreSQL requires a shared secret.** Generate a dedicated value once with
+`openssl rand -hex 32` and supply it to every MCP replica through your secret
+manager or private Compose `.env`. Use a different value for each independent
+deployment. MCP rejects placeholders and configured keys shorter than 32
+characters. Keep signing secrets separate from API keys.
+
+If first startup stops after writing the file but before SQLite records its
+fingerprint, MCP reports an unpaired key. Preserve the state directory. Restore
+a matching backup or set a new dedicated signing secret and keep it configured
+on subsequent restarts. MCP leaves the unpaired file untouched.
+
+Changing the effective key invalidates previously issued IDs. If you rely on
+the JWT fallback, rotating `JWT_SECRET` also changes the Operation ID key.
+Finish outstanding operations before switching keys and restart all replicas
+together. IDs signed with an earlier process-only key cannot be recovered after
+that process exits. The stored job and history records remain available.
+
 ## Starting fresh with SQLite
 
 Upgrading from the old `in-memory` job backend starts an empty SQLite queue.

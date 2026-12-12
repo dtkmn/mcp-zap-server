@@ -171,4 +171,8 @@ public class SecurityStartupValidator implements InitializingBean {
     private boolean isPlaceholderApiKey(String apiKey) {
         return PLACEHOLDER_API_KEYS.contains(apiKey);
     }
+
+    static boolean isPlaceholderSigningSecret(String secret) {
+        return PLACEHOLDER_JWT_SECRETS.contains(secret) || PLACEHOLDER_API_KEYS.contains(secret);
+    }
 }

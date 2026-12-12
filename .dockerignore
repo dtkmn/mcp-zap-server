@@ -1,5 +1,6 @@
 # Ignore version control system files
 .git
+**/operation-signing.key
 
 # Build outputs
 .gradle/

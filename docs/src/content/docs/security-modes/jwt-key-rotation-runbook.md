@@ -21,6 +21,8 @@ Rotate the JWT signing secret safely for:
 
 This implementation uses a single active signing key. Rotating `JWT_SECRET` invalidates all existing JWTs signed with the previous secret.
 
+If MCP also uses `JWT_SECRET` for [Operation ID signing](../../operations/scan-queue-retry-policy/#operation-id-signing), rotation invalidates existing Operation IDs too. Finish outstanding operations before a planned rotation. A separate `MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET` allows future JWT rotations without changing the Operation ID key.
+
 ## Preconditions
 
 Before rotation:

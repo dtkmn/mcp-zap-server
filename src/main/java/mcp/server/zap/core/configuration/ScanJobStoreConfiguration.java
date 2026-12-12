@@ -1,12 +1,16 @@
 package mcp.server.zap.core.configuration;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.List;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
 import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
+import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -76,6 +80,28 @@ public class ScanJobStoreConfiguration {
         SqliteScanJobStore store = new SqliteScanJobStore(directory.resolve("scan-jobs.sqlite"), objectMapper.getIfAvailable(ObjectMapper::new));
         log.info("Scan job store backend: sqlite");
         return store;
+    }
+
+    /** Resolve once at startup. Only the single-controller SQLite store may generate a local key. */
+    @Bean
+    SecretKey operationSigningKey(ScanJobStore store,
+            @Value("${mcp.server.guided.operation-signing-secret:}") String operationSecret,
+            @Value("${JWT_SECRET:}") String jwtSecret) {
+        // Read the original JWT_SECRET only. The JWT configuration property has a public placeholder default.
+        String secret = (operationSecret.isBlank() ? jwtSecret : operationSecret).trim();
+        if (secret.isBlank()) {
+            if (store instanceof SqliteScanJobStore sqlite) return sqlite.operationSigningKey();
+            throw new IllegalStateException("PostgreSQL requires the same MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET "
+                    + "or JWT_SECRET on all MCP replicas");
+        }
+        if (SecurityStartupValidator.isPlaceholderSigningSecret(secret)) {
+            throw new IllegalStateException("Replace the placeholder operation signing secret with a private secret");
+        }
+        if (secret.length() < 32) {
+            throw new IllegalStateException("MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET or JWT_SECRET "
+                    + "for operation signing must be at least 32 characters");
+        }
+        return new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
     }
 
     private static void requirePrivateDirectory(Path directory, List<Path> artifactRoots) {

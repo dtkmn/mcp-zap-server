@@ -492,7 +492,7 @@ in this Software without prior written authorization of the copyright holder.
 
 ---
 
-# ZAP 2.17.0 engine and library notices
+# ZAP 2.17.1 engine and library notices
 
 These notices cover the unmodified ZAP engine and its 30 directly bundled library JARs. ZAP add-ons have a separate inventory. Original jar resources and zap/license files are preserved.
 
@@ -501,19 +501,19 @@ These notices cover the unmodified ZAP engine and its 30 directly bundled librar
 | File | Licence | Retained licence/notice resources |
 | --- | --- | --- |
 | `zap/lib/commons-beanutils-1.11.0.jar` | Apache-2.0 | `META-INF/LICENSE.txt`, `META-INF/NOTICE.txt` |
-| `zap/lib/commons-codec-1.20.0.jar` | Apache-2.0 | `META-INF/LICENSE.txt`, `META-INF/NOTICE.txt` |
+| `zap/lib/commons-codec-1.23.0.jar` | Apache-2.0 | `META-INF/LICENSE.txt`, `META-INF/NOTICE.txt` |
 | `zap/lib/commons-collections-3.2.2.jar` | Apache-2.0 | `META-INF/NOTICE.txt`, `META-INF/LICENSE.txt` |
 | `zap/lib/commons-configuration-1.10.jar` | Apache-2.0 | `META-INF/LICENSE.txt`, `META-INF/NOTICE.txt` |
 | `zap/lib/commons-csv-1.14.1.jar` | Apache-2.0 | `META-INF/LICENSE.txt`, `META-INF/NOTICE.txt` |
 | `zap/lib/commons-httpclient-3.1.jar` | Apache-2.0 | `META-INF/NOTICE.txt`, `META-INF/LICENSE.txt` |
-| `zap/lib/commons-io-2.21.0.jar` | Apache-2.0 | `META-INF/LICENSE.txt`, `META-INF/NOTICE.txt` |
+| `zap/lib/commons-io-2.22.0.jar` | Apache-2.0 | `META-INF/LICENSE.txt`, `META-INF/NOTICE.txt` |
 | `zap/lib/commons-lang-2.6.jar` | Apache-2.0 | `META-INF/LICENSE.txt`, `META-INF/NOTICE.txt` |
-| `zap/lib/commons-lang3-3.19.0.jar` | Apache-2.0 | `META-INF/LICENSE.txt`, `META-INF/NOTICE.txt` |
-| `zap/lib/commons-logging-1.3.5.jar` | Apache-2.0 | `META-INF/LICENSE.txt`, `META-INF/NOTICE.txt` |
-| `zap/lib/commons-text-1.14.0.jar` | Apache-2.0 | `META-INF/LICENSE.txt`, `META-INF/NOTICE.txt` |
+| `zap/lib/commons-lang3-3.21.0.jar` | Apache-2.0 | `META-INF/LICENSE.txt`, `META-INF/NOTICE.txt` |
+| `zap/lib/commons-logging-1.4.0.jar` | Apache-2.0 | `META-INF/LICENSE.txt`, `META-INF/NOTICE.txt` |
+| `zap/lib/commons-text-1.15.0.jar` | Apache-2.0 | `META-INF/LICENSE.txt`, `META-INF/NOTICE.txt` |
 | `zap/lib/ezmorph-1.0.6.jar` | Apache-2.0 | Supplemented below and in `zap/license/` |
-| `zap/lib/flatlaf-3.7.jar` | Apache-2.0 | `META-INF/LICENSE` |
-| `zap/lib/flatlaf-swingx-3.7.jar` | Apache-2.0 | `META-INF/LICENSE` |
+| `zap/lib/flatlaf-3.8.jar` | Apache-2.0 | `META-INF/LICENSE` |
+| `zap/lib/flatlaf-swingx-3.8.jar` | Apache-2.0 | `META-INF/LICENSE` |
 | `zap/lib/harlib-1.1.3.jar` | Apache-2.0 | Supplemented below and in `zap/license/` |
 | `zap/lib/hsqldb-2.7.4.jar` | BSD-3-Clause | Supplemented below and in `zap/license/` |
 | `zap/lib/jackson-core-asl-1.9.13.jar` | Apache-2.0 | `META-INF/LICENSE`, `META-INF/NOTICE` |
@@ -523,18 +523,18 @@ These notices cover the unmodified ZAP engine and its 30 directly bundled librar
 | `zap/lib/jfreechart-1.5.6.jar` | LGPL-2.1-or-later | Supplemented below and in `zap/license/` |
 | `zap/lib/jgrapht-core-0.9.2.jar` | LGPL-2.1-or-later (selected alternative) | Supplemented below and in `zap/license/` |
 | `zap/lib/json-lib-2.4-jdk15.jar` | Apache-2.0 | Supplemented below and in `zap/license/` |
-| `zap/lib/log4j-1.2-api-2.25.2.jar` | Apache-2.0 | `META-INF/LICENSE`, `META-INF/NOTICE` |
-| `zap/lib/log4j-api-2.25.2.jar` | Apache-2.0 | `META-INF/LICENSE`, `META-INF/NOTICE` |
-| `zap/lib/log4j-core-2.25.2.jar` | Apache-2.0 | `META-INF/LICENSE`, `META-INF/NOTICE` |
-| `zap/lib/log4j-jul-2.25.2.jar` | Apache-2.0 | `META-INF/LICENSE`, `META-INF/NOTICE` |
-| `zap/lib/rsyntaxtextarea-3.6.0.jar` | BSD-3-Clause | `META-INF/LICENSE` |
+| `zap/lib/log4j-1.2-api-2.26.1.jar` | Apache-2.0 | `META-INF/LICENSE`, `META-INF/NOTICE` |
+| `zap/lib/log4j-api-2.26.1.jar` | Apache-2.0 | `META-INF/LICENSE`, `META-INF/NOTICE` |
+| `zap/lib/log4j-core-2.26.1.jar` | Apache-2.0 | `META-INF/LICENSE`, `META-INF/NOTICE` |
+| `zap/lib/log4j-jul-2.26.1.jar` | Apache-2.0 | `META-INF/LICENSE`, `META-INF/NOTICE` |
+| `zap/lib/rsyntaxtextarea-4.0.1.jar` | BSD-3-Clause | `META-INF/LICENSE` |
 | `zap/lib/swingx-all-1.6.5-1.jar` | LGPL-2.1-or-later; some BSD-3-Clause portions | Supplemented below and in `zap/license/` |
-| `zap/lib/xom-1.3.9.jar` | LGPL-2.1-only; BSD-3-Clause shaded Jaxen | Supplemented below and in `zap/license/` |
-| `zap/zap-2.17.0.jar` | Apache-2.0 | `org/zaproxy/zap/resources/ApacheLicense-2.0.txt` |
+| `zap/lib/xom-1.4.6.jar` | LGPL-2.1-only (XOM). Bundled Jaxen carries BSD source notices and a separate Werken Company notice. | See XOM and Jaxen notices below and in `zap/license/` |
+| `zap/zap-2.17.1.jar` | Apache-2.0 | `org/zaproxy/zap/resources/ApacheLicense-2.0.txt` |
 
 ## ZAP copyright and provenance
 
-The ZAP engine is Apache-2.0. Exact upstream v2.17.0 LEGALNOTICE.md follows. Its dependency labels are historical upstream metadata: this package uses the actual component source licences specified below where that table is incomplete or inconsistent.
+The ZAP engine is Apache-2.0. Exact upstream v2.17.1 LEGALNOTICE.md follows. Its dependency labels are historical upstream metadata: this package uses the actual component source licences specified below where that table is incomplete or inconsistent.
 
 ```text
 COPYRIGHT
@@ -571,41 +571,40 @@ and subject to their respective licenses.
 | Library                             | License                   |
 |-------------------------------------|---------------------------|
 | commons-beanutils-1.11.0.jar        | Apache 2.0                |
-| commons-codec-1.20.0.jar            | Apache 2.0                |
+| commons-codec-1.23.0.jar            | Apache 2.0                |
 | commons-collections-3.2.2.jar       | Apache 2.0                |
 | commons-configuration-1.10.jar      | Apache 2.0                |
 | commons-csv-1.14.1.jar              | Apache 2.0                |
 | commons-httpclient-3.1.jar          | Apache 2.0                |
-| commons-io-2.21.0.jar               | Apache 2.0                |
+| commons-io-2.22.0.jar               | Apache 2.0                |
 | commons-lang-2.6.jar                | Apache 2.0                |
-| commons-lang3-3.19.0.jar            | Apache 2.0                |
-| commons-logging-1.3.5.jar           | Apache 2.0                |
-| commons-text-1.14.0.jar             | Apache 2.0                |
+| commons-lang3-3.21.0.jar            | Apache 2.0                |
+| commons-logging-1.4.0.jar           | Apache 2.0                |
+| commons-text-1.15.0.jar             | Apache 2.0                |
 | ezmorph-1.0.6.jar                   | Apache 2.0                |
-| flatlaf-3.7.jar                     | Apache 2.0                |
-| flatlaf-swingx-3.7.jar              | Apache 2.0                |
+| flatlaf-3.8.jar                     | Apache 2.0                |
+| flatlaf-swingx-3.8.jar              | Apache 2.0                |
 | harlib-1.1.3.jar                    | Apache 2.0                |
 | hsqldb-2.7.4.jar                    | BSD                       |
 | jackson-core-asl-1.9.13.jar         | Apache 2.0                |
-| javahelp-2.0.05.jar                 | GPL + classpath exception |
 | java-semver-0.10.2.jar              | MIT                       |
+| javahelp-2.0.05.jar                 | GPL + classpath exception |
 | jericho-html-3.4.jar                | EPL / LGPL dual license   |
 | jfreechart-1.5.6.jar                | LGPL                      |
 | jgrapht-core-0.9.2.jar              | LGPL 2.1                  |
 | json-lib-2.4-jdk15.jar              | MIT + "Good, Not Evil"    |
-| log4j-1.2-api-2.25.2.jar            | Apache 2.0                |
-| log4j-api-2.25.2.jar                | Apache 2.0                |
-| log4j-core-2.25.2.jar               | Apache 2.0                |
-| log4j-jul-2.25.2.jar                | Apache 2.0                |
-| rsyntaxtextarea-3.6.0.jar           | BSD-3 clause              |
+| log4j-1.2-api-2.26.1.jar            | Apache 2.0                |
+| log4j-api-2.26.1.jar                | Apache 2.0                |
+| log4j-core-2.26.1.jar               | Apache 2.0                |
+| log4j-jul-2.26.1.jar                | Apache 2.0                |
+| rsyntaxtextarea-4.0.1.jar           | BSD-3 clause              |
 | swingx-all-1.6.5-1.jar              | LGPL 2.1                  |
-| xom-1.3.9.jar                       | LGPL                      |
-
+| xom-1.4.6.jar                       | LGPL                      |
 ```
 
 ### Quicksand font
 
-The copyright and license are embedded in `zap/zap-2.17.0.jar!resource/Quicksand-Bold.ttf`; the OFL-1.1 text is preserved at `zap/license/OFL.txt`.
+The copyright and license are embedded in `zap/zap-2.17.1.jar!resource/Quicksand-Bold.ttf`; the OFL-1.1 text is preserved at `zap/license/OFL.txt`.
 
 ```text
 Copyright 2011 The Quicksand Project Authors (https://github.com/andrew-paglinawan/QuicksandFamily), with Reserved Font Name “Quicksand”.
@@ -5335,9 +5334,9 @@ Source example: `javax/help/WindowPresentation.java` (1 source files share this 
 ```
 
 
-## XOM 1.3.9 and shaded Jaxen 1.1.6
+## XOM 1.4.6 and shaded Jaxen 2.0.6
 
-Exact source: `https://codeload.github.com/elharo/xom/tar.gz/refs/tags/v1.3.9`, member `xom-1.3.9/LICENSE.txt`.
+Exact source: `https://codeload.github.com/elharo/xom/tar.gz/refs/tags/v1.4.6`, member `xom-1.4.6/LICENSE.txt`.
 
 ```text
 XOM is a dual streaming/tree-based API for processing XML with Java.
@@ -5360,10 +5359,9 @@ You can contact Elliotte Rusty Harold by sending e-mail to
 elharo@ibiblio.org. Please include the word "XOM" in the
 subject line. For more information see https://xom.nu/ 
 or ask a question on the xom-interest mailing list.
-
 ```
 
-Exact source: `https://codeload.github.com/elharo/xom/tar.gz/refs/tags/v1.3.9`, member `xom-1.3.9/lib/LICENSE-Jaxen.txt`.
+Exact source: `https://codeload.github.com/elharo/xom/tar.gz/refs/tags/v1.4.6`, member `xom-1.4.6/licenses/LICENSE-Jaxen.txt`.
 
 ```text
 /*
@@ -5411,9 +5409,59 @@ Exact source: `https://codeload.github.com/elharo/xom/tar.gz/refs/tags/v1.3.9`, 
  OF THE POSSIBILITY OF SUCH DAMAGE.
 
  */
-
 ```
 
+
+Jaxen source copyright notices also apply to the classes bundled in XOM. The matching `jaxen-2.0.6-core-src.zip` contains the following copyright statements and BSD terms (from `jaxen-2.0.6/core/src/java/main/org/jaxen/JaxenException.java`).
+
+```text
+Copyright 2000-2002 bob mcwhirter & James Strachan.
+Copyright 2000-2003 bob mcwhirter & James Strachan.
+Copyright 2000-2004 Jason Hunter & Brett McLaughlin.
+Copyright 2000-2004 bob mcwhirter & James Strachan.
+Copyright 2003 The Werken Company. All Rights Reserved.
+Copyright 2005 Elliotte Rusty Harold.
+Copyright 2005 Elliotte Rusty Harold. All Rights Reserved.
+
+/*
+ * Copyright 2000-2002 bob mcwhirter & James Strachan.
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions are
+ * met:
+ *
+ *   * Redistributions of source code must retain the above copyright
+ *     notice, this list of conditions and the following disclaimer.
+ *
+ *   * Redistributions in binary form must reproduce the above copyright
+ *     notice, this list of conditions and the following disclaimer in the
+ *     documentation and/or other materials provided with the distribution.
+ *
+ *   * Neither the name of the Jaxen Project nor the names of its
+ *     contributors may be used to endorse or promote products derived
+ *     from this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+ * IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+ * TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+ * PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER
+ * OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+ * EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+ * PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+ * PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+ * LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+ * NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+ * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ *
+ * ====================================================================
+ * This software consists of voluntary contributions made by many
+ * individuals on behalf of the Jaxen Project and was originally
+ * created by bob mcwhirter <bob@werken.com> and
+ * James Strachan <jstrachan@apache.org>.  For more information on the
+ * Jaxen Project, please see <https://github.com/jaxen-xpath/jaxen/>.
+ */
+```
 
 ## JGraphT 0.9.2
 
@@ -7575,46 +7623,46 @@ This file preserves embedded notices and supplements missing notices for the ret
 
 | Archive | Upstream source |
 | --- | --- |
-| `alertFilters-release-26.zap` | https://github.com/zaproxy/zap-extensions/tree/alertFilters-v26/addOns/alertFilters |
-| `ascanrules-release-78.zap` | https://github.com/zaproxy/zap-extensions/tree/ascanrules-v78/addOns/ascanrules |
-| `automation-beta-0.58.0.zap` | https://github.com/zaproxy/zap-extensions/tree/automation-v0.58.0/addOns/automation |
-| `bruteforce-beta-20.zap` | https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce |
-| `callhome-release-0.20.0.zap` | https://github.com/zaproxy/zap-extensions/tree/callhome-v0.20.0/addOns/callhome |
-| `commonlib-release-1.39.0.zap` | https://github.com/zaproxy/zap-extensions/tree/commonlib-v1.39.0/addOns/commonlib |
+| `alertFilters-release-29.zap` | https://github.com/zaproxy/zap-extensions/tree/alertFilters-v29/addOns/alertFilters |
+| `ascanrules-release-84.zap` | https://github.com/zaproxy/zap-extensions/tree/ascanrules-v84/addOns/ascanrules |
+| `automation-beta-0.62.0.zap` | https://github.com/zaproxy/zap-extensions/tree/automation-v0.62.0/addOns/automation |
+| `bruteforce-beta-21.zap` | https://github.com/zaproxy/zap-extensions/tree/bruteforce-v21/addOns/bruteforce |
+| `callhome-release-0.23.0.zap` | https://github.com/zaproxy/zap-extensions/tree/callhome-v0.23.0/addOns/callhome |
+| `commonlib-release-1.44.0.zap` | https://github.com/zaproxy/zap-extensions/tree/commonlib-v1.44.0/addOns/commonlib |
 | `database-alpha-0.9.0.zap` | https://github.com/zaproxy/zap-extensions/tree/database-v0.9.0/addOns/database |
 | `diff-beta-18.zap` | https://github.com/zaproxy/zap-extensions/tree/diff-v18/addOns/diff |
 | `directorylistv1-release-9.zap` | https://github.com/zaproxy/zap-extensions/tree/directorylistv1-v9/addOns/directorylistv1 |
-| `encoder-release-1.8.0.zap` | https://github.com/zaproxy/zap-extensions/tree/encoder-v1.8.0/addOns/encoder |
+| `encoder-release-1.9.0.zap` | https://github.com/zaproxy/zap-extensions/tree/encoder-v1.9.0/addOns/encoder |
 | `formhandler-beta-6.8.0.zap` | https://github.com/zaproxy/zap-extensions/tree/formhandler-v6.8.0/addOns/formhandler |
-| `fuzz-beta-13.16.0.zap` | https://github.com/zaproxy/zap-extensions/tree/fuzz-v13.16.0/addOns/fuzz |
+| `fuzz-beta-13.17.0.zap` | https://github.com/zaproxy/zap-extensions/tree/fuzz-v13.17.0/addOns/fuzz |
 | `gettingStarted-release-20.zap` | https://github.com/zaproxy/zap-extensions/tree/gettingStarted-v20/addOns/gettingStarted |
-| `graaljs-alpha-0.12.0.zap` | https://github.com/zaproxy/zap-extensions/tree/graaljs-v0.12.0/addOns/graaljs |
-| `graphql-alpha-0.29.0.zap` | https://github.com/zaproxy/zap-extensions/tree/graphql-v0.29.0/addOns/graphql |
-| `help-release-22.zap` | https://github.com/zaproxy/zap-core-help/tree/help-v22 |
-| `insights-alpha-0.0.1.zap` | https://github.com/zaproxy/zap-extensions/tree/insights-v0.0.1/addOns/insights |
+| `graaljs-alpha-0.14.0.zap` | https://github.com/zaproxy/zap-extensions/tree/graaljs-v0.14.0/addOns/graaljs |
+| `graphql-alpha-0.35.0.zap` | https://github.com/zaproxy/zap-extensions/tree/graphql-v0.35.0/addOns/graphql |
+| `help-release-23.zap` | https://github.com/zaproxy/zap-core-help/tree/help-v23 |
+| `insights-alpha-0.7.0.zap` | https://github.com/zaproxy/zap-extensions/tree/insights-v0.7.0/addOns/insights |
 | `invoke-beta-17.zap` | https://github.com/zaproxy/zap-extensions/tree/invoke-v17/addOns/invoke |
-| `network-beta-0.25.0.zap` | https://github.com/zaproxy/zap-extensions/tree/network-v0.25.0/addOns/network |
-| `oast-beta-0.24.0.zap` | https://github.com/zaproxy/zap-extensions/tree/oast-v0.24.0/addOns/oast |
+| `network-beta-0.33.0.zap` | https://github.com/zaproxy/zap-extensions/tree/network-v0.33.0/addOns/network |
+| `oast-beta-0.26.0.zap` | https://github.com/zaproxy/zap-extensions/tree/oast-v0.26.0/addOns/oast |
 | `onlineMenu-release-15.zap` | https://github.com/zaproxy/zap-extensions/tree/onlineMenu-v15/addOns/onlineMenu |
-| `openapi-beta-48.zap` | https://github.com/zaproxy/zap-extensions/tree/openapi-v48/addOns/openapi |
-| `postman-alpha-0.9.0.zap` | https://github.com/zaproxy/zap-extensions/tree/postman-v0.9.0/addOns/postman |
+| `openapi-beta-58.zap` | https://github.com/zaproxy/zap-extensions/tree/openapi-v58/addOns/openapi |
+| `postman-alpha-0.10.0.zap` | https://github.com/zaproxy/zap-extensions/tree/postman-v0.10.0/addOns/postman |
 | `pscan-alpha-0.6.0.zap` | https://github.com/zaproxy/zap-extensions/tree/pscan-v0.6.0/addOns/pscan |
-| `pscanrules-release-70.zap` | https://github.com/zaproxy/zap-extensions/tree/pscanrules-v70/addOns/pscanrules |
-| `quickstart-release-53.zap` | https://github.com/zaproxy/zap-extensions/tree/quickstart-v53/addOns/quickstart |
-| `replacer-release-21.zap` | https://github.com/zaproxy/zap-extensions/tree/replacer-v21/addOns/replacer |
-| `reports-release-0.43.0.zap` | https://github.com/zaproxy/zap-extensions/tree/reports-v0.43.0/addOns/reports |
-| `requester-beta-7.9.0.zap` | https://github.com/zaproxy/zap-extensions/tree/requester-v7.9.0/addOns/requester |
+| `pscanrules-release-79.zap` | https://github.com/zaproxy/zap-extensions/tree/pscanrules-v79/addOns/pscanrules |
+| `quickstart-release-60.zap` | https://github.com/zaproxy/zap-extensions/tree/quickstart-v60/addOns/quickstart |
+| `replacer-release-22.zap` | https://github.com/zaproxy/zap-extensions/tree/replacer-v22/addOns/replacer |
+| `reports-release-0.46.0.zap` | https://github.com/zaproxy/zap-extensions/tree/reports-v0.46.0/addOns/reports |
+| `requester-beta-7.10.0.zap` | https://github.com/zaproxy/zap-extensions/tree/requester-v7.10.0/addOns/requester |
 | `retest-alpha-0.11.0.zap` | https://github.com/zaproxy/zap-extensions/tree/retest-v0.11.0/addOns/retest |
-| `retire-release-0.52.0.zap` | https://github.com/zaproxy/zap-extensions/tree/retire-v0.52.0/addOns/retire |
+| `retire-release-0.69.0.zap` | https://github.com/zaproxy/zap-extensions/tree/retire-v0.69.0/addOns/retire |
 | `reveal-release-10.zap` | https://github.com/zaproxy/zap-extensions/tree/reveal-v10/addOns/reveal |
-| `scanpolicies-alpha-0.7.0.zap` | https://github.com/zaproxy/zap-extensions/tree/scanpolicies-v0.7.0/addOns/scanpolicies |
-| `scripts-release-45.17.0.zap` | https://github.com/zaproxy/zap-extensions/tree/scripts-v45.17.0/addOns/scripts |
-| `soap-beta-29.zap` | https://github.com/zaproxy/zap-extensions/tree/soap-v29/addOns/soap |
-| `spider-release-0.18.0.zap` | https://github.com/zaproxy/zap-extensions/tree/spider-v0.18.0/addOns/spider |
+| `scanpolicies-alpha-0.8.0.zap` | https://github.com/zaproxy/zap-extensions/tree/scanpolicies-v0.8.0/addOns/scanpolicies |
+| `scripts-release-45.20.0.zap` | https://github.com/zaproxy/zap-extensions/tree/scripts-v45.20.0/addOns/scripts |
+| `soap-beta-32.zap` | https://github.com/zaproxy/zap-extensions/tree/soap-v32/addOns/soap |
+| `spider-release-0.20.0.zap` | https://github.com/zaproxy/zap-extensions/tree/spider-v0.20.0/addOns/spider |
 | `tips-beta-16.zap` | https://github.com/zaproxy/zap-extensions/tree/tips-v16/addOns/tips |
-| `websocket-release-35.zap` | https://github.com/zaproxy/zap-extensions/tree/websocket-v35/addOns/websocket |
+| `websocket-release-38.zap` | https://github.com/zaproxy/zap-extensions/tree/websocket-v38/addOns/websocket |
 
-GraalJS/Truffle25.0.1 and SDK modules in the retained GraalJS add-on use UPL1.0; the shaded ICU76.1 and XZ1.10 components retain their additional permissive notices. This package does not distribute the complete GraalVM compiler distribution.
+GraalJS/Truffle 25.0.2 and SDK modules in the retained GraalJS add-on use UPL1.0; the shaded ICU76.1 and XZ1.10 components retain their additional permissive notices. This package does not distribute the complete GraalVM compiler distribution.
 
 OpenPDF2.0.5 uses MPL2.0 for this distribution (the upstream offers MPL2.0 or LGPL2.1-or-later). Javassist3.29.0-GA uses the offered Apache2.0 alternative. JavaMail1.6.2 and javax.transaction-api1.3 use the offered CDDL alternative. FGE libraries use their offered Apache2.0 alternative. Actual Jakarta API/library source headers use EDL/BSD or Apache as identified in their component notices; an aggregate parent POM does not override component-specific grants.
 
@@ -7626,12 +7674,10 @@ The corresponding-source archives preserve their original headers. Apache attrib
 ### Notice 1
 
 Applies to:
-- `com.fasterxml.jackson.dataformat:jackson-dataformat-xml:2.20.1!/META-INF/LICENSE`
-- `commonlib-release-1.39.0.zap!/META-INF/LICENSE`
+- `com.fasterxml.jackson.dataformat:jackson-dataformat-xml:2.22.2!/META-INF/LICENSE`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/dataformat/jackson-dataformat-xml/2.20.1/jackson-dataformat-xml-2.20.1-sources.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/dataformat/jackson-dataformat-xml/2.20.1/jackson-dataformat-xml-2.20.1.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/dataformat/jackson-dataformat-xml/2.22.2/jackson-dataformat-xml-2.22.2-sources.jar
 
 ```text
 This copy of Jackson JSON processor XML module is licensed under the
@@ -7647,15 +7693,15 @@ http://www.apache.org/licenses/LICENSE-2.0
 ### Notice 2
 
 Applies to:
-- `com.fasterxml.jackson.dataformat:jackson-dataformat-xml:2.20.1!/META-INF/NOTICE`
-- `com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.20.1!/META-INF/NOTICE`
-- `commonlib-release-1.39.0.zap!/META-INF/NOTICE`
+- `com.fasterxml.jackson.dataformat:jackson-dataformat-xml:2.22.2!/META-INF/NOTICE`
+- `com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.22.2!/META-INF/NOTICE`
+- `commonlib-release-1.44.0.zap!/META-INF/NOTICE`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/dataformat/jackson-dataformat-xml/2.20.1/jackson-dataformat-xml-2.20.1-sources.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/dataformat/jackson-dataformat-xml/2.20.1/jackson-dataformat-xml-2.20.1.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/dataformat/jackson-dataformat-yaml/2.20.1/jackson-dataformat-yaml-2.20.1-sources.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/dataformat/jackson-dataformat-yaml/2.20.1/jackson-dataformat-yaml-2.20.1.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/dataformat/jackson-dataformat-xml/2.22.2/jackson-dataformat-xml-2.22.2-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/dataformat/jackson-dataformat-xml/2.22.2/jackson-dataformat-xml-2.22.2.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/dataformat/jackson-dataformat-yaml/2.22.2/jackson-dataformat-yaml-2.22.2-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/dataformat/jackson-dataformat-yaml/2.22.2/jackson-dataformat-yaml-2.22.2.jar
 
 ```text
 # Jackson JSON processor
@@ -7684,8 +7730,10 @@ from the source code management (SCM) system project uses.
 ### Notice 3
 
 Applies to:
-- `commonlib-release-1.39.0.zap!/META-INF/thirdparty-LICENSE`
 - `database-alpha-0.9.0.zap!/libs/jackson-core-2.19.1.jar!/META-INF/thirdparty-LICENSE`
+
+Sources:
+- https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1
 
 ```text
 ------
@@ -7753,25 +7801,34 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ### Notice 4
 
 Applies to:
-- `commonlib-release-1.39.0.zap!/META-INF/LICENSE.txt`
+- `commonlib-release-1.44.0.zap!/META-INF/LICENSE.txt`
 - `commons-codec:commons-codec:1.19.0!/META-INF/LICENSE.txt`
-- `commons-io:commons-io:2.20.0!/META-INF/LICENSE.txt`
-- `commons-io:commons-io:2.21.0!/META-INF/LICENSE.txt`
-- `openapi-beta-48.zap!/META-INF/LICENSE.txt`
+- `commons-codec:commons-codec:1.23.0!/META-INF/LICENSE.txt`
+- `commons-io:commons-io:2.22.0!/META-INF/LICENSE.txt`
+- `commons-logging:commons-logging:1.4.0!/META-INF/LICENSE.txt`
+- `openapi-beta-58.zap!/META-INF/LICENSE.txt`
 - `org.apache.commons:commons-csv:1.14.1!/META-INF/LICENSE.txt`
-- `org.apache.commons:commons-lang3:3.18.0!/META-INF/LICENSE.txt`
+- `org.apache.commons:commons-lang3:3.20.0!/META-INF/LICENSE.txt`
+- `org.apache.commons:commons-lang3:3.21.0!/META-INF/LICENSE.txt`
+- `org.apache.commons:commons-text:1.15.0!/META-INF/LICENSE.txt`
 
 Sources:
 - https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.19.0/commons-codec-1.19.0-sources.jar
 - https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.19.0/commons-codec-1.19.0.jar
-- https://repo.maven.apache.org/maven2/commons-io/commons-io/2.20.0/commons-io-2.20.0-sources.jar
-- https://repo.maven.apache.org/maven2/commons-io/commons-io/2.20.0/commons-io-2.20.0.jar
-- https://repo.maven.apache.org/maven2/commons-io/commons-io/2.21.0/commons-io-2.21.0-sources.jar
-- https://repo.maven.apache.org/maven2/commons-io/commons-io/2.21.0/commons-io-2.21.0.jar
+- https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.23.0/commons-codec-1.23.0-sources.jar
+- https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.23.0/commons-codec-1.23.0.jar
+- https://repo.maven.apache.org/maven2/commons-io/commons-io/2.22.0/commons-io-2.22.0-sources.jar
+- https://repo.maven.apache.org/maven2/commons-io/commons-io/2.22.0/commons-io-2.22.0.jar
+- https://repo.maven.apache.org/maven2/commons-logging/commons-logging/1.4.0/commons-logging-1.4.0-sources.jar
+- https://repo.maven.apache.org/maven2/commons-logging/commons-logging/1.4.0/commons-logging-1.4.0.jar
 - https://repo.maven.apache.org/maven2/org/apache/commons/commons-csv/1.14.1/commons-csv-1.14.1-sources.jar
 - https://repo.maven.apache.org/maven2/org/apache/commons/commons-csv/1.14.1/commons-csv-1.14.1.jar
-- https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/3.18.0/commons-lang3-3.18.0-sources.jar
-- https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/3.18.0/commons-lang3-3.18.0.jar
+- https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/3.20.0/commons-lang3-3.20.0-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/3.20.0/commons-lang3-3.20.0.jar
+- https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/3.21.0/commons-lang3-3.21.0-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/3.21.0/commons-lang3-3.21.0.jar
+- https://repo.maven.apache.org/maven2/org/apache/commons/commons-text/1.15.0/commons-text-1.15.0-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/commons/commons-text/1.15.0/commons-text-1.15.0.jar
 
 ```text
 Apache License
@@ -7980,7 +8037,7 @@ Apache License
 ### Notice 5
 
 Applies to:
-- `commonlib-release-1.39.0.zap!/META-INF/NOTICE.txt`
+- `commonlib-release-1.44.0.zap!/META-INF/NOTICE.txt`
 - `org.apache.commons:commons-csv:1.14.1!/META-INF/NOTICE.txt`
 
 Sources:
@@ -9393,366 +9450,25 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### Notice 18
-
-Applies to:
-- `Brotli4j-1.16.0-LICENSE.txt`
-- `com.fasterxml.jackson.core:jackson-annotations:2.19.1!/META-INF/LICENSE`
-- `com.fasterxml.jackson.core:jackson-annotations:2.20!/META-INF/LICENSE`
-- `com.fasterxml.jackson.core:jackson-core:2.19.1!/META-INF/LICENSE`
-- `com.fasterxml.jackson.core:jackson-core:2.20.1!/META-INF/LICENSE`
-- `com.fasterxml.jackson.core:jackson-databind:2.19.1!/META-INF/LICENSE`
-- `com.fasterxml.jackson.core:jackson-databind:2.20.1!/META-INF/LICENSE`
-- `com.google.guava:guava:32.1.2-jre!/META-INF/LICENSE`
-- `com.google.guava:guava:32.1.3-jre!/META-INF/LICENSE`
-- `com.graphql-java:graphql-java:25.0!/META-INF/LICENSE`
-- `commons-codec:commons-codec:1.11!/META-INF/LICENSE.txt`
-- `commons-io:commons-io:2.17.0!/META-INF/LICENSE.txt`
-- `commons-logging:commons-logging:1.2!/META-INF/LICENSE.txt`
-- `commons-logging:commons-logging:1.3.0!/META-INF/LICENSE.txt`
-- `database-alpha-0.9.0.zap!/libs/jackson-annotations-2.19.1.jar!/META-INF/LICENSE`
-- `database-alpha-0.9.0.zap!/libs/jackson-core-2.19.1.jar!/META-INF/LICENSE`
-- `database-alpha-0.9.0.zap!/libs/jackson-databind-2.19.1.jar!/META-INF/LICENSE`
-- `database-alpha-0.9.0.zap!/libs/sqlite-jdbc-3.51.1.0.jar!/META-INF/maven/org.xerial/sqlite-jdbc/LICENSE`
-- `graphql-alpha-0.29.0.zap!/META-INF/LICENSE`
-- `joda-time:joda-time:2.10.5!/META-INF/LICENSE.txt`
-- `network-beta-0.25.0.zap!/META-INF/LICENSE`
-- `network-beta-0.25.0.zap!/libs/httpclient5-5.2.1.jar!/META-INF/LICENSE`
-- `network-beta-0.25.0.zap!/libs/httpcore5-5.2.jar!/META-INF/LICENSE`
-- `network-beta-0.25.0.zap!/libs/httpcore5-h2-5.2.jar!/META-INF/LICENSE`
-- `org.apache.commons:commons-collections4:4.5.0!/META-INF/LICENSE.txt`
-- `org.apache.groovy:groovy-xml:4.0.27!/META-INF/LICENSE`
-- `org.apache.httpcomponents.client5:httpclient5:5.2.1!/META-INF/LICENSE`
-- `org.apache.httpcomponents.core5:httpcore5-h2:5.2!/META-INF/LICENSE`
-- `org.apache.httpcomponents.core5:httpcore5:5.2!/META-INF/LICENSE`
-- `org.apache.httpcomponents:httpclient:4.5.14!/META-INF/LICENSE`
-- `org.apache.httpcomponents:httpcore:4.4.16!/META-INF/LICENSE`
-- `org.apache.logging.log4j:log4j-slf4j-impl:2.25.2!/META-INF/LICENSE`
-- `org.apache.logging.log4j:log4j-slf4j2-impl:2.25.2!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:batik-anim:1.19!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:batik-awt-util:1.19!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:batik-bridge:1.19!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:batik-codec:1.19!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:batik-constants:1.19!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:batik-css:1.19!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:batik-dom:1.19!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:batik-ext:1.19!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:batik-gvt:1.19!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:batik-i18n:1.19!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:batik-parser:1.19!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:batik-script:1.19!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:batik-shared-resources:1.19!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:batik-svg-dom:1.19!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:batik-svggen:1.19!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:batik-transcoder:1.19!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:batik-util:1.19!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:batik-xml:1.19!/META-INF/LICENSE`
-- `org.apache.xmlgraphics:xmlgraphics-commons:2.11!/META-INF/LICENSE`
-- `org.attoparser:attoparser:2.0.7.RELEASE!/META-INF/LICENSE.txt`
-- `org.unbescape:unbescape:1.1.6.RELEASE!/META-INF/LICENSE.txt`
-- `org.xerial:sqlite-jdbc:3.51.1.0!/META-INF/maven/org.xerial/sqlite-jdbc/LICENSE`
-- `reports-release-0.43.0.zap!/META-INF/LICENSE.txt`
-- `reports-release-0.43.0.zap!/license/LICENSE`
-- `soap-beta-29.zap!/META-INF/LICENSE`
-- `soap-beta-29.zap!/META-INF/LICENSE.txt`
-
-Sources:
-- https://raw.githubusercontent.com/hyperxpro/Brotli4j/v1.16.0/LICENSE
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.19.1/jackson-annotations-2.19.1-sources.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.19.1/jackson-annotations-2.19.1.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.20/jackson-annotations-2.20-sources.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.20/jackson-annotations-2.20.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.19.1/jackson-core-2.19.1-sources.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.19.1/jackson-core-2.19.1.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.20.1/jackson-core-2.20.1-sources.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.20.1/jackson-core-2.20.1.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.19.1/jackson-databind-2.19.1-sources.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.19.1/jackson-databind-2.19.1.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.20.1/jackson-databind-2.20.1-sources.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.20.1/jackson-databind-2.20.1.jar
-- https://repo.maven.apache.org/maven2/com/google/guava/guava/32.1.2-jre/guava-32.1.2-jre-sources.jar
-- https://repo.maven.apache.org/maven2/com/google/guava/guava/32.1.2-jre/guava-32.1.2-jre.jar
-- https://repo.maven.apache.org/maven2/com/google/guava/guava/32.1.3-jre/guava-32.1.3-jre-sources.jar
-- https://repo.maven.apache.org/maven2/com/google/guava/guava/32.1.3-jre/guava-32.1.3-jre.jar
-- https://repo.maven.apache.org/maven2/com/graphql-java/graphql-java/25.0/graphql-java-25.0.jar
-- https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.11/commons-codec-1.11-sources.jar
-- https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.11/commons-codec-1.11.jar
-- https://repo.maven.apache.org/maven2/commons-io/commons-io/2.17.0/commons-io-2.17.0-sources.jar
-- https://repo.maven.apache.org/maven2/commons-io/commons-io/2.17.0/commons-io-2.17.0.jar
-- https://repo.maven.apache.org/maven2/commons-logging/commons-logging/1.2/commons-logging-1.2-sources.jar
-- https://repo.maven.apache.org/maven2/commons-logging/commons-logging/1.2/commons-logging-1.2.jar
-- https://repo.maven.apache.org/maven2/commons-logging/commons-logging/1.3.0/commons-logging-1.3.0-sources.jar
-- https://repo.maven.apache.org/maven2/commons-logging/commons-logging/1.3.0/commons-logging-1.3.0.jar
-- https://repo.maven.apache.org/maven2/joda-time/joda-time/2.10.5/joda-time-2.10.5-sources.jar
-- https://repo.maven.apache.org/maven2/joda-time/joda-time/2.10.5/joda-time-2.10.5.jar
-- https://repo.maven.apache.org/maven2/org/apache/commons/commons-collections4/4.5.0/commons-collections4-4.5.0-sources.jar
-- https://repo.maven.apache.org/maven2/org/apache/commons/commons-collections4/4.5.0/commons-collections4-4.5.0.jar
-- https://repo.maven.apache.org/maven2/org/apache/groovy/groovy-xml/4.0.27/groovy-xml-4.0.27-sources.jar
-- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/client5/httpclient5/5.2.1/httpclient5-5.2.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/client5/httpclient5/5.2.1/httpclient5-5.2.1.jar
-- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5-h2/5.2/httpcore5-h2-5.2-sources.jar
-- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5-h2/5.2/httpcore5-h2-5.2.jar
-- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5/5.2/httpcore5-5.2-sources.jar
-- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5/5.2/httpcore5-5.2.jar
-- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpclient/4.5.14/httpclient-4.5.14-sources.jar
-- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpclient/4.5.14/httpclient-4.5.14.jar
-- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpcore/4.4.16/httpcore-4.4.16-sources.jar
-- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpcore/4.4.16/httpcore-4.4.16.jar
-- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-slf4j-impl/2.25.2/log4j-slf4j-impl-2.25.2-sources.jar
-- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-slf4j-impl/2.25.2/log4j-slf4j-impl-2.25.2.jar
-- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-slf4j2-impl/2.25.2/log4j-slf4j2-impl-2.25.2-sources.jar
-- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-slf4j2-impl/2.25.2/log4j-slf4j2-impl-2.25.2.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-anim/1.19/batik-anim-1.19.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-awt-util/1.19/batik-awt-util-1.19.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-bridge/1.19/batik-bridge-1.19.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-codec/1.19/batik-codec-1.19.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-constants/1.19/batik-constants-1.19.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-css/1.19/batik-css-1.19.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-dom/1.19/batik-dom-1.19.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-ext/1.19/batik-ext-1.19.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-gvt/1.19/batik-gvt-1.19.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-i18n/1.19/batik-i18n-1.19.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-parser/1.19/batik-parser-1.19.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-script/1.19/batik-script-1.19.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-shared-resources/1.19/batik-shared-resources-1.19-sources.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-shared-resources/1.19/batik-shared-resources-1.19.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-svg-dom/1.19/batik-svg-dom-1.19.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-svggen/1.19/batik-svggen-1.19.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-transcoder/1.19/batik-transcoder-1.19.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-util/1.19/batik-util-1.19.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-xml/1.19/batik-xml-1.19.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/xmlgraphics-commons/2.11/xmlgraphics-commons-2.11-sources.jar
-- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/xmlgraphics-commons/2.11/xmlgraphics-commons-2.11.jar
-- https://repo.maven.apache.org/maven2/org/attoparser/attoparser/2.0.7.RELEASE/attoparser-2.0.7.RELEASE-sources.jar
-- https://repo.maven.apache.org/maven2/org/attoparser/attoparser/2.0.7.RELEASE/attoparser-2.0.7.RELEASE.jar
-- https://repo.maven.apache.org/maven2/org/unbescape/unbescape/1.1.6.RELEASE/unbescape-1.1.6.RELEASE-sources.jar
-- https://repo.maven.apache.org/maven2/org/unbescape/unbescape/1.1.6.RELEASE/unbescape-1.1.6.RELEASE.jar
-- https://repo.maven.apache.org/maven2/org/xerial/sqlite-jdbc/3.51.1.0/sqlite-jdbc-3.51.1.0-sources.jar
-- https://repo.maven.apache.org/maven2/org/xerial/sqlite-jdbc/3.51.1.0/sqlite-jdbc-3.51.1.0.jar
-
-```text
-Apache License
-                           Version 2.0, January 2004
-                        http://www.apache.org/licenses/
-
-   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
-
-   1. Definitions.
-
-      "License" shall mean the terms and conditions for use, reproduction,
-      and distribution as defined by Sections 1 through 9 of this document.
-
-      "Licensor" shall mean the copyright owner or entity authorized by
-      the copyright owner that is granting the License.
-
-      "Legal Entity" shall mean the union of the acting entity and all
-      other entities that control, are controlled by, or are under common
-      control with that entity. For the purposes of this definition,
-      "control" means (i) the power, direct or indirect, to cause the
-      direction or management of such entity, whether by contract or
-      otherwise, or (ii) ownership of fifty percent (50%) or more of the
-      outstanding shares, or (iii) beneficial ownership of such entity.
-
-      "You" (or "Your") shall mean an individual or Legal Entity
-      exercising permissions granted by this License.
-
-      "Source" form shall mean the preferred form for making modifications,
-      including but not limited to software source code, documentation
-      source, and configuration files.
-
-      "Object" form shall mean any form resulting from mechanical
-      transformation or translation of a Source form, including but
-      not limited to compiled object code, generated documentation,
-      and conversions to other media types.
-
-      "Work" shall mean the work of authorship, whether in Source or
-      Object form, made available under the License, as indicated by a
-      copyright notice that is included in or attached to the work
-      (an example is provided in the Appendix below).
-
-      "Derivative Works" shall mean any work, whether in Source or Object
-      form, that is based on (or derived from) the Work and for which the
-      editorial revisions, annotations, elaborations, or other modifications
-      represent, as a whole, an original work of authorship. For the purposes
-      of this License, Derivative Works shall not include works that remain
-      separable from, or merely link (or bind by name) to the interfaces of,
-      the Work and Derivative Works thereof.
-
-      "Contribution" shall mean any work of authorship, including
-      the original version of the Work and any modifications or additions
-      to that Work or Derivative Works thereof, that is intentionally
-      submitted to Licensor for inclusion in the Work by the copyright owner
-      or by an individual or Legal Entity authorized to submit on behalf of
-      the copyright owner. For the purposes of this definition, "submitted"
-      means any form of electronic, verbal, or written communication sent
-      to the Licensor or its representatives, including but not limited to
-      communication on electronic mailing lists, source code control systems,
-      and issue tracking systems that are managed by, or on behalf of, the
-      Licensor for the purpose of discussing and improving the Work, but
-      excluding communication that is conspicuously marked or otherwise
-      designated in writing by the copyright owner as "Not a Contribution."
-
-      "Contributor" shall mean Licensor and any individual or Legal Entity
-      on behalf of whom a Contribution has been received by Licensor and
-      subsequently incorporated within the Work.
-
-   2. Grant of Copyright License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      copyright license to reproduce, prepare Derivative Works of,
-      publicly display, publicly perform, sublicense, and distribute the
-      Work and such Derivative Works in Source or Object form.
-
-   3. Grant of Patent License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      (except as stated in this section) patent license to make, have made,
-      use, offer to sell, sell, import, and otherwise transfer the Work,
-      where such license applies only to those patent claims licensable
-      by such Contributor that are necessarily infringed by their
-      Contribution(s) alone or by combination of their Contribution(s)
-      with the Work to which such Contribution(s) was submitted. If You
-      institute patent litigation against any entity (including a
-      cross-claim or counterclaim in a lawsuit) alleging that the Work
-      or a Contribution incorporated within the Work constitutes direct
-      or contributory patent infringement, then any patent licenses
-      granted to You under this License for that Work shall terminate
-      as of the date such litigation is filed.
-
-   4. Redistribution. You may reproduce and distribute copies of the
-      Work or Derivative Works thereof in any medium, with or without
-      modifications, and in Source or Object form, provided that You
-      meet the following conditions:
-
-      (a) You must give any other recipients of the Work or
-          Derivative Works a copy of this License; and
-
-      (b) You must cause any modified files to carry prominent notices
-          stating that You changed the files; and
-
-      (c) You must retain, in the Source form of any Derivative Works
-          that You distribute, all copyright, patent, trademark, and
-          attribution notices from the Source form of the Work,
-          excluding those notices that do not pertain to any part of
-          the Derivative Works; and
-
-      (d) If the Work includes a "NOTICE" text file as part of its
-          distribution, then any Derivative Works that You distribute must
-          include a readable copy of the attribution notices contained
-          within such NOTICE file, excluding those notices that do not
-          pertain to any part of the Derivative Works, in at least one
-          of the following places: within a NOTICE text file distributed
-          as part of the Derivative Works; within the Source form or
-          documentation, if provided along with the Derivative Works; or,
-          within a display generated by the Derivative Works, if and
-          wherever such third-party notices normally appear. The contents
-          of the NOTICE file are for informational purposes only and
-          do not modify the License. You may add Your own attribution
-          notices within Derivative Works that You distribute, alongside
-          or as an addendum to the NOTICE text from the Work, provided
-          that such additional attribution notices cannot be construed
-          as modifying the License.
-
-      You may add Your own copyright statement to Your modifications and
-      may provide additional or different license terms and conditions
-      for use, reproduction, or distribution of Your modifications, or
-      for any such Derivative Works as a whole, provided Your use,
-      reproduction, and distribution of the Work otherwise complies with
-      the conditions stated in this License.
-
-   5. Submission of Contributions. Unless You explicitly state otherwise,
-      any Contribution intentionally submitted for inclusion in the Work
-      by You to the Licensor shall be under the terms and conditions of
-      this License, without any additional terms or conditions.
-      Notwithstanding the above, nothing herein shall supersede or modify
-      the terms of any separate license agreement you may have executed
-      with Licensor regarding such Contributions.
-
-   6. Trademarks. This License does not grant permission to use the trade
-      names, trademarks, service marks, or product names of the Licensor,
-      except as required for reasonable and customary use in describing the
-      origin of the Work and reproducing the content of the NOTICE file.
-
-   7. Disclaimer of Warranty. Unless required by applicable law or
-      agreed to in writing, Licensor provides the Work (and each
-      Contributor provides its Contributions) on an "AS IS" BASIS,
-      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-      implied, including, without limitation, any warranties or conditions
-      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-      PARTICULAR PURPOSE. You are solely responsible for determining the
-      appropriateness of using or redistributing the Work and assume any
-      risks associated with Your exercise of permissions under this License.
-
-   8. Limitation of Liability. In no event and under no legal theory,
-      whether in tort (including negligence), contract, or otherwise,
-      unless required by applicable law (such as deliberate and grossly
-      negligent acts) or agreed to in writing, shall any Contributor be
-      liable to You for damages, including any direct, indirect, special,
-      incidental, or consequential damages of any character arising as a
-      result of this License or out of the use or inability to use the
-      Work (including but not limited to damages for loss of goodwill,
-      work stoppage, computer failure or malfunction, or any and all
-      other commercial damages or losses), even if such Contributor
-      has been advised of the possibility of such damages.
-
-   9. Accepting Warranty or Additional Liability. While redistributing
-      the Work or Derivative Works thereof, You may choose to offer,
-      and charge a fee for, acceptance of support, warranty, indemnity,
-      or other liability obligations and/or rights consistent with this
-      License. However, in accepting such obligations, You may act only
-      on Your own behalf and on Your sole responsibility, not on behalf
-      of any other Contributor, and only if You agree to indemnify,
-      defend, and hold each Contributor harmless for any liability
-      incurred by, or claims asserted against, such Contributor by reason
-      of your accepting any such warranty or additional liability.
-
-   END OF TERMS AND CONDITIONS
-
-   APPENDIX: How to apply the Apache License to your work.
-
-      To apply the Apache License to your work, attach the following
-      boilerplate notice, with the fields enclosed by brackets "[]"
-      replaced with your own identifying information. (Don't include
-      the brackets!)  The text should be enclosed in the appropriate
-      comment syntax for the file format. We also recommend that a
-      file or class name and description of purpose be included on the
-      same "printed page" as the copyright notice for easier
-      identification within third-party archives.
-
-   Copyright [yyyy] [name of copyright owner]
-
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
-
-       http://www.apache.org/licenses/LICENSE-2.0
-
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is distributed on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-   See the License for the specific language governing permissions and
-   limitations under the License.
-```
-
 ### Notice 19
 
 Applies to:
 - `com.fasterxml.jackson.core:jackson-annotations:2.19.1!/META-INF/NOTICE`
-- `com.fasterxml.jackson.core:jackson-annotations:2.20!/META-INF/NOTICE`
+- `com.fasterxml.jackson.core:jackson-annotations:2.22!/META-INF/NOTICE`
 - `com.fasterxml.jackson.core:jackson-databind:2.19.1!/META-INF/NOTICE`
-- `com.fasterxml.jackson.core:jackson-databind:2.20.1!/META-INF/NOTICE`
+- `com.fasterxml.jackson.core:jackson-databind:2.22.2!/META-INF/NOTICE`
 - `database-alpha-0.9.0.zap!/libs/jackson-annotations-2.19.1.jar!/META-INF/NOTICE`
 - `database-alpha-0.9.0.zap!/libs/jackson-databind-2.19.1.jar!/META-INF/NOTICE`
 
 Sources:
 - https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.19.1/jackson-annotations-2.19.1-sources.jar
 - https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.19.1/jackson-annotations-2.19.1.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.20/jackson-annotations-2.20-sources.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.20/jackson-annotations-2.20.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.22/jackson-annotations-2.22-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.22/jackson-annotations-2.22.jar
 - https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.19.1/jackson-databind-2.19.1-sources.jar
 - https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.19.1/jackson-databind-2.19.1.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.20.1/jackson-databind-2.20.1-sources.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.20.1/jackson-databind-2.20.1.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.22.2/jackson-databind-2.22.2-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.22.2/jackson-databind-2.22.2.jar
 
 ```text
 # Jackson JSON processor
@@ -9782,12 +9498,10 @@ from the source code management (SCM) system project uses.
 
 Applies to:
 - `com.fasterxml.jackson.core:jackson-core:2.19.1!/META-INF/NOTICE`
-- `com.fasterxml.jackson.core:jackson-core:2.20.1!/META-INF/NOTICE`
 - `database-alpha-0.9.0.zap!/libs/jackson-core-2.19.1.jar!/META-INF/NOTICE`
 
 Sources:
 - https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.19.1/jackson-core-2.19.1.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.20.1/jackson-core-2.20.1.jar
 
 ```text
 # Jackson JSON processor
@@ -9863,7 +9577,10 @@ SUCH DAMAGE.
 ### Notice 22
 
 Applies to:
-- `fuzz-beta-13.16.0.zap!/LICENSE/ABOUT.txt`
+- `fuzz-beta-13.17.0.zap!/LICENSE/ABOUT.txt`
+
+Sources:
+- https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1
 
 ```text
 JBroFuzz 2.5
@@ -9879,7 +9596,10 @@ fuzzer for web applications.
 ### Notice 23
 
 Applies to:
-- `fuzz-beta-13.16.0.zap!/LICENSE/ACKNOWLEDGEMENTS.txt`
+- `fuzz-beta-13.17.0.zap!/LICENSE/ACKNOWLEDGEMENTS.txt`
+
+Sources:
+- https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1
 
 ```text
 JBroFuzz is licensed under the GNU General Public License v3; 
@@ -9921,7 +9641,10 @@ find it at http://www.gnu.org/licenses/lgpl.txt
 ### Notice 24
 
 Applies to:
-- `fuzz-beta-13.16.0.zap!/LICENSE/CODE.txt`
+- `fuzz-beta-13.17.0.zap!/LICENSE/CODE.txt`
+
+Sources:
+- https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1
 
 ```text
 The Crazy JBroFuzz Development Team:
@@ -9934,7 +9657,10 @@ Markus Maria Miedaner
 ### Notice 25
 
 Applies to:
-- `fuzz-beta-13.16.0.zap!/LICENSE/DISCLAIMER.txt`
+- `fuzz-beta-13.17.0.zap!/LICENSE/DISCLAIMER.txt`
+
+Sources:
+- https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1
 
 ```text
 JBroFuzz generates requests and records the responses. It does not attempt to identify if a particular site is vulnerable or not; this requires further human analysis. 
@@ -9947,11 +9673,11 @@ The authors of JBroFuzz takes no legal or other responsibility for any problems 
 ### Notice 26
 
 Applies to:
-- `com.graphql-java:graphql-java:25.0!/LICENSE.md`
-- `graphql-alpha-0.29.0.zap!/LICENSE.md`
+- `com.graphql-java:graphql-java:26.1!/LICENSE.md`
+- `graphql-alpha-0.35.0.zap!/LICENSE.md`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/graphql-java/graphql-java/25.0/graphql-java-25.0.jar
+- https://repo.maven.apache.org/maven2/com/graphql-java/graphql-java/26.1/graphql-java-26.1.jar
 
 ```text
 The MIT License (MIT)
@@ -9974,9 +9700,9 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ### Notice 27
 
 Applies to:
-- `network-beta-0.25.0.zap!/META-INF/NOTICE`
+- `network-beta-0.33.0.zap!/META-INF/NOTICE`
 - `org.apache.logging.log4j:log4j-slf4j-impl:2.25.2!/META-INF/NOTICE`
-- `soap-beta-29.zap!/META-INF/NOTICE`
+- `soap-beta-32.zap!/META-INF/NOTICE`
 
 Sources:
 - https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-slf4j-impl/2.25.2/log4j-slf4j-impl-2.25.2-sources.jar
@@ -9994,12 +9720,12 @@ The Apache Software Foundation (http://www.apache.org/).
 ### Notice 28
 
 Applies to:
-- `network-beta-0.25.0.zap!/libs/httpclient5-5.2.1.jar!/META-INF/NOTICE`
-- `org.apache.httpcomponents.client5:httpclient5:5.2.1!/META-INF/NOTICE`
+- `network-beta-0.33.0.zap!/libs/httpclient5-5.6.4.jar!/META-INF/NOTICE`
+- `org.apache.httpcomponents.client5:httpclient5:5.6.4!/META-INF/NOTICE`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/client5/httpclient5/5.2.1/httpclient5-5.2.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/client5/httpclient5/5.2.1/httpclient5-5.2.1.jar
+- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/client5/httpclient5/5.6.4/httpclient5-5.6.4-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/client5/httpclient5/5.6.4/httpclient5-5.6.4.jar
 
 ```text
 Apache HttpClient
@@ -10012,12 +9738,12 @@ The Apache Software Foundation (http://www.apache.org/).
 ### Notice 29
 
 Applies to:
-- `network-beta-0.25.0.zap!/libs/httpcore5-h2-5.2.jar!/META-INF/NOTICE`
-- `org.apache.httpcomponents.core5:httpcore5-h2:5.2!/META-INF/NOTICE`
+- `network-beta-0.33.0.zap!/libs/httpcore5-h2-5.4.3.jar!/META-INF/NOTICE`
+- `org.apache.httpcomponents.core5:httpcore5-h2:5.4.3!/META-INF/NOTICE`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5-h2/5.2/httpcore5-h2-5.2-sources.jar
-- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5-h2/5.2/httpcore5-h2-5.2.jar
+- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5-h2/5.4.3/httpcore5-h2-5.4.3-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5-h2/5.4.3/httpcore5-h2-5.4.3.jar
 
 ```text
 Apache HttpComponents Core HTTP/2
@@ -10030,12 +9756,12 @@ The Apache Software Foundation (http://www.apache.org/).
 ### Notice 30
 
 Applies to:
-- `network-beta-0.25.0.zap!/libs/httpcore5-5.2.jar!/META-INF/NOTICE`
-- `org.apache.httpcomponents.core5:httpcore5:5.2!/META-INF/NOTICE`
+- `network-beta-0.33.0.zap!/libs/httpcore5-5.4.3.jar!/META-INF/NOTICE`
+- `org.apache.httpcomponents.core5:httpcore5:5.4.3!/META-INF/NOTICE`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5/5.2/httpcore5-5.2-sources.jar
-- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5/5.2/httpcore5-5.2.jar
+- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5/5.4.3/httpcore5-5.4.3-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5/5.4.3/httpcore5-5.4.3.jar
 
 ```text
 Apache HttpComponents Core HTTP/1.1
@@ -10048,18 +9774,18 @@ The Apache Software Foundation (http://www.apache.org/).
 ### Notice 31
 
 Applies to:
-- `io.swagger.core.v3:swagger-annotations:2.2.37!/META-INF/LICENSE`
-- `io.swagger.core.v3:swagger-core:2.2.37!/META-INF/LICENSE`
-- `io.swagger.core.v3:swagger-models:2.2.37!/META-INF/LICENSE`
-- `openapi-beta-48.zap!/META-INF/LICENSE`
+- `io.swagger.core.v3:swagger-annotations:2.2.52!/META-INF/LICENSE`
+- `io.swagger.core.v3:swagger-core:2.2.52!/META-INF/LICENSE`
+- `io.swagger.core.v3:swagger-models:2.2.52!/META-INF/LICENSE`
+- `openapi-beta-58.zap!/META-INF/LICENSE`
 
 Sources:
-- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-annotations/2.2.37/swagger-annotations-2.2.37-sources.jar
-- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-annotations/2.2.37/swagger-annotations-2.2.37.jar
-- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-core/2.2.37/swagger-core-2.2.37-sources.jar
-- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-core/2.2.37/swagger-core-2.2.37.jar
-- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-models/2.2.37/swagger-models-2.2.37-sources.jar
-- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-models/2.2.37/swagger-models-2.2.37.jar
+- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-annotations/2.2.52/swagger-annotations-2.2.52-sources.jar
+- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-annotations/2.2.52/swagger-annotations-2.2.52.jar
+- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-core/2.2.52/swagger-core-2.2.52-sources.jar
+- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-core/2.2.52/swagger-core-2.2.52.jar
+- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-models/2.2.52/swagger-models-2.2.52-sources.jar
+- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-models/2.2.52/swagger-models-2.2.52.jar
 
 ```text
 Apache License
@@ -10268,11 +9994,11 @@ Apache License
 ### Notice 32
 
 Applies to:
-- `io.swagger.core.v3:swagger-core:2.2.37!/META-INF/NOTICE`
-- `openapi-beta-48.zap!/META-INF/NOTICE`
+- `io.swagger.core.v3:swagger-core:2.2.52!/META-INF/NOTICE`
+- `openapi-beta-58.zap!/META-INF/NOTICE`
 
 Sources:
-- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-core/2.2.37/swagger-core-2.2.37.jar
+- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-core/2.2.52/swagger-core-2.2.52.jar
 
 ```text
 Swagger Core - swagger-core
@@ -10284,12 +10010,12 @@ Copy of the Apache 2.0 license can be found in `LICENSE` file.
 ### Notice 33
 
 Applies to:
-- `openapi-beta-48.zap!/META-INF/NOTICE.txt`
-- `org.apache.commons:commons-lang3:3.18.0!/META-INF/NOTICE.txt`
+- `openapi-beta-58.zap!/META-INF/NOTICE.txt`
+- `org.apache.commons:commons-lang3:3.20.0!/META-INF/NOTICE.txt`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/3.18.0/commons-lang3-3.18.0-sources.jar
-- https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/3.18.0/commons-lang3-3.18.0.jar
+- https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/3.20.0/commons-lang3-3.20.0-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/3.20.0/commons-lang3-3.20.0.jar
 
 ```text
 Apache Commons Lang
@@ -10303,7 +10029,7 @@ The Apache Software Foundation (https://www.apache.org/).
 
 Applies to:
 - `jakarta.xml.bind:jakarta.xml.bind-api:2.3.3!/META-INF/LICENSE.md`
-- `openapi-beta-48.zap!/META-INF/LICENSE.md`
+- `openapi-beta-58.zap!/META-INF/LICENSE.md`
 
 Sources:
 - https://repo.maven.apache.org/maven2/jakarta/xml/bind/jakarta.xml.bind-api/2.3.3/jakarta.xml.bind-api-2.3.3-sources.jar
@@ -10344,7 +10070,7 @@ Copyright (c) 2017, 2018 Oracle and/or its affiliates. All rights reserved.
 
 Applies to:
 - `jakarta.xml.bind:jakarta.xml.bind-api:2.3.3!/META-INF/NOTICE.md`
-- `openapi-beta-48.zap!/META-INF/NOTICE.md`
+- `openapi-beta-58.zap!/META-INF/NOTICE.md`
 
 Sources:
 - https://repo.maven.apache.org/maven2/jakarta/xml/bind/jakarta.xml.bind-api/2.3.3/jakarta.xml.bind-api-2.3.3-sources.jar
@@ -10433,15 +10159,15 @@ permitted.
 ### Notice 36
 
 Applies to:
-- `Rhino-1.7.7.2-LICENSE.txt`
-- `Rhino-1.8.1-LICENSE.txt`
-- `openapi-beta-48.zap!/LICENSE.txt`
-- `org.mozilla:rhino:1.7.7.2!/LICENSE.txt`
+- `Rhino-1.7.15.1-LICENSE.txt`
+- `Rhino-1.9.1-LICENSE.txt`
+- `org.mozilla:rhino:1.7.15.1!/META-INF/LICENSE.txt`
 
 Sources:
-- https://raw.githubusercontent.com/mozilla/rhino/Rhino1_7_7_2_Release/LICENSE.txt
-- https://raw.githubusercontent.com/mozilla/rhino/Rhino1_8_1_Release/LICENSE.txt
-- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.7.7.2/rhino-1.7.7.2.jar
+- https://raw.githubusercontent.com/mozilla/rhino/Rhino1_7_15_1_Release/LICENSE.txt
+- https://raw.githubusercontent.com/mozilla/rhino/Rhino1_9_1_Release/LICENSE.txt
+- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.7.15.1/rhino-1.7.15.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.7.15.1/rhino-1.7.15.1.jar
 
 ```text
 The majority of Rhino is licensed under the MPL 2.0:
@@ -10826,7 +10552,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 Applies to:
 - `org.xhtmlrenderer:flying-saucer-core:9.13.3!/META-INF/LICENSE`
 - `org.xhtmlrenderer:flying-saucer-pdf:9.13.3!/META-INF/LICENSE`
-- `reports-release-0.43.0.zap!/META-INF/LICENSE`
+- `reports-release-0.46.0.zap!/META-INF/LICENSE`
 
 Sources:
 - https://repo.maven.apache.org/maven2/org/xhtmlrenderer/flying-saucer-core/9.13.3/flying-saucer-core-9.13.3-sources.jar
@@ -10924,7 +10650,7 @@ Included as lib/xml-apis-xerces-2.9.1.jar
 Applies to:
 - `org.xhtmlrenderer:flying-saucer-core:9.13.3!/META-INF/LICENSE-GPL-2.txt`
 - `org.xhtmlrenderer:flying-saucer-pdf:9.13.3!/META-INF/LICENSE-GPL-2.txt`
-- `reports-release-0.43.0.zap!/META-INF/LICENSE-GPL-2.txt`
+- `reports-release-0.46.0.zap!/META-INF/LICENSE-GPL-2.txt`
 
 Sources:
 - https://repo.maven.apache.org/maven2/org/xhtmlrenderer/flying-saucer-core/9.13.3/flying-saucer-core-9.13.3-sources.jar
@@ -11419,9 +11145,10 @@ That's all there is to it!
 ### Notice 39
 
 Applies to:
+- `fuzz-beta-13.17.0.zap!/LICENSE/gpl-license.txt`
 - `org.xhtmlrenderer:flying-saucer-core:9.13.3!/META-INF/LICENSE-GPL-3.txt`
 - `org.xhtmlrenderer:flying-saucer-pdf:9.13.3!/META-INF/LICENSE-GPL-3.txt`
-- `reports-release-0.43.0.zap!/META-INF/LICENSE-GPL-3.txt`
+- `reports-release-0.46.0.zap!/META-INF/LICENSE-GPL-3.txt`
 
 Sources:
 - https://repo.maven.apache.org/maven2/org/xhtmlrenderer/flying-saucer-core/9.13.3/flying-saucer-core-9.13.3-sources.jar
@@ -12109,9 +11836,10 @@ Public License instead of this License.  But first, please read
 ### Notice 40
 
 Applies to:
+- `fuzz-beta-13.17.0.zap!/LICENSE/lgpl-license.txt`
 - `org.xhtmlrenderer:flying-saucer-core:9.13.3!/META-INF/LICENSE-LGPL-2.1.txt`
 - `org.xhtmlrenderer:flying-saucer-pdf:9.13.3!/META-INF/LICENSE-LGPL-2.1.txt`
-- `reports-release-0.43.0.zap!/META-INF/LICENSE-LGPL-2.1.txt`
+- `reports-release-0.46.0.zap!/META-INF/LICENSE-LGPL-2.1.txt`
 
 Sources:
 - https://repo.maven.apache.org/maven2/org/xhtmlrenderer/flying-saucer-core/9.13.3/flying-saucer-core-9.13.3-sources.jar
@@ -12629,7 +12357,7 @@ That's all there is to it!
 Applies to:
 - `org.xhtmlrenderer:flying-saucer-core:9.13.3!/META-INF/LICENSE-LGPL-3.txt`
 - `org.xhtmlrenderer:flying-saucer-pdf:9.13.3!/META-INF/LICENSE-LGPL-3.txt`
-- `reports-release-0.43.0.zap!/META-INF/LICENSE-LGPL-3.txt`
+- `reports-release-0.46.0.zap!/META-INF/LICENSE-LGPL-3.txt`
 
 Sources:
 - https://repo.maven.apache.org/maven2/org/xhtmlrenderer/flying-saucer-core/9.13.3/flying-saucer-core-9.13.3-sources.jar
@@ -12810,7 +12538,7 @@ Library.
 Applies to:
 - `org.xhtmlrenderer:flying-saucer-core:9.13.3!/META-INF/LICENSE-W3C-TEST`
 - `org.xhtmlrenderer:flying-saucer-pdf:9.13.3!/META-INF/LICENSE-W3C-TEST`
-- `reports-release-0.43.0.zap!/META-INF/LICENSE-W3C-TEST`
+- `reports-release-0.46.0.zap!/META-INF/LICENSE-W3C-TEST`
 
 Sources:
 - https://repo.maven.apache.org/maven2/org/xhtmlrenderer/flying-saucer-core/9.13.3/flying-saucer-core-9.13.3-sources.jar
@@ -12853,7 +12581,7 @@ Last revised $Id$
 
 Applies to:
 - `org.apache.logging.log4j:log4j-slf4j2-impl:2.25.2!/META-INF/NOTICE`
-- `reports-release-0.43.0.zap!/META-INF/NOTICE`
+- `reports-release-0.46.0.zap!/META-INF/NOTICE`
 
 Sources:
 - https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-slf4j2-impl/2.25.2/log4j-slf4j2-impl-2.25.2-sources.jar
@@ -12872,7 +12600,7 @@ The Apache Software Foundation (http://www.apache.org/).
 
 Applies to:
 - `org.attoparser:attoparser:2.0.7.RELEASE!/META-INF/NOTICE.txt`
-- `reports-release-0.43.0.zap!/META-INF/NOTICE.txt`
+- `reports-release-0.46.0.zap!/META-INF/NOTICE.txt`
 
 Sources:
 - https://repo.maven.apache.org/maven2/org/attoparser/attoparser/2.0.7.RELEASE/attoparser-2.0.7.RELEASE-sources.jar
@@ -12898,7 +12626,7 @@ Copyright (c) 2012-2022, The ATTOPARSER team (https://www.attoparser.org)
 
 Applies to:
 - `com.github.librepdf:openpdf:2.0.5!/META-INF/LICENSES.md`
-- `reports-release-0.43.0.zap!/META-INF/LICENSES.md`
+- `reports-release-0.46.0.zap!/META-INF/LICENSES.md`
 
 Sources:
 - https://repo.maven.apache.org/maven2/com/github/librepdf/openpdf/2.0.5/openpdf-2.0.5-sources.jar
@@ -12936,7 +12664,10 @@ Please see https://www.apache.org/licenses/LICENSE-2.0 or the attached file
 ### Notice 46
 
 Applies to:
-- `reports-release-0.43.0.zap!/license/LICENSE.dom-documentation.txt`
+- `reports-release-0.46.0.zap!/license/LICENSE.dom-documentation.txt`
+
+Sources:
+- https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1
 
 ```text
 xml-commons/java/external/LICENSE.dom-documentation.txt $Id: LICENSE.dom-documentation.txt 226215 2005-06-03 22:49:13Z mrglavas $
@@ -13017,7 +12748,10 @@ Last revised by Reagle $Date: 2005-06-03 18:49:13 -0400 (Fri, 03 Jun 2005) $
 ### Notice 47
 
 Applies to:
-- `reports-release-0.43.0.zap!/license/LICENSE.dom-software.txt`
+- `reports-release-0.46.0.zap!/license/LICENSE.dom-software.txt`
+
+Sources:
+- https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1
 
 ```text
 xml-commons/java/external/LICENSE.dom-software.txt $Id: LICENSE.dom-software.txt 226215 2005-06-03 22:49:13Z mrglavas $
@@ -13086,7 +12820,10 @@ Last revised by Reagle $Date: 2005-06-03 18:49:13 -0400 (Fri, 03 Jun 2005) $
 ### Notice 48
 
 Applies to:
-- `reports-release-0.43.0.zap!/license/LICENSE.sac.html`
+- `reports-release-0.46.0.zap!/license/LICENSE.sac.html`
+
+Sources:
+- https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1
 
 ```text
 <?xml version="1.0" encoding="iso-8859-1"?>
@@ -13169,7 +12906,10 @@ documentation will at all times remain with copyright holders.</p>
 ### Notice 49
 
 Applies to:
-- `reports-release-0.43.0.zap!/license/NOTICE`
+- `reports-release-0.46.0.zap!/license/NOTICE`
+
+Sources:
+- https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1
 
 ```text
 =========================================================================
@@ -13193,7 +12933,10 @@ Applies to:
 ### Notice 50
 
 Applies to:
-- `reports-release-0.43.0.zap!/license/LICENSE.sax.txt`
+- `reports-release-0.46.0.zap!/license/LICENSE.sax.txt`
+
+Sources:
+- https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1
 
 ```text
 xml-commons/java/external/LICENSE.sax.txt $Id: LICENSE.sax.txt 225954 2002-01-31 23:26:48Z curcuru $
@@ -13224,7 +12967,10 @@ David Megginson, david@megginson.com
 ### Notice 51
 
 Applies to:
-- `reports-release-0.43.0.zap!/reports/risk-confidence-html/resources/normalize/LICENSE.md`
+- `reports-release-0.46.0.zap!/reports/risk-confidence-html/resources/normalize/LICENSE.md`
+
+Sources:
+- https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1
 
 ```text
 # The MIT License (MIT)
@@ -13253,16 +12999,13 @@ SOFTWARE.
 ### Notice 52
 
 Applies to:
-- `net.bytebuddy:byte-buddy:1.18.2!/META-INF/LICENSE`
-- `scripts-release-45.17.0.zap!/META-INF/LICENSE`
+- `fuzz-beta-13.17.0.zap!/LICENSE/apache-license.txt`
+- `net.bytebuddy:byte-buddy:1.18.11!/META-INF/LICENSE`
 
 Sources:
-- https://repo.maven.apache.org/maven2/net/bytebuddy/byte-buddy/1.18.2/byte-buddy-1.18.2.jar
+- https://repo.maven.apache.org/maven2/net/bytebuddy/byte-buddy/1.18.11/byte-buddy-1.18.11-sources.jar
 
 ```text
-This product bundles ASM 9.9, which is available under a "3-clause BSD"
-license. For details, see licenses/ASM. For more information visit ${asm.url}.
-
 Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/
@@ -13444,11 +13187,11 @@ Apache License
 ### Notice 53
 
 Applies to:
-- `net.bytebuddy:byte-buddy:1.18.2!/META-INF/NOTICE`
-- `scripts-release-45.17.0.zap!/META-INF/NOTICE`
+- `net.bytebuddy:byte-buddy:1.18.11!/META-INF/NOTICE`
+- `scripts-release-45.20.0.zap!/META-INF/NOTICE`
 
 Sources:
-- https://repo.maven.apache.org/maven2/net/bytebuddy/byte-buddy/1.18.2/byte-buddy-1.18.2.jar
+- https://repo.maven.apache.org/maven2/net/bytebuddy/byte-buddy/1.18.11/byte-buddy-1.18.11.jar
 
 ```text
 Copyright 2014 - Present Rafael Winterhalter
@@ -13469,12 +13212,12 @@ limitations under the License.
 ### Notice 54
 
 Applies to:
-- `com.sun.xml.messaging.saaj:saaj-impl:3.0.4!/META-INF/LICENSE.md`
-- `soap-beta-29.zap!/META-INF/LICENSE.md`
+- `com.sun.xml.messaging.saaj:saaj-impl:3.0.6!/META-INF/LICENSE.md`
+- `soap-beta-32.zap!/META-INF/LICENSE.md`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.4/saaj-impl-3.0.4-sources.jar
-- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.4/saaj-impl-3.0.4.jar
+- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.6/saaj-impl-3.0.6-sources.jar
+- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.6/saaj-impl-3.0.6.jar
 
 ```text
 [//]: # " Copyright (c) 2018, 2021 Oracle and/or its affiliates. All rights reserved. "
@@ -13520,12 +13263,12 @@ Sources:
 ### Notice 55
 
 Applies to:
-- `com.sun.xml.messaging.saaj:saaj-impl:3.0.4!/META-INF/NOTICE.md`
-- `soap-beta-29.zap!/META-INF/NOTICE.md`
+- `com.sun.xml.messaging.saaj:saaj-impl:3.0.6!/META-INF/NOTICE.md`
+- `soap-beta-32.zap!/META-INF/NOTICE.md`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.4/saaj-impl-3.0.4-sources.jar
-- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.4/saaj-impl-3.0.4.jar
+- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.6/saaj-impl-3.0.6-sources.jar
+- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.6/saaj-impl-3.0.6.jar
 
 ```text
 [//]: # " Copyright (c) 2018, 2023 Oracle and/or its affiliates. All rights reserved. "
@@ -13823,7 +13566,7 @@ permitted.
 
 Applies to:
 - `commons-codec:commons-codec:1.11!/META-INF/NOTICE.txt`
-- `soap-beta-29.zap!/META-INF/NOTICE.txt`
+- `soap-beta-32.zap!/META-INF/NOTICE.txt`
 
 Sources:
 - https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.11/commons-codec-1.11-sources.jar
@@ -13853,13 +13596,13 @@ Copyright (c) 2008 Alexander Beider & Stephen P. Morse.
 
 Applies to:
 - `com.fasterxml.jackson.core:jackson-core:2.19.1!/com/fasterxml/jackson/core/io/schubfach/DoubleToDecimal.java (source licence header)`
-- `com.fasterxml.jackson.core:jackson-core:2.20.1!/com/fasterxml/jackson/core/io/schubfach/DoubleToDecimal.java (source licence header)`
-- `org.mozilla:rhino:1.8.1!/org/mozilla/javascript/dtoa/MathUtils.java (source licence header)`
+- `com.fasterxml.jackson.core:jackson-core:2.22.2!/com/fasterxml/jackson/core/io/schubfach/DoubleToDecimal.java (source licence header)`
+- `org.mozilla:rhino:1.9.1!/org/mozilla/javascript/dtoa/MathUtils.java (source licence header)`
 
 Sources:
 - https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.19.1/jackson-core-2.19.1-sources.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.20.1/jackson-core-2.20.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.8.1/rhino-1.8.1-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.22.2/jackson-core-2.22.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.9.1/rhino-1.9.1-sources.jar
 
 ```text
 /*
@@ -13888,11 +13631,11 @@ Sources:
 ### Notice 58
 
 Applies to:
-- `com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.20.1!/META-INF/LICENSE`
+- `com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.22.2!/META-INF/LICENSE`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/dataformat/jackson-dataformat-yaml/2.20.1/jackson-dataformat-yaml-2.20.1-sources.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/dataformat/jackson-dataformat-yaml/2.20.1/jackson-dataformat-yaml-2.20.1.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/dataformat/jackson-dataformat-yaml/2.22.2/jackson-dataformat-yaml-2.22.2-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/dataformat/jackson-dataformat-yaml/2.22.2/jackson-dataformat-yaml-2.22.2.jar
 
 ```text
 This copy of Jackson JSON processor YAML module is licensed under the
@@ -13908,11 +13651,11 @@ http://www.apache.org/licenses/LICENSE-2.0
 ### Notice 59
 
 Applies to:
-- `com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.20.1!/META-INF/LICENSE`
+- `com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.22.2!/META-INF/LICENSE`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/datatype/jackson-datatype-jdk8/2.20.1/jackson-datatype-jdk8-2.20.1-sources.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/datatype/jackson-datatype-jdk8/2.20.1/jackson-datatype-jdk8-2.20.1.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/datatype/jackson-datatype-jdk8/2.22.2/jackson-datatype-jdk8-2.22.2-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/datatype/jackson-datatype-jdk8/2.22.2/jackson-datatype-jdk8-2.22.2.jar
 
 ```text
 This copy of Jackson JSON processor Java 8 datatype module is licensed under the
@@ -13928,14 +13671,14 @@ http://www.apache.org/licenses/LICENSE-2.0
 ### Notice 60
 
 Applies to:
-- `com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.20.1!/META-INF/NOTICE`
-- `com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.20.1!/META-INF/NOTICE`
+- `com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.22.2!/META-INF/NOTICE`
+- `com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.22.2!/META-INF/NOTICE`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/datatype/jackson-datatype-jdk8/2.20.1/jackson-datatype-jdk8-2.20.1-sources.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/datatype/jackson-datatype-jdk8/2.20.1/jackson-datatype-jdk8-2.20.1.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/datatype/jackson-datatype-jsr310/2.20.1/jackson-datatype-jsr310-2.20.1-sources.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/datatype/jackson-datatype-jsr310/2.20.1/jackson-datatype-jsr310-2.20.1.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/datatype/jackson-datatype-jdk8/2.22.2/jackson-datatype-jdk8-2.22.2-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/datatype/jackson-datatype-jdk8/2.22.2/jackson-datatype-jdk8-2.22.2.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/datatype/jackson-datatype-jsr310/2.22.2/jackson-datatype-jsr310-2.22.2-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/datatype/jackson-datatype-jsr310/2.22.2/jackson-datatype-jsr310-2.22.2.jar
 
 ```text
 # Jackson JSON processor
@@ -13960,11 +13703,11 @@ from the source code management (SCM) system project uses.
 ### Notice 61
 
 Applies to:
-- `com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.20.1!/META-INF/LICENSE`
+- `com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.22.2!/META-INF/LICENSE`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/datatype/jackson-datatype-jsr310/2.20.1/jackson-datatype-jsr310-2.20.1-sources.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/datatype/jackson-datatype-jsr310/2.20.1/jackson-datatype-jsr310-2.20.1.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/datatype/jackson-datatype-jsr310/2.22.2/jackson-datatype-jsr310-2.22.2-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/datatype/jackson-datatype-jsr310/2.22.2/jackson-datatype-jsr310-2.22.2.jar
 
 ```text
 This copy of Jackson JSON processor Java 8 Date/Time module is licensed under the
@@ -13980,11 +13723,11 @@ http://www.apache.org/licenses/LICENSE-2.0
 ### Notice 62
 
 Applies to:
-- `com.fasterxml.woodstox:woodstox-core:7.1.1!/META-INF/LICENSE`
+- `com.fasterxml.woodstox:woodstox-core:7.2.0!/META-INF/LICENSE`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/fasterxml/woodstox/woodstox-core/7.1.1/woodstox-core-7.1.1-sources.jar
-- https://repo.maven.apache.org/maven2/com/fasterxml/woodstox/woodstox-core/7.1.1/woodstox-core-7.1.1.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/woodstox/woodstox-core/7.2.0/woodstox-core-7.2.0-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/woodstox/woodstox-core/7.2.0/woodstox-core-7.2.0.jar
 
 ```text
 This copy of Jackson JSON processor databind module is licensed under the
@@ -14296,10 +14039,10 @@ Sources:
 ### Notice 69
 
 Applies to:
-- `com.graphql-java:graphql-java:25.0!/graphql/schema/diffing/HungarianAlgorithm.java (source licence header)`
+- `com.graphql-java:graphql-java:26.1!/graphql/schema/diffing/HungarianAlgorithm.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/graphql-java/graphql-java/25.0/graphql-java-25.0-sources.jar
+- https://repo.maven.apache.org/maven2/com/graphql-java/graphql-java/26.1/graphql-java-26.1-sources.jar
 
 ```text
 /* Copyright (c) 2012 Kevin L. Stern
@@ -15413,11 +15156,11 @@ Sources:
 ### Notice 80
 
 Applies to:
-- `com.sun.xml.messaging.saaj:saaj-impl:3.0.4!/com/sun/xml/messaging/saaj/LazyEnvelopeSource.java (source licence header)`
+- `com.sun.xml.messaging.saaj:saaj-impl:3.0.6!/com/sun/xml/messaging/saaj/LazyEnvelopeSource.java (source licence header)`
 - `org.jvnet.staxex:stax-ex:2.1.0!/org/jvnet/staxex/BinaryText.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.4/saaj-impl-3.0.4-sources.jar
+- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.6/saaj-impl-3.0.6-sources.jar
 - https://repo.maven.apache.org/maven2/org/jvnet/staxex/stax-ex/2.1.0/stax-ex-2.1.0-sources.jar
 
 ```text
@@ -15435,11 +15178,11 @@ Sources:
 ### Notice 81
 
 Applies to:
-- `com.sun.xml.messaging.saaj:saaj-impl:3.0.4!/com/sun/xml/messaging/saaj/SOAPExceptionImpl.java (source licence header)`
+- `com.sun.xml.messaging.saaj:saaj-impl:3.0.6!/com/sun/xml/messaging/saaj/SOAPExceptionImpl.java (source licence header)`
 - `org.jvnet.staxex:stax-ex:2.1.0!/org/jvnet/staxex/XMLStreamReaderEx.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.4/saaj-impl-3.0.4-sources.jar
+- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.6/saaj-impl-3.0.6-sources.jar
 - https://repo.maven.apache.org/maven2/org/jvnet/staxex/stax-ex/2.1.0/stax-ex-2.1.0-sources.jar
 
 ```text
@@ -15457,14 +15200,14 @@ Sources:
 ### Notice 82
 
 Applies to:
-- `com.sun.xml.messaging.saaj:saaj-impl:3.0.4!/com/sun/xml/messaging/saaj/client/p2p/HttpSOAPConnection.java (source licence header)`
-- `jakarta.activation:jakarta.activation-api:2.1.3!/jakarta/activation/MimeTypeEntry.java (source licence header)`
-- `org.eclipse.angus:angus-activation:2.0.2!/org/eclipse/angus/activation/LogSupport.java (source licence header)`
+- `com.sun.xml.messaging.saaj:saaj-impl:3.0.6!/com/sun/xml/messaging/saaj/client/p2p/HttpSOAPConnection.java (source licence header)`
+- `jakarta.activation:jakarta.activation-api:2.1.4!/jakarta/activation/MimeTypeEntry.java (source licence header)`
+- `org.eclipse.angus:angus-activation:2.0.3!/org/eclipse/angus/activation/LogSupport.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.4/saaj-impl-3.0.4-sources.jar
-- https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/2.1.3/jakarta.activation-api-2.1.3-sources.jar
-- https://repo.maven.apache.org/maven2/org/eclipse/angus/angus-activation/2.0.2/angus-activation-2.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.6/saaj-impl-3.0.6-sources.jar
+- https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/2.1.4/jakarta.activation-api-2.1.4-sources.jar
+- https://repo.maven.apache.org/maven2/org/eclipse/angus/angus-activation/2.0.3/angus-activation-2.0.3-sources.jar
 
 ```text
 /*
@@ -15481,13 +15224,13 @@ Sources:
 ### Notice 83
 
 Applies to:
-- `com.sun.xml.messaging.saaj:saaj-impl:3.0.4!/com/sun/xml/messaging/saaj/client/p2p/HttpSOAPConnectionFactory.java (source licence header)`
-- `jakarta.activation:jakarta.activation-api:2.1.3!/jakarta/activation/ActivationDataFlavor.java (source licence header)`
+- `com.sun.xml.messaging.saaj:saaj-impl:3.0.6!/com/sun/xml/messaging/saaj/client/p2p/HttpSOAPConnectionFactory.java (source licence header)`
+- `jakarta.activation:jakarta.activation-api:2.1.4!/jakarta/activation/ActivationDataFlavor.java (source licence header)`
 - `org.jvnet.staxex:stax-ex:2.1.0!/org/jvnet/staxex/Base64Data.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.4/saaj-impl-3.0.4-sources.jar
-- https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/2.1.3/jakarta.activation-api-2.1.3-sources.jar
+- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.6/saaj-impl-3.0.6-sources.jar
+- https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/2.1.4/jakarta.activation-api-2.1.4-sources.jar
 - https://repo.maven.apache.org/maven2/org/jvnet/staxex/stax-ex/2.1.0/stax-ex-2.1.0-sources.jar
 
 ```text
@@ -15505,10 +15248,10 @@ Sources:
 ### Notice 84
 
 Applies to:
-- `com.sun.xml.messaging.saaj:saaj-impl:3.0.4!/com/sun/xml/messaging/saaj/soap/ContextClassloaderLocal.java (source licence header)`
+- `com.sun.xml.messaging.saaj:saaj-impl:3.0.6!/com/sun/xml/messaging/saaj/soap/ContextClassloaderLocal.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.4/saaj-impl-3.0.4-sources.jar
+- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.6/saaj-impl-3.0.6-sources.jar
 
 ```text
 /*
@@ -15525,12 +15268,12 @@ Sources:
 ### Notice 85
 
 Applies to:
-- `com.sun.xml.messaging.saaj:saaj-impl:3.0.4!/com/sun/xml/messaging/saaj/soap/SOAPDocumentFragment.java (source licence header)`
+- `com.sun.xml.messaging.saaj:saaj-impl:3.0.6!/com/sun/xml/messaging/saaj/soap/SOAPDocumentFragment.java (source licence header)`
 - `jakarta.xml.soap:jakarta.xml.soap-api:3.0.2!/module-info.java (source licence header)`
 - `org.jvnet.staxex:stax-ex:2.1.0!/module-info.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.4/saaj-impl-3.0.4-sources.jar
+- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.6/saaj-impl-3.0.6-sources.jar
 - https://repo.maven.apache.org/maven2/jakarta/xml/soap/jakarta.xml.soap-api/3.0.2/jakarta.xml.soap-api-3.0.2-sources.jar
 - https://repo.maven.apache.org/maven2/org/jvnet/staxex/stax-ex/2.1.0/stax-ex-2.1.0-sources.jar
 
@@ -15549,10 +15292,10 @@ Sources:
 ### Notice 86
 
 Applies to:
-- `com.sun.xml.messaging.saaj:saaj-impl:3.0.4!/com/sun/xml/messaging/saaj/soap/StaxBridge.java (source licence header)`
+- `com.sun.xml.messaging.saaj:saaj-impl:3.0.6!/com/sun/xml/messaging/saaj/soap/StaxBridge.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.4/saaj-impl-3.0.4-sources.jar
+- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.6/saaj-impl-3.0.6-sources.jar
 
 ```text
 /*
@@ -15569,10 +15312,10 @@ Sources:
 ### Notice 87
 
 Applies to:
-- `com.sun.xml.messaging.saaj:saaj-impl:3.0.4!/com/sun/xml/messaging/saaj/soap/impl/AttrImpl.java (source licence header)`
+- `com.sun.xml.messaging.saaj:saaj-impl:3.0.6!/com/sun/xml/messaging/saaj/soap/impl/AttrImpl.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.4/saaj-impl-3.0.4-sources.jar
+- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.6/saaj-impl-3.0.6-sources.jar
 
 ```text
 /*
@@ -15589,10 +15332,10 @@ Sources:
 ### Notice 88
 
 Applies to:
-- `com.sun.xml.messaging.saaj:saaj-impl:3.0.4!/com/sun/xml/messaging/saaj/soap/impl/NodeListImpl.java (source licence header)`
+- `com.sun.xml.messaging.saaj:saaj-impl:3.0.6!/com/sun/xml/messaging/saaj/soap/impl/NodeListImpl.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.4/saaj-impl-3.0.4-sources.jar
+- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.6/saaj-impl-3.0.6-sources.jar
 
 ```text
 /*
@@ -15609,11 +15352,11 @@ Sources:
 ### Notice 89
 
 Applies to:
-- `com.sun.xml.messaging.saaj:saaj-impl:3.0.4!/com/sun/xml/messaging/saaj/util/SAAJUtil.java (source licence header)`
+- `com.sun.xml.messaging.saaj:saaj-impl:3.0.6!/com/sun/xml/messaging/saaj/util/SAAJUtil.java (source licence header)`
 - `org.jvnet.staxex:stax-ex:2.1.0!/org/jvnet/staxex/Base64EncoderStream.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.4/saaj-impl-3.0.4-sources.jar
+- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.6/saaj-impl-3.0.6-sources.jar
 - https://repo.maven.apache.org/maven2/org/jvnet/staxex/stax-ex/2.1.0/stax-ex-2.1.0-sources.jar
 
 ```text
@@ -15631,12 +15374,10 @@ Sources:
 ### Notice 90
 
 Applies to:
-- `com.sun.xml.messaging.saaj:saaj-impl:3.0.4!/com/sun/xml/messaging/saaj/util/transform/EfficientStreamingTransformer.java (source licence header)`
-- `jakarta.activation:jakarta.activation-api:2.1.3!/jakarta/activation/MailcapCommandMap.java (source licence header)`
+- `com.sun.xml.messaging.saaj:saaj-impl:3.0.6!/com/sun/xml/messaging/saaj/util/transform/EfficientStreamingTransformer.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.4/saaj-impl-3.0.4-sources.jar
-- https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/2.1.3/jakarta.activation-api-2.1.3-sources.jar
+- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.6/saaj-impl-3.0.6-sources.jar
 
 ```text
 /*
@@ -15653,10 +15394,10 @@ Sources:
 ### Notice 91
 
 Applies to:
-- `com.sun.xml.messaging.saaj:saaj-impl:3.0.4!/module-info.java (source licence header)`
+- `com.sun.xml.messaging.saaj:saaj-impl:3.0.6!/module-info.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.4/saaj-impl-3.0.4-sources.jar
+- https://repo.maven.apache.org/maven2/com/sun/xml/messaging/saaj/saaj-impl/3.0.6/saaj-impl-3.0.6-sources.jar
 
 ```text
 /*
@@ -15707,18 +15448,15 @@ The Apache Software Foundation (https://www.apache.org/).
 ### Notice 94
 
 Applies to:
-- `commons-io:commons-io:2.20.0!/META-INF/NOTICE.txt`
-- `commons-io:commons-io:2.21.0!/META-INF/NOTICE.txt`
+- `commons-io:commons-io:2.22.0!/META-INF/NOTICE.txt`
 
 Sources:
-- https://repo.maven.apache.org/maven2/commons-io/commons-io/2.20.0/commons-io-2.20.0-sources.jar
-- https://repo.maven.apache.org/maven2/commons-io/commons-io/2.20.0/commons-io-2.20.0.jar
-- https://repo.maven.apache.org/maven2/commons-io/commons-io/2.21.0/commons-io-2.21.0-sources.jar
-- https://repo.maven.apache.org/maven2/commons-io/commons-io/2.21.0/commons-io-2.21.0.jar
+- https://repo.maven.apache.org/maven2/commons-io/commons-io/2.22.0/commons-io-2.22.0-sources.jar
+- https://repo.maven.apache.org/maven2/commons-io/commons-io/2.22.0/commons-io-2.22.0.jar
 
 ```text
 Apache Commons IO
-Copyright 2002-2025 The Apache Software Foundation
+Copyright 2002-2026 The Apache Software Foundation
 
 This product includes software developed at
 The Apache Software Foundation (https://www.apache.org/).
@@ -15794,10 +15532,10 @@ Sources:
 ### Notice 98
 
 Applies to:
-- `io.swagger.core.v3:swagger-annotations:2.2.37!/META-INF/NOTICE`
+- `io.swagger.core.v3:swagger-annotations:2.2.52!/META-INF/NOTICE`
 
 Sources:
-- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-annotations/2.2.37/swagger-annotations-2.2.37.jar
+- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-annotations/2.2.52/swagger-annotations-2.2.52.jar
 
 ```text
 Swagger Core - swagger-annotations
@@ -15809,29 +15547,10 @@ Copy of the Apache 2.0 license can be found in `LICENSE` file.
 ### Notice 99
 
 Applies to:
-- `io.swagger.core.v3:swagger-annotations:2.2.37!/META-INF/NOTICE`
-- `io.swagger.core.v3:swagger-core:2.2.37!/META-INF/NOTICE`
-- `io.swagger.core.v3:swagger-models:2.2.37!/META-INF/NOTICE`
+- `io.swagger.core.v3:swagger-models:2.2.52!/META-INF/NOTICE`
 
 Sources:
-- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-annotations/2.2.37/swagger-annotations-2.2.37-sources.jar
-- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-core/2.2.37/swagger-core-2.2.37-sources.jar
-- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-models/2.2.37/swagger-models-2.2.37-sources.jar
-
-```text
-Swagger Core - ${pom.name}
-Copyright (c) 2015. SmartBear Software Inc.
-Swagger Core - ${pom.name}  is licensed under Apache 2.0 license.
-Copy of the Apache 2.0 license can be found in `LICENSE` file.
-```
-
-### Notice 100
-
-Applies to:
-- `io.swagger.core.v3:swagger-models:2.2.37!/META-INF/NOTICE`
-
-Sources:
-- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-models/2.2.37/swagger-models-2.2.37.jar
+- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-models/2.2.52/swagger-models-2.2.52.jar
 
 ```text
 Swagger Core - swagger-models
@@ -15889,16 +15608,16 @@ JUnit (4.12)
 
 Applies to:
 - `jakarta.activation:jakarta.activation-api:1.2.2!/META-INF/LICENSE.md`
-- `jakarta.activation:jakarta.activation-api:2.1.3!/META-INF/LICENSE.md`
-- `org.eclipse.angus:angus-activation:2.0.2!/META-INF/LICENSE.md`
+- `jakarta.activation:jakarta.activation-api:2.1.4!/META-INF/LICENSE.md`
+- `org.eclipse.angus:angus-activation:2.0.3!/META-INF/LICENSE.md`
 
 Sources:
 - https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/1.2.2/jakarta.activation-api-1.2.2-sources.jar
 - https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/1.2.2/jakarta.activation-api-1.2.2.jar
-- https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/2.1.3/jakarta.activation-api-2.1.3-sources.jar
-- https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/2.1.3/jakarta.activation-api-2.1.3.jar
-- https://repo.maven.apache.org/maven2/org/eclipse/angus/angus-activation/2.0.2/angus-activation-2.0.2-sources.jar
-- https://repo.maven.apache.org/maven2/org/eclipse/angus/angus-activation/2.0.2/angus-activation-2.0.2.jar
+- https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/2.1.4/jakarta.activation-api-2.1.4-sources.jar
+- https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/2.1.4/jakarta.activation-api-2.1.4.jar
+- https://repo.maven.apache.org/maven2/org/eclipse/angus/angus-activation/2.0.3/angus-activation-2.0.3-sources.jar
+- https://repo.maven.apache.org/maven2/org/eclipse/angus/angus-activation/2.0.3/angus-activation-2.0.3.jar
 
 ```text
 Copyright (c) 2018 Oracle and/or its affiliates. All rights reserved.
@@ -15976,11 +15695,11 @@ Sources:
 ### Notice 105
 
 Applies to:
-- `jakarta.activation:jakarta.activation-api:2.1.3!/META-INF/NOTICE.md`
+- `jakarta.activation:jakarta.activation-api:2.1.4!/META-INF/NOTICE.md`
 
 Sources:
-- https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/2.1.3/jakarta.activation-api-2.1.3-sources.jar
-- https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/2.1.3/jakarta.activation-api-2.1.3.jar
+- https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/2.1.4/jakarta.activation-api-2.1.4-sources.jar
+- https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/2.1.4/jakarta.activation-api-2.1.4.jar
 
 ```text
 # Notices for Jakarta Activation
@@ -16079,10 +15798,10 @@ permitted.
 ### Notice 106
 
 Applies to:
-- `jakarta.activation:jakarta.activation-api:2.1.3!/jakarta/activation/FactoryFinder.java (source licence header)`
+- `jakarta.activation:jakarta.activation-api:2.1.4!/jakarta/activation/FactoryFinder.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/2.1.3/jakarta.activation-api-2.1.3-sources.jar
+- https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/2.1.4/jakarta.activation-api-2.1.4-sources.jar
 
 ```text
 /*
@@ -16099,10 +15818,10 @@ Sources:
 ### Notice 107
 
 Applies to:
-- `jakarta.activation:jakarta.activation-api:2.1.3!/jakarta/activation/LogSupport.java (source licence header)`
+- `jakarta.activation:jakarta.activation-api:2.1.4!/jakarta/activation/LogSupport.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/2.1.3/jakarta.activation-api-2.1.3-sources.jar
+- https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/2.1.4/jakarta.activation-api-2.1.4-sources.jar
 
 ```text
 /*
@@ -16553,217 +16272,6 @@ This product includes software developed by
 Joda.org (https://www.joda.org/).
 ```
 
-### Notice 128
-
-Applies to:
-- `net.bytebuddy:byte-buddy:1.18.2!/META-INF/NOTICE`
-
-Sources:
-- https://repo.maven.apache.org/maven2/net/bytebuddy/byte-buddy/1.18.2/byte-buddy-1.18.2-sources.jar
-
-```text
-Copyright ${project.inceptionYear} - Present ${copyright.holder}
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-```
-
-### Notice 129
-
-Applies to:
-- `net.bytebuddy:byte-buddy:1.18.2!/META-INF/LICENSE`
-
-Sources:
-- https://repo.maven.apache.org/maven2/net/bytebuddy/byte-buddy/1.18.2/byte-buddy-1.18.2-sources.jar
-
-```text
-Apache License
-                           Version 2.0, January 2004
-                        http://www.apache.org/licenses/
-
-   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
-
-   1. Definitions.
-
-      "License" shall mean the terms and conditions for use, reproduction,
-      and distribution as defined by Sections 1 through 9 of this document.
-
-      "Licensor" shall mean the copyright owner or entity authorized by
-      the copyright owner that is granting the License.
-
-      "Legal Entity" shall mean the union of the acting entity and all
-      other entities that control, are controlled by, or are under common
-      control with that entity. For the purposes of this definition,
-      "control" means (i) the power, direct or indirect, to cause the
-      direction or management of such entity, whether by contract or
-      otherwise, or (ii) ownership of fifty percent (50%) or more of the
-      outstanding shares, or (iii) beneficial ownership of such entity.
-
-      "You" (or "Your") shall mean an individual or Legal Entity
-      exercising permissions granted by this License.
-
-      "Source" form shall mean the preferred form for making modifications,
-      including but not limited to software source code, documentation
-      source, and configuration files.
-
-      "Object" form shall mean any form resulting from mechanical
-      transformation or translation of a Source form, including but
-      not limited to compiled object code, generated documentation,
-      and conversions to other media types.
-
-      "Work" shall mean the work of authorship, whether in Source or
-      Object form, made available under the License, as indicated by a
-      copyright notice that is included in or attached to the work
-      (an example is provided in the Appendix below).
-
-      "Derivative Works" shall mean any work, whether in Source or Object
-      form, that is based on (or derived from) the Work and for which the
-      editorial revisions, annotations, elaborations, or other modifications
-      represent, as a whole, an original work of authorship. For the purposes
-      of this License, Derivative Works shall not include works that remain
-      separable from, or merely link (or bind by name) to the interfaces of,
-      the Work and Derivative Works thereof.
-
-      "Contribution" shall mean any work of authorship, including
-      the original version of the Work and any modifications or additions
-      to that Work or Derivative Works thereof, that is intentionally
-      submitted to Licensor for inclusion in the Work by the copyright owner
-      or by an individual or Legal Entity authorized to submit on behalf of
-      the copyright owner. For the purposes of this definition, "submitted"
-      means any form of electronic, verbal, or written communication sent
-      to the Licensor or its representatives, including but not limited to
-      communication on electronic mailing lists, source code control systems,
-      and issue tracking systems that are managed by, or on behalf of, the
-      Licensor for the purpose of discussing and improving the Work, but
-      excluding communication that is conspicuously marked or otherwise
-      designated in writing by the copyright owner as "Not a Contribution."
-
-      "Contributor" shall mean Licensor and any individual or Legal Entity
-      on behalf of whom a Contribution has been received by Licensor and
-      subsequently incorporated within the Work.
-
-   2. Grant of Copyright License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      copyright license to reproduce, prepare Derivative Works of,
-      publicly display, publicly perform, sublicense, and distribute the
-      Work and such Derivative Works in Source or Object form.
-
-   3. Grant of Patent License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      (except as stated in this section) patent license to make, have made,
-      use, offer to sell, sell, import, and otherwise transfer the Work,
-      where such license applies only to those patent claims licensable
-      by such Contributor that are necessarily infringed by their
-      Contribution(s) alone or by combination of their Contribution(s)
-      with the Work to which such Contribution(s) was submitted. If You
-      institute patent litigation against any entity (including a
-      cross-claim or counterclaim in a lawsuit) alleging that the Work
-      or a Contribution incorporated within the Work constitutes direct
-      or contributory patent infringement, then any patent licenses
-      granted to You under this License for that Work shall terminate
-      as of the date such litigation is filed.
-
-   4. Redistribution. You may reproduce and distribute copies of the
-      Work or Derivative Works thereof in any medium, with or without
-      modifications, and in Source or Object form, provided that You
-      meet the following conditions:
-
-      (a) You must give any other recipients of the Work or
-          Derivative Works a copy of this License; and
-
-      (b) You must cause any modified files to carry prominent notices
-          stating that You changed the files; and
-
-      (c) You must retain, in the Source form of any Derivative Works
-          that You distribute, all copyright, patent, trademark, and
-          attribution notices from the Source form of the Work,
-          excluding those notices that do not pertain to any part of
-          the Derivative Works; and
-
-      (d) If the Work includes a "NOTICE" text file as part of its
-          distribution, then any Derivative Works that You distribute must
-          include a readable copy of the attribution notices contained
-          within such NOTICE file, excluding those notices that do not
-          pertain to any part of the Derivative Works, in at least one
-          of the following places: within a NOTICE text file distributed
-          as part of the Derivative Works; within the Source form or
-          documentation, if provided along with the Derivative Works; or,
-          within a display generated by the Derivative Works, if and
-          wherever such third-party notices normally appear. The contents
-          of the NOTICE file are for informational purposes only and
-          do not modify the License. You may add Your own attribution
-          notices within Derivative Works that You distribute, alongside
-          or as an addendum to the NOTICE text from the Work, provided
-          that such additional attribution notices cannot be construed
-          as modifying the License.
-
-      You may add Your own copyright statement to Your modifications and
-      may provide additional or different license terms and conditions
-      for use, reproduction, or distribution of Your modifications, or
-      for any such Derivative Works as a whole, provided Your use,
-      reproduction, and distribution of the Work otherwise complies with
-      the conditions stated in this License.
-
-   5. Submission of Contributions. Unless You explicitly state otherwise,
-      any Contribution intentionally submitted for inclusion in the Work
-      by You to the Licensor shall be under the terms and conditions of
-      this License, without any additional terms or conditions.
-      Notwithstanding the above, nothing herein shall supersede or modify
-      the terms of any separate license agreement you may have executed
-      with Licensor regarding such Contributions.
-
-   6. Trademarks. This License does not grant permission to use the trade
-      names, trademarks, service marks, or product names of the Licensor,
-      except as required for reasonable and customary use in describing the
-      origin of the Work and reproducing the content of the NOTICE file.
-
-   7. Disclaimer of Warranty. Unless required by applicable law or
-      agreed to in writing, Licensor provides the Work (and each
-      Contributor provides its Contributions) on an "AS IS" BASIS,
-      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-      implied, including, without limitation, any warranties or conditions
-      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-      PARTICULAR PURPOSE. You are solely responsible for determining the
-      appropriateness of using or redistributing the Work and assume any
-      risks associated with Your exercise of permissions under this License.
-
-   8. Limitation of Liability. In no event and under no legal theory,
-      whether in tort (including negligence), contract, or otherwise,
-      unless required by applicable law (such as deliberate and grossly
-      negligent acts) or agreed to in writing, shall any Contributor be
-      liable to You for damages, including any direct, indirect, special,
-      incidental, or consequential damages of any character arising as a
-      result of this License or out of the use or inability to use the
-      Work (including but not limited to damages for loss of goodwill,
-      work stoppage, computer failure or malfunction, or any and all
-      other commercial damages or losses), even if such Contributor
-      has been advised of the possibility of such damages.
-
-   9. Accepting Warranty or Additional Liability. While redistributing
-      the Work or Derivative Works thereof, You may choose to offer,
-      and charge a fee for, acceptance of support, warranty, indemnity,
-      or other liability obligations and/or rights consistent with this
-      License. However, in accepting such obligations, You may act only
-      on Your own behalf and on Your sole responsibility, not on behalf
-      of any other Contributor, and only if You agree to indemnify,
-      defend, and hold each Contributor harmless for any liability
-      incurred by, or claims asserted against, such Contributor by reason
-      of your accepting any such warranty or additional liability.
-
-   END OF TERMS AND CONDITIONS
-```
-
 ### Notice 130
 
 Applies to:
@@ -17074,23 +16582,6 @@ Sources:
  OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
  WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 */
-```
-
-### Notice 136
-
-Applies to:
-- `org.apache.commons:commons-collections4:4.5.0!/META-INF/NOTICE.txt`
-
-Sources:
-- https://repo.maven.apache.org/maven2/org/apache/commons/commons-collections4/4.5.0/commons-collections4-4.5.0-sources.jar
-- https://repo.maven.apache.org/maven2/org/apache/commons/commons-collections4/4.5.0/commons-collections4-4.5.0.jar
-
-```text
-Apache Commons Collections
-Copyright 2001-2025 The Apache Software Foundation
-
-This product includes software developed at
-The Apache Software Foundation (https://www.apache.org/).
 ```
 
 ### Notice 137
@@ -17754,10 +17245,10 @@ The Apache Software Foundation (http://www.apache.org/).
 ### Notice 146
 
 Applies to:
-- `org.bouncycastle:bcprov-jdk18on:1.83!/org/bouncycastle/LICENSE.java (source licence header)`
+- `org.bouncycastle:bcprov-jdk18on:1.86!/org/bouncycastle/LICENSE.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.83/bcprov-jdk18on-1.83-sources.jar
+- https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.86/bcprov-jdk18on-1.86-sources.jar
 
 ```text
 /**
@@ -17820,11 +17311,11 @@ THE SOFTWARE.
 ### Notice 148
 
 Applies to:
-- `org.codehaus.woodstox:stax2-api:4.2.2!/META-INF/LICENSE`
+- `org.codehaus.woodstox:stax2-api:4.3.0!/META-INF/LICENSE`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/codehaus/woodstox/stax2-api/4.2.2/stax2-api-4.2.2-sources.jar
-- https://repo.maven.apache.org/maven2/org/codehaus/woodstox/stax2-api/4.2.2/stax2-api-4.2.2.jar
+- https://repo.maven.apache.org/maven2/org/codehaus/woodstox/stax2-api/4.3.0/stax2-api-4.3.0-sources.jar
+- https://repo.maven.apache.org/maven2/org/codehaus/woodstox/stax2-api/4.3.0/stax2-api-4.3.0.jar
 
 ```text
 This copy of Stax2 API is licensed under the
@@ -17845,11 +17336,11 @@ with details of:
 ### Notice 149
 
 Applies to:
-- `org.eclipse.angus:angus-activation:2.0.2!/META-INF/NOTICE.md`
+- `org.eclipse.angus:angus-activation:2.0.3!/META-INF/NOTICE.md`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/eclipse/angus/angus-activation/2.0.2/angus-activation-2.0.2-sources.jar
-- https://repo.maven.apache.org/maven2/org/eclipse/angus/angus-activation/2.0.2/angus-activation-2.0.2.jar
+- https://repo.maven.apache.org/maven2/org/eclipse/angus/angus-activation/2.0.3/angus-activation-2.0.3-sources.jar
+- https://repo.maven.apache.org/maven2/org/eclipse/angus/angus-activation/2.0.3/angus-activation-2.0.3.jar
 
 ```text
 # Notices for Eclipse Angus
@@ -17902,10 +17393,10 @@ permitted.
 ### Notice 150
 
 Applies to:
-- `org.eclipse.angus:angus-activation:2.0.2!/module-info.java (source licence header)`
+- `org.eclipse.angus:angus-activation:2.0.3!/module-info.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/eclipse/angus/angus-activation/2.0.2/angus-activation-2.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/eclipse/angus/angus-activation/2.0.3/angus-activation-2.0.3-sources.jar
 
 ```text
 /*
@@ -17922,14 +17413,14 @@ Sources:
 ### Notice 151
 
 Applies to:
-- `org.eclipse.angus:angus-activation:2.0.2!/org/eclipse/angus/activation/nativeimage/AngusActivationFeature.java (source licence header)`
+- `org.eclipse.angus:angus-activation:2.0.3!/org/eclipse/angus/activation/nativeimage/AngusActivationFeature.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/eclipse/angus/angus-activation/2.0.2/angus-activation-2.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/eclipse/angus/angus-activation/2.0.3/angus-activation-2.0.3-sources.jar
 
 ```text
 /*
- * Copyright (c) 2022, 2023 Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2022, 2025 Oracle and/or its affiliates. All rights reserved.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Distribution License v. 1.0, which is available at
@@ -18086,12 +17577,12 @@ Sources:
 ### Notice 159
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/AbstractParser.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/com/oracle/svm/core/annotate/RecomputeFieldValue.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/AbstractParser.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/com/oracle/svm/core/annotate/RecomputeFieldValue.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
 
 ```text
 /*
@@ -18139,14 +17630,14 @@ Sources:
 ### Notice 160
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/CoverExpressionError.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/tregex/parser/RegexParser.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/profiles/AbstractInlinedValueProfile.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/CoverExpressionError.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/tregex/parser/RegexParser.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/profiles/AbstractInlinedValueProfile.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -18194,12 +17685,12 @@ Sources:
 ### Notice 161
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ECMAErrors.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/com/oracle/svm/core/annotate/Alias.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ECMAErrors.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/com/oracle/svm/core/annotate/Alias.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
 
 ```text
 /*
@@ -18247,18 +17738,18 @@ Sources:
 ### Notice 162
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/IdentUtils.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/tregex/nfa/PureNFA.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/package-info.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/ContextLocal.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/OptimizedRuntimeSupport.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/IdentUtils.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/tregex/nfa/PureNFA.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/package-info.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/ContextLocal.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/OptimizedRuntimeSupport.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -18306,10 +17797,10 @@ Sources:
 ### Notice 163
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/JSErrorType.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/JSErrorType.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
 
 ```text
 /*
@@ -18357,10 +17848,10 @@ Sources:
 ### Notice 164
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/JSType.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/JSType.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
 
 ```text
 /*
@@ -18408,10 +17899,10 @@ Sources:
 ### Notice 165
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/Parser.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/Parser.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
 
 ```text
 /*
@@ -18459,14 +17950,14 @@ Sources:
 ### Notice 166
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ParserContext.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/c/constant/CEnum.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/TruffleLanguage.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ParserContext.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/c/constant/CEnum.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/TruffleLanguage.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -18514,14 +18005,14 @@ Sources:
 ### Notice 167
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ParserContextBaseNode.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/c/struct/RawStructure.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/impl/DefaultLoopNode.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ParserContextBaseNode.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/c/struct/RawStructure.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/impl/DefaultLoopNode.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -18569,12 +18060,12 @@ Sources:
 ### Notice 168
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ParserContextBlockNode.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/impl/ReadOnlyArrayList.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ParserContextBlockNode.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/impl/ReadOnlyArrayList.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -18622,12 +18113,12 @@ Sources:
 ### Notice 169
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ParserContextBreakableNode.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/frame/FrameInstanceVisitor.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ParserContextBreakableNode.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/frame/FrameInstanceVisitor.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -18675,16 +18166,16 @@ Sources:
 ### Notice 170
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ParserContextClassNode.java (source licence header)`
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/polyglot/EnvironmentAccess.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/impl/clinit/ClassInitializationTracking.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/library/LibraryAccessor.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ParserContextClassNode.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/polyglot/EnvironmentAccess.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/impl/clinit/ClassInitializationTracking.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/library/LibraryAccessor.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -18732,14 +18223,14 @@ Sources:
 ### Notice 171
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ParserContextLabelNode.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/com/oracle/svm/core/annotate/AutomaticFeature.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/OptimizationFailedException.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ParserContextLabelNode.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/com/oracle/svm/core/annotate/AutomaticFeature.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/OptimizationFailedException.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -18787,12 +18278,12 @@ Sources:
 ### Notice 172
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ParserContextModuleNode.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/dsl/Cached.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ParserContextModuleNode.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/dsl/Cached.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -18840,10 +18331,10 @@ Sources:
 ### Notice 173
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ParserContextScopableNode.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ParserContextScopableNode.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
 
 ```text
 /*
@@ -18891,10 +18382,10 @@ Sources:
 ### Notice 174
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ParserException.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ParserException.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
 
 ```text
 /*
@@ -18942,16 +18433,16 @@ Sources:
 ### Notice 175
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ParserStrings.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/tregex/parser/RegexASTPostProcessor.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/hosted/RuntimeProxyCreation.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/META-INF/versions/21/com/oracle/truffle/api/impl/JDKAccessor.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ParserStrings.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/tregex/parser/RegexASTPostProcessor.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/hosted/RuntimeProxyCreation.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/META-INF/versions/21/com/oracle/truffle/api/impl/JDKAccessor.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -18999,10 +18490,10 @@ Sources:
 ### Notice 176
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/RecompilableScriptFunctionData.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/RecompilableScriptFunctionData.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
 
 ```text
 /*
@@ -19050,14 +18541,14 @@ Sources:
 ### Notice 177
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/StringPool.java (source licence header)`
-- `org.graalvm.sdk:collections:25.0.1!/org/graalvm/collections/LockFreePool.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/TruffleOptionDescriptors.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/StringPool.java (source licence header)`
+- `org.graalvm.sdk:collections:25.0.2!/org/graalvm/collections/LockFreePool.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/TruffleOptionDescriptors.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.1/collections-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.2/collections-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -19105,12 +18596,12 @@ Sources:
 ### Notice 178
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/package-info.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/TruffleRuntimeAccess.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/package-info.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/TruffleRuntimeAccess.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -19158,18 +18649,18 @@ Sources:
 ### Notice 179
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ir/ClassElement.java (source licence header)`
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/polyglot/io/IOAccess.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/hosted/RuntimeSystemProperties.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/profiles/InlinedLoopConditionProfile.java (source licence header)`
-- `org.graalvm.truffle:truffle-compiler:25.0.1!/com/oracle/truffle/compiler/TruffleCompilerAssumptionDependency.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ir/ClassElement.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/polyglot/io/IOAccess.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/hosted/RuntimeSystemProperties.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/profiles/InlinedLoopConditionProfile.java (source licence header)`
+- `org.graalvm.truffle:truffle-compiler:25.0.2!/com/oracle/truffle/compiler/TruffleCompilerAssumptionDependency.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-compiler/25.0.1/truffle-compiler-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-compiler/25.0.2/truffle-compiler-25.0.2-sources.jar
 
 ```text
 /*
@@ -19217,12 +18708,12 @@ Sources:
 ### Notice 180
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ir/ClassNode.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/BaseOSRRootNode.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ir/ClassNode.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/BaseOSRRootNode.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -19270,12 +18761,12 @@ Sources:
 ### Notice 181
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ir/ExpressionList.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/dsl/NeverDefault.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ir/ExpressionList.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/dsl/NeverDefault.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -19323,12 +18814,12 @@ Sources:
 ### Notice 182
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ir/ImportClauseNode.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/dsl/Introspectable.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ir/ImportClauseNode.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/dsl/Introspectable.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -19376,14 +18867,14 @@ Sources:
 ### Notice 183
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ir/ImportSpecifierNode.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/UnmanagedMemory.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/impl/ReadOnlyFrame.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ir/ImportSpecifierNode.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/UnmanagedMemory.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/impl/ReadOnlyFrame.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -19431,14 +18922,14 @@ Sources:
 ### Notice 184
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ir/NamedImportsNode.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/com/oracle/svm/core/annotate/AnnotateOriginal.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/interop/InteropException.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ir/NamedImportsNode.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/com/oracle/svm/core/annotate/AnnotateOriginal.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/interop/InteropException.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -19486,14 +18977,14 @@ Sources:
 ### Notice 185
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ir/OptionalExpression.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/charset/Range.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/instrumentation/SourceInstrumentationHandler.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ir/OptionalExpression.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/charset/Range.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/instrumentation/SourceInstrumentationHandler.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -19541,14 +19032,14 @@ Sources:
 ### Notice 186
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ir/Scope.java (source licence header)`
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/home/package-info.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/io/TruffleProcessBuilder.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ir/Scope.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/home/package-info.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/io/TruffleProcessBuilder.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -19596,16 +19087,16 @@ Sources:
 ### Notice 187
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/js/parser/ir/TemplateLiteralNode.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/tregex/string/StringASCII.java (source licence header)`
-- `org.graalvm.sdk:collections:25.0.1!/org/graalvm/collections/SeqLockPrefixTree.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/strings/InternalErrors.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/js/parser/ir/TemplateLiteralNode.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/tregex/string/StringASCII.java (source licence header)`
+- `org.graalvm.sdk:collections:25.0.2!/org/graalvm/collections/SeqLockPrefixTree.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/strings/InternalErrors.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.1/collections-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.2/collections-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -19653,10 +19144,10 @@ Sources:
 ### Notice 188
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/annotations/GenerateDecoder.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/annotations/GenerateDecoder.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
 
 ```text
 /*
@@ -19704,26 +19195,26 @@ Sources:
 ### Notice 189
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/codec/BinaryDecoder.java (source licence header)`
-- `org.graalvm.js:js-scriptengine:25.0.1!/com/oracle/truffle/js/scriptengine/GraalJSBindings.java (source licence header)`
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/polyglot/io/MessageTransport.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/RegexFlags.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/Isolates.java (source licence header)`
-- `org.graalvm.sdk:word:25.0.1!/org/graalvm/word/package-info.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/TruffleFile.java (source licence header)`
-- `org.graalvm.truffle:truffle-compiler:25.0.1!/com/oracle/truffle/compiler/TruffleCompilerRuntime.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/BackgroundCompileQueue.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/codec/BinaryDecoder.java (source licence header)`
+- `org.graalvm.js:js-scriptengine:25.0.2!/com/oracle/truffle/js/scriptengine/GraalJSBindings.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/polyglot/io/MessageTransport.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/RegexFlags.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/Isolates.java (source licence header)`
+- `org.graalvm.sdk:word:25.0.2!/org/graalvm/word/package-info.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/TruffleFile.java (source licence header)`
+- `org.graalvm.truffle:truffle-compiler:25.0.2!/com/oracle/truffle/compiler/TruffleCompilerRuntime.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/BackgroundCompileQueue.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-scriptengine/25.0.1/js-scriptengine-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/word/25.0.1/word-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-compiler/25.0.1/truffle-compiler-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-scriptengine/25.0.2/js-scriptengine-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/word/25.0.2/word-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-compiler/25.0.2/truffle-compiler-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -19771,22 +19262,22 @@ Sources:
 ### Notice 190
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/BigInt.java (source licence header)`
-- `org.graalvm.js:js-scriptengine:25.0.1!/com/oracle/truffle/js/scriptengine/GraalJSScriptEngine.java (source licence header)`
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/polyglot/io/ByteArraySequence.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/AbstractConstantKeysObject.java (source licence header)`
-- `org.graalvm.sdk:jniutils:25.0.1!/org/graalvm/jniutils/JNIExceptionWrapper.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/ImageInfo.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/library/GenerateLibrary.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/BigInt.java (source licence header)`
+- `org.graalvm.js:js-scriptengine:25.0.2!/com/oracle/truffle/js/scriptengine/GraalJSScriptEngine.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/polyglot/io/ByteArraySequence.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/AbstractConstantKeysObject.java (source licence header)`
+- `org.graalvm.sdk:jniutils:25.0.2!/org/graalvm/jniutils/JNIExceptionWrapper.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/ImageInfo.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/library/GenerateLibrary.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-scriptengine/25.0.1/js-scriptengine-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/jniutils/25.0.1/jniutils-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-scriptengine/25.0.2/js-scriptengine-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/jniutils/25.0.2/jniutils-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -19834,14 +19325,14 @@ Sources:
 ### Notice 191
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/JSConfig.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/charset/CharMatchers.java (source licence header)`
-- `org.graalvm.sdk:jniutils:25.0.1!/org/graalvm/jniutils/JNIExceptionWrapperEntryPoints.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/JSConfig.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/charset/CharMatchers.java (source licence header)`
+- `org.graalvm.sdk:jniutils:25.0.2!/org/graalvm/jniutils/JNIExceptionWrapperEntryPoints.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/jniutils/25.0.1/jniutils-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/jniutils/25.0.2/jniutils-25.0.2-sources.jar
 
 ```text
 /*
@@ -19889,22 +19380,22 @@ Sources:
 ### Notice 192
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/JSEngine.java (source licence header)`
-- `org.graalvm.js:js-scriptengine:25.0.1!/com/oracle/truffle/js/scriptengine/GraalJSEngineFactory.java (source licence header)`
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/home/impl/DefaultHomeFinder.java (source licence header)`
-- `org.graalvm.sdk:jniutils:25.0.1!/org/graalvm/jniutils/HSObject.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/interop/InteropLibrary.java (source licence header)`
-- `org.graalvm.truffle:truffle-compiler:25.0.1!/com/oracle/truffle/compiler/OptimizedAssumptionDependency.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/AbstractGraalTruffleRuntimeListener.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/JSEngine.java (source licence header)`
+- `org.graalvm.js:js-scriptengine:25.0.2!/com/oracle/truffle/js/scriptengine/GraalJSEngineFactory.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/home/impl/DefaultHomeFinder.java (source licence header)`
+- `org.graalvm.sdk:jniutils:25.0.2!/org/graalvm/jniutils/HSObject.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/interop/InteropLibrary.java (source licence header)`
+- `org.graalvm.truffle:truffle-compiler:25.0.2!/com/oracle/truffle/compiler/OptimizedAssumptionDependency.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/AbstractGraalTruffleRuntimeListener.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-scriptengine/25.0.1/js-scriptengine-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/jniutils/25.0.1/jniutils-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-compiler/25.0.1/truffle-compiler-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-scriptengine/25.0.2/js-scriptengine-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/jniutils/25.0.2/jniutils-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-compiler/25.0.2/truffle-compiler-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -19952,16 +19443,16 @@ Sources:
 ### Notice 193
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/JSErrorType.java (source licence header)`
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/home/HomeFinder.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/charset/CompressedCodePointSet.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/ArrayUtils.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/JSErrorType.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/home/HomeFinder.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/charset/CompressedCodePointSet.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/ArrayUtils.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -20009,16 +19500,16 @@ Sources:
 ### Notice 194
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/JSNoSuchMethodAdapter.java (source licence header)`
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/polyglot/io/MessageEndpoint.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/charset/ImmutableSortedListOfIntRanges.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/library/DynamicDispatchLibrary.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/JSNoSuchMethodAdapter.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/polyglot/io/MessageEndpoint.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/charset/ImmutableSortedListOfIntRanges.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/library/DynamicDispatchLibrary.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -20066,18 +19557,18 @@ Sources:
 ### Notice 195
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/JobCallback.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/tregex/parser/ast/ConditionalBackReferenceGroup.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/TruffleThreadBuilder.java (source licence header)`
-- `org.graalvm.truffle:truffle-compiler:25.0.1!/com/oracle/truffle/compiler/ConstantFieldInfo.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/AbstractCompilationTask.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/JobCallback.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/tregex/parser/ast/ConditionalBackReferenceGroup.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/TruffleThreadBuilder.java (source licence header)`
+- `org.graalvm.truffle:truffle-compiler:25.0.2!/com/oracle/truffle/compiler/ConstantFieldInfo.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/AbstractCompilationTask.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-compiler/25.0.1/truffle-compiler-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-compiler/25.0.2/truffle-compiler-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -20125,16 +19616,16 @@ Sources:
 ### Notice 196
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/Properties.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/hosted/RuntimeSerialization.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/ThreadLocalAction.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/BytecodeOSRRootNode.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/Properties.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/hosted/RuntimeSerialization.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/ThreadLocalAction.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/BytecodeOSRRootNode.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -20182,16 +19673,16 @@ Sources:
 ### Notice 197
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/SerializedData.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/charset/UnicodePropertyDataDiff.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/MissingJNIRegistrationError.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/object/UnorderedTrieMap.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/SerializedData.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/charset/UnicodePropertyDataDiff.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/MissingJNIRegistrationError.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/object/UnorderedTrieMap.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -20239,16 +19730,16 @@ Sources:
 ### Notice 198
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/Strings.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/flavor/js/ECMAScriptFlavor.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/strings/AbstractTruffleString.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/BytecodeOSRMetadata.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/Strings.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/flavor/js/ECMAScriptFlavor.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/strings/AbstractTruffleString.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/BytecodeOSRMetadata.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -20296,12 +19787,12 @@ Sources:
 ### Notice 199
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/array/dyn/AbstractConstantLazyArray.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/flavor/RegexFlavorProvider.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/array/dyn/AbstractConstantLazyArray.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/flavor/RegexFlavorProvider.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
 
 ```text
 /*
@@ -20349,14 +19840,14 @@ Sources:
 ### Notice 200
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/builtins/ArrayAccess.java (source licence header)`
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/polyglot/ResourceLimitEvent.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/c/struct/RawFieldAddress.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/builtins/ArrayAccess.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/polyglot/ResourceLimitEvent.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/c/struct/RawFieldAddress.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
 
 ```text
 /*
@@ -20404,16 +19895,16 @@ Sources:
 ### Notice 201
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/builtins/JSArrayBase.java (source licence header)`
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/home/Version.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/tregex/buffer/LongArrayBuffer.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/object/CoreLocation.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/builtins/JSArrayBase.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/home/Version.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/tregex/buffer/LongArrayBuffer.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/object/CoreLocation.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -20461,16 +19952,16 @@ Sources:
 ### Notice 202
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/builtins/JSArrayIterator.java (source licence header)`
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/polyglot/SandboxPolicy.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/hosted/RuntimeForeignAccess.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/bytecode/BytecodeConfigEncoder.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/builtins/JSArrayIterator.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/polyglot/SandboxPolicy.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/hosted/RuntimeForeignAccess.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/bytecode/BytecodeConfigEncoder.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -20518,16 +20009,16 @@ Sources:
 ### Notice 203
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/builtins/JSGlobalObject.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/memory/CheckedByteArraySupport.java (source licence header)`
-- `org.graalvm.truffle:truffle-compiler:25.0.1!/com/oracle/truffle/compiler/hotspot/libgraal/FromLibGraalId.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/EngineCacheSupport.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/builtins/JSGlobalObject.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/memory/CheckedByteArraySupport.java (source licence header)`
+- `org.graalvm.truffle:truffle-compiler:25.0.2!/com/oracle/truffle/compiler/hotspot/libgraal/FromLibGraalId.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/EngineCacheSupport.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-compiler/25.0.1/truffle-compiler-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-compiler/25.0.2/truffle-compiler-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -20575,18 +20066,18 @@ Sources:
 ### Notice 204
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/builtins/JSOverloadedOperatorsObject.java (source licence header)`
-- `org.graalvm.sdk:collections:25.0.1!/org/graalvm/collections/EconomicMapWrap.java (source licence header)`
-- `org.graalvm.sdk:jniutils:25.0.1!/org/graalvm/jniutils/NativeBridgeSupport.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/strings/TStringOpsNodes.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/AbstractOptimizedLoopNode.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/builtins/JSOverloadedOperatorsObject.java (source licence header)`
+- `org.graalvm.sdk:collections:25.0.2!/org/graalvm/collections/EconomicMapWrap.java (source licence header)`
+- `org.graalvm.sdk:jniutils:25.0.2!/org/graalvm/jniutils/NativeBridgeSupport.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/strings/TStringOpsNodes.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/AbstractOptimizedLoopNode.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.1/collections-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/jniutils/25.0.1/jniutils-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.2/collections-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/jniutils/25.0.2/jniutils-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -20634,14 +20125,14 @@ Sources:
 ### Notice 205
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/builtins/JSWorker.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/charset/UnicodePropertyDataVersion.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/strings/provider/JCodingsProvider.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/builtins/JSWorker.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/charset/UnicodePropertyDataVersion.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/strings/provider/JCodingsProvider.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -20689,16 +20180,16 @@ Sources:
 ### Notice 206
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/builtins/temporal/JSTemporalCalendarHolder.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/analysis/InputStringGenerator.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/MissingReflectionRegistrationError.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/polyglot/InternalResourceRoots.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/builtins/temporal/JSTemporalCalendarHolder.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/analysis/InputStringGenerator.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/MissingReflectionRegistrationError.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/polyglot/InternalResourceRoots.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -20746,18 +20237,18 @@ Sources:
 ### Notice 207
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/builtins/temporal/NormalizedDurationRecord.java (source licence header)`
-- `org.graalvm.sdk:word:25.0.1!/org/graalvm/word/Word.java (source licence header)`
-- `org.graalvm.shadowed:icu4j:25.0.1!/org/graalvm/shadowed/com/ibm/icu/ICU4JFeature.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/frame/FrameExtensions.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/hotspot/libgraal/LibGraalScopedStringSupplier.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/builtins/temporal/NormalizedDurationRecord.java (source licence header)`
+- `org.graalvm.sdk:word:25.0.2!/org/graalvm/word/Word.java (source licence header)`
+- `org.graalvm.shadowed:icu4j:25.0.2!/org/graalvm/shadowed/com/ibm/icu/ICU4JFeature.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/frame/FrameExtensions.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/hotspot/libgraal/LibGraalScopedStringSupplier.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/word/25.0.1/word-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/shadowed/icu4j/25.0.1/icu4j-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/word/25.0.2/word-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/shadowed/icu4j/25.0.2/icu4j-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -20805,14 +20296,14 @@ Sources:
 ### Notice 208
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/builtins/wasm/JSWebAssembly.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/tregex/nodes/dfa/Matchers.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/dsl/AOTSupport.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/builtins/wasm/JSWebAssembly.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/tregex/nodes/dfa/Matchers.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/dsl/AOTSupport.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -20860,14 +20351,14 @@ Sources:
 ### Notice 209
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/interop/EmptyIterator.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/tregex/string/StringBufferASCII.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/dsl/ExecuteTracingSupport.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/interop/EmptyIterator.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/tregex/string/StringBufferASCII.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/dsl/ExecuteTracingSupport.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -20915,10 +20406,10 @@ Sources:
 ### Notice 210
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/interop/InteropArray.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/interop/InteropArray.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
 
 ```text
 /*
@@ -20966,16 +20457,16 @@ Sources:
 ### Notice 211
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/interop/InteropBoundFunction.java (source licence header)`
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/home/impl/VmLocatorSymbol.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/RegexInterruptedException.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/dsl/SuppressFBWarnings.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/interop/InteropBoundFunction.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/home/impl/VmLocatorSymbol.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/RegexInterruptedException.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/dsl/SuppressFBWarnings.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -21023,14 +20514,14 @@ Sources:
 ### Notice 212
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/interop/JSMetaType.java (source licence header)`
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/polyglot/proxy/ProxyIterable.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/interop/ArrayIterator.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/interop/JSMetaType.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/polyglot/proxy/ProxyIterable.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/interop/ArrayIterator.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -21078,16 +20569,16 @@ Sources:
 ### Notice 213
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/util/LRUCache.java (source licence header)`
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/polyglot/proxy/ProxyHashMap.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/c/struct/RawPointerTo.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/impl/DefaultThreadLocalHandshake.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/util/LRUCache.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/polyglot/proxy/ProxyHashMap.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/c/struct/RawPointerTo.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/impl/DefaultThreadLocalHandshake.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -21135,18 +20626,18 @@ Sources:
 ### Notice 214
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/runtime/util/UnmodifiableArrayList.java (source licence header)`
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/polyglot/io/ByteSequence.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/tregex/buffer/AbstractArrayBuffer.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/LogHandler.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/library/CachedLibrary.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/runtime/util/UnmodifiableArrayList.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/polyglot/io/ByteSequence.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/tregex/buffer/AbstractArrayBuffer.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/LogHandler.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/library/CachedLibrary.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -21194,16 +20685,16 @@ Sources:
 ### Notice 215
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/builtins/AsyncIteratorHelperPrototypeBuiltins.java (source licence header)`
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/chardata/UnicodeCharacterAliases.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/hosted/FieldValueTransformer.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/object/UnsafeAccess.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/builtins/AsyncIteratorHelperPrototypeBuiltins.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/chardata/UnicodeCharacterAliases.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/hosted/FieldValueTransformer.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/object/UnsafeAccess.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -21251,14 +20742,14 @@ Sources:
 ### Notice 216
 
 Applies to:
-- `org.graalvm.js:js-language:25.0.1!/com/oracle/truffle/js/builtins/WeakRefPrototypeBuiltins.java (source licence header)`
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/polyglot/HostAccess.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/InlineDecision.java (source licence header)`
+- `org.graalvm.js:js-language:25.0.2!/com/oracle/truffle/js/builtins/WeakRefPrototypeBuiltins.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/polyglot/HostAccess.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/InlineDecision.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.1/js-language-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/js/js-language/25.0.2/js-language-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -21306,14 +20797,14 @@ Sources:
 ### Notice 217
 
 Applies to:
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/options/OptionCategory.java (source licence header)`
-- `org.graalvm.sdk:collections:25.0.1!/org/graalvm/collections/Equivalence.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/CurrentIsolate.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/options/OptionCategory.java (source licence header)`
+- `org.graalvm.sdk:collections:25.0.2!/org/graalvm/collections/Equivalence.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/CurrentIsolate.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.1/collections-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.2/collections-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
 
 ```text
 /*
@@ -21361,14 +20852,14 @@ Sources:
 ### Notice 218
 
 Applies to:
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/options/OptionDescriptor.java (source licence header)`
-- `org.graalvm.sdk:collections:25.0.1!/org/graalvm/collections/EconomicMap.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/SuppressFBWarnings.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/options/OptionDescriptor.java (source licence header)`
+- `org.graalvm.sdk:collections:25.0.2!/org/graalvm/collections/EconomicMap.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/SuppressFBWarnings.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.1/collections-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.2/collections-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -21416,14 +20907,14 @@ Sources:
 ### Notice 219
 
 Applies to:
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/options/OptionMap.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/c/struct/RawFieldOffset.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/impl/DefaultBlockNode.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/options/OptionMap.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/c/struct/RawFieldOffset.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/impl/DefaultBlockNode.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -21471,16 +20962,16 @@ Sources:
 ### Notice 220
 
 Applies to:
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/options/package-info.java (source licence header)`
-- `org.graalvm.sdk:collections:25.0.1!/org/graalvm/collections/package-info.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/impl/CConstantValueSupport.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/Option.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/options/package-info.java (source licence header)`
+- `org.graalvm.sdk:collections:25.0.2!/org/graalvm/collections/package-info.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/impl/CConstantValueSupport.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/Option.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.1/collections-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.2/collections-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -21528,18 +21019,18 @@ Sources:
 ### Notice 221
 
 Applies to:
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/polyglot/Context.java (source licence header)`
-- `org.graalvm.sdk:collections:25.0.1!/org/graalvm/collections/EconomicSet.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/Threading.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/object/LinkedImmutableMap.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/OptimizedRuntimeOptions.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/polyglot/Context.java (source licence header)`
+- `org.graalvm.sdk:collections:25.0.2!/org/graalvm/collections/EconomicSet.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/Threading.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/object/LinkedImmutableMap.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/OptimizedRuntimeOptions.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.1/collections-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.2/collections-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -21587,18 +21078,18 @@ Sources:
 ### Notice 222
 
 Applies to:
-- `org.graalvm.polyglot:polyglot:25.0.1!/org/graalvm/polyglot/proxy/ProxyArray.java (source licence header)`
-- `org.graalvm.sdk:collections:25.0.1!/org/graalvm/collections/EconomicMapImpl.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/RuntimeOptions.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/TruffleStackTrace.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/OptimizedTestTVMCI.java (source licence header)`
+- `org.graalvm.polyglot:polyglot:25.0.2!/org/graalvm/polyglot/proxy/ProxyArray.java (source licence header)`
+- `org.graalvm.sdk:collections:25.0.2!/org/graalvm/collections/EconomicMapImpl.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/RuntimeOptions.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/TruffleStackTrace.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/OptimizedTestTVMCI.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.1/polyglot-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.1/collections-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/polyglot/polyglot/25.0.2/polyglot-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.2/collections-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -21646,18 +21137,18 @@ Sources:
 ### Notice 223
 
 Applies to:
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/tregex/nodes/dfa/CounterTrackerBitSetWithOffset.java (source licence header)`
-- `org.graalvm.sdk:collections:25.0.1!/org/graalvm/collections/EmptySet.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/MissingForeignRegistrationError.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/META-INF/versions/9/com/oracle/truffle/api/impl/CheckMultiReleaseSupport.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/hotspot/libgraal/TruffleToLibGraalCalls2.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/tregex/nodes/dfa/CounterTrackerBitSetWithOffset.java (source licence header)`
+- `org.graalvm.sdk:collections:25.0.2!/org/graalvm/collections/EmptySet.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/MissingForeignRegistrationError.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/META-INF/versions/9/com/oracle/truffle/api/impl/CheckMultiReleaseSupport.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/hotspot/libgraal/TruffleToLibGraalCalls2.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.1/collections-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.2/collections-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -21705,16 +21196,16 @@ Sources:
 ### Notice 224
 
 Applies to:
-- `org.graalvm.regex:regex:25.0.1!/com/oracle/truffle/regex/tregex/nodes/nfa/TRegexBacktrackerSubExecutorNode.java (source licence header)`
-- `org.graalvm.sdk:collections:25.0.1!/org/graalvm/collections/EconomicMapUtil.java (source licence header)`
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/AnnotationAccess.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/impl/JDKAccessor.java (source licence header)`
+- `org.graalvm.regex:regex:25.0.2!/com/oracle/truffle/regex/tregex/nodes/nfa/TRegexBacktrackerSubExecutorNode.java (source licence header)`
+- `org.graalvm.sdk:collections:25.0.2!/org/graalvm/collections/EconomicMapUtil.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/AnnotationAccess.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/impl/JDKAccessor.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.1/regex-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.1/collections-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/regex/regex/25.0.2/regex-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.2/collections-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -21762,12 +21253,12 @@ Sources:
 ### Notice 225
 
 Applies to:
-- `org.graalvm.sdk:collections:25.0.1!/org/graalvm/collections/Pair.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/InstrumentInfo.java (source licence header)`
+- `org.graalvm.sdk:collections:25.0.2!/org/graalvm/collections/Pair.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/InstrumentInfo.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.1/collections-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/collections/25.0.2/collections-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -21815,14 +21306,14 @@ Sources:
 ### Notice 226
 
 Applies to:
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/ImageSingletons.java (source licence header)`
-- `org.graalvm.sdk:word:25.0.1!/org/graalvm/word/WordFactory.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/Assumption.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/ImageSingletons.java (source licence header)`
+- `org.graalvm.sdk:word:25.0.2!/org/graalvm/word/WordFactory.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/Assumption.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/word/25.0.1/word-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/word/25.0.2/word-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -21870,12 +21361,12 @@ Sources:
 ### Notice 227
 
 Applies to:
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/IsolateThread.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/impl/TruffleLocator.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/IsolateThread.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/impl/TruffleLocator.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -21923,14 +21414,14 @@ Sources:
 ### Notice 228
 
 Applies to:
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/ObjectHandle.java (source licence header)`
-- `org.graalvm.sdk:word:25.0.1!/org/graalvm/word/PointerBase.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/source/SourceSection.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/ObjectHandle.java (source licence header)`
+- `org.graalvm.sdk:word:25.0.2!/org/graalvm/word/PointerBase.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/source/SourceSection.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/word/25.0.1/word-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/word/25.0.2/word-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -21978,14 +21469,14 @@ Sources:
 ### Notice 229
 
 Applies to:
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/PinnedObject.java (source licence header)`
-- `org.graalvm.truffle:truffle-compiler:25.0.1!/com/oracle/truffle/compiler/hotspot/HotSpotTruffleCompiler.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/FixedPointMath.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/PinnedObject.java (source licence header)`
+- `org.graalvm.truffle:truffle-compiler:25.0.2!/com/oracle/truffle/compiler/hotspot/HotSpotTruffleCompiler.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/FixedPointMath.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-compiler/25.0.1/truffle-compiler-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-compiler/25.0.2/truffle-compiler-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -22033,14 +21524,14 @@ Sources:
 ### Notice 230
 
 Applies to:
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/Platform.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/object/CoreLocations.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/CompilationTask.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/Platform.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/object/CoreLocations.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/CompilationTask.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -22088,14 +21579,14 @@ Sources:
 ### Notice 231
 
 Applies to:
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/StackValue.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/CompilerDirectives.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/OptimizedCallTarget.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/StackValue.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/CompilerDirectives.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/OptimizedCallTarget.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -22143,10 +21634,10 @@ Sources:
 ### Notice 232
 
 Applies to:
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/c/function/CEntryPoint.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/c/function/CEntryPoint.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
 
 ```text
 /*
@@ -22194,10 +21685,10 @@ Sources:
 ### Notice 233
 
 Applies to:
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/c/function/CFunction.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/c/function/CFunction.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
 
 ```text
 /*
@@ -22245,12 +21736,12 @@ Sources:
 ### Notice 234
 
 Applies to:
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/c/function/CLibrary.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/frame/FrameSlotKind.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/c/function/CLibrary.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/frame/FrameSlotKind.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -22298,10 +21789,10 @@ Sources:
 ### Notice 235
 
 Applies to:
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/c/function/CodePointer.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/c/function/CodePointer.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
 
 ```text
 /*
@@ -22349,12 +21840,12 @@ Sources:
 ### Notice 236
 
 Applies to:
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/c/struct/CFieldAddress.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/ReplaceObserver.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/c/struct/CFieldAddress.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/ReplaceObserver.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -22402,12 +21893,12 @@ Sources:
 ### Notice 237
 
 Applies to:
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/impl/CEntryPointLiteralCodePointer.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/impl/DelegatingOutputStream.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/impl/CEntryPointLiteralCodePointer.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/impl/DelegatingOutputStream.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -22455,12 +21946,12 @@ Sources:
 ### Notice 238
 
 Applies to:
-- `org.graalvm.sdk:nativeimage:25.0.1!/org/graalvm/nativeimage/impl/VMRuntimeSupport.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/nodes/SuppressFBWarnings.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/org/graalvm/nativeimage/impl/VMRuntimeSupport.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/nodes/SuppressFBWarnings.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -22508,10 +21999,10 @@ Sources:
 ### Notice 239
 
 Applies to:
-- `org.graalvm.sdk:nativeimage:25.0.1!/com/oracle/svm/core/annotate/Delete.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/com/oracle/svm/core/annotate/Delete.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
 
 ```text
 /*
@@ -22559,10 +22050,10 @@ Sources:
 ### Notice 240
 
 Applies to:
-- `org.graalvm.sdk:nativeimage:25.0.1!/com/oracle/svm/core/annotate/TargetClass.java (source licence header)`
+- `org.graalvm.sdk:nativeimage:25.0.2!/com/oracle/svm/core/annotate/TargetClass.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.1/nativeimage-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/nativeimage/25.0.2/nativeimage-25.0.2-sources.jar
 
 ```text
 /*
@@ -22610,12 +22101,12 @@ Sources:
 ### Notice 241
 
 Applies to:
-- `org.graalvm.sdk:word:25.0.1!/org/graalvm/word/ComparableWord.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/impl/DefaultDirectCallNode.java (source licence header)`
+- `org.graalvm.sdk:word:25.0.2!/org/graalvm/word/ComparableWord.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/impl/DefaultDirectCallNode.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/word/25.0.1/word-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/word/25.0.2/word-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -22663,10 +22154,10 @@ Sources:
 ### Notice 242
 
 Applies to:
-- `org.graalvm.sdk:word:25.0.1!/org/graalvm/word/LocationIdentity.java (source licence header)`
+- `org.graalvm.sdk:word:25.0.2!/org/graalvm/word/LocationIdentity.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/word/25.0.1/word-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/word/25.0.2/word-25.0.2-sources.jar
 
 ```text
 /*
@@ -22714,12 +22205,12 @@ Sources:
 ### Notice 243
 
 Applies to:
-- `org.graalvm.sdk:word:25.0.1!/org/graalvm/word/Pointer.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/nodes/NodeClassImpl.java (source licence header)`
+- `org.graalvm.sdk:word:25.0.2!/org/graalvm/word/Pointer.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/nodes/NodeClassImpl.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/word/25.0.1/word-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/word/25.0.2/word-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -22767,12 +22258,12 @@ Sources:
 ### Notice 244
 
 Applies to:
-- `org.graalvm.sdk:word:25.0.1!/org/graalvm/word/impl/WordFactoryOpcode.java (source licence header)`
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/frame/MaterializedFrame.java (source licence header)`
+- `org.graalvm.sdk:word:25.0.2!/org/graalvm/word/impl/WordFactoryOpcode.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/frame/MaterializedFrame.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/sdk/word/25.0.1/word-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/sdk/word/25.0.2/word-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -22820,10 +22311,10 @@ Sources:
 ### Notice 245
 
 Applies to:
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/CallTarget.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/CallTarget.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -22871,10 +22362,10 @@ Sources:
 ### Notice 246
 
 Applies to:
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/CompilerAsserts.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/CompilerAsserts.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -22922,10 +22413,10 @@ Sources:
 ### Notice 247
 
 Applies to:
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/ExactMath.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/ExactMath.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -22973,12 +22464,12 @@ Sources:
 ### Notice 248
 
 Applies to:
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/InternalResource.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/OptimizedFrameInstance.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/InternalResource.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/OptimizedFrameInstance.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -23026,10 +22517,10 @@ Sources:
 ### Notice 249
 
 Applies to:
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/frame/SuppressFBWarnings.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/frame/SuppressFBWarnings.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -23077,12 +22568,12 @@ Sources:
 ### Notice 250
 
 Applies to:
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/impl/Accessor.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/debug/TraceCompilationListener.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/impl/Accessor.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/debug/TraceCompilationListener.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -23130,10 +22621,10 @@ Sources:
 ### Notice 251
 
 Applies to:
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/impl/DefaultIndirectCallNode.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/impl/DefaultIndirectCallNode.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -23181,10 +22672,10 @@ Sources:
 ### Notice 252
 
 Applies to:
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/impl/TruffleFileFileAdapter.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/impl/TruffleFileFileAdapter.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -23232,10 +22723,10 @@ Sources:
 ### Notice 253
 
 Applies to:
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/memory/ByteArrayOutOfBoundsException.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/memory/ByteArrayOutOfBoundsException.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -23283,10 +22774,10 @@ Sources:
 ### Notice 254
 
 Applies to:
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/source/CharSequenceWrapper.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/source/CharSequenceWrapper.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -23334,10 +22825,10 @@ Sources:
 ### Notice 255
 
 Applies to:
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/dsl/NodeChild.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/dsl/NodeChild.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -23385,12 +22876,12 @@ Sources:
 ### Notice 256
 
 Applies to:
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/instrumentation/ExecutionEventListener.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/SuppressFBWarnings.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/instrumentation/ExecutionEventListener.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/SuppressFBWarnings.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -23438,10 +22929,10 @@ Sources:
 ### Notice 257
 
 Applies to:
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/instrumentation/ExecutionEventNodeFactory.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/instrumentation/ExecutionEventNodeFactory.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -23489,10 +22980,10 @@ Sources:
 ### Notice 258
 
 Applies to:
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/debug/ValueInteropList.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/debug/ValueInteropList.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
 
 ```text
 /*
@@ -23540,12 +23031,12 @@ Sources:
 ### Notice 259
 
 Applies to:
-- `org.graalvm.truffle:truffle-api:25.0.1!/com/oracle/truffle/api/object/ImmutableMap.java (source licence header)`
-- `org.graalvm.truffle:truffle-runtime:25.0.1!/com/oracle/truffle/runtime/EngineData.java (source licence header)`
+- `org.graalvm.truffle:truffle-api:25.0.2!/com/oracle/truffle/api/object/ImmutableMap.java (source licence header)`
+- `org.graalvm.truffle:truffle-runtime:25.0.2!/com/oracle/truffle/runtime/EngineData.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.1/truffle-api-25.0.1-sources.jar
-- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.1/truffle-runtime-25.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-api/25.0.2/truffle-api-25.0.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/graalvm/truffle/truffle-runtime/25.0.2/truffle-runtime-25.0.2-sources.jar
 
 ```text
 /*
@@ -23823,10 +23314,10 @@ Sources:
 ### Notice 262
 
 Applies to:
-- `org.mozilla:rhino:1.7.7.2!/org/mozilla/javascript/tools/debugger/treetable/TreeTableModelAdapter.java (source licence header)`
+- `org.mozilla:rhino:1.7.15.1!/org/mozilla/javascript/tools/debugger/treetable/TreeTableModelAdapter.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.7.7.2/rhino-1.7.7.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.7.15.1/rhino-1.7.15.1-sources.jar
 
 ```text
 /*
@@ -23866,10 +23357,10 @@ Sources:
 ### Notice 263
 
 Applies to:
-- `org.mozilla:rhino:1.7.7.2!/org/mozilla/javascript/tools/debugger/treetable/TreeTableModel.java (source licence header)`
+- `org.mozilla:rhino:1.7.15.1!/org/mozilla/javascript/tools/debugger/treetable/TreeTableModel.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.7.7.2/rhino-1.7.7.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.7.15.1/rhino-1.7.15.1-sources.jar
 
 ```text
 /*
@@ -23909,10 +23400,10 @@ Sources:
 ### Notice 264
 
 Applies to:
-- `org.mozilla:rhino:1.7.7.2!/org/mozilla/javascript/tools/debugger/treetable/AbstractCellEditor.java (source licence header)`
+- `org.mozilla:rhino:1.7.15.1!/org/mozilla/javascript/tools/debugger/treetable/AbstractCellEditor.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.7.7.2/rhino-1.7.7.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.7.15.1/rhino-1.7.15.1-sources.jar
 
 ```text
 /*
@@ -23950,10 +23441,10 @@ Sources:
 ### Notice 265
 
 Applies to:
-- `org.mozilla:rhino:1.7.7.2!/org/mozilla/javascript/tools/debugger/treetable/JTreeTable.java (source licence header)`
+- `org.mozilla:rhino:1.7.15.1!/org/mozilla/javascript/tools/debugger/treetable/JTreeTable.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.7.7.2/rhino-1.7.7.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.7.15.1/rhino-1.7.15.1-sources.jar
 
 ```text
 /*
@@ -23993,10 +23484,10 @@ Sources:
 ### Notice 266
 
 Applies to:
-- `org.mozilla:rhino:1.8.1!/org/mozilla/javascript/dtoa/DoubleFormatter.java (source licence header)`
+- `org.mozilla:rhino:1.9.1!/org/mozilla/javascript/dtoa/DoubleFormatter.java (source licence header)`
 
 Sources:
-- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.8.1/rhino-1.8.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.9.1/rhino-1.9.1-sources.jar
 
 ```text
 /**
@@ -24772,17 +24263,19 @@ Sources:
 ### Notice 288
 
 Applies to:
-- `BouncyCastle-1.83-LICENSE.txt`
+- `BouncyCastle-1.86-LICENSE.txt`
 
 Sources:
-- https://raw.githubusercontent.com/bcgit/bc-java/r1rv83/LICENSE.html
+- https://raw.githubusercontent.com/bcgit/bc-java/r1rv86/LICENSE.html
 
 ```text
-Copyright (c) 2000-2023 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org)
+MIT License
 
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software 
-and associated documentation files (the "Software"), to deal in the Software without restriction, 
-including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, 
+Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+and associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense,
 and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so,
 subject to the following conditions:
 
@@ -25172,10 +24665,10 @@ You may add additional accurate notices of copyright ownership.
 ### Notice 290
 
 Applies to:
-- `Graal-Truffle-25.0.1-LICENSE.md`
+- `Graal-Truffle-25.0.2-LICENSE.md`
 
 Sources:
-- https://raw.githubusercontent.com/oracle/graal/vm-25.0.1/truffle/LICENSE.md
+- https://raw.githubusercontent.com/oracle/graal/vm-25.0.2/truffle/LICENSE.md
 
 ```text
 Copyright (c) 2019, 2025, Oracle and/or its affiliates. All rights reserved.
@@ -25221,10 +24714,10 @@ SOFTWARE.
 ### Notice 291
 
 Applies to:
-- `GraalJS-LICENSE-25.0.1.txt`
+- `GraalJS-LICENSE-25.0.2.txt`
 
 Sources:
-- https://raw.githubusercontent.com/oracle/graaljs/vm-25.0.1/LICENSE
+- https://raw.githubusercontent.com/oracle/graaljs/vm-25.0.2/LICENSE
 
 ```text
 Copyright (c) 2019, Oracle and/or its affiliates.
@@ -25824,10 +25317,10 @@ without express or implied warranty.
 ### Notice 293
 
 Applies to:
-- `Brotli4j-1.16.0-Google-LICENSE.txt`
+- `Brotli4j-1.24.0-Google-LICENSE.txt`
 
 Sources:
-- https://raw.githubusercontent.com/hyperxpro/Brotli4j/v1.16.0/LICENSES/LICENSE.googlebrotli.txt
+- https://raw.githubusercontent.com/hyperxpro/Brotli4j/v1.24.0/LICENSES/LICENSE.googlebrotli.txt
 
 ```text
 Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors.
@@ -25854,10 +25347,10 @@ THE SOFTWARE.
 ### Notice 294
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/BaseCase.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/BaseCase.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/BaseCase.java
 
 ```text
 /*
@@ -25884,10 +25377,10 @@ Sources:
 ### Notice 295
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/Config.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/Config.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/Config.java
 
 ```text
 /*
@@ -25914,10 +25407,10 @@ Sources:
 ### Notice 296
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/DirToCheck.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/DirToCheck.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/DirToCheck.java
 
 ```text
 /*
@@ -25946,10 +25439,10 @@ Sources:
 ### Notice 297
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/ExtToCheck.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/ExtToCheck.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/ExtToCheck.java
 
 ```text
 /*
@@ -25978,10 +25471,10 @@ Sources:
 ### Notice 298
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/FilterResponce.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/FilterResponce.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/FilterResponce.java
 
 ```text
 /*
@@ -26010,10 +25503,10 @@ Sources:
 ### Notice 299
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/GenBaseCase.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/GenBaseCase.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/GenBaseCase.java
 
 ```text
 /*
@@ -26042,10 +25535,10 @@ Sources:
 ### Notice 300
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HTMLelementToParse.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HTMLelementToParse.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HTMLelementToParse.java
 
 ```text
 /*
@@ -26073,10 +25566,10 @@ Sources:
 ### Notice 301
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HTMLparse.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HTMLparse.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HTMLparse.java
 
 ```text
 /*
@@ -26103,10 +25596,10 @@ Sources:
 ### Notice 302
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HTMLparseWorkUnit.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HTMLparseWorkUnit.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HTMLparseWorkUnit.java
 
 ```text
 /*
@@ -26135,10 +25628,10 @@ Sources:
 ### Notice 303
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HTTPHeader.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HTTPHeader.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HTTPHeader.java
 
 ```text
 /*
@@ -26165,10 +25658,10 @@ Sources:
 ### Notice 304
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HeadlessResult.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HeadlessResult.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HeadlessResult.java
 
 ```text
 /*
@@ -26195,12 +25688,14 @@ Sources:
 ### Notice 305
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HttpResponse.java`
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HttpStatus.java`
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/SimpleHttpClient.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HttpResponse.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HttpStatus.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/SimpleHttpClient.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HttpResponse.java
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/HttpStatus.java
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/SimpleHttpClient.java
 
 ```text
 /*
@@ -26227,10 +25722,10 @@ Sources:
 ### Notice 306
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/Manager.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/Manager.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/Manager.java
 
 ```text
 /*
@@ -26257,10 +25752,10 @@ Sources:
 ### Notice 307
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/ProcessChecker.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/ProcessChecker.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/ProcessChecker.java
 
 ```text
 /*
@@ -26287,10 +25782,10 @@ Sources:
 ### Notice 308
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/ProcessEnd.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/ProcessEnd.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/ProcessEnd.java
 
 ```text
 /*
@@ -26317,10 +25812,10 @@ Sources:
 ### Notice 309
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/ReportWriter.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/ReportWriter.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/ReportWriter.java
 
 ```text
 /*
@@ -26347,10 +25842,10 @@ Sources:
 ### Notice 310
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/WorkUnit.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/WorkUnit.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/WorkUnit.java
 
 ```text
 /*
@@ -26379,10 +25874,10 @@ Sources:
 ### Notice 311
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/Worker.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/Worker.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/Worker.java
 
 ```text
 /*
@@ -26411,10 +25906,10 @@ Sources:
 ### Notice 312
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/workGenerators/BruteForceURLFuzz.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/workGenerators/BruteForceURLFuzz.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/workGenerators/BruteForceURLFuzz.java
 
 ```text
 /*
@@ -26442,10 +25937,10 @@ Sources:
 ### Notice 313
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/workGenerators/BruteForceWorkGenerator.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/workGenerators/BruteForceWorkGenerator.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/workGenerators/BruteForceWorkGenerator.java
 
 ```text
 /*
@@ -26473,10 +25968,10 @@ Sources:
 ### Notice 314
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/workGenerators/WorkerGenerator.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/workGenerators/WorkerGenerator.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/workGenerators/WorkerGenerator.java
 
 ```text
 /*
@@ -26505,10 +26000,10 @@ Sources:
 ### Notice 315
 
 Applies to:
-- `zap-extensions-bruteforce-v20/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/workGenerators/WorkerGeneratorURLFuzz.java`
+- `zap-extensions-bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/workGenerators/WorkerGeneratorURLFuzz.java`
 
 Sources:
-- https://github.com/zaproxy/zap-extensions/tree/bruteforce-v20/addOns/bruteforce
+- https://raw.githubusercontent.com/zaproxy/zap-extensions/bruteforce-v21/addOns/bruteforce/src/main/java/com/sittinglittleduck/DirBuster/workGenerators/WorkerGeneratorURLFuzz.java
 
 ```text
 /*
@@ -26540,7 +26035,7 @@ Applies to:
 - `directorylistv1-release-9.zap!/fuzzers/dirbuster/directory-list-1.0.txt`
 
 Sources:
-- https://creativecommons.org/licenses/by-sa/3.0/
+- https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1
 
 ```text
 # directory-list-1.0.txt
@@ -26558,12 +26053,1760 @@ Sources:
 #
 ```
 
+### Notice 317
+
+Applies to:
+- `Brotli4j-1.24.0-LICENSE.txt`
+- `com.fasterxml.jackson.core:jackson-annotations:2.19.1!/META-INF/LICENSE`
+- `com.fasterxml.jackson.core:jackson-annotations:2.22!/META-INF/LICENSE`
+- `com.fasterxml.jackson.core:jackson-core:2.19.1!/META-INF/LICENSE`
+- `com.fasterxml.jackson.core:jackson-core:2.22.2!/META-INF/LICENSE`
+- `com.fasterxml.jackson.core:jackson-core:2.22.2!/META-INF/jackson-core-LICENSE`
+- `com.fasterxml.jackson.core:jackson-databind:2.19.1!/META-INF/LICENSE`
+- `com.fasterxml.jackson.core:jackson-databind:2.22.2!/META-INF/LICENSE`
+- `com.fasterxml.jackson.dataformat:jackson-dataformat-xml:2.22.2!/META-INF/LICENSE`
+- `com.google.guava:guava:32.1.2-jre!/META-INF/LICENSE`
+- `com.google.guava:guava:32.1.3-jre!/META-INF/LICENSE`
+- `com.graphql-java:graphql-java:26.1!/META-INF/LICENSE`
+- `commonlib-release-1.44.0.zap!/META-INF/LICENSE`
+- `commons-codec:commons-codec:1.11!/META-INF/LICENSE.txt`
+- `commons-io:commons-io:2.17.0!/META-INF/LICENSE.txt`
+- `commons-logging:commons-logging:1.2!/META-INF/LICENSE.txt`
+- `commons-logging:commons-logging:1.3.0!/META-INF/LICENSE.txt`
+- `database-alpha-0.9.0.zap!/libs/jackson-annotations-2.19.1.jar!/META-INF/LICENSE`
+- `database-alpha-0.9.0.zap!/libs/jackson-core-2.19.1.jar!/META-INF/FastDoubleParser-LICENSE`
+- `database-alpha-0.9.0.zap!/libs/jackson-core-2.19.1.jar!/META-INF/LICENSE`
+- `database-alpha-0.9.0.zap!/libs/jackson-databind-2.19.1.jar!/META-INF/LICENSE`
+- `database-alpha-0.9.0.zap!/libs/sqlite-jdbc-3.51.1.0.jar!/META-INF/maven/org.xerial/sqlite-jdbc/LICENSE`
+- `graphql-alpha-0.35.0.zap!/META-INF/LICENSE`
+- `joda-time:joda-time:2.10.5!/META-INF/LICENSE.txt`
+- `network-beta-0.33.0.zap!/META-INF/LICENSE`
+- `network-beta-0.33.0.zap!/libs/httpclient5-5.6.4.jar!/META-INF/LICENSE`
+- `network-beta-0.33.0.zap!/libs/httpcore5-5.4.3.jar!/META-INF/LICENSE`
+- `network-beta-0.33.0.zap!/libs/httpcore5-h2-5.4.3.jar!/META-INF/LICENSE`
+- `org.apache.groovy:groovy-xml:4.0.27!/META-INF/LICENSE`
+- `org.apache.httpcomponents.client5:httpclient5:5.6.4!/META-INF/LICENSE`
+- `org.apache.httpcomponents.core5:httpcore5-h2:5.4.3!/META-INF/LICENSE`
+- `org.apache.httpcomponents.core5:httpcore5:5.4.3!/META-INF/LICENSE`
+- `org.apache.httpcomponents:httpclient:4.5.14!/META-INF/LICENSE`
+- `org.apache.httpcomponents:httpcore:4.4.16!/META-INF/LICENSE`
+- `org.apache.logging.log4j:log4j-1.2-api:2.26.1!/META-INF/LICENSE`
+- `org.apache.logging.log4j:log4j-api:2.26.1!/META-INF/LICENSE`
+- `org.apache.logging.log4j:log4j-jul:2.26.1!/META-INF/LICENSE`
+- `org.apache.logging.log4j:log4j-slf4j-impl:2.25.2!/META-INF/LICENSE`
+- `org.apache.logging.log4j:log4j-slf4j2-impl:2.25.2!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:batik-anim:1.19!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:batik-awt-util:1.19!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:batik-bridge:1.19!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:batik-codec:1.19!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:batik-constants:1.19!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:batik-css:1.19!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:batik-dom:1.19!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:batik-ext:1.19!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:batik-gvt:1.19!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:batik-i18n:1.19!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:batik-parser:1.19!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:batik-script:1.19!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:batik-shared-resources:1.19!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:batik-svg-dom:1.19!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:batik-svggen:1.19!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:batik-transcoder:1.19!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:batik-util:1.19!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:batik-xml:1.19!/META-INF/LICENSE`
+- `org.apache.xmlgraphics:xmlgraphics-commons:2.11!/META-INF/LICENSE`
+- `org.attoparser:attoparser:2.0.7.RELEASE!/META-INF/LICENSE.txt`
+- `org.unbescape:unbescape:1.1.6.RELEASE!/META-INF/LICENSE.txt`
+- `org.xerial:sqlite-jdbc:3.51.1.0!/META-INF/maven/org.xerial/sqlite-jdbc/LICENSE`
+- `reports-release-0.46.0.zap!/META-INF/APACHE-LICENSE-2.0.txt`
+- `reports-release-0.46.0.zap!/META-INF/LICENSE.txt`
+- `reports-release-0.46.0.zap!/license/LICENSE`
+- `soap-beta-32.zap!/META-INF/LICENSE`
+- `soap-beta-32.zap!/META-INF/LICENSE.txt`
+
+Sources:
+- https://raw.githubusercontent.com/hyperxpro/Brotli4j/v1.24.0/LICENSE
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.19.1/jackson-annotations-2.19.1-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.19.1/jackson-annotations-2.19.1.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.22/jackson-annotations-2.22-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.22/jackson-annotations-2.22.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.19.1/jackson-core-2.19.1-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.19.1/jackson-core-2.19.1.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.22.2/jackson-core-2.22.2-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.22.2/jackson-core-2.22.2.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.19.1/jackson-databind-2.19.1-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.19.1/jackson-databind-2.19.1.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.22.2/jackson-databind-2.22.2-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-databind/2.22.2/jackson-databind-2.22.2.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/dataformat/jackson-dataformat-xml/2.22.2/jackson-dataformat-xml-2.22.2.jar
+- https://repo.maven.apache.org/maven2/com/google/guava/guava/32.1.2-jre/guava-32.1.2-jre-sources.jar
+- https://repo.maven.apache.org/maven2/com/google/guava/guava/32.1.2-jre/guava-32.1.2-jre.jar
+- https://repo.maven.apache.org/maven2/com/google/guava/guava/32.1.3-jre/guava-32.1.3-jre-sources.jar
+- https://repo.maven.apache.org/maven2/com/google/guava/guava/32.1.3-jre/guava-32.1.3-jre.jar
+- https://repo.maven.apache.org/maven2/com/graphql-java/graphql-java/26.1/graphql-java-26.1.jar
+- https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.11/commons-codec-1.11-sources.jar
+- https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.11/commons-codec-1.11.jar
+- https://repo.maven.apache.org/maven2/commons-io/commons-io/2.17.0/commons-io-2.17.0-sources.jar
+- https://repo.maven.apache.org/maven2/commons-io/commons-io/2.17.0/commons-io-2.17.0.jar
+- https://repo.maven.apache.org/maven2/commons-logging/commons-logging/1.2/commons-logging-1.2-sources.jar
+- https://repo.maven.apache.org/maven2/commons-logging/commons-logging/1.2/commons-logging-1.2.jar
+- https://repo.maven.apache.org/maven2/commons-logging/commons-logging/1.3.0/commons-logging-1.3.0-sources.jar
+- https://repo.maven.apache.org/maven2/commons-logging/commons-logging/1.3.0/commons-logging-1.3.0.jar
+- https://repo.maven.apache.org/maven2/joda-time/joda-time/2.10.5/joda-time-2.10.5-sources.jar
+- https://repo.maven.apache.org/maven2/joda-time/joda-time/2.10.5/joda-time-2.10.5.jar
+- https://repo.maven.apache.org/maven2/org/apache/groovy/groovy-xml/4.0.27/groovy-xml-4.0.27-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/client5/httpclient5/5.6.4/httpclient5-5.6.4-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/client5/httpclient5/5.6.4/httpclient5-5.6.4.jar
+- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5-h2/5.4.3/httpcore5-h2-5.4.3-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5-h2/5.4.3/httpcore5-h2-5.4.3.jar
+- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5/5.4.3/httpcore5-5.4.3-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5/5.4.3/httpcore5-5.4.3.jar
+- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpclient/4.5.14/httpclient-4.5.14-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpclient/4.5.14/httpclient-4.5.14.jar
+- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpcore/4.4.16/httpcore-4.4.16-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpcore/4.4.16/httpcore-4.4.16.jar
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-1.2-api/2.26.1/log4j-1.2-api-2.26.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-1.2-api/2.26.1/log4j-1.2-api-2.26.1.jar
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-api/2.26.1/log4j-api-2.26.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-api/2.26.1/log4j-api-2.26.1.jar
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-jul/2.26.1/log4j-jul-2.26.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-jul/2.26.1/log4j-jul-2.26.1.jar
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-slf4j-impl/2.25.2/log4j-slf4j-impl-2.25.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-slf4j-impl/2.25.2/log4j-slf4j-impl-2.25.2.jar
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-slf4j2-impl/2.25.2/log4j-slf4j2-impl-2.25.2-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-slf4j2-impl/2.25.2/log4j-slf4j2-impl-2.25.2.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-anim/1.19/batik-anim-1.19.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-awt-util/1.19/batik-awt-util-1.19.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-bridge/1.19/batik-bridge-1.19.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-codec/1.19/batik-codec-1.19.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-constants/1.19/batik-constants-1.19.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-css/1.19/batik-css-1.19.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-dom/1.19/batik-dom-1.19.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-ext/1.19/batik-ext-1.19.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-gvt/1.19/batik-gvt-1.19.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-i18n/1.19/batik-i18n-1.19.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-parser/1.19/batik-parser-1.19.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-script/1.19/batik-script-1.19.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-shared-resources/1.19/batik-shared-resources-1.19-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-shared-resources/1.19/batik-shared-resources-1.19.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-svg-dom/1.19/batik-svg-dom-1.19.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-svggen/1.19/batik-svggen-1.19.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-transcoder/1.19/batik-transcoder-1.19.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-util/1.19/batik-util-1.19.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/batik-xml/1.19/batik-xml-1.19.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/xmlgraphics-commons/2.11/xmlgraphics-commons-2.11-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/xmlgraphics/xmlgraphics-commons/2.11/xmlgraphics-commons-2.11.jar
+- https://repo.maven.apache.org/maven2/org/attoparser/attoparser/2.0.7.RELEASE/attoparser-2.0.7.RELEASE-sources.jar
+- https://repo.maven.apache.org/maven2/org/attoparser/attoparser/2.0.7.RELEASE/attoparser-2.0.7.RELEASE.jar
+- https://repo.maven.apache.org/maven2/org/unbescape/unbescape/1.1.6.RELEASE/unbescape-1.1.6.RELEASE-sources.jar
+- https://repo.maven.apache.org/maven2/org/unbescape/unbescape/1.1.6.RELEASE/unbescape-1.1.6.RELEASE.jar
+- https://repo.maven.apache.org/maven2/org/xerial/sqlite-jdbc/3.51.1.0/sqlite-jdbc-3.51.1.0-sources.jar
+- https://repo.maven.apache.org/maven2/org/xerial/sqlite-jdbc/3.51.1.0/sqlite-jdbc-3.51.1.0.jar
+
+```text
+Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+```
+
+### Notice 318
+
+Applies to:
+- `com.fasterxml.jackson.core:jackson-core:2.22.2!/META-INF/NOTICE`
+- `com.fasterxml.jackson.core:jackson-core:2.22.2!/META-INF/jackson-core-NOTICE`
+
+Sources:
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.22.2/jackson-core-2.22.2-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.22.2/jackson-core-2.22.2.jar
+
+```text
+# Jackson JSON processor
+
+Jackson is a high-performance, Free/Open Source JSON processing library.
+It was originally written by Tatu Saloranta (tatu.saloranta@iki.fi), and has
+been in development since 2007.
+It is currently developed by a community of developers.
+
+## Copyright
+
+Copyright 2007-, Tatu Saloranta (tatu.saloranta@iki.fi)
+
+## Licensing
+
+Jackson 2.x core and extension components are licensed under Apache License 2.0
+To find the details that apply to this artifact see the accompanying LICENSE file.
+
+## Credits
+
+A list of contributors may be found from CREDITS(-2.x) file, which is included
+in some artifacts (usually source distributions); but is always available
+from the source code management (SCM) system project uses.
+
+## FastDoubleParser
+
+jackson-core bundles a shaded copy of FastDoubleParser <https://github.com/wrandelshofer/FastDoubleParser>.
+That code is available under an MIT license <https://github.com/wrandelshofer/FastDoubleParser/blob/main/LICENSE>
+under the following copyright.
+
+Copyright © 2023 Werner Randelshofer, Switzerland. MIT License.
+
+See FastDoubleParser-LICENSE and also FastDoubleParser-ThirdParty-LICENSE for details of other source code
+included in FastDoubleParser and the licenses and copyrights that apply to that code.
+
+## Schubfach
+
+jackson-core bundles a copy of the Schubfach number writing code <https://github.com/c4f7fcce9cb06515/Schubfach>.
+That code is available under an MIT license <https://github.com/c4f7fcce9cb06515/Schubfach/blob/master/todec/LICENSE>
+under the following copyright.
+
+Copyright 2018-2020 Raffaello Giulietti
+
+See Schubfach-LICENSE.
+```
+
+### Notice 319
+
+Applies to:
+- `io.swagger.core.v3:swagger-annotations:2.2.52!/META-INF/NOTICE`
+- `io.swagger.core.v3:swagger-core:2.2.52!/META-INF/NOTICE`
+- `io.swagger.core.v3:swagger-models:2.2.52!/META-INF/NOTICE`
+
+Sources:
+- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-annotations/2.2.52/swagger-annotations-2.2.52-sources.jar
+- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-core/2.2.52/swagger-core-2.2.52-sources.jar
+- https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-models/2.2.52/swagger-models-2.2.52-sources.jar
+
+```text
+Swagger Core - ${pom.name}
+Copyright (c) 2015. SmartBear Software Inc.
+Swagger Core - ${pom.name}  is licensed under Apache 2.0 license.
+Copy of the Apache 2.0 license can be found in `LICENSE` file.
+```
+
+### Notice 320
+
+Applies to:
+- `net.bytebuddy:byte-buddy:1.18.11!/META-INF/LICENSE`
+- `scripts-release-45.20.0.zap!/META-INF/LICENSE`
+
+Sources:
+- https://repo.maven.apache.org/maven2/net/bytebuddy/byte-buddy/1.18.11/byte-buddy-1.18.11.jar
+
+```text
+This product bundles ASM 9.10.1, which is available under a "3-clause BSD"
+license. For details, see licenses/ASM. For more information visit https://asm.ow2.io.
+
+Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+```
+
+### Notice 321
+
+Applies to:
+- `net.bytebuddy:byte-buddy:1.18.11!/META-INF/NOTICE`
+
+Sources:
+- https://repo.maven.apache.org/maven2/net/bytebuddy/byte-buddy/1.18.11/byte-buddy-1.18.11-sources.jar
+
+```text
+Copyright ${project.inceptionYear} - Present ${copyright.holder}
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
+### Notice 322
+
+Applies to:
+- `jakarta.activation:jakarta.activation-api:2.1.4!/jakarta/activation/MailcapCommandMap.java (source licence header)`
+
+Sources:
+- https://repo.maven.apache.org/maven2/jakarta/activation/jakarta.activation-api/2.1.4/jakarta.activation-api-2.1.4-sources.jar
+
+```text
+/*
+ * Copyright (c) 1997, 2025 Oracle and/or its affiliates. All rights reserved.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Distribution License v. 1.0, which is available at
+ * http://www.eclipse.org/org/documents/edl-v10.php.
+ *
+ * SPDX-License-Identifier: BSD-3-Clause
+ */
+```
+
+### Notice 323
+
+Applies to:
+- `com.fasterxml.jackson.core:jackson-core:2.22.2!/META-INF/FastDoubleParser-LICENSE`
+- `commonlib-release-1.44.0.zap!/META-INF/FastDoubleParser-LICENSE`
+
+Sources:
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.22.2/jackson-core-2.22.2-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.22.2/jackson-core-2.22.2.jar
+
+```text
+MIT License
+
+Copyright (c) 2024 Werner Randelshofer, Switzerland.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------
+This is a Java port of Daniel Lemire's fast_float project.
+This project provides parsers for double, float, BigDecimal and BigInteger values.
+
+## Copyright
+
+Copyright © 2024 Werner Randelshofer, Switzerland.
+
+## Licensing
+
+This code is licensed under MIT License.
+https://github.com/wrandelshofer/FastDoubleParser/blob/522be16e145f43308c43b23094e31d5efcaa580e/LICENSE
+(The file 'LICENSE' is included in the sources and classes Jar files that are released by this project
+- as is required by that license - see FastDoubleParser-LICENSE.)
+
+Some portions of the code have been derived from other projects.
+All these projects require that we include a copyright notice, and some require that we also include some text of their
+license file.
+
+fast_double_parser, Copyright (c) 2022 Daniel Lemire. Boost Software License.
+https://github.com/lemire/fast_double_parser
+https://github.com/lemire/fast_double_parser/blob/07d9189a8fb815fe800cb15ca022e7a07093236e/LICENSE.BSL
+(The file 'LICENSE.BSL' is included in the sources and classes Jar files that are released by this project
+- as is required by that license - see FastDoubleParser-ThirdParty-LICENSE.)
+
+fast_float, Copyright (c) 2021 The fast_float authors. MIT License.
+https://github.com/fastfloat/fast_float
+https://github.com/fastfloat/fast_float/blob/cc1e01e9eee74128e48d51488a6b1df4a767a810/LICENSE-MIT
+(The file 'LICENSE-MIT' is included in the sources and classes Jar files that are released by this project
+- as is required by that license - see FastDoubleParser-ThirdParty-LICENSE.)
+
+bigint, Copyright 2020 Tim Buktu. 2-clause BSD License.
+https://github.com/tbuktu/bigint/tree/floatfft
+https://github.com/tbuktu/bigint/blob/617c8cd8a7c5e4fb4d919c6a4d11e2586107f029/LICENSE
+https://github.com/wrandelshofer/FastDoubleParser/blob/39e123b15b71f29a38a087d16a0bc620fc879aa6/bigint-LICENSE
+(We only use those portions of the bigint project that can be licensed under 2-clause BSD License.)
+(The file 'bigint-LICENSE' is included in the sources and classes Jar files that are released by this project
+- as is required by that license - see FastDoubleParser-ThirdParty-LICENSE.)
+```
+
+### Notice 324
+
+Applies to:
+- `com.fasterxml.jackson.core:jackson-core:2.22.2!/META-INF/FastDoubleParser-ThirdParty-LICENSE`
+- `commonlib-release-1.44.0.zap!/META-INF/FastDoubleParser-ThirdParty-LICENSE`
+
+Sources:
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.22.2/jackson-core-2.22.2-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.22.2/jackson-core-2.22.2.jar
+
+```text
+# FastDoubleParser
+
+This is a Java port of Daniel Lemire's fast_float project.
+This project provides parsers for double, float, BigDecimal and BigInteger values.
+
+Copyright (c) Daniel Lemire
+
+Boost Software License - Version 1.0 - August 17th, 2003
+
+Permission is hereby granted, free of charge, to any person or organization
+obtaining a copy of the software and accompanying documentation covered by
+this license (the "Software") to use, reproduce, display, distribute,
+execute, and transmit the Software, and to prepare derivative works of the
+Software, and to permit third-parties to whom the Software is furnished to
+do so, all subject to the following:
+
+The copyright notices in the Software and this entire statement, including
+the above license grant, this restriction and the following disclaimer,
+must be included in all copies of the Software, in whole or in part, and
+all derivative works of the Software, unless such copies or derivative
+works are solely in the form of machine-executable object code generated by
+a source language processor.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. IN NO EVENT
+SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE
+FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+------
+Third-party license for
+fast_float, Copyright (c) 2021 The fast_float authors. MIT License.
+https://github.com/fastfloat/fast_float
+https://github.com/fastfloat/fast_float/blob/35d523195bf7d57aba0e735ad6eba1e6f71ba8d6/LICENSE-MIT
+
+MIT License
+
+Copyright (c) 2021 The fast_float authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+------
+Third-party license for
+bigint, Copyright 2020 Tim Buktu. 2-clause BSD License.
+https://github.com/tbuktu/bigint/tree/floatfft
+https://github.com/tbuktu/bigint/blob/617c8cd8a7c5e4fb4d919c6a4d11e2586107f029/LICENSE
+https://github.com/wrandelshofer/FastDoubleParser/blob/39e123b15b71f29a38a087d16a0bc620fc879aa6/bigint-LICENSE
+(We only use those portions of the bigint project that can be licensed under 2-clause BSD License.)
+
+2-clause BSD License
+
+Copyright 2022 Tim Buktu
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS “AS IS” AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### Notice 325
+
+Applies to:
+- `com.fasterxml.jackson.core:jackson-core:2.22.2!/META-INF/Schubfach-LICENSE`
+- `commonlib-release-1.44.0.zap!/META-INF/Schubfach-LICENSE`
+
+Sources:
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.22.2/jackson-core-2.22.2-sources.jar
+- https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-core/2.22.2/jackson-core-2.22.2.jar
+
+```text
+Copyright 2018-2020 Raffaello Giulietti
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+### Notice 326
+
+Applies to:
+- `com.fifesoft:rsyntaxtextarea:4.0.1!/META-INF/LICENSE`
+
+Sources:
+- https://repo.maven.apache.org/maven2/com/fifesoft/rsyntaxtextarea/4.0.1/rsyntaxtextarea-4.0.1-sources.jar
+- https://repo.maven.apache.org/maven2/com/fifesoft/rsyntaxtextarea/4.0.1/rsyntaxtextarea-4.0.1.jar
+
+```text
+Copyright (c) 2021, Robert Futrell
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright
+      notice, this list of conditions and the following disclaimer in the
+      documentation and/or other materials provided with the distribution.
+    * Neither the name of the copyright holder nor the names of its contributors
+      may be used to endorse or promote products derived from this software
+      without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### Notice 327
+
+Applies to:
+- `commons-codec:commons-codec:1.23.0!/META-INF/NOTICE.txt`
+
+Sources:
+- https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.23.0/commons-codec-1.23.0-sources.jar
+- https://repo.maven.apache.org/maven2/commons-codec/commons-codec/1.23.0/commons-codec-1.23.0.jar
+
+```text
+Apache Commons Codec
+Copyright 2002-2026 The Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (https://www.apache.org/).
+```
+
+### Notice 328
+
+Applies to:
+- `commons-logging:commons-logging:1.4.0!/META-INF/NOTICE.txt`
+
+Sources:
+- https://repo.maven.apache.org/maven2/commons-logging/commons-logging/1.4.0/commons-logging-1.4.0-sources.jar
+- https://repo.maven.apache.org/maven2/commons-logging/commons-logging/1.4.0/commons-logging-1.4.0.jar
+
+```text
+Apache Commons Logging
+Copyright 2001-2026 The Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (https://www.apache.org/).
+```
+
+### Notice 329
+
+Applies to:
+- `net.bytebuddy:byte-buddy:1.18.11!/META-INF/licenses/ASM`
+- `scripts-release-45.20.0.zap!/META-INF/licenses/ASM`
+
+Sources:
+- https://repo.maven.apache.org/maven2/net/bytebuddy/byte-buddy/1.18.11/byte-buddy-1.18.11.jar
+
+```text
+ASM: a very small and fast Java bytecode manipulation framework
+Copyright (c) 2000-2011 INRIA, France Telecom
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+  notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+  notice, this list of conditions and the following disclaimer in the
+  documentation and/or other materials provided with the distribution.
+3. Neither the name of the copyright holders nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### Notice 330
+
+Applies to:
+- `org.apache.commons:commons-lang3:3.21.0!/META-INF/NOTICE.txt`
+
+Sources:
+- https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/3.21.0/commons-lang3-3.21.0-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/commons/commons-lang3/3.21.0/commons-lang3-3.21.0.jar
+
+```text
+Apache Commons Lang
+Copyright 2001-2026 The Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (https://www.apache.org/).
+```
+
+### Notice 331
+
+Applies to:
+- `org.apache.commons:commons-text:1.15.0!/META-INF/NOTICE.txt`
+
+Sources:
+- https://repo.maven.apache.org/maven2/org/apache/commons/commons-text/1.15.0/commons-text-1.15.0-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/commons/commons-text/1.15.0/commons-text-1.15.0.jar
+
+```text
+Apache Commons Text
+Copyright 2014-2025 The Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (https://www.apache.org/).
+```
+
+### Notice 332
+
+Applies to:
+- `org.apache.logging.log4j:log4j-1.2-api:2.26.1!/META-INF/NOTICE`
+
+Sources:
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-1.2-api/2.26.1/log4j-1.2-api-2.26.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-1.2-api/2.26.1/log4j-1.2-api-2.26.1.jar
+
+```text
+Apache Log4j 1.x Compatibility API
+Copyright 1999-2026 The Apache Software Foundation
+
+
+This product includes software developed at
+The Apache Software Foundation (http://www.apache.org/).
+```
+
+### Notice 333
+
+Applies to:
+- `org.apache.logging.log4j:log4j-api:2.26.1!/META-INF/NOTICE`
+
+Sources:
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-api/2.26.1/log4j-api-2.26.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-api/2.26.1/log4j-api-2.26.1.jar
+
+```text
+Apache Log4j API
+Copyright 1999-2026 The Apache Software Foundation
+
+
+This product includes software developed at
+The Apache Software Foundation (http://www.apache.org/).
+```
+
+### Notice 334
+
+Applies to:
+- `org.apache.logging.log4j:log4j-core:2.26.1!/META-INF/LICENSE`
+
+Sources:
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-core/2.26.1/log4j-core-2.26.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-core/2.26.1/log4j-core-2.26.1.jar
+
+```text
+Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright 1999-2005 The Apache Software Foundation
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+```
+
+### Notice 335
+
+Applies to:
+- `org.apache.logging.log4j:log4j-core:2.26.1!/META-INF/NOTICE`
+
+Sources:
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-core/2.26.1/log4j-core-2.26.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-core/2.26.1/log4j-core-2.26.1.jar
+
+```text
+Apache Log4j Core
+Copyright 1999-2012 Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (http://www.apache.org/).
+
+ResolverUtil.java
+Copyright 2005-2006 Tim Fennell
+```
+
+### Notice 336
+
+Applies to:
+- `org.apache.logging.log4j:log4j-jul:2.26.1!/META-INF/NOTICE`
+
+Sources:
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-jul/2.26.1/log4j-jul-2.26.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-jul/2.26.1/log4j-jul-2.26.1.jar
+
+```text
+Apache Log4j JUL Adapter
+Copyright 1999-2026 The Apache Software Foundation
+
+
+This product includes software developed at
+The Apache Software Foundation (http://www.apache.org/).
+```
+
+### Notice 337
+
+Applies to:
+- `network-beta-0.33.0.zap!/libs/bcmail-jdk18on-1.86.jar!/META-INF/LICENSE.md`
+- `network-beta-0.33.0.zap!/libs/bcpkix-jdk18on-1.86.jar!/META-INF/LICENSE.md`
+- `network-beta-0.33.0.zap!/libs/bcprov-jdk18on-1.86.jar!/META-INF/LICENSE.md`
+- `network-beta-0.33.0.zap!/libs/bcutil-jdk18on-1.86.jar!/META-INF/LICENSE.md`
+- `org.bouncycastle:bcprov-jdk18on:1.86!/META-INF/LICENSE.md`
+
+Sources:
+- https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.86/bcprov-jdk18on-1.86-sources.jar
+- https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.86/bcprov-jdk18on-1.86.jar
+
+```text
+MIT License (https://opensource.org/licenses/MIT)
+
+Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org).
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction,
+including without limitation the rights to use, copy, modify, merge, publish, distribute,
+sub license, and/or sell copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions: The above copyright notice and this
+permission notice shall be included in all copies or substantial portions of the Software.
+
+**THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.**
+```
+
+### Notice 338
+
+Applies to:
+- `org.mozilla:rhino:1.7.15.1!/META-INF/NOTICE.txt`
+
+Sources:
+- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.7.15.1/rhino-1.7.15.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.7.15.1/rhino-1.7.15.1.jar
+
+```text
+Rhino is licensed subject to the terms of the Mozilla Public License, v. 2.0.
+See "License.txt" for the text of the license.
+
+Rhino contains the following additional software:
+
+----
+
+Portions of the floating-point conversion code, and portions of the test suite
+come from the Google V8 JavaScript engine and are subject to the following:
+
+Copyright 2010-2015 the V8 project authors. All rights reserved.
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+    * Redistributions of source code must retain the above copyright
+      notice, this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above
+      copyright notice, this list of conditions and the following
+      disclaimer in the documentation and/or other materials provided
+      with the distribution.
+    * Neither the name of Google Inc. nor the names of its
+      contributors may be used to endorse or promote products derived
+      from this software without specific prior written permission.
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+----
+
+Portions of the number-to-string code are subject to the following:
+
+ Copyright 2018-2020 Raffaello Giulietti
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in
+ all copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+ THE SOFTWARE.
+```
+
+### Notice 339
+
+Applies to:
+- `openapi-beta-58.zap!/META-INF/NOTICE-tools.txt`
+- `org.mozilla:rhino:1.7.15.1!/META-INF/NOTICE-tools.txt`
+
+Sources:
+- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.7.15.1/rhino-1.7.15.1-sources.jar
+- https://repo.maven.apache.org/maven2/org/mozilla/rhino/1.7.15.1/rhino-1.7.15.1.jar
+
+```text
+Rhino is licensed subject to the terms of the Mozilla Public License, v. 2.0.
+See "LICENSE.txt" for the text of the license.
+
+The files in toolsrc/org/mozilla/javascript/tools/debugger/treetable (runtime
+package org.mozilla.javascript.tools.debugger.treetable) are available under
+the following license:
+
+----
+
+Copyright 1997, 1998 Sun Microsystems, Inc.  All Rights Reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+  - Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+
+  - Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+
+  - Neither the name of Sun Microsystems nor the names of its
+    contributors may be used to endorse or promote products derived
+    from this software without specific prior written permission.
+
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### Notice 340
+
+Applies to:
+- `database-alpha-0.9.0.zap!/libs/datanucleus-core-6.0.11.jar!/META-INF/ASM_LICENSE.txt`
+
+Sources:
+- https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1
+
+```text
+ObjectWeb ASM 4.1 is repackaged in this datanucleus-core jar under
+org.datanucleus.asm. The files in that package are licensed under
+the following terms
+=====================================================================
+Copyright (c) 2000-2011 INRIA, France Telecom
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holders nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+=====================================================================
+```
+
+### Notice 341
+
+Applies to:
+- `database-alpha-0.9.0.zap!/libs/jackson-core-2.19.1.jar!/META-INF/FastDoubleParser-NOTICE`
+
+Sources:
+- https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1
+
+```text
+# FastDoubleParser
+
+This is a Java port of Daniel Lemire's fast_float project.
+This project provides parsers for double, float, BigDecimal and BigInteger values.
+
+## Copyright
+
+Copyright © 2024 Werner Randelshofer, Switzerland.
+
+## Licensing
+
+This code is licensed under MIT License.
+https://github.com/wrandelshofer/FastDoubleParser/blob/522be16e145f43308c43b23094e31d5efcaa580e/LICENSE
+(The file 'LICENSE' is included in the sources and classes Jar files that are released by this project
+- as is required by that license.)
+
+Some portions of the code have been derived from other projects.
+All these projects require that we include a copyright notice, and some require that we also include some text of their
+license file.
+
+fast_double_parser, Copyright (c) 2022 Daniel Lemire. BSL License.
+https://github.com/lemire/fast_double_parser
+https://github.com/lemire/fast_double_parser/blob/07d9189a8fb815fe800cb15ca022e7a07093236e/LICENSE.BSL
+(The file 'thirdparty-LICENSE' is included in the sources and classes Jar files that are released by this project
+- as is required by that license.)
+
+fast_float, Copyright (c) 2021 The fast_float authors. MIT License.
+https://github.com/fastfloat/fast_float
+https://github.com/fastfloat/fast_float/blob/cc1e01e9eee74128e48d51488a6b1df4a767a810/LICENSE-MIT
+(The file 'thirdparty-LICENSE' is included in the sources and classes Jar files that are released by this project
+- as is required by that license.)
+
+bigint, Copyright 2020 Tim Buktu. 2-clause BSD License.
+https://github.com/tbuktu/bigint/tree/floatfft
+https://github.com/tbuktu/bigint/blob/617c8cd8a7c5e4fb4d919c6a4d11e2586107f029/LICENSE
+https://github.com/wrandelshofer/FastDoubleParser/blob/39e123b15b71f29a38a087d16a0bc620fc879aa6/bigint-LICENSE
+(We only use those portions of the bigint project that can be licensed under 2-clause BSD License.)
+(The file 'thirdparty-LICENSE' is included in the sources and classes Jar files that are released by this project
+- as is required by that license.)
+```
+
+### Notice 342
+
+Applies to:
+- `fuzz-beta-13.17.0.zap!/licenses/fuzz/dk.brics.automaton-license.txt`
+
+Sources:
+- https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1
+
+```text
+Copyright (c) 2001-2011 Anders Moeller
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+3. The name of the author may not be used to endorse or promote products
+   derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### Notice 343
+
+Applies to:
+- `soap-beta-32.zap!/META-INF/licenses/antlr4-license.txt`
+
+Sources:
+- https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1
+
+```text
+ANTLR 4 License
+
+[The "BSD 3-clause license"]
+Copyright (c) 2012-2017 The ANTLR Project. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+ 1. Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+ 2. Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+ 3. Neither the name of the copyright holder nor the names of its contributors
+    may be used to endorse or promote products derived from this software
+    without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### Notice 344
+
+Applies to:
+- `soap-beta-32.zap!/META-INF/licenses/asm-license.txt`
+
+Sources:
+- https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1
+
+```text
+ASM License
+
+ASM: a very small and fast Java bytecode manipulation framework
+Copyright (c) 2000-2011 INRIA, France Telecom
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holders nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
+THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### Notice 345
+
+Applies to:
+- `graphql-alpha-0.35.0.zap (relocated ANTLR runtime)`
+- `pscanrules-release-79.zap (ANTLR 4.13.2 runtime)`
+
+Sources:
+- https://raw.githubusercontent.com/antlr/antlr4/4.13.2/LICENSE.txt
+
+```text
+Copyright (c) 2012-2022 The ANTLR Project. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+3. Neither name of copyright holders nor the names of its contributors
+may be used to endorse or promote products derived from this software
+without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE REGENTS OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### Notice 346
+
+Applies to:
+- `pscanrules-release-79.zap (RE2/J 1.8)`
+
+Sources:
+- https://raw.githubusercontent.com/google/re2j/re2j-1.8/LICENSE
+
+```text
+This is a work derived from Russ Cox's RE2 in Go, whose license
+http://golang.org/LICENSE is as follows:
+
+Copyright (c) 2009 The Go Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+
+   * Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in
+     the documentation and/or other materials provided with the
+     distribution.
+
+   * Neither the name of Google Inc. nor the names of its contributors
+     may be used to endorse or promote products derived from this
+     software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 
 ---
 
 # Liberation Sans font notice
 
-This notice applies to `reports-release-0.43.0.zap!/font-fallback/LiberationSans-Regular.ttf`, bundled with the ZAP Reports 0.43.0 add-on. The font name table identifies Liberation Sans Regular, Version 2.00.5; its copyright entry identifies Google 2010 and Red Hat 2012.
+This notice applies to `reports-release-0.46.0.zap!/font-fallback/LiberationSans-Regular.ttf`, bundled with the ZAP Reports 0.46.0 add-on. The font name table identifies Liberation Sans Regular, Version 2.00.5; its copyright entry identifies Google 2010 and Red Hat 2012.
 
 Font SHA-256: `4d92708b98c4f61e0288cee4524152f41e552853c64cb2a86b298fb6082f7874`.
 
@@ -26679,9 +27922,9 @@ DEALINGS IN THE FONT SOFTWARE.
 
 # ASM bytecode library notice
 
-This notice applies to ASM 9.7.1 shaded into `graaljs-alpha-0.12.0.zap!/libs/truffle-api-25.0.1.jar`. The GraalVM 25.0.1 Truffle build metadata selects ASM, ASM Tree and ASM Commons 9.7.1, and the retained JAR contains the shaded ASM classes.
+This notice applies to ASM 9.7.1 shaded into `graaljs-alpha-0.14.0.zap!/libs/truffle-api-25.0.2.jar`. The GraalVM 25.0.2 Truffle build metadata selects ASM, ASM Tree and ASM Commons 9.7.1, and the retained JAR contains the shaded ASM classes.
 
-Build metadata: https://github.com/oracle/graal/blob/vm-25.0.1/truffle/mx.truffle/suite.py
+Build metadata: https://github.com/oracle/graal/blob/vm-25.0.2/truffle/mx.truffle/suite.py
 
 The following copyright and BSD 3-Clause permission/disclaimer text is reproduced verbatim from `org/objectweb/asm/AnnotationVisitor.java` in the exact ASM 9.7.1 source artifact. The same copyright and terms also appear in the ASM Tree and ASM Commons 9.7.1 sources:
 https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.7.1/asm-9.7.1-sources.jar
@@ -26718,7 +27961,7 @@ https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.7.1/asm-9.7.1-sources.jar
 
 # XZ for Java notice
 
-This notice applies to XZ for Java 1.10 shaded into `graaljs-alpha-0.12.0.zap!/libs/xz-25.0.1.jar`. The GraalVM 25.0.1 Truffle build metadata selects XZ 1.10. Its exact source headers identify 0BSD; the following complete copyright and permission text is reproduced verbatim from upstream tag v1.10:
+This notice applies to XZ for Java 1.10 shaded into `graaljs-alpha-0.14.0.zap!/libs/xz-25.0.2.jar`. The GraalVM 25.0.2 Truffle build metadata selects XZ 1.10. Its exact source headers identify 0BSD; the following complete copyright and permission text is reproduced verbatim from upstream tag v1.10:
 https://raw.githubusercontent.com/tukaani-project/xz-java/v1.10/COPYING
 
 ```text

@@ -23,10 +23,10 @@ GPLv2 with the Classpath Exception and component-specific licenses apply.
 Release and corresponding-source assets are provided by
 [Adoptium's matching release](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.4.1%2B1).
 
-ZAP 2.17.0 and its retained add-ons have their own notices in `zap/license/`,
+ZAP 2.17.1 and its retained add-ons have their own notices in `zap/license/`,
 `zap/lib/`, and the embedded contents of `zap/plugin/*.zap`. Preserve those
 files. The ZAP release and source are available from
-[the ZAP 2.17.0 release](https://github.com/zaproxy/zaproxy/releases/tag/v2.17.0).
+[the ZAP 2.17.1 release](https://github.com/zaproxy/zaproxy/releases/tag/v2.17.1).
 The server-JAR inventory below does not enumerate the JRE, ZAP engine libraries
 or ZAP add-on dependencies. Their supplemental notices are supplied in
 `DISTRIBUTION_NOTICES.md`. The matching source companion and its manifest supply
@@ -54,8 +54,8 @@ the source-file copyright and attribution notices:
   [release source](https://github.com/qos-ch/logback/tree/v_1.6.4),
   [logback-core sources](https://repo.maven.apache.org/maven2/ch/qos/logback/logback-core/1.6.4/logback-core-1.6.4-sources.jar),
   [logback-classic sources](https://repo.maven.apache.org/maven2/ch/qos/logback/logback-classic/1.6.4/logback-classic-1.6.4-sources.jar).
-- AspectJ Weaver 1.9.25.1:
-  [matching sources](https://repo.maven.apache.org/maven2/org/aspectj/aspectjweaver/1.9.25.1/aspectjweaver-1.9.25.1-sources.jar).
+- AspectJ Weaver 1.9.27:
+  [matching sources](https://repo.maven.apache.org/maven2/org/aspectj/aspectjweaver/1.9.27/aspectjweaver-1.9.27-sources.jar).
 - Jakarta Annotations 3.0.0:
   [matching sources](https://repo.maven.apache.org/maven2/jakarta/annotation/jakarta.annotation-api/3.0.0/jakarta.annotation-api-3.0.0-sources.jar).
 
@@ -86,72 +86,75 @@ below rather than replacing it with the SBOM label.
 | `antlr4-runtime-4.13.1.jar` | `org.antlr:antlr4-runtime:4.13.1` | BSD-3-Clause | [source](https://repo.maven.apache.org/maven2/org/antlr/antlr4-runtime/4.13.1/antlr4-runtime-4.13.1-sources.jar) |
 | `arconia-core-annotations-0.33.0.jar` | `io.arconia:arconia-core-annotations:0.33.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/arconia/arconia-core-annotations/0.33.0/arconia-core-annotations-0.33.0-sources.jar) |
 | `arconia-data-jdbc-sqlite-0.33.0.jar` | `io.arconia:arconia-data-jdbc-sqlite:0.33.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/arconia/arconia-data-jdbc-sqlite/0.33.0/arconia-data-jdbc-sqlite-0.33.0-sources.jar) |
-| `aspectjweaver-1.9.25.1.jar` | `org.aspectj:aspectjweaver:1.9.25.1` | EPL-2.0; included BSD-3-Clause / Apache-1.1 notices | [source](https://repo.maven.apache.org/maven2/org/aspectj/aspectjweaver/1.9.25.1/aspectjweaver-1.9.25.1-sources.jar) |
+| `aspectjweaver-1.9.27.jar` | `org.aspectj:aspectjweaver:1.9.27` | EPL-2.0; included BSD-3-Clause / Apache-1.1 notices | [source](https://repo.maven.apache.org/maven2/org/aspectj/aspectjweaver/1.9.27/aspectjweaver-1.9.27-sources.jar) |
 | `checker-qual-3.55.1.jar` | `org.checkerframework:checker-qual:3.55.1` | MIT | [source](https://repo.maven.apache.org/maven2/org/checkerframework/checker-qual/3.55.1/checker-qual-3.55.1-sources.jar) |
 | `classmate-1.7.3.jar` | `com.fasterxml:classmate:1.7.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/fasterxml/classmate/1.7.3/classmate-1.7.3-sources.jar) |
 | `commons-logging-1.3.6.jar` | `commons-logging:commons-logging:1.3.6` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/commons-logging/commons-logging/1.3.6/commons-logging-1.3.6-sources.jar) |
 | `context-propagation-1.2.1.jar` | `io.micrometer:context-propagation:1.2.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/context-propagation/1.2.1/context-propagation-1.2.1-sources.jar) |
 | `flyway-core-12.4.0.jar` | `org.flywaydb:flyway-core:12.4.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/flywaydb/flyway-core/12.4.0/flyway-core-12.4.0-sources.jar) |
 | `flyway-database-postgresql-12.4.0.jar` | `org.flywaydb:flyway-database-postgresql:12.4.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/flywaydb/flyway-database-postgresql/12.4.0/flyway-database-postgresql-12.4.0-sources.jar) |
-| `hibernate-validator-9.1.3.Final.jar` | `org.hibernate.validator:hibernate-validator:9.1.3.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/hibernate/validator/hibernate-validator/9.1.3.Final/hibernate-validator-9.1.3.Final-sources.jar) |
+| `hibernate-validator-9.1.6.Final.jar` | `org.hibernate.validator:hibernate-validator:9.1.6.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/hibernate/validator/hibernate-validator/9.1.6.Final/hibernate-validator-9.1.6.Final-sources.jar) |
+| `httpclient5-5.6.5.jar` | `org.apache.httpcomponents.client5:httpclient5:5.6.5` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/httpcomponents/client5/httpclient5/5.6.5/httpclient5-5.6.5-sources.jar) |
+| `httpcore5-5.4.4.jar` | `org.apache.httpcomponents.core5:httpcore5:5.4.4` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5/5.4.4/httpcore5-5.4.4-sources.jar) |
+| `httpcore5-h2-5.4.4.jar` | `org.apache.httpcomponents.core5:httpcore5-h2:5.4.4` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5-h2/5.4.4/httpcore5-h2-5.4.4-sources.jar) |
 | `itu-1.14.0.jar` | `com.ethlo.time:itu:1.14.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/ethlo/time/itu/1.14.0/itu-1.14.0-sources.jar) |
 | `jackson-annotations-2.22.jar` | `com.fasterxml.jackson.core:jackson-annotations:2.22` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.22/jackson-annotations-2.22-sources.jar) |
-| `jackson-core-3.2.3.jar` | `tools.jackson.core:jackson-core:3.2.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/tools/jackson/core/jackson-core/3.2.3/jackson-core-3.2.3-sources.jar) |
-| `jackson-databind-3.2.3.jar` | `tools.jackson.core:jackson-databind:3.2.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/tools/jackson/core/jackson-databind/3.2.3/jackson-databind-3.2.3-sources.jar) |
-| `jackson-dataformat-yaml-3.2.3.jar` | `tools.jackson.dataformat:jackson-dataformat-yaml:3.2.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/tools/jackson/dataformat/jackson-dataformat-yaml/3.2.3/jackson-dataformat-yaml-3.2.3-sources.jar) |
+| `jackson-core-3.2.4.jar` | `tools.jackson.core:jackson-core:3.2.4` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/tools/jackson/core/jackson-core/3.2.4/jackson-core-3.2.4-sources.jar) |
+| `jackson-databind-3.2.4.jar` | `tools.jackson.core:jackson-databind:3.2.4` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/tools/jackson/core/jackson-databind/3.2.4/jackson-databind-3.2.4-sources.jar) |
+| `jackson-dataformat-yaml-3.2.4.jar` | `tools.jackson.dataformat:jackson-dataformat-yaml:3.2.4` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/tools/jackson/dataformat/jackson-dataformat-yaml/3.2.4/jackson-dataformat-yaml-3.2.4-sources.jar) |
 | `jakarta.annotation-api-3.0.0.jar` | `jakarta.annotation:jakarta.annotation-api:3.0.0` | EPL-2.0 (selected; GPL-2.0 Classpath alternative) | [source](https://repo.maven.apache.org/maven2/jakarta/annotation/jakarta.annotation-api/3.0.0/jakarta.annotation-api-3.0.0-sources.jar) |
 | `jakarta.validation-api-3.1.1.jar` | `jakarta.validation:jakarta.validation-api:3.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/jakarta/validation/jakarta.validation-api/3.1.1/jakarta.validation-api-3.1.1-sources.jar) |
 | `jboss-logging-3.6.3.Final.jar` | `org.jboss.logging:jboss-logging:3.6.3.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/jboss/logging/jboss-logging/3.6.3.Final/jboss-logging-3.6.3.Final-sources.jar) |
 | `jdom2-2.0.6.1.jar` | `org.jdom:jdom2:2.0.6.1` | JDOM license; full text below | [source](https://repo.maven.apache.org/maven2/org/jdom/jdom2/2.0.6.1/jdom2-2.0.6.1-sources.jar) |
-| `json-schema-validator-3.0.0.jar` | `com.networknt:json-schema-validator:3.0.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/networknt/json-schema-validator/3.0.0/json-schema-validator-3.0.0-sources.jar) |
+| `json-schema-validator-3.0.6.jar` | `com.networknt:json-schema-validator:3.0.6` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/networknt/json-schema-validator/3.0.6/json-schema-validator-3.0.6-sources.jar) |
 | `jsonschema-generator-5.0.0.jar` | `com.github.victools:jsonschema-generator:5.0.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/github/victools/jsonschema-generator/5.0.0/jsonschema-generator-5.0.0-sources.jar) |
 | `jsonschema-module-jackson-5.0.0.jar` | `com.github.victools:jsonschema-module-jackson:5.0.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/github/victools/jsonschema-module-jackson/5.0.0/jsonschema-module-jackson-5.0.0-sources.jar) |
 | `jsonschema-module-swagger-2-5.0.0.jar` | `com.github.victools:jsonschema-module-swagger-2:5.0.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/github/victools/jsonschema-module-swagger-2/5.0.0/jsonschema-module-swagger-2-5.0.0-sources.jar) |
 | `jspecify-1.0.1.jar` | `org.jspecify:jspecify:1.0.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1-sources.jar) |
 | `jtokkit-1.1.0.jar` | `com.knuddels:jtokkit:1.1.0` | MIT | [source](https://repo.maven.apache.org/maven2/com/knuddels/jtokkit/1.1.0/jtokkit-1.1.0-sources.jar) |
-| `jul-to-slf4j-2.0.18.jar` | `org.slf4j:jul-to-slf4j:2.0.18` | MIT | [source](https://repo.maven.apache.org/maven2/org/slf4j/jul-to-slf4j/2.0.18/jul-to-slf4j-2.0.18-sources.jar) |
+| `jul-to-slf4j-2.0.20.jar` | `org.slf4j:jul-to-slf4j:2.0.20` | MIT | [source](https://repo.maven.apache.org/maven2/org/slf4j/jul-to-slf4j/2.0.20/jul-to-slf4j-2.0.20-sources.jar) |
 | `log4j-api-2.25.5.jar` | `org.apache.logging.log4j:log4j-api:2.25.5` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-api/2.25.5/log4j-api-2.25.5-sources.jar) |
 | `log4j-to-slf4j-2.25.5.jar` | `org.apache.logging.log4j:log4j-to-slf4j:2.25.5` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-to-slf4j/2.25.5/log4j-to-slf4j-2.25.5-sources.jar) |
 | `logback-classic-1.6.4.jar` | `ch.qos.logback:logback-classic:1.6.4` | EPL-2.0 (selected; LGPL-2.1 alternative) | [source](https://repo.maven.apache.org/maven2/ch/qos/logback/logback-classic/1.6.4/logback-classic-1.6.4-sources.jar) |
 | `logback-core-1.6.4.jar` | `ch.qos.logback:logback-core:1.6.4` | EPL-2.0 (selected; LGPL-2.1 alternative) | [source](https://repo.maven.apache.org/maven2/ch/qos/logback/logback-core/1.6.4/logback-core-1.6.4-sources.jar) |
-| `mcp-2.0.0.jar` | `io.modelcontextprotocol.sdk:mcp:2.0.0` | MIT | [source](https://github.com/modelcontextprotocol/java-sdk/tree/v2.0.0) |
-| `mcp-core-2.0.0.jar` | `io.modelcontextprotocol.sdk:mcp-core:2.0.0` | MIT | [source](https://repo.maven.apache.org/maven2/io/modelcontextprotocol/sdk/mcp-core/2.0.0/mcp-core-2.0.0-sources.jar) |
-| `mcp-gateway-core-0.11.0.jar` | `io.github.dtkmn:mcp-gateway-core:0.11.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/github/dtkmn/mcp-gateway-core/0.11.0/mcp-gateway-core-0.11.0-sources.jar) |
-| `mcp-gateway-spring-webflux-0.11.0.jar` | `io.github.dtkmn:mcp-gateway-spring-webflux:0.11.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/github/dtkmn/mcp-gateway-spring-webflux/0.11.0/mcp-gateway-spring-webflux-0.11.0-sources.jar) |
-| `mcp-json-jackson3-2.0.0.jar` | `io.modelcontextprotocol.sdk:mcp-json-jackson3:2.0.0` | MIT | [source](https://repo.maven.apache.org/maven2/io/modelcontextprotocol/sdk/mcp-json-jackson3/2.0.0/mcp-json-jackson3-2.0.0-sources.jar) |
-| `mcp-spring-webflux-2.0.1.jar` | `org.springframework.ai:mcp-spring-webflux:2.0.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/mcp-spring-webflux/2.0.1/mcp-spring-webflux-2.0.1-sources.jar) |
-| `micrometer-commons-1.17.1.jar` | `io.micrometer:micrometer-commons:1.17.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-commons/1.17.1/micrometer-commons-1.17.1-sources.jar) |
-| `micrometer-core-1.17.1.jar` | `io.micrometer:micrometer-core:1.17.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-core/1.17.1/micrometer-core-1.17.1-sources.jar) |
-| `micrometer-jakarta9-1.17.1.jar` | `io.micrometer:micrometer-jakarta9:1.17.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-jakarta9/1.17.1/micrometer-jakarta9-1.17.1-sources.jar) |
-| `micrometer-observation-1.17.1.jar` | `io.micrometer:micrometer-observation:1.17.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-observation/1.17.1/micrometer-observation-1.17.1-sources.jar) |
-| `micrometer-registry-prometheus-1.17.1.jar` | `io.micrometer:micrometer-registry-prometheus:1.17.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-registry-prometheus/1.17.1/micrometer-registry-prometheus-1.17.1-sources.jar) |
-| `netty-buffer-4.2.18.Final.jar` | `io.netty:netty-buffer:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-buffer/4.2.18.Final/netty-buffer-4.2.18.Final-sources.jar) |
-| `netty-codec-base-4.2.18.Final.jar` | `io.netty:netty-codec-base:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-base/4.2.18.Final/netty-codec-base-4.2.18.Final-sources.jar) |
-| `netty-codec-classes-quic-4.2.18.Final.jar` | `io.netty:netty-codec-classes-quic:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-classes-quic/4.2.18.Final/netty-codec-classes-quic-4.2.18.Final-sources.jar) |
-| `netty-codec-compression-4.2.18.Final.jar` | `io.netty:netty-codec-compression:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-compression/4.2.18.Final/netty-codec-compression-4.2.18.Final-sources.jar) |
-| `netty-codec-dns-4.2.18.Final.jar` | `io.netty:netty-codec-dns:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-dns/4.2.18.Final/netty-codec-dns-4.2.18.Final-sources.jar) |
-| `netty-codec-http-4.2.18.Final.jar` | `io.netty:netty-codec-http:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-http/4.2.18.Final/netty-codec-http-4.2.18.Final-sources.jar) |
-| `netty-codec-http2-4.2.18.Final.jar` | `io.netty:netty-codec-http2:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-http2/4.2.18.Final/netty-codec-http2-4.2.18.Final-sources.jar) |
-| `netty-codec-http3-4.2.18.Final.jar` | `io.netty:netty-codec-http3:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-http3/4.2.18.Final/netty-codec-http3-4.2.18.Final-sources.jar) |
-| `netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar` | `io.netty:netty-codec-native-quic:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.18.Final/netty-codec-native-quic-4.2.18.Final-sources.jar) |
-| `netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar` | `io.netty:netty-codec-native-quic:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.18.Final/netty-codec-native-quic-4.2.18.Final-sources.jar) |
-| `netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar` | `io.netty:netty-codec-native-quic:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.18.Final/netty-codec-native-quic-4.2.18.Final-sources.jar) |
-| `netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar` | `io.netty:netty-codec-native-quic:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.18.Final/netty-codec-native-quic-4.2.18.Final-sources.jar) |
-| `netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar` | `io.netty:netty-codec-native-quic:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.18.Final/netty-codec-native-quic-4.2.18.Final-sources.jar) |
-| `netty-codec-socks-4.2.18.Final.jar` | `io.netty:netty-codec-socks:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-socks/4.2.18.Final/netty-codec-socks-4.2.18.Final-sources.jar) |
-| `netty-common-4.2.18.Final.jar` | `io.netty:netty-common:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-common/4.2.18.Final/netty-common-4.2.18.Final-sources.jar) |
-| `netty-handler-4.2.18.Final.jar` | `io.netty:netty-handler:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-handler/4.2.18.Final/netty-handler-4.2.18.Final-sources.jar) |
-| `netty-handler-proxy-4.2.18.Final.jar` | `io.netty:netty-handler-proxy:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-handler-proxy/4.2.18.Final/netty-handler-proxy-4.2.18.Final-sources.jar) |
-| `netty-resolver-4.2.18.Final.jar` | `io.netty:netty-resolver:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-resolver/4.2.18.Final/netty-resolver-4.2.18.Final-sources.jar) |
-| `netty-resolver-dns-4.2.18.Final.jar` | `io.netty:netty-resolver-dns:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-resolver-dns/4.2.18.Final/netty-resolver-dns-4.2.18.Final-sources.jar) |
-| `netty-resolver-dns-classes-macos-4.2.18.Final.jar` | `io.netty:netty-resolver-dns-classes-macos:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-resolver-dns-classes-macos/4.2.18.Final/netty-resolver-dns-classes-macos-4.2.18.Final-sources.jar) |
-| `netty-resolver-dns-native-macos-4.2.18.Final-osx-x86_64.jar` | `io.netty:netty-resolver-dns-native-macos:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-resolver-dns-native-macos/4.2.18.Final/netty-resolver-dns-native-macos-4.2.18.Final-sources.jar) |
-| `netty-transport-4.2.18.Final.jar` | `io.netty:netty-transport:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-transport/4.2.18.Final/netty-transport-4.2.18.Final-sources.jar) |
-| `netty-transport-classes-epoll-4.2.18.Final.jar` | `io.netty:netty-transport-classes-epoll:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-transport-classes-epoll/4.2.18.Final/netty-transport-classes-epoll-4.2.18.Final-sources.jar) |
-| `netty-transport-native-epoll-4.2.18.Final-linux-x86_64.jar` | `io.netty:netty-transport-native-epoll:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-epoll/4.2.18.Final/netty-transport-native-epoll-4.2.18.Final-sources.jar) |
-| `netty-transport-native-unix-common-4.2.18.Final.jar` | `io.netty:netty-transport-native-unix-common:4.2.18.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-unix-common/4.2.18.Final/netty-transport-native-unix-common-4.2.18.Final-sources.jar) |
+| `mcp-2.1.0.jar` | `io.modelcontextprotocol.sdk:mcp:2.1.0` | MIT | [source](https://github.com/modelcontextprotocol/java-sdk/tree/v2.1.0) |
+| `mcp-core-2.1.0.jar` | `io.modelcontextprotocol.sdk:mcp-core:2.1.0` | MIT | [source](https://repo.maven.apache.org/maven2/io/modelcontextprotocol/sdk/mcp-core/2.1.0/mcp-core-2.1.0-sources.jar) |
+| `mcp-gateway-core-0.11.1.jar` | `io.github.dtkmn:mcp-gateway-core:0.11.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/github/dtkmn/mcp-gateway-core/0.11.1/mcp-gateway-core-0.11.1-sources.jar) |
+| `mcp-gateway-spring-webflux-0.11.1.jar` | `io.github.dtkmn:mcp-gateway-spring-webflux:0.11.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/github/dtkmn/mcp-gateway-spring-webflux/0.11.1/mcp-gateway-spring-webflux-0.11.1-sources.jar) |
+| `mcp-json-jackson3-2.1.0.jar` | `io.modelcontextprotocol.sdk:mcp-json-jackson3:2.1.0` | MIT | [source](https://repo.maven.apache.org/maven2/io/modelcontextprotocol/sdk/mcp-json-jackson3/2.1.0/mcp-json-jackson3-2.1.0-sources.jar) |
+| `mcp-spring-webflux-2.0.2.jar` | `org.springframework.ai:mcp-spring-webflux:2.0.2` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/mcp-spring-webflux/2.0.2/mcp-spring-webflux-2.0.2-sources.jar) |
+| `micrometer-commons-1.17.3.jar` | `io.micrometer:micrometer-commons:1.17.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-commons/1.17.3/micrometer-commons-1.17.3-sources.jar) |
+| `micrometer-core-1.17.3.jar` | `io.micrometer:micrometer-core:1.17.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-core/1.17.3/micrometer-core-1.17.3-sources.jar) |
+| `micrometer-jakarta9-1.17.3.jar` | `io.micrometer:micrometer-jakarta9:1.17.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-jakarta9/1.17.3/micrometer-jakarta9-1.17.3-sources.jar) |
+| `micrometer-observation-1.17.3.jar` | `io.micrometer:micrometer-observation:1.17.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-observation/1.17.3/micrometer-observation-1.17.3-sources.jar) |
+| `micrometer-registry-prometheus-1.17.3.jar` | `io.micrometer:micrometer-registry-prometheus:1.17.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-registry-prometheus/1.17.3/micrometer-registry-prometheus-1.17.3-sources.jar) |
+| `netty-buffer-4.2.20.Final.jar` | `io.netty:netty-buffer:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-buffer/4.2.20.Final/netty-buffer-4.2.20.Final-sources.jar) |
+| `netty-codec-base-4.2.20.Final.jar` | `io.netty:netty-codec-base:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-base/4.2.20.Final/netty-codec-base-4.2.20.Final-sources.jar) |
+| `netty-codec-classes-quic-4.2.20.Final.jar` | `io.netty:netty-codec-classes-quic:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-classes-quic/4.2.20.Final/netty-codec-classes-quic-4.2.20.Final-sources.jar) |
+| `netty-codec-compression-4.2.20.Final.jar` | `io.netty:netty-codec-compression:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-compression/4.2.20.Final/netty-codec-compression-4.2.20.Final-sources.jar) |
+| `netty-codec-dns-4.2.20.Final.jar` | `io.netty:netty-codec-dns:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-dns/4.2.20.Final/netty-codec-dns-4.2.20.Final-sources.jar) |
+| `netty-codec-http-4.2.20.Final.jar` | `io.netty:netty-codec-http:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-http/4.2.20.Final/netty-codec-http-4.2.20.Final-sources.jar) |
+| `netty-codec-http2-4.2.20.Final.jar` | `io.netty:netty-codec-http2:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-http2/4.2.20.Final/netty-codec-http2-4.2.20.Final-sources.jar) |
+| `netty-codec-http3-4.2.20.Final.jar` | `io.netty:netty-codec-http3:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-http3/4.2.20.Final/netty-codec-http3-4.2.20.Final-sources.jar) |
+| `netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar` | `io.netty:netty-codec-native-quic:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.20.Final/netty-codec-native-quic-4.2.20.Final-sources.jar) |
+| `netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar` | `io.netty:netty-codec-native-quic:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.20.Final/netty-codec-native-quic-4.2.20.Final-sources.jar) |
+| `netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar` | `io.netty:netty-codec-native-quic:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.20.Final/netty-codec-native-quic-4.2.20.Final-sources.jar) |
+| `netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar` | `io.netty:netty-codec-native-quic:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.20.Final/netty-codec-native-quic-4.2.20.Final-sources.jar) |
+| `netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar` | `io.netty:netty-codec-native-quic:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-native-quic/4.2.20.Final/netty-codec-native-quic-4.2.20.Final-sources.jar) |
+| `netty-codec-socks-4.2.20.Final.jar` | `io.netty:netty-codec-socks:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-socks/4.2.20.Final/netty-codec-socks-4.2.20.Final-sources.jar) |
+| `netty-common-4.2.20.Final.jar` | `io.netty:netty-common:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-common/4.2.20.Final/netty-common-4.2.20.Final-sources.jar) |
+| `netty-handler-4.2.20.Final.jar` | `io.netty:netty-handler:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-handler/4.2.20.Final/netty-handler-4.2.20.Final-sources.jar) |
+| `netty-handler-proxy-4.2.20.Final.jar` | `io.netty:netty-handler-proxy:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-handler-proxy/4.2.20.Final/netty-handler-proxy-4.2.20.Final-sources.jar) |
+| `netty-resolver-4.2.20.Final.jar` | `io.netty:netty-resolver:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-resolver/4.2.20.Final/netty-resolver-4.2.20.Final-sources.jar) |
+| `netty-resolver-dns-4.2.20.Final.jar` | `io.netty:netty-resolver-dns:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-resolver-dns/4.2.20.Final/netty-resolver-dns-4.2.20.Final-sources.jar) |
+| `netty-resolver-dns-classes-macos-4.2.20.Final.jar` | `io.netty:netty-resolver-dns-classes-macos:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-resolver-dns-classes-macos/4.2.20.Final/netty-resolver-dns-classes-macos-4.2.20.Final-sources.jar) |
+| `netty-resolver-dns-native-macos-4.2.20.Final-osx-x86_64.jar` | `io.netty:netty-resolver-dns-native-macos:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-resolver-dns-native-macos/4.2.20.Final/netty-resolver-dns-native-macos-4.2.20.Final-sources.jar) |
+| `netty-transport-4.2.20.Final.jar` | `io.netty:netty-transport:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-transport/4.2.20.Final/netty-transport-4.2.20.Final-sources.jar) |
+| `netty-transport-classes-epoll-4.2.20.Final.jar` | `io.netty:netty-transport-classes-epoll:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-transport-classes-epoll/4.2.20.Final/netty-transport-classes-epoll-4.2.20.Final-sources.jar) |
+| `netty-transport-native-epoll-4.2.20.Final-linux-x86_64.jar` | `io.netty:netty-transport-native-epoll:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-epoll/4.2.20.Final/netty-transport-native-epoll-4.2.20.Final-sources.jar) |
+| `netty-transport-native-unix-common-4.2.20.Final.jar` | `io.netty:netty-transport-native-unix-common:4.2.20.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-unix-common/4.2.20.Final/netty-transport-native-unix-common-4.2.20.Final-sources.jar) |
 | `nimbus-jose-jwt-10.9.1.jar` | `com.nimbusds:nimbus-jose-jwt:10.9.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/nimbusds/nimbus-jose-jwt/10.9.1/nimbus-jose-jwt-10.9.1-sources.jar) |
-| `postgresql-42.7.14.jar` | `org.postgresql:postgresql:42.7.14` | BSD-2-Clause | [source](https://repo.maven.apache.org/maven2/org/postgresql/postgresql/42.7.14/postgresql-42.7.14-sources.jar) |
+| `postgresql-42.7.15.jar` | `org.postgresql:postgresql:42.7.15` | BSD-2-Clause | [source](https://repo.maven.apache.org/maven2/org/postgresql/postgresql/42.7.15/postgresql-42.7.15-sources.jar) |
 | `prometheus-metrics-config-1.7.0.jar` | `io.prometheus:prometheus-metrics-config:1.7.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/prometheus/prometheus-metrics-config/1.7.0/prometheus-metrics-config-1.7.0-sources.jar) |
 | `prometheus-metrics-core-1.7.0.jar` | `io.prometheus:prometheus-metrics-core:1.7.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/prometheus/prometheus-metrics-core/1.7.0/prometheus-metrics-core-1.7.0-sources.jar) |
 | `prometheus-metrics-exposition-formats-1.7.0.jar` | `io.prometheus:prometheus-metrics-exposition-formats:1.7.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/prometheus/prometheus-metrics-exposition-formats/1.7.0/prometheus-metrics-exposition-formats-1.7.0-sources.jar) |
@@ -159,73 +162,73 @@ below rather than replacing it with the SBOM label.
 | `prometheus-metrics-model-1.7.0.jar` | `io.prometheus:prometheus-metrics-model:1.7.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/prometheus/prometheus-metrics-model/1.7.0/prometheus-metrics-model-1.7.0-sources.jar) |
 | `prometheus-metrics-tracer-common-1.7.0.jar` | `io.prometheus:prometheus-metrics-tracer-common:1.7.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/prometheus/prometheus-metrics-tracer-common/1.7.0/prometheus-metrics-tracer-common-1.7.0-sources.jar) |
 | `reactive-streams-1.0.4.jar` | `org.reactivestreams:reactive-streams:1.0.4` | MIT-0 | [source](https://repo.maven.apache.org/maven2/org/reactivestreams/reactive-streams/1.0.4/reactive-streams-1.0.4-sources.jar) |
-| `reactor-core-3.8.7.jar` | `io.projectreactor:reactor-core:3.8.7` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/projectreactor/reactor-core/3.8.7/reactor-core-3.8.7-sources.jar) |
-| `reactor-netty-core-1.3.7.jar` | `io.projectreactor.netty:reactor-netty-core:1.3.7` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/projectreactor/netty/reactor-netty-core/1.3.7/reactor-netty-core-1.3.7-sources.jar) |
-| `reactor-netty-http-1.3.7.jar` | `io.projectreactor.netty:reactor-netty-http:1.3.7` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/projectreactor/netty/reactor-netty-http/1.3.7/reactor-netty-http-1.3.7-sources.jar) |
-| `slf4j-api-2.0.18.jar` | `org.slf4j:slf4j-api:2.0.18` | MIT | [source](https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/2.0.18/slf4j-api-2.0.18-sources.jar) |
+| `reactor-core-3.8.9.jar` | `io.projectreactor:reactor-core:3.8.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/projectreactor/reactor-core/3.8.9/reactor-core-3.8.9-sources.jar) |
+| `reactor-netty-core-1.3.9.jar` | `io.projectreactor.netty:reactor-netty-core:1.3.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/projectreactor/netty/reactor-netty-core/1.3.9/reactor-netty-core-1.3.9-sources.jar) |
+| `reactor-netty-http-1.3.9.jar` | `io.projectreactor.netty:reactor-netty-http:1.3.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/projectreactor/netty/reactor-netty-http/1.3.9/reactor-netty-http-1.3.9-sources.jar) |
+| `slf4j-api-2.0.20.jar` | `org.slf4j:slf4j-api:2.0.20` | MIT | [source](https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/2.0.20/slf4j-api-2.0.20-sources.jar) |
 | `snakeyaml-2.6.jar` | `org.yaml:snakeyaml:2.6` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/yaml/snakeyaml/2.6/snakeyaml-2.6-sources.jar) |
 | `snakeyaml-engine-3.0.1.jar` | `org.snakeyaml:snakeyaml-engine:3.0.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/snakeyaml/snakeyaml-engine/3.0.1/snakeyaml-engine-3.0.1-sources.jar) |
-| `spring-ai-autoconfigure-mcp-server-common-2.0.1.jar` | `org.springframework.ai:spring-ai-autoconfigure-mcp-server-common:2.0.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-autoconfigure-mcp-server-common/2.0.1/spring-ai-autoconfigure-mcp-server-common-2.0.1-sources.jar) |
-| `spring-ai-autoconfigure-mcp-server-webflux-2.0.1.jar` | `org.springframework.ai:spring-ai-autoconfigure-mcp-server-webflux:2.0.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-autoconfigure-mcp-server-webflux/2.0.1/spring-ai-autoconfigure-mcp-server-webflux-2.0.1-sources.jar) |
-| `spring-ai-commons-2.0.1.jar` | `org.springframework.ai:spring-ai-commons:2.0.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-commons/2.0.1/spring-ai-commons-2.0.1-sources.jar) |
-| `spring-ai-mcp-2.0.1.jar` | `org.springframework.ai:spring-ai-mcp:2.0.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-mcp/2.0.1/spring-ai-mcp-2.0.1-sources.jar) |
-| `spring-ai-mcp-annotations-2.0.1.jar` | `org.springframework.ai:spring-ai-mcp-annotations:2.0.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-mcp-annotations/2.0.1/spring-ai-mcp-annotations-2.0.1-sources.jar) |
-| `spring-ai-model-2.0.1.jar` | `org.springframework.ai:spring-ai-model:2.0.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-model/2.0.1/spring-ai-model-2.0.1-sources.jar) |
-| `spring-ai-starter-mcp-server-webflux-2.0.1.jar` | `org.springframework.ai:spring-ai-starter-mcp-server-webflux:2.0.1` | Apache-2.0 | [source](https://github.com/spring-projects/spring-ai/tree/v2.0.1/starters/spring-ai-starter-mcp-server-webflux) |
-| `spring-ai-template-st-2.0.1.jar` | `org.springframework.ai:spring-ai-template-st:2.0.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-template-st/2.0.1/spring-ai-template-st-2.0.1-sources.jar) |
-| `spring-aop-7.0.9.jar` | `org.springframework:spring-aop:7.0.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-aop/7.0.9/spring-aop-7.0.9-sources.jar) |
-| `spring-beans-7.0.9.jar` | `org.springframework:spring-beans:7.0.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-beans/7.0.9/spring-beans-7.0.9-sources.jar) |
-| `spring-boot-4.1.1.jar` | `org.springframework.boot:spring-boot:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot/4.1.1/spring-boot-4.1.1-sources.jar) |
-| `spring-boot-actuator-4.1.1.jar` | `org.springframework.boot:spring-boot-actuator:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-actuator/4.1.1/spring-boot-actuator-4.1.1-sources.jar) |
-| `spring-boot-actuator-autoconfigure-4.1.1.jar` | `org.springframework.boot:spring-boot-actuator-autoconfigure:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-actuator-autoconfigure/4.1.1/spring-boot-actuator-autoconfigure-4.1.1-sources.jar) |
-| `spring-boot-autoconfigure-4.1.1.jar` | `org.springframework.boot:spring-boot-autoconfigure:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-autoconfigure/4.1.1/spring-boot-autoconfigure-4.1.1-sources.jar) |
+| `spring-ai-autoconfigure-mcp-server-common-2.0.2.jar` | `org.springframework.ai:spring-ai-autoconfigure-mcp-server-common:2.0.2` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-autoconfigure-mcp-server-common/2.0.2/spring-ai-autoconfigure-mcp-server-common-2.0.2-sources.jar) |
+| `spring-ai-autoconfigure-mcp-server-webflux-2.0.2.jar` | `org.springframework.ai:spring-ai-autoconfigure-mcp-server-webflux:2.0.2` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-autoconfigure-mcp-server-webflux/2.0.2/spring-ai-autoconfigure-mcp-server-webflux-2.0.2-sources.jar) |
+| `spring-ai-commons-2.0.2.jar` | `org.springframework.ai:spring-ai-commons:2.0.2` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-commons/2.0.2/spring-ai-commons-2.0.2-sources.jar) |
+| `spring-ai-mcp-2.0.2.jar` | `org.springframework.ai:spring-ai-mcp:2.0.2` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-mcp/2.0.2/spring-ai-mcp-2.0.2-sources.jar) |
+| `spring-ai-mcp-annotations-2.0.2.jar` | `org.springframework.ai:spring-ai-mcp-annotations:2.0.2` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-mcp-annotations/2.0.2/spring-ai-mcp-annotations-2.0.2-sources.jar) |
+| `spring-ai-model-2.0.2.jar` | `org.springframework.ai:spring-ai-model:2.0.2` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-model/2.0.2/spring-ai-model-2.0.2-sources.jar) |
+| `spring-ai-starter-mcp-server-webflux-2.0.2.jar` | `org.springframework.ai:spring-ai-starter-mcp-server-webflux:2.0.2` | Apache-2.0 | [source](https://github.com/spring-projects/spring-ai/tree/v2.0.2/starters/spring-ai-starter-mcp-server-webflux) |
+| `spring-ai-template-st-2.0.2.jar` | `org.springframework.ai:spring-ai-template-st:2.0.2` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-template-st/2.0.2/spring-ai-template-st-2.0.2-sources.jar) |
+| `spring-aop-7.0.11.jar` | `org.springframework:spring-aop:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-aop/7.0.11/spring-aop-7.0.11-sources.jar) |
+| `spring-beans-7.0.11.jar` | `org.springframework:spring-beans:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-beans/7.0.11/spring-beans-7.0.11-sources.jar) |
+| `spring-boot-4.1.3.jar` | `org.springframework.boot:spring-boot:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot/4.1.3/spring-boot-4.1.3-sources.jar) |
+| `spring-boot-actuator-4.1.3.jar` | `org.springframework.boot:spring-boot-actuator:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-actuator/4.1.3/spring-boot-actuator-4.1.3-sources.jar) |
+| `spring-boot-actuator-autoconfigure-4.1.3.jar` | `org.springframework.boot:spring-boot-actuator-autoconfigure:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-actuator-autoconfigure/4.1.3/spring-boot-actuator-autoconfigure-4.1.3-sources.jar) |
+| `spring-boot-autoconfigure-4.1.3.jar` | `org.springframework.boot:spring-boot-autoconfigure:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-autoconfigure/4.1.3/spring-boot-autoconfigure-4.1.3-sources.jar) |
 | `spring-boot-data-commons-4.1.3.jar` | `org.springframework.boot:spring-boot-data-commons:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-data-commons/4.1.3/spring-boot-data-commons-4.1.3-sources.jar) |
 | `spring-boot-data-jdbc-4.1.3.jar` | `org.springframework.boot:spring-boot-data-jdbc:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-data-jdbc/4.1.3/spring-boot-data-jdbc-4.1.3-sources.jar) |
 | `spring-boot-flyway-4.1.3.jar` | `org.springframework.boot:spring-boot-flyway:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-flyway/4.1.3/spring-boot-flyway-4.1.3-sources.jar) |
-| `spring-boot-health-4.1.1.jar` | `org.springframework.boot:spring-boot-health:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-health/4.1.1/spring-boot-health-4.1.1-sources.jar) |
-| `spring-boot-http-codec-4.1.1.jar` | `org.springframework.boot:spring-boot-http-codec:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-http-codec/4.1.1/spring-boot-http-codec-4.1.1-sources.jar) |
-| `spring-boot-jackson-4.1.1.jar` | `org.springframework.boot:spring-boot-jackson:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-jackson/4.1.1/spring-boot-jackson-4.1.1-sources.jar) |
-| `spring-boot-jarmode-tools-4.1.1.jar` | `org.springframework.boot:spring-boot-jarmode-tools:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-jarmode-tools/4.1.1/spring-boot-jarmode-tools-4.1.1-sources.jar) |
+| `spring-boot-health-4.1.3.jar` | `org.springframework.boot:spring-boot-health:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-health/4.1.3/spring-boot-health-4.1.3-sources.jar) |
+| `spring-boot-http-codec-4.1.3.jar` | `org.springframework.boot:spring-boot-http-codec:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-http-codec/4.1.3/spring-boot-http-codec-4.1.3-sources.jar) |
+| `spring-boot-jackson-4.1.3.jar` | `org.springframework.boot:spring-boot-jackson:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-jackson/4.1.3/spring-boot-jackson-4.1.3-sources.jar) |
+| `spring-boot-jarmode-tools-4.1.3.jar` | `org.springframework.boot:spring-boot-jarmode-tools:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-jarmode-tools/4.1.3/spring-boot-jarmode-tools-4.1.3-sources.jar) |
 | `spring-boot-jdbc-4.1.3.jar` | `org.springframework.boot:spring-boot-jdbc:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-jdbc/4.1.3/spring-boot-jdbc-4.1.3-sources.jar) |
-| `spring-boot-micrometer-metrics-4.1.1.jar` | `org.springframework.boot:spring-boot-micrometer-metrics:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-micrometer-metrics/4.1.1/spring-boot-micrometer-metrics-4.1.1-sources.jar) |
-| `spring-boot-micrometer-observation-4.1.1.jar` | `org.springframework.boot:spring-boot-micrometer-observation:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-micrometer-observation/4.1.1/spring-boot-micrometer-observation-4.1.1-sources.jar) |
-| `spring-boot-netty-4.1.1.jar` | `org.springframework.boot:spring-boot-netty:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-netty/4.1.1/spring-boot-netty-4.1.1-sources.jar) |
+| `spring-boot-micrometer-metrics-4.1.3.jar` | `org.springframework.boot:spring-boot-micrometer-metrics:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-micrometer-metrics/4.1.3/spring-boot-micrometer-metrics-4.1.3-sources.jar) |
+| `spring-boot-micrometer-observation-4.1.3.jar` | `org.springframework.boot:spring-boot-micrometer-observation:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-micrometer-observation/4.1.3/spring-boot-micrometer-observation-4.1.3-sources.jar) |
+| `spring-boot-netty-4.1.3.jar` | `org.springframework.boot:spring-boot-netty:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-netty/4.1.3/spring-boot-netty-4.1.3-sources.jar) |
 | `spring-boot-persistence-4.1.3.jar` | `org.springframework.boot:spring-boot-persistence:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-persistence/4.1.3/spring-boot-persistence-4.1.3-sources.jar) |
-| `spring-boot-reactor-4.1.1.jar` | `org.springframework.boot:spring-boot-reactor:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-reactor/4.1.1/spring-boot-reactor-4.1.1-sources.jar) |
-| `spring-boot-reactor-netty-4.1.1.jar` | `org.springframework.boot:spring-boot-reactor-netty:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-reactor-netty/4.1.1/spring-boot-reactor-netty-4.1.1-sources.jar) |
-| `spring-boot-security-4.1.1.jar` | `org.springframework.boot:spring-boot-security:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-security/4.1.1/spring-boot-security-4.1.1-sources.jar) |
-| `spring-boot-security-oauth2-resource-server-4.1.1.jar` | `org.springframework.boot:spring-boot-security-oauth2-resource-server:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-security-oauth2-resource-server/4.1.1/spring-boot-security-oauth2-resource-server-4.1.1-sources.jar) |
+| `spring-boot-reactor-4.1.3.jar` | `org.springframework.boot:spring-boot-reactor:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-reactor/4.1.3/spring-boot-reactor-4.1.3-sources.jar) |
+| `spring-boot-reactor-netty-4.1.3.jar` | `org.springframework.boot:spring-boot-reactor-netty:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-reactor-netty/4.1.3/spring-boot-reactor-netty-4.1.3-sources.jar) |
+| `spring-boot-security-4.1.3.jar` | `org.springframework.boot:spring-boot-security:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-security/4.1.3/spring-boot-security-4.1.3-sources.jar) |
+| `spring-boot-security-oauth2-resource-server-4.1.3.jar` | `org.springframework.boot:spring-boot-security-oauth2-resource-server:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-security-oauth2-resource-server/4.1.3/spring-boot-security-oauth2-resource-server-4.1.3-sources.jar) |
 | `spring-boot-sql-4.1.3.jar` | `org.springframework.boot:spring-boot-sql:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-sql/4.1.3/spring-boot-sql-4.1.3-sources.jar) |
 | `spring-boot-transaction-4.1.3.jar` | `org.springframework.boot:spring-boot-transaction:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-transaction/4.1.3/spring-boot-transaction-4.1.3-sources.jar) |
-| `spring-boot-validation-4.1.1.jar` | `org.springframework.boot:spring-boot-validation:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-validation/4.1.1/spring-boot-validation-4.1.1-sources.jar) |
-| `spring-boot-web-server-4.1.1.jar` | `org.springframework.boot:spring-boot-web-server:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-web-server/4.1.1/spring-boot-web-server-4.1.1-sources.jar) |
-| `spring-boot-webflux-4.1.1.jar` | `org.springframework.boot:spring-boot-webflux:4.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-webflux/4.1.1/spring-boot-webflux-4.1.1-sources.jar) |
-| `spring-context-7.0.9.jar` | `org.springframework:spring-context:7.0.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-context/7.0.9/spring-context-7.0.9-sources.jar) |
-| `spring-core-7.0.9.jar` | `org.springframework:spring-core:7.0.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-core/7.0.9/spring-core-7.0.9-sources.jar) |
+| `spring-boot-validation-4.1.3.jar` | `org.springframework.boot:spring-boot-validation:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-validation/4.1.3/spring-boot-validation-4.1.3-sources.jar) |
+| `spring-boot-web-server-4.1.3.jar` | `org.springframework.boot:spring-boot-web-server:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-web-server/4.1.3/spring-boot-web-server-4.1.3-sources.jar) |
+| `spring-boot-webflux-4.1.3.jar` | `org.springframework.boot:spring-boot-webflux:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-webflux/4.1.3/spring-boot-webflux-4.1.3-sources.jar) |
+| `spring-context-7.0.11.jar` | `org.springframework:spring-context:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-context/7.0.11/spring-context-7.0.11-sources.jar) |
+| `spring-core-7.0.11.jar` | `org.springframework:spring-core:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-core/7.0.11/spring-core-7.0.11-sources.jar) |
 | `spring-data-commons-4.1.3.jar` | `org.springframework.data:spring-data-commons:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/data/spring-data-commons/4.1.3/spring-data-commons-4.1.3-sources.jar) |
 | `spring-data-jdbc-4.1.3.jar` | `org.springframework.data:spring-data-jdbc:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/data/spring-data-jdbc/4.1.3/spring-data-jdbc-4.1.3-sources.jar) |
 | `spring-data-relational-4.1.3.jar` | `org.springframework.data:spring-data-relational:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/data/spring-data-relational/4.1.3/spring-data-relational-4.1.3-sources.jar) |
-| `spring-expression-7.0.9.jar` | `org.springframework:spring-expression:7.0.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-expression/7.0.9/spring-expression-7.0.9-sources.jar) |
+| `spring-expression-7.0.11.jar` | `org.springframework:spring-expression:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-expression/7.0.11/spring-expression-7.0.11-sources.jar) |
 | `spring-jdbc-7.0.11.jar` | `org.springframework:spring-jdbc:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-jdbc/7.0.11/spring-jdbc-7.0.11-sources.jar) |
-| `spring-messaging-7.0.9.jar` | `org.springframework:spring-messaging:7.0.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-messaging/7.0.9/spring-messaging-7.0.9-sources.jar) |
-| `spring-security-config-7.1.1.jar` | `org.springframework.security:spring-security-config:7.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-config/7.1.1/spring-security-config-7.1.1-sources.jar) |
-| `spring-security-core-7.1.1.jar` | `org.springframework.security:spring-security-core:7.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-core/7.1.1/spring-security-core-7.1.1-sources.jar) |
-| `spring-security-crypto-7.1.1.jar` | `org.springframework.security:spring-security-crypto:7.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-crypto/7.1.1/spring-security-crypto-7.1.1-sources.jar) |
-| `spring-security-oauth2-core-7.1.1.jar` | `org.springframework.security:spring-security-oauth2-core:7.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-oauth2-core/7.1.1/spring-security-oauth2-core-7.1.1-sources.jar) |
-| `spring-security-oauth2-jose-7.1.1.jar` | `org.springframework.security:spring-security-oauth2-jose:7.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-oauth2-jose/7.1.1/spring-security-oauth2-jose-7.1.1-sources.jar) |
-| `spring-security-oauth2-resource-server-7.1.1.jar` | `org.springframework.security:spring-security-oauth2-resource-server:7.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-oauth2-resource-server/7.1.1/spring-security-oauth2-resource-server-7.1.1-sources.jar) |
-| `spring-security-web-7.1.1.jar` | `org.springframework.security:spring-security-web:7.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-web/7.1.1/spring-security-web-7.1.1-sources.jar) |
+| `spring-messaging-7.0.11.jar` | `org.springframework:spring-messaging:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-messaging/7.0.11/spring-messaging-7.0.11-sources.jar) |
+| `spring-security-config-7.1.3.jar` | `org.springframework.security:spring-security-config:7.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-config/7.1.3/spring-security-config-7.1.3-sources.jar) |
+| `spring-security-core-7.1.3.jar` | `org.springframework.security:spring-security-core:7.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-core/7.1.3/spring-security-core-7.1.3-sources.jar) |
+| `spring-security-crypto-7.1.3.jar` | `org.springframework.security:spring-security-crypto:7.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-crypto/7.1.3/spring-security-crypto-7.1.3-sources.jar) |
+| `spring-security-oauth2-core-7.1.3.jar` | `org.springframework.security:spring-security-oauth2-core:7.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-oauth2-core/7.1.3/spring-security-oauth2-core-7.1.3-sources.jar) |
+| `spring-security-oauth2-jose-7.1.3.jar` | `org.springframework.security:spring-security-oauth2-jose:7.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-oauth2-jose/7.1.3/spring-security-oauth2-jose-7.1.3-sources.jar) |
+| `spring-security-oauth2-resource-server-7.1.3.jar` | `org.springframework.security:spring-security-oauth2-resource-server:7.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-oauth2-resource-server/7.1.3/spring-security-oauth2-resource-server-7.1.3-sources.jar) |
+| `spring-security-web-7.1.3.jar` | `org.springframework.security:spring-security-web:7.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-web/7.1.3/spring-security-web-7.1.3-sources.jar) |
 | `spring-tx-7.0.11.jar` | `org.springframework:spring-tx:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-tx/7.0.11/spring-tx-7.0.11-sources.jar) |
-| `spring-web-7.0.9.jar` | `org.springframework:spring-web:7.0.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-web/7.0.9/spring-web-7.0.9-sources.jar) |
-| `spring-webflux-7.0.9.jar` | `org.springframework:spring-webflux:7.0.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-webflux/7.0.9/spring-webflux-7.0.9-sources.jar) |
+| `spring-web-7.0.11.jar` | `org.springframework:spring-web:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-web/7.0.11/spring-web-7.0.11-sources.jar) |
+| `spring-webflux-7.0.11.jar` | `org.springframework:spring-webflux:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-webflux/7.0.11/spring-webflux-7.0.11-sources.jar) |
 | `sqlite-jdbc-3.53.4.0.jar` | `org.xerial:sqlite-jdbc:3.53.4.0` | Apache-2.0 and BSD-2-Clause (Zentus code) | [source](https://repo.maven.apache.org/maven2/org/xerial/sqlite-jdbc/3.53.4.0/sqlite-jdbc-3.53.4.0-sources.jar) |
 | `swagger-annotations-jakarta-2.2.38.jar` | `io.swagger.core.v3:swagger-annotations-jakarta:2.2.38` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-annotations-jakarta/2.2.38/swagger-annotations-jakarta-2.2.38-sources.jar) |
-| `tomcat-embed-el-11.0.24.jar` | `org.apache.tomcat.embed:tomcat-embed-el:11.0.24` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/tomcat/embed/tomcat-embed-el/11.0.24/tomcat-embed-el-11.0.24-sources.jar) |
+| `tomcat-embed-el-11.0.27.jar` | `org.apache.tomcat.embed:tomcat-embed-el:11.0.27` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/tomcat/embed/tomcat-embed-el/11.0.27/tomcat-embed-el-11.0.27-sources.jar) |
 | `zap-clientapi-1.17.0.jar` | `org.zaproxy:zap-clientapi:1.17.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/zaproxy/zap-clientapi/1.17.0/zap-clientapi-1.17.0-sources.jar) |
 
 <!-- END SERVER_RUNTIME_JAR_INVENTORY -->
 
-Spring Boot 4.1.1 loader classes are also embedded directly in `app/server.jar`.
+Spring Boot 4.1.3 loader classes are also embedded directly in `app/server.jar`.
 The Spring Boot license and notice reproduced below apply to those classes as
 well as the Spring Boot dependency JARs.
 
@@ -236,22 +239,26 @@ runtime JARs. Identical texts shared by multiple JARs are included once and
 mapped to all original locations. Only line endings and trailing whitespace
 are normalized. The original files remain embedded in the dependency JARs.
 The Netty license and notice collection reproduced here applies across the
-bundled Netty 4.2.18.Final modules, including modules that do not embed their
+bundled Netty 4.2.20.Final modules, including modules that do not embed their
 own copy of that collection.
 
 ### E001: LICENSE
 
 Original locations:
 
-- `BOOT-INF/lib/mcp-gateway-spring-webflux-0.11.0.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/mcp-gateway-core-0.11.0.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/jackson-core-3.2.3.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/jackson-databind-3.2.3.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/mcp-gateway-spring-webflux-0.11.1.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/mcp-gateway-core-0.11.1.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/jackson-core-3.2.4.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/jackson-databind-3.2.4.jar!/META-INF/LICENSE`
 - `BOOT-INF/lib/jackson-annotations-2.22.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/tomcat-embed-el-11.0.24.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/hibernate-validator-9.1.3.Final.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/tomcat-embed-el-11.0.27.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/hibernate-validator-9.1.6.Final.jar!/META-INF/license.txt`
 - `BOOT-INF/lib/log4j-to-slf4j-2.25.5.jar!/META-INF/LICENSE`
 - `BOOT-INF/lib/log4j-api-2.25.5.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/httpclient5-5.6.5.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/httpcore5-5.4.4.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/httpcore5-h2-5.4.4.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/sqlite-jdbc-3.53.4.0.jar!/META-INF/maven/org.xerial/sqlite-jdbc/LICENSE`
 
 ````text
 Apache License
@@ -461,47 +468,45 @@ Apache License
 
 Original locations:
 
-- `BOOT-INF/lib/spring-boot-security-oauth2-resource-server-4.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-security-4.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-security-config-7.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-security-oauth2-resource-server-7.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-security-web-7.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-security-oauth2-jose-7.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-security-oauth2-core-7.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-security-core-7.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-health-4.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-validation-4.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-reactor-4.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-webflux-4.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-actuator-autoconfigure-4.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-autoconfigure-4.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-micrometer-metrics-4.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-actuator-4.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-jackson-4.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-reactor-netty-4.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-web-server-4.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-http-codec-4.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-micrometer-observation-4.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-netty-4.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-4.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/micrometer-registry-prometheus-1.17.1.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/micrometer-jakarta9-1.17.1.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/micrometer-core-1.17.1.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/micrometer-observation-1.17.1.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/reactor-netty-http-1.3.7.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/reactor-netty-core-1.3.7.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/reactor-core-3.8.7.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/micrometer-commons-1.17.1.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/spring-boot-security-oauth2-resource-server-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-security-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-security-config-7.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-security-oauth2-resource-server-7.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-security-web-7.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-security-oauth2-jose-7.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-security-oauth2-core-7.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-security-core-7.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-health-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-validation-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-reactor-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-webflux-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-actuator-autoconfigure-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-autoconfigure-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-micrometer-metrics-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-actuator-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-jackson-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-reactor-netty-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-web-server-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-http-codec-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-micrometer-observation-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-netty-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-4.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/micrometer-registry-prometheus-1.17.3.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/micrometer-jakarta9-1.17.3.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/micrometer-core-1.17.3.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/micrometer-observation-1.17.3.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/reactor-netty-http-1.3.9.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/reactor-netty-core-1.3.9.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/reactor-core-3.8.9.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/micrometer-commons-1.17.3.jar!/META-INF/LICENSE`
 - `BOOT-INF/lib/context-propagation-1.2.1.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/spring-security-crypto-7.1.1.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.hpack.txt`
-- `BOOT-INF/lib/spring-boot-jarmode-tools-4.1.1.jar!/META-INF/LICENSE.txt`
-
-
+- `BOOT-INF/lib/spring-security-crypto-7.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.hpack.txt`
+- `BOOT-INF/lib/spring-boot-jarmode-tools-4.1.3.jar!/META-INF/LICENSE.txt`
 - `BOOT-INF/lib/spring-boot-data-commons-4.1.3.jar!/META-INF/LICENSE.txt`
 - `BOOT-INF/lib/spring-boot-data-jdbc-4.1.3.jar!/META-INF/LICENSE.txt`
 - `BOOT-INF/lib/spring-boot-flyway-4.1.3.jar!/META-INF/LICENSE.txt`
@@ -717,380 +722,11 @@ Apache License
    limitations under the License.
 ````
 
-### E003: NOTICE.txt
-
-Original locations:
-
-- `BOOT-INF/lib/spring-boot-security-oauth2-resource-server-4.1.1.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-security-4.1.1.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-health-4.1.1.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-validation-4.1.1.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-reactor-4.1.1.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-webflux-4.1.1.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-actuator-autoconfigure-4.1.1.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-autoconfigure-4.1.1.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-micrometer-metrics-4.1.1.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-actuator-4.1.1.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-jackson-4.1.1.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-reactor-netty-4.1.1.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-web-server-4.1.1.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-http-codec-4.1.1.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-micrometer-observation-4.1.1.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-netty-4.1.1.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-4.1.1.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-jarmode-tools-4.1.1.jar!/META-INF/NOTICE.txt`
-
-````text
-Spring Boot 4.1.1
-Copyright (c) 2012-2026 VMware, Inc.
-
-This product is licensed to you under the Apache License, Version 2.0
-(the "License"). You may not use this product except in compliance with
-the License.
-````
-
-### E004: license.txt
-
-Original locations:
-
-- `BOOT-INF/lib/spring-context-7.0.9.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/spring-aop-7.0.9.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/spring-webflux-7.0.9.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/spring-web-7.0.9.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/spring-messaging-7.0.9.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/spring-beans-7.0.9.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/spring-expression-7.0.9.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/spring-core-7.0.9.jar!/META-INF/license.txt`
-
-````text
-Apache License
-                           Version 2.0, January 2004
-                        https://www.apache.org/licenses/
-
-   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
-
-   1. Definitions.
-
-      "License" shall mean the terms and conditions for use, reproduction,
-      and distribution as defined by Sections 1 through 9 of this document.
-
-      "Licensor" shall mean the copyright owner or entity authorized by
-      the copyright owner that is granting the License.
-
-      "Legal Entity" shall mean the union of the acting entity and all
-      other entities that control, are controlled by, or are under common
-      control with that entity. For the purposes of this definition,
-      "control" means (i) the power, direct or indirect, to cause the
-      direction or management of such entity, whether by contract or
-      otherwise, or (ii) ownership of fifty percent (50%) or more of the
-      outstanding shares, or (iii) beneficial ownership of such entity.
-
-      "You" (or "Your") shall mean an individual or Legal Entity
-      exercising permissions granted by this License.
-
-      "Source" form shall mean the preferred form for making modifications,
-      including but not limited to software source code, documentation
-      source, and configuration files.
-
-      "Object" form shall mean any form resulting from mechanical
-      transformation or translation of a Source form, including but
-      not limited to compiled object code, generated documentation,
-      and conversions to other media types.
-
-      "Work" shall mean the work of authorship, whether in Source or
-      Object form, made available under the License, as indicated by a
-      copyright notice that is included in or attached to the work
-      (an example is provided in the Appendix below).
-
-      "Derivative Works" shall mean any work, whether in Source or Object
-      form, that is based on (or derived from) the Work and for which the
-      editorial revisions, annotations, elaborations, or other modifications
-      represent, as a whole, an original work of authorship. For the purposes
-      of this License, Derivative Works shall not include works that remain
-      separable from, or merely link (or bind by name) to the interfaces of,
-      the Work and Derivative Works thereof.
-
-      "Contribution" shall mean any work of authorship, including
-      the original version of the Work and any modifications or additions
-      to that Work or Derivative Works thereof, that is intentionally
-      submitted to Licensor for inclusion in the Work by the copyright owner
-      or by an individual or Legal Entity authorized to submit on behalf of
-      the copyright owner. For the purposes of this definition, "submitted"
-      means any form of electronic, verbal, or written communication sent
-      to the Licensor or its representatives, including but not limited to
-      communication on electronic mailing lists, source code control systems,
-      and issue tracking systems that are managed by, or on behalf of, the
-      Licensor for the purpose of discussing and improving the Work, but
-      excluding communication that is conspicuously marked or otherwise
-      designated in writing by the copyright owner as "Not a Contribution."
-
-      "Contributor" shall mean Licensor and any individual or Legal Entity
-      on behalf of whom a Contribution has been received by Licensor and
-      subsequently incorporated within the Work.
-
-   2. Grant of Copyright License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      copyright license to reproduce, prepare Derivative Works of,
-      publicly display, publicly perform, sublicense, and distribute the
-      Work and such Derivative Works in Source or Object form.
-
-   3. Grant of Patent License. Subject to the terms and conditions of
-      this License, each Contributor hereby grants to You a perpetual,
-      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
-      (except as stated in this section) patent license to make, have made,
-      use, offer to sell, sell, import, and otherwise transfer the Work,
-      where such license applies only to those patent claims licensable
-      by such Contributor that are necessarily infringed by their
-      Contribution(s) alone or by combination of their Contribution(s)
-      with the Work to which such Contribution(s) was submitted. If You
-      institute patent litigation against any entity (including a
-      cross-claim or counterclaim in a lawsuit) alleging that the Work
-      or a Contribution incorporated within the Work constitutes direct
-      or contributory patent infringement, then any patent licenses
-      granted to You under this License for that Work shall terminate
-      as of the date such litigation is filed.
-
-   4. Redistribution. You may reproduce and distribute copies of the
-      Work or Derivative Works thereof in any medium, with or without
-      modifications, and in Source or Object form, provided that You
-      meet the following conditions:
-
-      (a) You must give any other recipients of the Work or
-          Derivative Works a copy of this License; and
-
-      (b) You must cause any modified files to carry prominent notices
-          stating that You changed the files; and
-
-      (c) You must retain, in the Source form of any Derivative Works
-          that You distribute, all copyright, patent, trademark, and
-          attribution notices from the Source form of the Work,
-          excluding those notices that do not pertain to any part of
-          the Derivative Works; and
-
-      (d) If the Work includes a "NOTICE" text file as part of its
-          distribution, then any Derivative Works that You distribute must
-          include a readable copy of the attribution notices contained
-          within such NOTICE file, excluding those notices that do not
-          pertain to any part of the Derivative Works, in at least one
-          of the following places: within a NOTICE text file distributed
-          as part of the Derivative Works; within the Source form or
-          documentation, if provided along with the Derivative Works; or,
-          within a display generated by the Derivative Works, if and
-          wherever such third-party notices normally appear. The contents
-          of the NOTICE file are for informational purposes only and
-          do not modify the License. You may add Your own attribution
-          notices within Derivative Works that You distribute, alongside
-          or as an addendum to the NOTICE text from the Work, provided
-          that such additional attribution notices cannot be construed
-          as modifying the License.
-
-      You may add Your own copyright statement to Your modifications and
-      may provide additional or different license terms and conditions
-      for use, reproduction, or distribution of Your modifications, or
-      for any such Derivative Works as a whole, provided Your use,
-      reproduction, and distribution of the Work otherwise complies with
-      the conditions stated in this License.
-
-   5. Submission of Contributions. Unless You explicitly state otherwise,
-      any Contribution intentionally submitted for inclusion in the Work
-      by You to the Licensor shall be under the terms and conditions of
-      this License, without any additional terms or conditions.
-      Notwithstanding the above, nothing herein shall supersede or modify
-      the terms of any separate license agreement you may have executed
-      with Licensor regarding such Contributions.
-
-   6. Trademarks. This License does not grant permission to use the trade
-      names, trademarks, service marks, or product names of the Licensor,
-      except as required for reasonable and customary use in describing the
-      origin of the Work and reproducing the content of the NOTICE file.
-
-   7. Disclaimer of Warranty. Unless required by applicable law or
-      agreed to in writing, Licensor provides the Work (and each
-      Contributor provides its Contributions) on an "AS IS" BASIS,
-      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
-      implied, including, without limitation, any warranties or conditions
-      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
-      PARTICULAR PURPOSE. You are solely responsible for determining the
-      appropriateness of using or redistributing the Work and assume any
-      risks associated with Your exercise of permissions under this License.
-
-   8. Limitation of Liability. In no event and under no legal theory,
-      whether in tort (including negligence), contract, or otherwise,
-      unless required by applicable law (such as deliberate and grossly
-      negligent acts) or agreed to in writing, shall any Contributor be
-      liable to You for damages, including any direct, indirect, special,
-      incidental, or consequential damages of any character arising as a
-      result of this License or out of the use or inability to use the
-      Work (including but not limited to damages for loss of goodwill,
-      work stoppage, computer failure or malfunction, or any and all
-      other commercial damages or losses), even if such Contributor
-      has been advised of the possibility of such damages.
-
-   9. Accepting Warranty or Additional Liability. While redistributing
-      the Work or Derivative Works thereof, You may choose to offer,
-      and charge a fee for, acceptance of support, warranty, indemnity,
-      or other liability obligations and/or rights consistent with this
-      License. However, in accepting such obligations, You may act only
-      on Your own behalf and on Your sole responsibility, not on behalf
-      of any other Contributor, and only if You agree to indemnify,
-      defend, and hold each Contributor harmless for any liability
-      incurred by, or claims asserted against, such Contributor by reason
-      of your accepting any such warranty or additional liability.
-
-   END OF TERMS AND CONDITIONS
-
-   APPENDIX: How to apply the Apache License to your work.
-
-      To apply the Apache License to your work, attach the following
-      boilerplate notice, with the fields enclosed by brackets "[]"
-      replaced with your own identifying information. (Don't include
-      the brackets!)  The text should be enclosed in the appropriate
-      comment syntax for the file format. We also recommend that a
-      file or class name and description of purpose be included on the
-      same "printed page" as the copyright notice for easier
-      identification within third-party archives.
-
-   Copyright [yyyy] [name of copyright owner]
-
-   Licensed under the Apache License, Version 2.0 (the "License");
-   you may not use this file except in compliance with the License.
-   You may obtain a copy of the License at
-
-       https://www.apache.org/licenses/LICENSE-2.0
-
-   Unless required by applicable law or agreed to in writing, software
-   distributed under the License is distributed on an "AS IS" BASIS,
-   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-   See the License for the specific language governing permissions and
-   limitations under the License.
-
-
-=======================================================================
-
-SPRING FRAMEWORK 7.0.9 SUBCOMPONENTS:
-
-Spring Framework 7.0.9 includes a number of subcomponents
-with separate copyright notices and license terms. The product that
-includes this file does not necessarily use all the open source
-subcomponents referred to below. Your use of the source
-code for these subcomponents is subject to the terms and
-conditions of the following licenses.
-
-
->>> ASM 9.9.1 (org.ow2.asm:asm:9.9.1):
-
-Copyright (c) 2000-2011 INRIA, France Telecom
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions
-are met:
-
-1. Redistributions of source code must retain the above copyright
-   notice, this list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright
-   notice, this list of conditions and the following disclaimer in the
-   documentation and/or other materials provided with the distribution.
-
-3. Neither the name of the copyright holders nor the names of its
-   contributors may be used to endorse or promote products derived from
-   this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
-LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
-CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
-SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
-INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
-CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
-ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
-THE POSSIBILITY OF SUCH DAMAGE.
-
-Copyright (c) 1999-2009, OW2 Consortium <https://www.ow2.org/>
-
-
->>> CGLIB 3.3 (cglib:cglib:3.3):
-
-Per the LICENSE file in the CGLIB distribution, CGLIB 3.3 is licensed
-under the Apache License, version 2.0, the text of which is included above.
-
-
->>> JavaPoet 0.10.0 (com.palantir.javapoet:javapoet:0.10.0):
-
-Per the LICENSE file in the JavaPoet distribution, JavaPoet 0.10.0 is licensed
-under the Apache License, version 2.0, the text of which is included above.
-
-
->>> Objenesis 3.5 (org.objenesis:objenesis:3.5):
-
-Per the LICENSE file in the Objenesis distribution downloaded from
-http://objenesis.org/download.html, Objenesis 3.5 is licensed under the
-Apache License, version 2.0, the text of which is included above.
-
-Per the NOTICE file in the Objenesis distribution downloaded from
-http://objenesis.org/download.html and corresponding to section 4d of the
-Apache License, Version 2.0, in this case for Objenesis:
-
-Objenesis
-Copyright 2006-2026 Joe Walnes, Henri Tremblay, Leonardo Mesquita
-
-
-===============================================================================
-
-To the extent any open source components are licensed under the EPL and/or
-other similar licenses that require the source code and/or modifications to
-source code to be made available (as would be noted above), you may obtain a
-copy of the source code corresponding to the binaries for such open source
-components and modifications thereto, if any, (the "Source Files"), by
-downloading the Source Files from https://spring.io/projects, Pivotal's website
-at https://network.pivotal.io/open-source, or by sending a request, with your
-name and address to: Pivotal Software, Inc., 875 Howard Street, 5th floor, San
-Francisco, CA 94103, Attention: General Counsel. All such requests should
-clearly specify: OPEN SOURCE FILES REQUEST, Attention General Counsel. Pivotal
-can mail a copy of the Source Files to you on a CD or equivalent physical
-medium.
-
-This offer to obtain a copy of the Source Files is valid for three years from
-the date you acquired this Software product. Alternatively, the Source Files
-may accompany the Software.
-````
-
-### E005: notice.txt
-
-Original locations:
-
-- `BOOT-INF/lib/spring-context-7.0.9.jar!/META-INF/notice.txt`
-- `BOOT-INF/lib/spring-aop-7.0.9.jar!/META-INF/notice.txt`
-- `BOOT-INF/lib/spring-webflux-7.0.9.jar!/META-INF/notice.txt`
-- `BOOT-INF/lib/spring-web-7.0.9.jar!/META-INF/notice.txt`
-- `BOOT-INF/lib/spring-messaging-7.0.9.jar!/META-INF/notice.txt`
-- `BOOT-INF/lib/spring-beans-7.0.9.jar!/META-INF/notice.txt`
-- `BOOT-INF/lib/spring-expression-7.0.9.jar!/META-INF/notice.txt`
-- `BOOT-INF/lib/spring-core-7.0.9.jar!/META-INF/notice.txt`
-
-````text
-Spring Framework 7.0.9
-Copyright (c) 2002-2026 Pivotal, Inc.
-
-This product is licensed to you under the Apache License, Version 2.0
-(the "License"). You may not use this product except in compliance with
-the License.
-
-This product may include a number of subcomponents with separate
-copyright notices and license terms. Your use of the source code for
-these subcomponents is subject to the terms and conditions of the
-subcomponent's license, as noted in the license.txt file.
-````
-
 ### E006: LICENSE-AspectJ.adoc
 
 Original locations:
 
-- `BOOT-INF/lib/aspectjweaver-1.9.25.1.jar!/LICENSE-AspectJ.adoc`
+- `BOOT-INF/lib/aspectjweaver-1.9.27.jar!/LICENSE-AspectJ.adoc`
 
 ````text
 SPDX-License-Identifier: EPL-2.0 AND BSD-3-Clause AND Apache-1.1
@@ -1240,7 +876,7 @@ THE POSSIBILITY OF SUCH DAMAGE.
 
 Original locations:
 
-- `BOOT-INF/lib/aspectjweaver-1.9.25.1.jar!/licenses/LICENSE-BSD-3-CLAUSE.txt`
+- `BOOT-INF/lib/aspectjweaver-1.9.27.jar!/licenses/LICENSE-BSD-3-CLAUSE.txt`
 
 ````text
 ASM: a very small and fast Java bytecode manipulation framework
@@ -1276,7 +912,7 @@ THE POSSIBILITY OF SUCH DAMAGE.
 
 Original locations:
 
-- `BOOT-INF/lib/aspectjweaver-1.9.25.1.jar!/licenses/LICENSE-EPL-2.0.txt`
+- `BOOT-INF/lib/aspectjweaver-1.9.27.jar!/licenses/LICENSE-EPL-2.0.txt`
 
 ````text
 Eclipse Public License - v 2.0
@@ -1562,7 +1198,7 @@ version(s), and exceptions or additional permissions here}."
 
 Original locations:
 
-- `BOOT-INF/lib/aspectjweaver-1.9.25.1.jar!/licenses/LICENSE-Apache-1.1.txt`
+- `BOOT-INF/lib/aspectjweaver-1.9.27.jar!/licenses/LICENSE-Apache-1.1.txt`
 
 ````text
 /* ====================================================================
@@ -1708,11 +1344,11 @@ Original locations:
 
 Original locations:
 
-- `BOOT-INF/lib/micrometer-registry-prometheus-1.17.1.jar!/META-INF/NOTICE`
-- `BOOT-INF/lib/micrometer-jakarta9-1.17.1.jar!/META-INF/NOTICE`
-- `BOOT-INF/lib/micrometer-core-1.17.1.jar!/META-INF/NOTICE`
-- `BOOT-INF/lib/micrometer-observation-1.17.1.jar!/META-INF/NOTICE`
-- `BOOT-INF/lib/micrometer-commons-1.17.1.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/micrometer-registry-prometheus-1.17.3.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/micrometer-jakarta9-1.17.3.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/micrometer-core-1.17.3.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/micrometer-observation-1.17.3.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/micrometer-commons-1.17.3.jar!/META-INF/NOTICE`
 
 ````text
 Micrometer
@@ -1766,7 +1402,7 @@ package in the Spring Framework library, distributed by VMware, Inc:
 
 Original locations:
 
-- `BOOT-INF/lib/postgresql-42.7.14.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/postgresql-42.7.15.jar!/META-INF/LICENSE`
 
 ````text
 Copyright (c) 1997, PostgreSQL Global Development Group
@@ -1808,8 +1444,8 @@ BSD-2-Clause
 
 Original locations:
 
-- `BOOT-INF/lib/postgresql-42.7.14.jar!/META-INF/licenses/com.ongres.scram/scram-client-3.2/META-INF/LICENSE`
-- `BOOT-INF/lib/postgresql-42.7.14.jar!/META-INF/licenses/com.ongres.scram/scram-common-3.2/META-INF/LICENSE`
+- `BOOT-INF/lib/postgresql-42.7.15.jar!/META-INF/licenses/com.ongres.scram/scram-client-3.2/META-INF/LICENSE`
+- `BOOT-INF/lib/postgresql-42.7.15.jar!/META-INF/licenses/com.ongres.scram/scram-common-3.2/META-INF/LICENSE`
 
 ````text
 Copyright (c) 2017 OnGres, Inc.
@@ -1840,8 +1476,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Original locations:
 
-- `BOOT-INF/lib/postgresql-42.7.14.jar!/META-INF/licenses/com.ongres.stringprep/saslprep-2.2/META-INF/LICENSE`
-- `BOOT-INF/lib/postgresql-42.7.14.jar!/META-INF/licenses/com.ongres.stringprep/stringprep-2.2/META-INF/LICENSE`
+- `BOOT-INF/lib/postgresql-42.7.15.jar!/META-INF/licenses/com.ongres.stringprep/saslprep-2.2/META-INF/LICENSE`
+- `BOOT-INF/lib/postgresql-42.7.15.jar!/META-INF/licenses/com.ongres.stringprep/stringprep-2.2/META-INF/LICENSE`
 
 ````text
 Copyright (c) 2019 OnGres, Inc.
@@ -1872,7 +1508,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Original locations:
 
-- `BOOT-INF/lib/jackson-dataformat-yaml-3.2.3.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/jackson-dataformat-yaml-3.2.4.jar!/META-INF/LICENSE`
 
 ````text
 This copy of Jackson JSON processor YAML module is licensed under the
@@ -1889,7 +1525,7 @@ http://www.apache.org/licenses/LICENSE-2.0
 
 Original locations:
 
-- `BOOT-INF/lib/jackson-dataformat-yaml-3.2.3.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/jackson-dataformat-yaml-3.2.4.jar!/META-INF/NOTICE`
 
 ````text
 # Jackson JSON processor
@@ -1919,7 +1555,7 @@ from the source code management (SCM) system project uses.
 
 Original locations:
 
-- `BOOT-INF/lib/jackson-core-3.2.3.jar!/META-INF/FastDoubleParser-LICENSE`
+- `BOOT-INF/lib/jackson-core-3.2.4.jar!/META-INF/FastDoubleParser-LICENSE`
 
 ````text
 MIT License
@@ -1988,7 +1624,7 @@ https://github.com/wrandelshofer/FastDoubleParser/blob/39e123b15b71f29a38a087d16
 
 Original locations:
 
-- `BOOT-INF/lib/jackson-core-3.2.3.jar!/META-INF/FastDoubleParser-ThirdParty-LICENSE`
+- `BOOT-INF/lib/jackson-core-3.2.4.jar!/META-INF/FastDoubleParser-ThirdParty-LICENSE`
 
 ````text
 # FastDoubleParser
@@ -2088,7 +1724,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Original locations:
 
-- `BOOT-INF/lib/jackson-core-3.2.3.jar!/META-INF/Schubfach-LICENSE`
+- `BOOT-INF/lib/jackson-core-3.2.4.jar!/META-INF/Schubfach-LICENSE`
 
 ````text
 Copyright 2018-2020 Raffaello Giulietti
@@ -2116,7 +1752,7 @@ THE SOFTWARE.
 
 Original locations:
 
-- `BOOT-INF/lib/jackson-core-3.2.3.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/jackson-core-3.2.4.jar!/META-INF/NOTICE`
 
 ````text
 # Jackson JSON processor
@@ -2167,7 +1803,7 @@ See Schubfach-LICENSE.
 
 Original locations:
 
-- `BOOT-INF/lib/jackson-databind-3.2.3.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/jackson-databind-3.2.4.jar!/META-INF/NOTICE`
 
 ````text
 # Jackson JSON processor
@@ -2978,7 +2614,7 @@ permitted.
 
 Original locations:
 
-- `BOOT-INF/lib/tomcat-embed-el-11.0.24.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/tomcat-embed-el-11.0.27.jar!/META-INF/NOTICE`
 
 ````text
 Apache Tomcat
@@ -3504,8 +3140,7 @@ The Apache Software Foundation (http://www.apache.org/).
 
 Original locations:
 
-- `BOOT-INF/lib/jul-to-slf4j-2.0.18.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/slf4j-api-2.0.18.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/jul-to-slf4j-2.0.20.jar!/META-INF/LICENSE.txt`
 
 ````text
 Copyright (c) 2004-2022 QOS.ch Sarl (Switzerland)
@@ -3584,11 +3219,11 @@ The Apache Software Foundation (http://www.apache.org/).
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.libdivsufsort.txt`
 
 ````text
 Copyright (c) 2003-2008 Yuta Mori All Rights Reserved.
@@ -3619,36 +3254,36 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.log4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jctools.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.harmony.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jctools.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.log4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.harmony.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.harmony.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.log4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jctools.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jctools.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.harmony.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.log4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.harmony.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.log4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jctools.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.log4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jctools.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jctools.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.log4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.log4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jctools.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jctools.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.log4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jboss-marshalling.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.log4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.commons-lang.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.commons-logging.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jctools.txt`
 
 ````text
 Apache License
@@ -3833,11 +3468,11 @@ Apache License
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.hyper-hpack.txt`
 
 ````text
 The MIT License (MIT)
@@ -3867,11 +3502,11 @@ THE SOFTWARE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.boringssl.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.boringssl.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.boringssl.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.boringssl.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.boringssl.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.boringssl.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.boringssl.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.boringssl.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.boringssl.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.boringssl.txt`
 
 ````text
 Apache License
@@ -4117,11 +3752,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jbzip2.txt`
 
 ````text
 Copyright (c) 2010-2011 Matthew J. Francis and Contributors of the jbzip2 Project
@@ -4149,11 +3784,11 @@ THE SOFTWARE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.nghttp2-hpack.txt`
 
 ````text
 The MIT License
@@ -4185,11 +3820,11 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jsr166y.txt`
 
 ````text
 The person or persons who have associated work with this document (the
@@ -4224,11 +3859,11 @@ conceived.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.base64.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.base64.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.base64.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.base64.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.base64.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.base64.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.base64.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.base64.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.base64.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.base64.txt`
 
 ````text
 The person or persons who have associated work with this document (the
@@ -4263,11 +3898,11 @@ conceived.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.protobuf.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.protobuf.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.protobuf.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.protobuf.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.protobuf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.protobuf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.protobuf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.protobuf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.protobuf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.protobuf.txt`
 
 ````text
 Protocol Buffers - Google's data interchange format
@@ -4310,11 +3945,11 @@ support library is itself covered by the above license.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.compress-lzf.txt`
 
 ````text
 Copyright 2009-2010 Ning, Inc.
@@ -4334,11 +3969,11 @@ the License.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.slf4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.slf4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.slf4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.slf4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.slf4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.slf4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.slf4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.slf4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.slf4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.slf4j.txt`
 
 ````text
 /*
@@ -4370,11 +4005,11 @@ Original locations:
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jfastlz.txt`
 
 ````text
 The MIT License
@@ -4407,36 +4042,36 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.caliper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.lz4.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.lz4.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.caliper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.lz4.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.caliper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.lz4.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.caliper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.caliper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.lz4.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.caliper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.lz4.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.lz4.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.caliper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.lz4.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.caliper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.lz4.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.caliper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.brotli4j.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.caliper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.mvn-wrapper.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.lz4.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.lzma-java.txt`
 
 ````text
 Apache License
@@ -4646,11 +4281,11 @@ Apache License
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.quiche.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.quiche.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.quiche.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.quiche.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.quiche.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.quiche.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.quiche.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.quiche.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.quiche.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.quiche.txt`
 
 ````text
 Copyright (C) 2018-2019, Cloudflare, Inc.
@@ -4682,11 +4317,11 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.zstd-jni.txt`
 
 ````text
 Zstd-jni: JNI bindings to Zstd Library
@@ -4721,11 +4356,11 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/NOTICE.txt`
 
 ````text
 The Netty Project
@@ -5012,11 +4647,11 @@ This product is statically linked against boringssl.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.aalto-xml.txt`
 
 ````text
 This copy of Aalto XML processor is licensed under the
@@ -5038,11 +4673,11 @@ the location should be "release-notes/asl"; and in jar "META-INF/"
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.webbit.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.webbit.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.webbit.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.webbit.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.webbit.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.webbit.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.webbit.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.webbit.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.webbit.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.webbit.txt`
 
 ````text
 (BSD License: https://www.opensource.org/licenses/bsd-license)
@@ -5088,11 +4723,11 @@ POSSIBILITY OF SUCH DAMAGE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.bouncycastle.txt`
 
 ````text
 The MIT License (MIT)
@@ -5123,11 +4758,11 @@ THE SOFTWARE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.snappy.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.snappy.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.snappy.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.snappy.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.snappy.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.snappy.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.snappy.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.snappy.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.snappy.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.snappy.txt`
 
 ````text
 Copyright 2011, Google Inc.
@@ -5164,11 +4799,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jzlib.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jzlib.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jzlib.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jzlib.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jzlib.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.jzlib.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.jzlib.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.jzlib.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.jzlib.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.jzlib.txt`
 
 ````text
 Copyright (c) 2000,2001,2002,2003,2004 ymnk, JCraft,Inc. All rights reserved.
@@ -5202,11 +4837,11 @@ EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/LICENSE.dnsinfo.txt`
 
 ````text
 /*
@@ -5237,11 +4872,11 @@ Original locations:
 
 Original locations:
 
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-x86_64.jar!/META-INF/license/NOTICE.harmony.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-linux-aarch_64.jar!/META-INF/license/NOTICE.harmony.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-x86_64.jar!/META-INF/license/NOTICE.harmony.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-osx-aarch_64.jar!/META-INF/license/NOTICE.harmony.txt`
-- `BOOT-INF/lib/netty-codec-native-quic-4.2.18.Final-windows-x86_64.jar!/META-INF/license/NOTICE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-x86_64.jar!/META-INF/license/NOTICE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-linux-aarch_64.jar!/META-INF/license/NOTICE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-x86_64.jar!/META-INF/license/NOTICE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-osx-aarch_64.jar!/META-INF/license/NOTICE.harmony.txt`
+- `BOOT-INF/lib/netty-codec-native-quic-4.2.20.Final-windows-x86_64.jar!/META-INF/license/NOTICE.harmony.txt`
 
 ````text
 Apache Harmony
@@ -5283,37 +4918,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ````
 
-### SQLite JDBC
-
-The Apache-2.0 text is reproduced above. The driver also includes the following
-notice in `META-INF/maven/org.xerial/sqlite-jdbc/LICENSE.zentus`.
-
-```text
-Copyright (c) 2006, David Crawshaw.  All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions
-are met:
-
-1. Redistributions of source code must retain the above copyright
-   notice, this list of conditions and the following disclaimer.
-2. Redistributions in binary form must reproduce the above copyright
-   notice, this list of conditions and the following disclaimer in the
-   documentation and/or other materials provided with the distribution.
-
-THIS SOFTWARE IS PROVIDED BY THE REGENTS AND CONTRIBUTORS ``AS IS'' AND
-ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-ARE DISCLAIMED.  IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
-OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
-HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
-LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
-OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
-SUCH DAMAGE.
-```
-
 ### E062: NOTICE.txt
 
 Original locations:
@@ -5325,6 +4929,24 @@ Original locations:
 - `BOOT-INF/lib/spring-boot-persistence-4.1.3.jar!/META-INF/NOTICE.txt`
 - `BOOT-INF/lib/spring-boot-sql-4.1.3.jar!/META-INF/NOTICE.txt`
 - `BOOT-INF/lib/spring-boot-transaction-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-actuator-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-actuator-autoconfigure-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-autoconfigure-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-health-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-http-codec-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-jackson-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-jarmode-tools-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-micrometer-metrics-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-micrometer-observation-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-netty-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-reactor-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-reactor-netty-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-security-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-security-oauth2-resource-server-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-validation-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-web-server-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-webflux-4.1.3.jar!/META-INF/NOTICE.txt`
 
 ````text
 Spring Boot 4.1.3
@@ -5380,6 +5002,14 @@ Original locations:
 
 - `BOOT-INF/lib/spring-jdbc-7.0.11.jar!/META-INF/license.txt`
 - `BOOT-INF/lib/spring-tx-7.0.11.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-aop-7.0.11.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-beans-7.0.11.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-context-7.0.11.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-core-7.0.11.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-expression-7.0.11.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-messaging-7.0.11.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-web-7.0.11.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-webflux-7.0.11.jar!/META-INF/license.txt`
 
 ````text
 Apache License
@@ -5684,6 +5314,14 @@ Original locations:
 
 - `BOOT-INF/lib/spring-jdbc-7.0.11.jar!/META-INF/notice.txt`
 - `BOOT-INF/lib/spring-tx-7.0.11.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-aop-7.0.11.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-beans-7.0.11.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-context-7.0.11.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-core-7.0.11.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-expression-7.0.11.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-messaging-7.0.11.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-web-7.0.11.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-webflux-7.0.11.jar!/META-INF/notice.txt`
 
 ````text
 Spring Framework 7.0.11
@@ -5699,6 +5337,110 @@ these subcomponents is subject to the terms and conditions of the
 subcomponent's license, as noted in the license.txt file.
 ````
 
+### E067: NOTICE
+
+Original locations:
+
+- `BOOT-INF/lib/httpclient5-5.6.5.jar!/META-INF/NOTICE`
+
+````text
+Apache HttpClient
+Copyright 1999-2021 The Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (http://www.apache.org/).
+````
+
+### E068: NOTICE
+
+Original locations:
+
+- `BOOT-INF/lib/httpcore5-5.4.4.jar!/META-INF/NOTICE`
+
+````text
+Apache HttpComponents Core HTTP/1.1
+Copyright 2005-2021 The Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (http://www.apache.org/).
+````
+
+### E069: NOTICE
+
+Original locations:
+
+- `BOOT-INF/lib/httpcore5-h2-5.4.4.jar!/META-INF/NOTICE`
+
+````text
+Apache HttpComponents Core HTTP/2
+Copyright 2005-2021 The Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (http://www.apache.org/).
+````
+
+### E070: LICENSE.txt
+
+Original locations:
+
+- `BOOT-INF/lib/slf4j-api-2.0.20.jar!/META-INF/LICENSE.txt`
+
+````text
+Copyright (c) 2004-2023 QOS.ch
+All rights reserved.
+
+Permission is hereby granted, free  of charge, to any person obtaining
+a  copy  of this  software  and  associated  documentation files  (the
+"Software"), to  deal in  the Software without  restriction, including
+without limitation  the rights to  use, copy, modify,  merge, publish,
+distribute,  sublicense, and/or sell  copies of  the Software,  and to
+permit persons to whom the Software  is furnished to do so, subject to
+the following conditions:
+
+The  above  copyright  notice  and  this permission  notice  shall  be
+included in all copies or substantial portions of the Software.
+
+THE  SOFTWARE IS  PROVIDED  "AS  IS", WITHOUT  WARRANTY  OF ANY  KIND,
+EXPRESS OR  IMPLIED, INCLUDING  BUT NOT LIMITED  TO THE  WARRANTIES OF
+MERCHANTABILITY,    FITNESS    FOR    A   PARTICULAR    PURPOSE    AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE,  ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+````
+
+### E071: LICENSE.zentus
+
+Original locations:
+
+- `BOOT-INF/lib/sqlite-jdbc-3.53.4.0.jar!/META-INF/maven/org.xerial/sqlite-jdbc/LICENSE.zentus`
+
+````text
+Copyright (c) 2006, David Crawshaw.  All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE REGENTS AND CONTRIBUTORS ``AS IS'' AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
+````
+
 ## Supplemental upstream licenses and notices
 
 The standard Apache License, Version 2.0 is included in full in
@@ -5707,21 +5449,21 @@ release provides that same standard license without project-specific additions,
 the source link and component mapping are recorded below and that full text
 applies. Project-specific notices and other license texts are reproduced in full.
 
-### U001: Spring AI 2.0.1
+### U001: Spring AI 2.0.2
 
 Applies to:
 
-- `spring-ai-starter-mcp-server-webflux-2.0.1.jar`
-- `spring-ai-mcp-2.0.1.jar`
-- `spring-ai-mcp-annotations-2.0.1.jar`
-- `spring-ai-model-2.0.1.jar`
-- `spring-ai-template-st-2.0.1.jar`
-- `spring-ai-commons-2.0.1.jar`
-- `mcp-spring-webflux-2.0.1.jar`
-- `spring-ai-autoconfigure-mcp-server-webflux-2.0.1.jar`
-- `spring-ai-autoconfigure-mcp-server-common-2.0.1.jar`
+- `spring-ai-starter-mcp-server-webflux-2.0.2.jar`
+- `spring-ai-mcp-2.0.2.jar`
+- `spring-ai-mcp-annotations-2.0.2.jar`
+- `spring-ai-model-2.0.2.jar`
+- `spring-ai-template-st-2.0.2.jar`
+- `spring-ai-commons-2.0.2.jar`
+- `mcp-spring-webflux-2.0.2.jar`
+- `spring-ai-autoconfigure-mcp-server-webflux-2.0.2.jar`
+- `spring-ai-autoconfigure-mcp-server-common-2.0.2.jar`
 
-Upstream text: [spring-ai](https://raw.githubusercontent.com/spring-projects/spring-ai/v2.0.1/LICENSE.txt).
+Upstream text: [spring-ai](https://raw.githubusercontent.com/spring-projects/spring-ai/v2.0.2/LICENSE.txt).
 
 License: Apache-2.0; complete standard text in E001.
 
@@ -5755,15 +5497,15 @@ Upstream text: [victools](https://raw.githubusercontent.com/victools/jsonschema-
 
 License: Apache-2.0; complete standard text in E001.
 
-### U005: Java MCP SDK 2.0.0
+### U005: Java MCP SDK 2.1.0
 
 Applies to:
 
-- `mcp-2.0.0.jar`
-- `mcp-json-jackson3-2.0.0.jar`
-- `mcp-core-2.0.0.jar`
+- `mcp-2.1.0.jar`
+- `mcp-json-jackson3-2.1.0.jar`
+- `mcp-core-2.1.0.jar`
 
-Upstream text: [mcp-sdk](https://raw.githubusercontent.com/modelcontextprotocol/java-sdk/v2.0.0/LICENSE).
+Upstream text: [mcp-sdk](https://raw.githubusercontent.com/modelcontextprotocol/java-sdk/v2.1.0/LICENSE).
 
 
 ````text
@@ -5790,18 +5532,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### U006: NetworkNT JSON Schema Validator 3.0.0
+### U006: NetworkNT JSON Schema Validator 3.0.6
 
 Applies to:
 
-- `json-schema-validator-3.0.0.jar`
+- `json-schema-validator-3.0.6.jar`
 
-Upstream text: [networknt-license](https://raw.githubusercontent.com/networknt/json-schema-validator/3.0.0/LICENSE).
+Upstream text: [networknt-license](https://raw.githubusercontent.com/networknt/json-schema-validator/3.0.6/LICENSE).
 
 License: Apache-2.0; complete standard text in E001.
 
 
-Upstream text: [networknt-notice](https://raw.githubusercontent.com/networknt/json-schema-validator/3.0.0/NOTICE).
+Upstream text: [networknt-notice](https://raw.githubusercontent.com/networknt/json-schema-validator/3.0.6/NOTICE).
 
 
 ````text

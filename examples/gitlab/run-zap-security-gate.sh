@@ -126,7 +126,7 @@ export LOCAL_ZAP_WORKSPACE_FOLDER="${local_workspace_folder}"
 export ZAP_API_KEY="${ZAP_API_KEY:-$(random_hex)}"
 export MCP_API_KEY="${MCP_API_KEY:-$(random_hex)}"
 export MCP_SERVER_IMAGE="${MCP_SERVER_IMAGE:-}"
-export ZAP_IMAGE="${ZAP_IMAGE:-zaproxy/zap-stable:2.17.0}"
+export ZAP_IMAGE="${ZAP_IMAGE:-}"
 
 compose_args=(-f "${workspace_root}/examples/gitlab/docker-compose.gitlab-ci.yml")
 if [[ -n "${ZAP_COMPOSE_OVERRIDE_FILE:-}" ]]; then

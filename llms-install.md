@@ -72,7 +72,7 @@ export MCP_API_KEY="$(openssl rand -hex 32)"
 docker run --rm \
   --user root \
   -v mcp-zap-wrk:/zap/wrk \
-  zaproxy/zap-stable:2.17.0 \
+  zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
   sh -c 'mkdir -p /zap/wrk && chown -R 1000:1000 /zap/wrk && chmod -R u+rwX,g+rwX /zap/wrk'
 ```
 
@@ -84,8 +84,9 @@ docker run -d \
   --network mcp-zap-network \
   -v mcp-zap-wrk:/zap/wrk \
   -e ZAP_API_KEY="$ZAP_API_KEY" \
-  zaproxy/zap-stable:2.17.0 \
+  zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
   zap.sh -daemon -host 0.0.0.0 -port 8090 \
+  -config start.checkForUpdates=false \
   -config "api.key=$ZAP_API_KEY" \
   -config "api.addrs.addr.name=.*" \
   -config "api.addrs.addr.regex=true"

@@ -317,9 +317,10 @@ image workflow and registry digest. This source chart selects `v0.19.0`; install
 To pin MCP,
 set `mcp.image.repository` to the verified registry repository and
 `mcp.image.tag` to `v0.19.0@sha256:` followed by its actual 64-character digest.
-For ZAP, set the chart's separate `zap.image.digest`. Record the rendered image
-references and actual running image IDs; image pinning does not pin add-ons
-installed later or restored from persistent ZAP state.
+The chart pins ZAP by default. For a custom ZAP image, set
+`zap.image.repository` and `zap.image.digest` together. Record the rendered
+image references and running image IDs. Persistent ZAP state can supply newer
+add-ons than the image contains.
 
 After provisioning the referenced Secret through the Helm guide and reviewing
 storage, secrets, network rules and image references in your values file, install:

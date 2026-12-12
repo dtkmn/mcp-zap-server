@@ -138,7 +138,7 @@ and [launch recovery](docs/src/content/docs/operations/scan-queue-retry-policy.m
 before starting it. The default single-controller job store uses SQLite. The
 source Compose configuration supplies a persistent MCP-only volume. Custom
 containers must mount writable private storage outside report and automation
-directories and set `ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY` to a directory within
+directories and set `MCP_DATA_DIRECTORY` to a directory within
 it. When replacing the old in-memory queue, finish outstanding work and stop
 the old MCP instance before selecting a fresh private volume for SQLite. See
 [Starting fresh with SQLite](docs/src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).

@@ -13,7 +13,7 @@ DOCKER = shutil.which("docker")
 
 @unittest.skipUnless(DOCKER, "Docker Compose is required for configuration rendering")
 class ToolSurfaceDeploymentTest(unittest.TestCase):
-    def test_bundled_composes_preserve_private_launch_storage_without_surface_selector(self):
+    def test_bundled_composes_preserve_private_storage_without_surface_selector(self):
         # Configuration rendering only: no containers, images or target traffic.
         for name in (
             "docker-compose.yml",
@@ -45,10 +45,14 @@ class ToolSurfaceDeploymentTest(unittest.TestCase):
                 server = config["services"]["mcp-server"]
                 self.assertNotIn("MCP_SERVER_TOOLS_SURFACE", server["environment"])
                 self.assertNotIn("ZAP_SCAN_RECONCILE_OPERATOR_CLIENT_IDS", server["environment"])
-                self.assertEqual(server["environment"]["ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY"],
-                                 "/var/lib/mcp-zap/scan-launch-safety/receipts")
-                private_mounts = [volume for volume in server["volumes"]
-                                  if volume["target"] == "/var/lib/mcp-zap/scan-launch-safety"]
+                if name == "examples/aws-ec2/compose.yaml":
+                    # This example targets the 0.18.0 image and its launch journal.
+                    mount = "/var/lib/mcp-zap/scan-launch-safety"
+                    self.assertEqual(server["environment"]["ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY"], f"{mount}/receipts")
+                else:
+                    mount = "/var/lib/mcp-zap"
+                    self.assertEqual(server["environment"]["MCP_DATA_DIRECTORY"], f"{mount}/data")
+                private_mounts = [volume for volume in server["volumes"] if volume["target"] == mount]
                 self.assertEqual(len(private_mounts), 1)
                 private = private_mounts[0]
                 self.assertEqual(private["type"], "volume")
@@ -58,14 +62,13 @@ class ToolSurfaceDeploymentTest(unittest.TestCase):
                         self.assertNotIn(private["source"],
                                          [volume.get("source") for volume in service.get("volumes", [])])
 
-    def test_registry_packages_preserve_private_launch_storage_without_surface_selector(self):
+    def test_registry_packages_preserve_private_data_without_surface_selector(self):
         manifest = json.loads((ROOT / ".mcp/server.json").read_text())
         for package in manifest["packages"]:
             environment = {entry["name"]: entry for entry in package.get("environmentVariables", [])}
             self.assertNotIn("MCP_SERVER_TOOLS_SURFACE", environment)
-            self.assertEqual(environment["ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY"]["value"],
-                             "/var/lib/mcp-zap/scan-launch-safety/receipts")
-            self.assertIn("mcp-launch-safety:/var/lib/mcp-zap/scan-launch-safety",
+            self.assertEqual(environment["MCP_DATA_DIRECTORY"]["value"], "/var/lib/mcp-zap/data")
+            self.assertIn("mcp-data:/var/lib/mcp-zap",
                           [entry.get("value") for entry in package["runtimeArguments"]
                            if entry.get("name") == "-v"])
 

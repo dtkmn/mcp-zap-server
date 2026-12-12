@@ -125,7 +125,7 @@ class ScanJobStoreConfigurationTest {
         return new SpringApplicationBuilder(McpServerApplication.class, OfflineEngine.class)
                 .profiles("test")
                 .run("--server.address=127.0.0.1", "--server.port=0",
-                        "--zap.scan.jobs.launch-safety.journal-directory=" + state);
+                        "--mcp.data.directory=" + state);
     }
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -145,6 +145,15 @@ class ScanJobStoreConfigurationTest {
         assertThat(state).doesNotExist();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY", "zap.scan.jobs.launch-safety.journal-directory"})
+    void retiredDirectorySettingCannotSilentlySwitchQueues(String key) throws IOException {
+        Path data = root.toRealPath().resolve("data");
+        storeContext(data).withPropertyValues(key + "=" + root.resolve("old")).run(context ->
+                assertThat(context.getStartupFailure()).hasMessageContaining("MCP_DATA_DIRECTORY"));
+        assertThat(data).doesNotExist();
+    }
+
     @Test
     void conflictingStorageProfilesFailBeforeOpeningAStore() throws IOException {
         Path state = root.toRealPath().resolve("state");
@@ -156,7 +165,7 @@ class ScanJobStoreConfigurationTest {
     private ApplicationContextRunner storeContext(Path state) {
         return new ApplicationContextRunner().withUserConfiguration(ScanJobStoreConfiguration.class)
                 .withBean(ScanHistoryLedgerProperties.class)
-                .withPropertyValues("zap.scan.jobs.launch-safety.journal-directory=" + state);
+                .withPropertyValues("mcp.data.directory=" + state);
     }
 
     @Test
@@ -185,10 +194,8 @@ class ScanJobStoreConfigurationTest {
     }
 
     private SqliteScanJobStore createSqlite(Path directory) throws IOException {
-        var storage = new ScanLaunchSafetyProperties();
-        storage.setJournalDirectory(directory.toString());
         var mapper = new DefaultListableBeanFactory().getBeanProvider(ObjectMapper.class);
-        return new ScanJobStoreConfiguration().sqliteJobStore(mapper, storage,
+        return new ScanJobStoreConfiguration().sqliteJobStore(mapper, directory.toString(),
                 root.toRealPath().resolve("reports").toString(), root.toRealPath().resolve("automation").toString());
     }
 }

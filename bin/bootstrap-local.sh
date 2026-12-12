@@ -119,6 +119,28 @@ if [[ -e "$ENV_FILE" && ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
+# Bootstrap pins docker-compose.yml and .env. A different file selection can
+# silently attach a different queue when switching from manual Compose.
+if [[ "$START" -eq 1 ]]; then
+  for alternate in compose.yaml compose.yml docker-compose.yaml {docker-compose,compose}.override.{yml,yaml}; do
+    if [[ -e "$REPO_ROOT/$alternate" || -L "$REPO_ROOT/$alternate" ]]; then
+      echo "Found $alternate. Use your manual Compose setup." >&2
+      echo "For a custom volume, follow the SQLite upgrade guide before setting MCP_DATA_VOLUME in .env." >&2
+      exit 1
+    fi
+  done
+  compose_override='^[[:space:]]*(export[[:space:]]+)?(COMPOSE_FILE|COMPOSE_ENV_FILES)[[:space:]]*='
+  if [[ -n "${COMPOSE_FILE:-}" || -n "${COMPOSE_ENV_FILES:-}" ]] ||
+     ( [[ -f "$ENV_FILE" ]] && grep -Eq "$compose_override" "$ENV_FILE" ); then
+    echo "COMPOSE_FILE or COMPOSE_ENV_FILES selects a custom setup. Use the same manual Compose command on every restart." >&2
+    exit 1
+  fi
+  if [[ -n "${MCP_DATA_VOLUME+x}" ]]; then
+    echo "Set MCP_DATA_VOLUME in the installation's .env and unset it in your shell before using --start." >&2
+    exit 1
+  fi
+fi
+
 if [[ -f "$ENV_FILE" && "$FORCE" -ne 1 ]]; then
   if [[ "$WORKSPACE_SET" -eq 1 ]]; then
     echo "Existing workspace settings are preserved. --workspace applies only when creating settings or explicitly using --force." >&2

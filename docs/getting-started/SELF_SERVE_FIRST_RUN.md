@@ -140,8 +140,12 @@ docker compose --project-directory "$PWD" --env-file "$PWD/.env" -f "$PWD/docker
 Restarting reuses settings, keys and downloaded images. Compose disables ZAP
 startup update checks and uses the add-ons in the image and saved profile.
 Restarting keeps any newer add-ons already in `zap-home`. If you use a custom
-image, include the add-ons your workflows need. To change releases,
-set `IMAGE_TAG` to the published version you want, then rerun `--start`. Use
+image, include the add-ons your workflows need.
+
+When upgrading from the in-memory queue to SQLite, first follow the
+[fresh SQLite volume instructions](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#starting-fresh-with-sqlite).
+If you set `MCP_DATA_VOLUME` in the installation's `.env`, keep that value on every restart.
+For routine image updates, set `IMAGE_TAG` to the published version you want, then rerun `--start`. Use
 `docker compose pull` when you deliberately want to refresh cached images.
 Do not use `--force` to restart or recover: it replaces `.env` and rotates
 both API keys, invalidating existing client credentials.

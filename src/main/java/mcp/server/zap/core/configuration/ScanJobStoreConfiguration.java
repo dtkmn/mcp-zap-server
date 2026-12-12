@@ -38,6 +38,11 @@ public class ScanJobStoreConfiguration {
                 throw new IllegalStateException("The sqlite and postgres storage profiles cannot be active together. "
                         + "Choose one in spring.profiles.active.");
             }
+            if (!environment.matchesProfiles("postgres") && (environment.containsProperty("ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY")
+                    || environment.containsProperty("zap.scan.jobs.launch-safety.journal-directory"))) {
+                throw new IllegalStateException("Remove ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY or "
+                        + "zap.scan.jobs.launch-safety.journal-directory. Use MCP_DATA_DIRECTORY for private SQLite storage.");
+            }
         };
     }
 
@@ -62,10 +67,11 @@ public class ScanJobStoreConfiguration {
     @Bean("scanJobStore")
     @Profile("!postgres")
     @DependsOnDatabaseInitialization
-    SqliteScanJobStore sqliteJobStore(ObjectProvider<ObjectMapper> objectMapper, ScanLaunchSafetyProperties storage,
+    SqliteScanJobStore sqliteJobStore(ObjectProvider<ObjectMapper> objectMapper,
+                                     @Value("${mcp.data.directory}") String dataDirectory,
                                      @Value("${zap.report.directory:/zap/wrk}") String reportRoot,
                                      @Value("${zap.automation.local-directory:/zap/wrk/automation}") String automationRoot) {
-        Path directory = Path.of(storage.getJournalDirectory());
+        Path directory = Path.of(dataDirectory);
         requirePrivateDirectory(directory, List.of(Path.of(reportRoot), Path.of(automationRoot)));
         SqliteScanJobStore store = new SqliteScanJobStore(directory.resolve("scan-jobs.sqlite"), objectMapper.getIfAvailable(ObjectMapper::new));
         log.info("Scan job store backend: sqlite");

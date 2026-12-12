@@ -33,7 +33,7 @@ class QuickStartScopesTest(unittest.TestCase):
             and name not in ("BASH_ENV", "ENV", "CDPATH")
         }
 
-    def bootstrap(self, *arguments):
+    def bootstrap(self, *arguments, expected_error=None):
         result = subprocess.run(
             ["bash", str(self.root / "bin/bootstrap-local.sh"), *arguments],
             cwd=self.root,
@@ -42,7 +42,11 @@ class QuickStartScopesTest(unittest.TestCase):
             text=True,
             timeout=15,
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
+        if expected_error:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(expected_error, result.stderr)
+        else:
+            self.assertEqual(result.returncode, 0, result.stderr)
         return result
 
     def settings(self):
@@ -102,6 +106,36 @@ class QuickStartScopesTest(unittest.TestCase):
         before = (self.root / ".env").read_bytes()
         self.bootstrap()
         self.assertEqual((self.root / ".env").read_bytes(), before)
+
+    @unittest.skipUnless(DOCKER, "Docker Compose is required for configuration rendering")
+    def test_data_volume_matches_manual_compose_after_bootstrap_rerun(self):
+        self.bootstrap()
+        config = self.compose_config()
+        self.assertEqual(config["volumes"]["mcp-data"]["name"], f"{config['name']}_mcp-data")
+
+        with (self.root / ".env").open("a") as settings:
+            settings.write("MCP_DATA_VOLUME=my-scanner-data\n")
+        self.bootstrap()
+        for manual in (True, False):
+            with self.subTest(manual=manual):
+                config = self.compose_config(manual=manual)
+                self.assertEqual(config["volumes"]["mcp-data"]["name"], "my-scanner-data")
+
+    def test_start_rejects_ambiguous_queue_storage_before_creating_settings(self):
+        self.environment.pop("DOCKER_CONTEXT", None)
+        self.environment["DOCKER_HOST"] = f"unix://{self.root}/no-engine.sock"
+        for key, value in (("MCP_DATA_VOLUME", ""), ("MCP_DATA_VOLUME", "other-queue"),
+                           ("COMPOSE_FILE", "custom.yml"), ("COMPOSE_ENV_FILES", "other.env")):
+            self.environment[key] = value
+            self.bootstrap("--start", expected_error=key)
+            del self.environment[key]
+        override = self.root / "docker-compose.override.yml"
+        override.write_text("volumes:\n  mcp-data:\n    name: existing-queue\n")
+        self.bootstrap("--start", expected_error=override.name)
+        self.assertFalse((self.root / ".env").exists())
+        override.rename(self.root / "custom.yml")
+        (self.root / ".env").write_text("COMPOSE_FILE=docker-compose.yml:custom.yml\n")
+        self.bootstrap("--start", expected_error="COMPOSE_FILE")
 
     def test_explicit_force_replaces_legacy_keys_with_personal_settings(self):
         (self.root / ".env").write_text(
@@ -226,9 +260,14 @@ class QuickStartScopesTest(unittest.TestCase):
             self.assertNotIn(name, environment)
 
     def render_compose(self, *override_files):
+        return self.compose_config(*override_files)["services"]["mcp-server"]["environment"]
+
+    def compose_config(self, *override_files, manual=False):
         # Configuration only: never starts containers or contacts a Docker daemon.
-        arguments = [DOCKER, "compose", "--project-directory", str(self.root), "--env-file", str(self.root / ".env"),
-                     "-f", str(self.root / "docker-compose.yml")]
+        arguments = [DOCKER, "compose"]
+        if not manual:
+            arguments.extend(["--project-directory", str(self.root), "--env-file", str(self.root / ".env"),
+                              "-f", str(self.root / "docker-compose.yml")])
         for override in override_files:
             arguments.extend(["-f", str(override)])
         result = subprocess.run(
@@ -240,7 +279,7 @@ class QuickStartScopesTest(unittest.TestCase):
             timeout=30,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        return json.loads(result.stdout)["services"]["mcp-server"]["environment"]
+        return json.loads(result.stdout)
 
 
 if __name__ == "__main__":

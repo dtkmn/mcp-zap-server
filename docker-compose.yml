@@ -114,7 +114,7 @@ services:
       # Pass retired settings through so MCP can stop an old deployment before it opens a new queue.
       ZAP_SCAN_JOBS_STORE_BACKEND:
       ZAP_SCAN_QUEUE_STORE_BACKEND:
-      ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY: /var/lib/mcp-zap/scan-launch-safety/receipts
+      MCP_DATA_DIRECTORY: /var/lib/mcp-zap/data
       ZAP_SCAN_JOBS_STORE_POSTGRES_URL: ${ZAP_SCAN_JOBS_STORE_POSTGRES_URL:-}
       ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME: ${ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME:-}
       ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD: ${ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD:-}
@@ -134,7 +134,7 @@ services:
       ZAP_URL_WHITELIST: ${ZAP_URL_WHITELIST:-}
     volumes:
       - ${LOCAL_ZAP_WORKPLACE_FOLDER:-./zap-workplace}/zap-wrk:/zap/wrk
-      - mcp-launch-safety:/var/lib/mcp-zap/scan-launch-safety
+      - mcp-data:/var/lib/mcp-zap
 
   juice-shop:
     image: bkimminich/juice-shop:v19.1.1
@@ -157,4 +157,5 @@ networks:
       com.docker.network.bridge.inhibit_ipv4: "true"
 
 volumes:
-  mcp-launch-safety:
+  mcp-data:
+    name: "${MCP_DATA_VOLUME:-${COMPOSE_PROJECT_NAME}_mcp-data}"

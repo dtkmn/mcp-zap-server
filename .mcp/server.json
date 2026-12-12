@@ -52,14 +52,14 @@
         {
           "type": "named",
           "name": "-v",
-          "value": "mcp-launch-safety:/var/lib/mcp-zap/scan-launch-safety",
-          "description": "Private SQLite scan-job database. Preserve this volume across MCP container replacements and mount it only in MCP."
+          "value": "mcp-data:/var/lib/mcp-zap",
+          "description": "Private SQLite database for jobs and report history. Preserve this volume across MCP container replacements and mount it only in MCP."
         }
       ],
       "environmentVariables": [
         {
-          "name": "ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY",
-          "value": "/var/lib/mcp-zap/scan-launch-safety/receipts"
+          "name": "MCP_DATA_DIRECTORY",
+          "value": "/var/lib/mcp-zap/data"
         },
         {
           "name": "ZAP_API_URL",
@@ -141,14 +141,14 @@
         {
           "type": "named",
           "name": "-v",
-          "value": "mcp-launch-safety:/var/lib/mcp-zap/scan-launch-safety",
-          "description": "Private SQLite scan-job database. Preserve this volume across MCP container replacements and mount it only in MCP."
+          "value": "mcp-data:/var/lib/mcp-zap",
+          "description": "Private SQLite database for jobs and report history. Preserve this volume across MCP container replacements and mount it only in MCP."
         }
       ],
       "environmentVariables": [
         {
-          "name": "ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY",
-          "value": "/var/lib/mcp-zap/scan-launch-safety/receipts"
+          "name": "MCP_DATA_DIRECTORY",
+          "value": "/var/lib/mcp-zap/data"
         },
         {
           "name": "ZAP_API_URL",

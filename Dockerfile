@@ -22,8 +22,8 @@ RUN --network=none gradle --no-daemon --offline bootJar -x test && \
     fi && \
     cp "${boot_jars}" /tmp/app.jar && \
     mkdir -p /tmp/runtime-layout/zap/wrk /tmp/runtime-layout/home/app \
-      /tmp/runtime-layout/var/lib/mcp-zap/scan-launch-safety && \
-    chmod 0700 /tmp/runtime-layout/var/lib/mcp-zap/scan-launch-safety
+      /tmp/runtime-layout/var/lib/mcp-zap && \
+    chmod 0700 /tmp/runtime-layout/var/lib/mcp-zap
 
 # The signed multi-architecture runtime index is kept literal so Dependabot can
 # update its digest. This stage also supplies the canonical distroless passwd
@@ -55,12 +55,12 @@ RUN printf 'app:x:1000:1000:Application user:/home/app:/sbin/nologin\n' >> /out/
 # Runtime stage
 FROM runtime-base
 LABEL io.modelcontextprotocol.server.name="io.github.dtkmn/mcp-zap-server"
-ENV HOME=/home/app
+ENV HOME=/home/app MCP_DATA_DIRECTORY=/var/lib/mcp-zap/data
 COPY --from=healthcheck-builder /out/passwd /etc/passwd
 COPY --from=healthcheck-builder /out/group /etc/group
 COPY --from=builder /tmp/runtime-layout/home/app /home/app
 COPY --chown=1000:1000 --from=builder /tmp/runtime-layout/zap/wrk /zap/wrk
-COPY --chown=1000:1000 --from=builder /tmp/runtime-layout/var/lib/mcp-zap/scan-launch-safety /var/lib/mcp-zap/scan-launch-safety
+COPY --chown=1000:1000 --from=builder /tmp/runtime-layout/var/lib/mcp-zap /var/lib/mcp-zap
 WORKDIR /app
 COPY --chmod=0444 --from=builder /tmp/app.jar ./app.jar
 COPY --chmod=0555 --from=healthcheck-builder /out/http-healthcheck /usr/local/bin/http-healthcheck

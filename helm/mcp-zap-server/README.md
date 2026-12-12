@@ -341,6 +341,14 @@ On upgrade, move any `mcp.scan.jobs.store.backend` or job backend environment
 setting into this list. Keep profile settings out of imported Secrets, ConfigMaps
 and JVM options. SQLite and PostgreSQL maintain separate queues.
 
+For SQLite, the chart mounts the `mcp-data` volume at `/var/lib/mcp-zap` in
+the MCP pod only. It sets `MCP_DATA_DIRECTORY` to `/var/lib/mcp-zap/data` so
+MCP can create a private directory with mode `0700` for jobs and report
+history. The shared workspace and content import mounts cannot use
+`/var/lib/mcp-zap`, a parent directory or a subdirectory of that mount.
+The default claim name ends in `-mcp-data`. Continue to configure the claim
+through `mcp.launchSafety.persistence`.
+
 **Replacing the in-memory queue is a breaking change.** Pause submissions and
 finish or stop outstanding work on the old installation. Confirm the outcome
 of any uncertain launch before stopping all old controllers. Preserve the old

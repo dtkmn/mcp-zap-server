@@ -22,15 +22,22 @@ public class ScanHistoryMcpToolsService {
 
     @Tool(
             name = "zap_scan_history_list",
-            description = "List recent scan history and release-evidence entries, including queued scans, retained historical direct-scan records, and generated report artifacts."
+            description = """
+                    List accessible scan jobs, historical scans and reports, newest recorded time first.
+                    When 'Next cursor' is present, repeat the same filters and pass that value as cursor
+                    to read older entries. Omit cursor to start again at the newest entry.
+                    """
     )
     public String listHistory(
             @ToolParam(required = false, description = "Optional evidence type filter: scan_job, scan_run, or report_artifact") String evidenceType,
             @ToolParam(required = false, description = STATUS_FILTER_DESCRIPTION) String status,
             @ToolParam(required = false, description = "Optional target or artifact substring filter") String target,
-            @ToolParam(required = false, description = "Optional maximum entries to return, bounded by server configuration") Integer limit
+            @ToolParam(required = false, description = "Positive page size, capped at the configured maximum (default 50)") Integer limit,
+            @ToolParam(required = false, description = "Inclusive recorded time, ISO 8601 with offset, e.g. 2026-05-01T00:00:00Z") String from,
+            @ToolParam(required = false, description = "Exclusive recorded time, ISO 8601 with offset, e.g. 2026-06-01T00:00:00Z") String to,
+            @ToolParam(required = false, description = "Next cursor returned by the previous page for the same filters") String cursor
     ) {
-        return scanHistoryLedgerService.listHistory(evidenceType, status, target, limit);
+        return scanHistoryLedgerService.listHistory(evidenceType, status, target, limit, from, to, cursor);
     }
 
     @Tool(

@@ -6,7 +6,6 @@ import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -21,7 +20,9 @@ import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.queue.ScanJobClaimToken;
 
+import javax.sql.DataSource;
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -63,7 +64,6 @@ public class PostgresScanJobStore implements ScanJobStore {
     private static final Pattern SQL_IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
     private final ScanJobStoreProperties.Postgres properties;
-    private final DriverManagerDataSource dataSource;
     private final JdbcTemplate jdbc;
     private final JdbcClient queries;
     private final TransactionTemplate transactions;
@@ -71,18 +71,14 @@ public class PostgresScanJobStore implements ScanJobStore {
     private final ScanHistoryStore history;
     private final String tableName;
 
-    public PostgresScanJobStore(ScanJobStoreProperties.Postgres properties, ObjectMapper objectMapper) {
-        this(properties, objectMapper, ScanHistoryLedgerProperties.DEFAULT_TABLE);
+    public PostgresScanJobStore(DataSource dataSource, ScanJobStoreProperties.Postgres properties, ObjectMapper objectMapper) {
+        this(dataSource, properties, objectMapper, ScanHistoryLedgerProperties.DEFAULT_TABLE);
     }
 
-    public PostgresScanJobStore(ScanJobStoreProperties.Postgres properties, ObjectMapper objectMapper, String historyTable) {
+    public PostgresScanJobStore(DataSource dataSource, ScanJobStoreProperties.Postgres properties,
+                                ObjectMapper objectMapper, String historyTable) {
         this.properties = properties;
         this.tableName = validateTableName(properties.getTableName());
-        this.dataSource = new DriverManagerDataSource(properties.getUrl());
-        if (hasText(properties.getUsername())) {
-            dataSource.setUsername(properties.getUsername());
-            dataSource.setPassword(properties.getPassword());
-        }
         this.jdbc = new JdbcTemplate(dataSource);
         this.queries = JdbcClient.create(jdbc);
         var manager = new DataSourceTransactionManager(dataSource);
@@ -107,8 +103,7 @@ public class PostgresScanJobStore implements ScanJobStore {
     @Override
     public <T> Optional<T> tryWithAjaxLifecycleLock(Function<List<ScanJob>, T> action) {
         Objects.requireNonNull(action, "AJAX lifecycle action must not be null");
-        // A dedicated session owns the advisory lock while HTTP runs; no row/table lock is held.
-        try (Connection connection = dataSource.getConnection()) {
+        try (Connection connection = openAjaxLockSession()) {
             if (!tryAcquireAjaxLifecycleLock(connection)) {
                 return Optional.empty();
             }
@@ -128,6 +123,13 @@ public class PostgresScanJobStore implements ScanJobStore {
             // Never fall back to an unlocked action, even when ordinary store reads are fail-soft.
             throw new IllegalStateException("Postgres AJAX lifecycle lock failed", e);
         }
+    }
+
+    // The callback may borrow from the pool. Physical close also releases the lock if unlock fails.
+    private Connection openAjaxLockSession() throws SQLException {
+        return hasText(properties.getUsername())
+                ? DriverManager.getConnection(properties.getUrl(), properties.getUsername(), properties.getPassword())
+                : DriverManager.getConnection(properties.getUrl());
     }
 
     private boolean tryAcquireAjaxLifecycleLock(Connection connection) throws SQLException {

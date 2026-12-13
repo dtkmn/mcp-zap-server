@@ -1,11 +1,15 @@
 package mcp.server.zap.core.history;
 
+import mcp.gateway.core.url.UrlScope;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import java.net.URI;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.Base64;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -15,10 +19,14 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 import mcp.server.zap.core.configuration.ScanHistoryLedgerProperties;
 import mcp.server.zap.core.gateway.ArtifactRecord;
 import mcp.server.zap.core.gateway.GatewayRecordFactory;
 import mcp.server.zap.core.gateway.TargetDescriptor;
+import mcp.server.zap.core.history.ScanHistoryQuery.Key;
+import mcp.server.zap.core.history.ScanHistoryStore.Candidate;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
@@ -44,10 +52,7 @@ public class ScanHistoryLedgerService {
     private static final String TYPE_SCAN_JOB = "scan_job";
     private static final String TYPE_SCAN_RUN = "scan_run";
     private static final String TYPE_REPORT_ARTIFACT = "report_artifact";
-    private static final Comparator<ScanHistoryEntry> ENTRY_ORDER = Comparator
-            .comparing(ScanHistoryEntry::recordedAt, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(ScanHistoryEntry::id, Comparator.nullsLast(Comparator.naturalOrder()))
-            .reversed();
+    private static final int MAX_READ_BATCH = 500;
 
     private final ScanHistoryStore historyStore;
     private final ScanJobStore scanJobStore;
@@ -170,8 +175,17 @@ public class ScanHistoryLedgerService {
     }
 
     public String listHistory(String evidenceType, String status, String targetContains, Integer requestedLimit) {
+        return listHistory(evidenceType, status, targetContains, requestedLimit, null, null, null);
+    }
+
+    public String listHistory(String evidenceType, String status, String targetContains, Integer requestedLimit,
+                              String from, String to, String cursor) {
         int limit = boundedLimit(requestedLimit, properties.getMaxListEntries());
-        List<ScanHistoryEntry> entries = queryEntries(evidenceType, status, targetContains, limit);
+        var query = new ScanHistoryQuery(normalizeNullable(evidenceType), normalizeNullable(status),
+                normalizeNullable(targetContains), currentWorkspaceId(),
+                ScanHistoryQuery.timestamp(from, "from"), ScanHistoryQuery.timestamp(to, "to"));
+        Page page = readPage(query, limit, decodeCursor(cursor, query), true);
+        List<ScanHistoryEntry> entries = page.entries();
 
         StringBuilder output = new StringBuilder();
         output.append("Scan history ledger\n")
@@ -180,6 +194,9 @@ public class ScanHistoryLedgerService {
         if (entries.isEmpty()) {
             output.append("No scan history entries match current filters.");
             return output.toString();
+        }
+        if (page.hasMore()) {
+            output.append("Next cursor: ").append(encodeCursor(Key.of(entries.getLast()), query)).append('\n');
         }
 
         int index = 1;
@@ -344,28 +361,39 @@ public class ScanHistoryLedgerService {
     }
 
     public boolean hasVisibleScanEvidenceForTarget(String targetUrl) {
-        if (!hasText(targetUrl)) {
+        if (!hasText(targetUrl)) return false;
+        String host;
+        try {
+            host = URI.create(targetUrl.trim()).getHost();
+        } catch (IllegalArgumentException invalid) {
             return false;
         }
-        TargetDescriptor requestedTarget = gatewayRecordFactory.targetFromUrl(targetUrl, TargetDescriptor.Kind.WEB);
-        int limit = Math.max(properties.getMaxListEntries(), properties.getMaxExportEntries());
-        return queryEntries(null, null, null, limit).stream()
-                .filter(this::isScanEvidence)
-                .map(ScanHistoryEntry::target)
-                .anyMatch(entryTarget -> targetContains(entryTarget, requestedTarget));
+        if (host == null) return false;
+        String normalizedHost = host.toLowerCase(Locale.ROOT);
+        if (normalizedHost.endsWith(".")) normalizedHost = normalizedHost.substring(0, normalizedHost.length() - 1);
+        return visibleScanTargets(normalizedHost).anyMatch(url -> targetContains(url, targetUrl));
     }
 
     public List<String> visibleScanTargetBaseUrls() {
-        int limit = Math.max(properties.getMaxListEntries(), properties.getMaxExportEntries());
-        return queryEntries(null, null, null, limit).stream()
-                .filter(this::isScanEvidence)
-                .map(ScanHistoryEntry::target)
-                .map(target -> target == null ? null : target.baseUrl())
-                .filter(this::hasText)
-                .map(String::trim)
+        return visibleScanTargets(null)
+                .map(this::inventoryUrl)
+                .filter(Objects::nonNull)
                 .distinct()
                 .sorted(String.CASE_INSENSITIVE_ORDER)
                 .toList();
+    }
+
+    /** Apply extension vetoes before matching a target, even when more than one page is needed. */
+    private Stream<String> visibleScanTargets(String host) {
+        pruneExpired();
+        String workspace = currentWorkspaceId();
+        var requesters = clientWorkspaceResolver.requesterIdsForWorkspace(workspace);
+        // A job match can satisfy an access check without reading the legacy scan ledger.
+        Supplier<Stream<String>> queued = () -> historyStore.jobTargets(requesters, host,
+                scanJobAccessBoundary == null ? null : this::canReadJob);
+        Supplier<Stream<String>> stored = () -> historyStore.ledgerTargets(workspace, host,
+                scanHistoryAccessBoundary == null ? null : this::canReadEntry);
+        return Stream.of(queued, stored).flatMap(Supplier::get).filter(this::hasText);
     }
 
     public List<String> visibleScanTargetHosts() {
@@ -942,39 +970,95 @@ public class ScanHistoryLedgerService {
                                                 String status,
                                                 String targetContains,
                                                 int limit) {
-        pruneExpired();
-        ScanHistoryQuery query = new ScanHistoryQuery(
-                normalizeNullable(evidenceType),
-                normalizeNullable(status),
-                normalizeNullable(targetContains),
-                currentWorkspaceId()
-        );
-        ArrayList<ScanHistoryEntry> entries = new ArrayList<>();
-        entries.addAll(visibleStoredEntries(historyStore.list(query, limit)));
-        entries.addAll(visibleJobEntries(query));
-        return entries.stream()
-                .filter(entry -> matches(query, entry))
-                .sorted(ENTRY_ORDER)
-                .limit(limit)
-                .toList();
+        var query = new ScanHistoryQuery(normalizeNullable(evidenceType), normalizeNullable(status),
+                normalizeNullable(targetContains), currentWorkspaceId());
+        return readPage(query, limit, null, false).entries();
     }
 
-    private List<ScanHistoryEntry> visibleStoredEntries(List<ScanHistoryEntry> entries) {
-        if (entries == null || entries.isEmpty()) {
-            return List.of();
+    private record Page(List<ScanHistoryEntry> entries, boolean hasMore) {}
+
+    // A cursor is a position, never an access grant. Reject accidental reuse with different filters
+    // without putting the workspace or the target search string in the token.
+    private String encodeCursor(Key key, ScanHistoryQuery query) {
+        var encoder = Base64.getUrlEncoder().withoutPadding();
+        byte[] position = objectMapper.writeValueAsBytes(key);
+        try {
+            var digest = MessageDigest.getInstance("SHA-256");
+            digest.update(objectMapper.writeValueAsBytes(query));
+            return encoder.encodeToString(position) + "." + encoder.encodeToString(digest.digest(position));
+        } catch (NoSuchAlgorithmException unavailable) {
+            throw new IllegalStateException(unavailable);
         }
-        return entries.stream()
-                .filter(this::canReadEntry)
-                .toList();
     }
 
-    private List<ScanHistoryEntry> visibleJobEntries(ScanHistoryQuery query) {
-        List<ScanJob> jobs = scanJobStore.list();
-        return jobs.stream()
+    private Key decodeCursor(String cursor, ScanHistoryQuery query) {
+        if (!hasText(cursor)) return null;
+        String token = cursor.trim();
+        int separator = token.indexOf('.');
+        if (separator > 0 && token.length() <= 2048) {
+            try {
+                var key = objectMapper.readValue(Base64.getUrlDecoder().decode(token.substring(0, separator)), Key.class);
+                if (key != null && key.recordedAt() != null && hasText(key.id()) && encodeCursor(key, query).equals(token)) {
+                    return key;
+                }
+            } catch (IllegalArgumentException | tools.jackson.core.JacksonException invalid) {
+                // Keep parse errors and client-supplied data out of the tool response.
+            }
+        }
+        throw new IllegalArgumentException("Invalid cursor. Use the previous page's cursor with the same filters and workspace.");
+    }
+
+    private Page readPage(ScanHistoryQuery query, int limit, Key after, boolean paginate) {
+        pruneExpired();
+        var requesters = clientWorkspaceResolver.requesterIdsForWorkspace(query.workspaceId());
+        int batch = Math.min(limit, MAX_READ_BATCH);
+        // Read one extra key for the next cursor, leaving full rows for the selected page only.
+        var keys = historyStore.candidates(query, requesters, after, batch + (paginate ? 1 : 0))
+                .filter(candidate -> matchesTarget(query, candidate))
+                .map(Candidate::key)
+                .iterator();
+
+        var entries = new ArrayList<ScanHistoryEntry>();
+        boolean checkAccess = scanJobAccessBoundary != null || scanHistoryAccessBoundary != null;
+        int take = batch;
+        while (keys.hasNext()) {
+            // A custom access rule may veto a whole batch, including the lookahead row.
+            if (entries.size() == limit && !checkAccess) return new Page(entries, true);
+            var selected = new ArrayList<Key>(take);
+            while (selected.size() < take && keys.hasNext()) selected.add(keys.next());
+            var visible = loadVisible(query, selected);
+            for (var entry : visible) {
+                if (entries.size() == limit) return new Page(entries, true);
+                entries.add(entry);
+                if (!paginate && entries.size() == limit) return new Page(entries, false);
+            }
+            // Probe one more row for access. If denied, resume bounded reads through hidden rows.
+            take = visible.isEmpty() ? batch : Math.clamp(limit - entries.size(), 1, batch);
+        }
+        return new Page(entries, false);
+    }
+
+    private boolean matchesTarget(ScanHistoryQuery query, Candidate candidate) {
+        if (query.targetContains() == null || !candidate.key().isJob()) return true;
+        // Match the displayed, decoded URL. Raw JSON can contain query strings and escaped paths.
+        var target = gatewayRecordFactory.optionalTarget(candidate.jobTarget(), TargetDescriptor.Kind.WEB);
+        return targetMatches(query.targetContains(), target, null);
+    }
+
+    private List<ScanHistoryEntry> loadVisible(ScanHistoryQuery query, List<Key> keys) {
+        var jobIds = keys.stream().filter(Key::isJob).map(Key::jobId).toList();
+        var storedIds = keys.stream().filter(key -> !key.isJob()).map(Key::id).toList();
+        var visible = new HashMap<Key, ScanHistoryEntry>();
+        historyStore.jobsById(jobIds).stream()
                 .filter(this::canReadJob)
                 .map(this::fromScanJob)
-                .filter(entry -> matches(query, entry))
-                .toList();
+                .filter(this::canReadEntry)
+                .forEach(entry -> visible.put(Key.of(entry), entry));
+        historyStore.entriesById(storedIds).stream()
+                .filter(this::canReadEntry)
+                .forEach(entry -> visible.put(Key.of(entry), entry));
+        // A job can complete between the key and row reads. Skip moved rows and refill in order.
+        return keys.stream().map(visible::get).filter(Objects::nonNull).filter(entry -> matches(query, entry)).toList();
     }
 
     private ScanHistoryEntry fromScanJob(ScanJob job) {
@@ -1051,16 +1135,13 @@ public class ScanHistoryLedgerService {
         if (hasText(query.workspaceId()) && !query.workspaceId().equals(entry.workspaceId())) {
             return false;
         }
-        if (hasText(query.targetContains())) {
-            String needle = query.targetContains().trim().toLowerCase(Locale.ROOT);
-            String haystack = String.join(" ",
-                    safe(entry.target() == null ? null : entry.target().baseUrl()),
-                    safe(entry.target() == null ? null : entry.target().displayName()),
-                    safe(entry.artifactLocation())
-            ).toLowerCase(Locale.ROOT);
-            return haystack.contains(needle);
-        }
-        return true;
+        return !hasText(query.targetContains()) || targetMatches(query.targetContains(), entry.target(), entry.artifactLocation());
+    }
+
+    private boolean targetMatches(String needle, TargetDescriptor target, String artifact) {
+        String haystack = String.join(" ", safe(target == null ? null : target.baseUrl()),
+                safe(target == null ? null : target.displayName()), safe(artifact));
+        return haystack.toLowerCase(Locale.ROOT).contains(needle.toLowerCase(Locale.ROOT));
     }
 
     private boolean canReadJob(ScanJob job) {
@@ -1086,41 +1167,23 @@ public class ScanHistoryLedgerService {
         return currentWorkspaceId().equals(entryWorkspaceId);
     }
 
-    private boolean targetContains(TargetDescriptor entryTarget, TargetDescriptor requestedTarget) {
-        if (entryTarget == null || requestedTarget == null
-                || !hasText(entryTarget.baseUrl()) || !hasText(requestedTarget.baseUrl())) {
+    private boolean targetContains(String evidenceUrl, String requestedUrl) {
+        try {
+            return UrlScope.parse(evidenceUrl).contains(requestedUrl);
+        } catch (IllegalArgumentException invalidEvidence) {
             return false;
         }
+    }
+
+    /** Keep escaped paths usable for subsequent findings reads, without exposing query parameters. */
+    private String inventoryUrl(String url) {
         try {
-            URI entryUri = URI.create(entryTarget.baseUrl().trim());
-            URI requestedUri = URI.create(requestedTarget.baseUrl().trim());
-            String entryAuthority = authorityKey(entryUri);
-            String requestedAuthority = authorityKey(requestedUri);
-            if (!entryAuthority.equals(requestedAuthority)) {
-                return false;
-            }
-            String entryPath = normalizedPath(entryUri);
-            String requestedPath = normalizedPath(requestedUri);
-            return requestedPath.equals(entryPath)
-                    || requestedPath.startsWith(entryPath.endsWith("/") ? entryPath : entryPath + "/");
-        } catch (IllegalArgumentException ignored) {
-            return requestedTarget.baseUrl().trim().equalsIgnoreCase(entryTarget.baseUrl().trim());
+            UrlScope.parse(url);
+            URI uri = URI.create(url.trim());
+            return (uri.getScheme() + "://" + uri.getRawAuthority()).toLowerCase(Locale.ROOT) + uri.getRawPath();
+        } catch (IllegalArgumentException invalidEvidence) {
+            return null;
         }
-    }
-
-    private String authorityKey(URI uri) {
-        String scheme = valueOrDefault(uri.getScheme(), "").toLowerCase(Locale.ROOT);
-        String host = valueOrDefault(uri.getHost(), "").toLowerCase(Locale.ROOT);
-        int port = uri.getPort();
-        return scheme + "://" + host + (port >= 0 ? ":" + port : "");
-    }
-
-    private String normalizedPath(URI uri) {
-        String path = uri.getPath();
-        if (!hasText(path)) {
-            return "/";
-        }
-        return path.trim();
     }
 
     private String hostLabel(String baseUrl) {

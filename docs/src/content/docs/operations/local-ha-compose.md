@@ -15,9 +15,13 @@ For Kubernetes deployment, use the [Helm guide](https://github.com/dtkmn/mcp-zap
 
 Multiple MCP replicas require deployment-specific configuration and validation:
 
-- Use shared Postgres-backed scan-job state and apply its migrations before
-  starting workers. Worker claims govern dispatch ownership; coordinator
-  leadership alone does not provide shared queue state.
+- Activate the `postgres` profile on every replica and use one shared database
+  for jobs and [scan history](../scan-history-ledger/). When upgrading to
+  v0.19.0, [stop all older workers](../scan-queue-retry-policy/#restart-and-ownership)
+  and apply the PostgreSQL migrations through V11. Worker claims govern dispatch
+  ownership.
+- Provide the same [Operation ID signing secret](../scan-queue-retry-policy/#operation-id-signing)
+  to each replica. Preserve it across replacements.
 - Keep worker node identities unique and choose a claim lease suitable for the
   deployment. See [Queue Coordinator and Worker Claims](../queue-coordinator-leader-election/).
 - Configure ingress affinity for Streamable HTTP sessions, which are stored in
@@ -25,8 +29,6 @@ Multiple MCP replicas require deployment-specific configuration and validation:
   portable between replicas.
 - Use shared JWT revocation state when JWT authentication must remain consistent
   across replicas. See the [JWT rotation runbook](../../security-modes/jwt-key-rotation-runbook/).
-- Use durable scan history when evidence must survive a restart or worker loss.
-  See [Scan History Ledger](../scan-history-ledger/).
 - Keep one ZAP runtime per trust boundary. Adding MCP replicas does not replicate
   ZAP's scanner state or remove ZAP as a single point of failure.
 

@@ -20,10 +20,15 @@ This matters most for shared or production deployments where static API keys are
 
 ## Required Settings
 
-```bash
+Set the following flags and supply two private values. Keep a registered
+client key (`MCP_API_KEY` for the packaged client) for token exchange.
+Generate a separate random `JWT_SECRET` of at least 32 bytes and share the
+same secret across replicas. Preserve both values on restart.
+
+```dotenv
 MCP_SECURITY_MODE=jwt
+MCP_SECURITY_ENABLED=true
 JWT_ENABLED=true
-JWT_SECRET=your-256-bit-secret-minimum-32-chars
 ```
 
 Optional settings:
@@ -36,9 +41,9 @@ JWT_REFRESH_TOKEN_EXPIRATION=604800
 JWT_REVOCATION_STORE_BACKEND=in-memory
 JWT_REVOCATION_STORE_POSTGRES_URL=jdbc:postgresql://postgres:5432/mcp_zap
 JWT_REVOCATION_STORE_POSTGRES_USERNAME=mcp_user
-JWT_REVOCATION_STORE_POSTGRES_PASSWORD=change-me
+# Supply JWT_REVOCATION_STORE_POSTGRES_PASSWORD privately.
 JWT_REVOCATION_STORE_POSTGRES_TABLE_NAME=jwt_token_revocation
-# Default in v0.14.0; v0.13.0 defaults to false.
+# Default for PostgreSQL revocation storage.
 JWT_REVOCATION_STORE_POSTGRES_FAIL_FAST=true
 ```
 
@@ -55,7 +60,7 @@ curl -s -X POST http://localhost:7456/auth/token \
   }'
 ```
 
-Response shape:
+Example response for a client with limited permissions
 
 ```json
 {
@@ -68,7 +73,10 @@ Response shape:
 }
 ```
 
-If your local config still uses the legacy wildcard client, the response may show `["*"]`. Replace that with explicit scopes before shared or production use.
+The response reflects the registered client’s scopes. A fresh v0.19.0
+personal installation switched to JWT keeps `["*", "zap:scan:queue:reconcile"]`.
+For shared deployments, [grant explicit scopes](../../getting-started/tool-scope-authorization/)
+and designate only trusted operators for reconciliation.
 
 ### 2. Initialize the MCP session
 
@@ -130,7 +138,7 @@ curl -X GET http://localhost:7456/auth/validate \
   -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
 ```
 
-Response shape:
+Example response for a client with limited permissions
 
 ```json
 {
@@ -173,15 +181,15 @@ that database separately. A custom revocation table must match the bundled schem
 
 <a id="development-postgresql-failure-behavior"></a>
 
-### PostgreSQL failure behavior in v0.14.0
+<a id="postgresql-failure-behavior-in-v0140"></a>
 
-**Version `v0.14.0` change; not included in `v0.13.0`.** Check
-[GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases) for availability.
+### PostgreSQL failure behavior
+
 PostgreSQL is authoritative when
 selected: the server never falls back to process-local revocation state. An
 unknown backend, missing PostgreSQL URL, invalid table name, or missing or
-inaccessible revocation table prevents startup. `JWT_REVOCATION_STORE_POSTGRES_FAIL_FAST` now defaults
-to `true`; the previous default was `false`.
+inaccessible revocation table prevents startup. `JWT_REVOCATION_STORE_POSTGRES_FAIL_FAST` defaults
+to `true`.
 
 Revocation lookups, refresh-token consumption, and revocation writes must succeed
 in PostgreSQL even when `failFast=false`. Backend failures return a sanitized
@@ -205,9 +213,11 @@ state on restart.
 
 <a id="development-jwt-expiration-and-revocation-lifetime"></a>
 
-### JWT expiration and revocation lifetime in v0.14.0
+<a id="jwt-expiration-and-revocation-lifetime-in-v0140"></a>
 
-**Version `v0.14.0` change; not included in `v0.13.0`.** JWT validation and both revocation
+### JWT expiration and revocation lifetime
+
+JWT validation and both revocation
 backends use the same existing 60-second clock-skew allowance. Revocations and
 used refresh-token records remain effective through 60 seconds after the token's
 original `exp`, including that boundary. They become inactive and eligible for

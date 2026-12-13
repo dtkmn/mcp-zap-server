@@ -1,6 +1,6 @@
 ---
-title: root@localhost:~
-description: Initialising MCP ZAP Server Protocol...
+title: Setup and upgrade guide for v0.19.0
+description: Connect your AI client to a self-hosted ZAP scanner, get your first report or upgrade from v0.18.0.
 template: splash
 editUrl: false
 ---
@@ -13,24 +13,29 @@ editUrl: false
  | |  | | |____| |       / // /____\\ \\ |
  |_|  |_|\\_____|_|      /_//_/      \\_\\_|
 
- > SYSTEM READY.
- > CONNECTING TO MCP PROTOCOL... [OK]
- > INITIALIZING ZAP CORE... [OK]`}</pre>
+ > MCP ZAP SERVER
+ > DOCUMENTATION / v0.19.0`}</pre>
 
-  # Welcome, Friend.
+  <a id="welcome-friend"></a>
+
+  # MCP ZAP Server v0.19.0
 
   <p class="mission-lead">
-    You have accessed the <strong>MCP ZAP Server</strong> documentation. This system lets AI agents and
-    operators drive ZAP through MCP for security testing and reporting.
+    Connect your AI client to a self-hosted ZAP scanner. Keep jobs and report history
+    in a local SQLite database or share PostgreSQL across MCP workers.
   </p>
 
   <section class="mission-entry" aria-label="Start here">
-    <p>Start a local scanner, connect your AI client and get an HTML report from a bundled demo target.</p>
+
+    Use matching versions of the scanner image and client package.
+    [Get the latest release](https://github.com/dtkmn/mcp-zap-server/releases/latest).
+
     <div class="mission-actions">
       <a class="mission-cta" href="./getting-started/self-serve-first-run/">
         <span class="mission-cta-prompt" aria-hidden="true">&gt;</span>
         <span>Get your first report</span>
       </a>
+      <a href="./releases/0.19.0/">Upgrade from v0.18.0</a>
       <a href="./demo.html">Watch the demo</a>
     </div>
   </section>
@@ -50,11 +55,13 @@ editUrl: false
     </div>
   </div>
 
-  <p><strong>Scanner 0.19.0.</strong> Crawls and active scans use the job queue. PostgreSQL deployments require migration V9. Check <a href="https://github.com/dtkmn/mcp-zap-server/releases">GitHub Releases</a> for the tag and Desktop downloads, and check the registry your installation pulls from. The default Compose setup uses Docker Hub. Read the <a href="./releases/0.18.0/">0.18.0 upgrade guide</a> before replacing an existing scanner.</p>
+  <p><strong>Already running a scanner?</strong> The old in-memory queue does not transfer to SQLite.
+    PostgreSQL deployments need the <code>postgres</code> profile and migrations through V11.
+    Stop all old workers before the first v0.19.0 worker starts.
+    Follow the <a href="./releases/0.19.0/">upgrade steps</a> to preserve your data.</p>
 
-  <p>Standalone Compose, Helm, and MCP ZAP Connect for Codex, Claude Code and Claude Desktop all select scanner v0.19.0 for fresh installs. Until the v0.19.0 tag and image are available, use the <a href="https://github.com/dtkmn/mcp-zap-server/blob/v0.18.0/README.md">published v0.18.0 installation guide</a>.</p>
-
-  <p>Ask Codex to handle your local scanner setup. <a href="./getting-started/agent-guided-setup/#codex-local-installation">Install MCP ZAP Connect locally</a>, then ask it to check prerequisites, start the Docker stack, configure your private MCP connection and verify status. The skill can help install missing prerequisites with your approval, then recheck and continue setup. Scans are a separate request.</p>
+  <p>For guided setup in Codex or Claude Code, <a href="./getting-started/agent-guided-setup/">install MCP ZAP Connect</a>
+    and ask it to verify the local connection. Request a scan separately.</p>
 
   <span class="section-label">./execute_mission.sh</span>
 
@@ -83,32 +90,30 @@ editUrl: false
       <h3>&gt; [06] EXTENSION_POLICY</h3>
       <p>See what must be true before the extension API becomes a public compatibility promise.</p>
     </a>
-    <a class="mission-card" href="./releases/0.18.0/">
-      <h3>&gt; [v0.18.0] RELEASE_AND_UPGRADE</h3>
-      <p>Review the scan tools, storage migration, supported client versions and scan recovery limits.</p>
+    <a class="mission-card" href="./releases/0.19.0/">
+      <h3>&gt; [07] RELEASE_AND_UPGRADE</h3>
+      <p>Choose storage, migrate PostgreSQL and update client and CI settings for v0.19.0.</p>
     </a>
-    <a class="mission-card" href="./security-modes/#registered-api-keys-in-v0140">
-      <h3>&gt; [v0.14.0] SECURITY_UPGRADE</h3>
-      <p>Review registered API keys, JWT recovery, stricter scan inputs, and the release notes before upgrading.</p>
+    <a class="mission-card" href="./operations/scan-history-ledger/">
+      <h3>&gt; [08] SCAN_HISTORY</h3>
+      <p>Find jobs and reports by date and page through the results.</p>
     </a>
     <a class="mission-card" href="./scanning/client-spider/">
-      <h3>&gt; [v0.13.0] CLIENT_SPIDER</h3>
-      <p>In v0.13.0, explore JavaScript apps, verify browser login, and collect findings in direct or queued workflows.</p>
+      <h3>&gt; [09] CLIENT_SPIDER</h3>
+      <p>Check browser requirements and follow a queued crawl of a JavaScript application.</p>
     </a>
     <a class="mission-card" href="./getting-started/form-login-target-authentication/">
       <h3>&gt; [OPTIONAL] TARGET_FORM_LOGIN</h3>
-      <p>Only when the authorized target requires it: let ZAP log in without exposing the password to your AI client.</p>
+      <p>Keep login credentials on the server when an authorized target requires authentication.</p>
     </a>
   </div>
 
   <span class="section-label">tail -f /var/log/capabilities.txt</span>
 
-  <p>The capabilities below describe current source.</p>
-
   <ul class="capability-list">
-    <li><strong>Scan_Tracking</strong>: Queue a crawl or active scan, then use its Operation ID to check progress or stop it. Both SQLite and PostgreSQL storage support this workflow.</li>
-    <li><strong>Findings_Evidence</strong>: Read target-scoped findings, export snapshots, compare baselines and retrieve reports.</li>
-    <li><strong>Operational_Guardrails</strong>: Enforce scopes, rate limits, correlation IDs, queue observability, and scan-history evidence.</li>
+    <li><strong>Scan tracking</strong> — Check progress or request a stop with the Operation ID.</li>
+    <li><strong>Findings</strong> — Read target-scoped findings, compare snapshots and retrieve reports.</li>
+    <li><strong>Operator controls</strong> — Limit access by scope and <a href="./operations/scan-queue-retry-policy/#operator-reconciliation">resolve a tracking hold</a> after verifying the original scan stopped.</li>
   </ul>
 
   <span class="section-label">./contact_support.sh</span>

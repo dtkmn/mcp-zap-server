@@ -5,9 +5,7 @@ description: "Configure authentication modes, manage JWT tokens, and supply runt
 ---
 Configure authentication for an existing MCP ZAP deployment and manage its JWT tokens.
 
-Use documentation and deployment files from the same checkout or release. Check
-[GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases) and the
-corresponding release workflow for image availability before deploying.
+Use the documentation, deployment files and scanner image from the same release.
 
 ## 📁 Configure The Supplied Compose Stack
 

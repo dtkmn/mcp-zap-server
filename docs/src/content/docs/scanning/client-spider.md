@@ -4,7 +4,8 @@ editUrl: false
 description: "Crawl JavaScript applications with Client Spider, verify browser login, and collect findings after a queued crawl."
 ---
 
-> **Version `v0.13.0`:** In this version, Client Spider and browser authentication profiles support direct and queued crawls. They are not included in `v0.12.0`. Before installing, check [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases) and confirm that the corresponding release workflow published the image to your registry. Release preparation and a merge to `main` do not publish a release or image.
+In v0.19.0, Client Spider runs through the queue with `strategy=client`.
+The Apple Silicon preview does not include a browser.
 
 Client Spider explores a website using headless Firefox and ZAP's Client Side Integration browser extension. It can observe rendered page content, JavaScript navigation, and browser storage that ordinary HTTP link discovery does not see. Crawling generates traffic and observations for ZAP's checks; it does not itself run an active vulnerability scan.
 

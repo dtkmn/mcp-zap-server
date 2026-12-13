@@ -27,7 +27,7 @@ The profile contract is available in `v0.10.0` and later. Traditional form-login
 support is limited to the HTTP spider and active scan paths; it does not imply
 OAuth, SSO, MFA, CAPTCHA, or JavaScript-heavy browser login support.
 
-In `v0.13.0`, browser profiles (`kind: browser`) support Client Spider crawling through ZAP's native browser authentication. They use the same operator-managed profile and credential-reference mechanism, with the scope described below.
+Browser profiles (`kind: browser`) support Client Spider crawling through ZAP's native browser authentication. They use the same operator-managed profile and credential-reference mechanism, with the scope described below.
 
 To update a managed ZAP context, change the operator profile and prepare a new session.
 
@@ -73,8 +73,6 @@ Wildcard references and inline secrets are not supported. Use one profile per ap
 The ZAP context name is derived from the unique profile ID with an `-auth` suffix. Its scope is the profile's immutable `allowed-origin`, so preparing the same profile for another path cannot rewrite the live scope behind an earlier session or queued job. Different profiles still receive different contexts.
 
 ## Browser Authentication for Client Spider
-
-> **Version `v0.13.0`:** In this version, Client Spider supports browser authentication in direct and queued crawls. These features are not included in `v0.12.0`. Check [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases) and successful image publication before installing.
 
 Add a separate browser profile to the same deployment configuration:
 
@@ -298,14 +296,9 @@ networkPolicy:
 overwriting them. If `SPRING_APPLICATION_JSON` already exists, merge the profile
 object into that value; do not define the variable twice. The default ZAP NetworkPolicy
 permits DNS only, so target egress is mandatory. Private targets also require the
-deployment's explicit URL-policy approval. The commands below target chart
-`0.19.0` and image `v0.19.0` after publication; the profile contract was
-introduced in `v0.10.0`.
-Before deploying, check [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases)
-and verify that the release workflow has published the image to your registry.
+deployment's explicit URL-policy approval. The commands below use chart
+`0.19.0` with the matching server image `v0.19.0`.
 The unknown/disabled-tool response fix applies to `v0.11.1` and later.
-Main CI no longer publishes rolling `main` or `sha-*` tags. Do not use `v0.9.1`
-or earlier; those images do not contain the profile contract.
 
 The repository does not contain a `production-values.yml`. The example below
 uses only the profile values file. If you maintain another values file, add its

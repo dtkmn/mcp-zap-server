@@ -68,15 +68,18 @@ enforced authorization, and enabled maintenance on a dedicated single-controller
 engine. It remains disabled by default. See
 [ZAP add-on inspection and updates](../../operations/engine-addons/).
 
-On a fresh personal install, the local setup grants the default client
-`zap:scan:queue:reconcile` and lists it as a reconciliation operator.
-Claude Code and Codex can use the same credential. Once you have verified
-that the original scan stopped, you can ask either client to release its slot.
+In v0.19.0, fresh personal Compose setup grants the default client
+`zap:scan:queue:reconcile` and designates it as a reconciliation operator.
+Upgrading an existing `.env` preserves its grants. The native Apple Silicon
+preview gives the same rights to its local client and its separate ChatGPT
+tunnel client. Both share the same workspace.
 
-On a shared server, choose which client IDs belong in
+To enable `zap_scan_job_reconcile` on a shared server, use API-key or JWT
+authentication with `enforce` mode. Choose which client IDs belong in
 `ZAP_TRACKING_LOST_OPERATOR_CLIENT_IDS` and grant those clients the exact
 `zap:scan:queue:reconcile` scope. A wildcard alone is insufficient.
-See [Operator Reconciliation](../../operations/scan-queue-retry-policy/#operator-reconciliation).
+Before releasing a held slot, independently verify that the original scan
+stopped. See [Operator Reconciliation](../../operations/scan-queue-retry-policy/#operator-reconciliation).
 
 Run only the target and workflow the user requests. MCP grants do not establish
 permission to scan a system, authenticate ZAP to a website or replace target
@@ -158,23 +161,12 @@ The response also includes:
 
 If a public MCP tool is exposed without a scope mapping, startup validation fails instead of silently leaving an authorization gap.
 
-The ZAP `v0.14.0` integration with Gateway `0.11.0` performs active selection and
-permission coverage in one `activeToolRegistry` call. It reports all missing
-active-tool mappings together, and rejects null, blank, padded or duplicate
-active names. It replaces the separate ZAP startup validator. This integration
-is not included in ZAP `v0.13.0`; see the
-[Core integration reference](https://danieltse.org/mcp-gateway-core/reference/zap-integration/) for its code map and
-reproducible tests using the published libraries.
+For details on how the server validates active tools and their permission
+mappings, see the [Core integration reference](https://danieltse.org/mcp-gateway-core/reference/zap-integration/).
 
 ## Unknown And Disabled Tools
 
-**Applies to MCP ZAP Server v0.11.1 and later.** The behavior below is not included
-in v0.11.0. Publishing gateway-core and its WebFlux adapter `0.10.0` does not
-update existing ZAP Server installations; upgrade ZAP Server itself to a version
-that includes this integration.
-
-For v0.11.1, the integration uses gateway-core and its WebFlux adapter `0.10.0`.
-After authentication in API-key or JWT mode, it checks whether the requested
+After authentication in API-key or JWT mode, the server checks whether the requested
 tool is registered and enabled before checking scopes or abuse-protection
 policies.
 

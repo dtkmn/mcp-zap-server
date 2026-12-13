@@ -22,11 +22,9 @@ The handoff should answer four questions:
 ## Preconditions
 
 - `zap_scan_history_list` returns recent scan history entries.
-- Postgres-backed scan history is enabled when evidence must survive restart,
-  failover, or handoff.
-- Postgres-backed scan-job state is enabled when queued jobs are part of release
-  or pilot evidence, because `scan_job` evidence is projected from the queue
-  store.
+- The [job and history database](../scan-history-ledger/#storage-backends) is
+  on persistent storage. Use SQLite for one controller or shared PostgreSQL for
+  multiple replicas. Preserve report files in the workspace separately.
 - The operator has `zap:scan:read` scope.
 - The staged run already exercised the scan path being reviewed.
 

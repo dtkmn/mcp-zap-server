@@ -3,7 +3,10 @@ title: "Scan Tools"
 editUrl: false
 description: "Use MCP tools for scans, policy inspection, authentication, findings, reports, and add-on maintenance."
 ---
-Use these tools to crawl a site, run an active scan and retrieve findings or reports. Every new crawl and active scan enters the job queue with either SQLite or PostgreSQL storage.
+MCP ZAP Server **v0.19.0** queues new crawls and active scans in SQLite or PostgreSQL.
+Fresh personal installations advertise **29 scanner tools**. The v0.18.0 server
+advertises 28 and lacks `zap_scan_job_reconcile` and the date and cursor options
+on `zap_scan_history_list`.
 
 ## Scan and Authentication Tools
 
@@ -39,7 +42,11 @@ An approved operator can release a `TRACKING_LOST` job's slot after confirming t
 
 ## Availability and Permissions
 
-Tool registration determines availability. Scope grants restrict calls to registered tools. Unregistered tools return the generic MCP `Unknown tool` response.
+In v0.19.0, the server registers `zap_scan_job_reconcile` only with API-key
+or JWT authentication enabled, enforced authorization and at least one
+designated operator. Otherwise the scanner advertises 28 tools. Discovery
+can list a tool that your client lacks permission to call. Unregistered
+tools return the generic MCP `Unknown tool` response.
 
 The packaged local client uses `*` for scan tools, including active attacks, authentication and imports. Run only the target and workflow the user requests. Operators can configure explicit scopes for restricted clients. See [Tool Scope Authorization](../tool-scope-authorization/).
 

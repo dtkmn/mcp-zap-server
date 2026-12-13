@@ -35,7 +35,7 @@ With MCP ZAP Connect, **“crawl this site”** requests one HTTP crawl of the a
 
 **“Crawl this site thoroughly”** asks the agent to run two passes in order. HTTP Spider follows ordinary links. Client Spider can discover routes that appear only after JavaScript runs in a browser.
 
-1. Start the HTTP crawl and poll `zap_crawl_status` with its Operation ID. For a queued HTTP crawl, wait for `Status: SUCCEEDED`. For a direct HTTP crawl on v0.17.1, wait for `Completed: yes` in its status reply. If the HTTP crawl fails, is cancelled, or has an uncertain outcome, stop the sequence and report its status.
+1. Start the HTTP crawl and poll `zap_crawl_status` with its Operation ID. Wait for `Status: SUCCEEDED`. If the HTTP crawl fails, is cancelled, or has an uncertain outcome, stop the sequence and report its status.
 2. If browser crawling is in scope for the same target, call `zap_crawl_start` once with `strategy=client`. Track this pass with its own Operation ID. If you use idempotency keys, give each pass a different key. If the browser or required browser login profile is unavailable, report that only the HTTP pass completed. Never continue an authenticated crawl anonymously.
 3. If asked to stop, end the sequence and use `zap_crawl_stop` with the current pass’s Operation ID if it is still outstanding. After the browser finishes, check the discovered traffic before claiming coverage.
 
@@ -57,9 +57,16 @@ The corrected HTTP depth handling was introduced in `v0.15.0`; `v0.14.0` sent th
 
 ## Storage and Recovery
 
-The default SQLite database retains jobs across restarts of a single controller. Use PostgreSQL for shared claim-based worker ownership. Preserve the configured operation-signing key to keep Operation IDs valid across server restarts. Database persistence alone does not prove the outcome of an external ZAP call.
+In v0.19.0, SQLite retains jobs across restarts of a single controller. Use
+PostgreSQL for shared worker ownership. Keep the same Operation ID signing
+secret across restarts and replicas. A signed Operation ID is tied to the
+client and workspace that started the operation. Other clients in the same
+workspace can review shared history but cannot reuse that ID.
 
-Both stores use the same launch-safety checks. Unresolved launches retain capacity and require evidence or an explicit authorized resolution. See [Queue Retry and Launch Recovery](../../operations/scan-queue-retry-policy/).
+Both stores reserve capacity for uncertain starts and lost tracking.
+Only a `TRACKING_LOST` job qualifies for operator confirmation.
+`START_OUTCOME_UNKNOWN` has no manual resolution through MCP.
+See [Queue Retry and Launch Recovery](../../operations/scan-queue-retry-policy/).
 
 For compatibility with older operation handles, see [Migrating older clients](../../getting-started/tool-migration/#existing-operation-handles).
 

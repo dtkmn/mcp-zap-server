@@ -78,6 +78,7 @@ directory; do not maintain a second copy of their bodies in the website tree.
 
 | Page | Canonical source | Website route |
 | --- | --- | --- |
+| v0.19.0 Release and Upgrade Guide | [RELEASE_NOTES_0.19.0.md](releases/RELEASE_NOTES_0.19.0.md) | `/releases/0.19.0/` |
 | v0.18.0 Release and Upgrade Guide | [RELEASE_NOTES_0.18.0.md](releases/RELEASE_NOTES_0.18.0.md) | `/releases/0.18.0/` |
 | v0.17.1 Release and Upgrade Guide | [RELEASE_NOTES_0.17.1.md](releases/RELEASE_NOTES_0.17.1.md) | `/releases/0.17.1/` |
 | Publishing a Scanner Release | [PUBLISHING.md](releases/PUBLISHING.md) | `/releases/publishing/` |

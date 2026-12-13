@@ -138,6 +138,13 @@ initialize_settings() {
     printf 'MCP_API_KEY=%s\nZAP_API_KEY=%s\nMCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET=%s\n' \
       "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "${signing_key}" > "${credentials}"
   fi
+  chmod 600 "${credentials}"
+  # Add the tunnel identity on first start or upgrade without rotating existing keys.
+  if ! grep -q '^CHATGPT_MCP_API_KEY=' "${credentials}"; then
+    local chatgpt_key
+    chatgpt_key="$(openssl rand -hex 32)"
+    printf '\nCHATGPT_MCP_API_KEY=%s\n' "${chatgpt_key}" >> "${credentials}"
+  fi
   if [[ ! -f "${settings}" ]]; then
     cat > "${settings}" <<'EOF'
 MCP_PORT=7456
@@ -150,13 +157,15 @@ ZAP_ALLOW_PRIVATE_NETWORKS=false
 ZAP_URL_WHITELIST=
 EOF
   fi
-  chmod 600 "${credentials}" "${settings}"
+  chmod 600 "${settings}"
 }
 
 load_settings() {
   local key value
   [[ -f "${MCP_ZAP_DATA_DIR}/credentials.env" && -f "${MCP_ZAP_DATA_DIR}/settings.conf" ]] || die "No local installation state. Run start first."
   [[ ! -L "${MCP_ZAP_DATA_DIR}/credentials.env" && ! -L "${MCP_ZAP_DATA_DIR}/settings.conf" ]] || die "Refusing linked configuration."
+  # Inherited variables would otherwise stay exported after assigning the saved keys.
+  unset MCP_API_KEY ZAP_API_KEY CHATGPT_MCP_API_KEY MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET
   MCP_API_KEY="$(read_value MCP_API_KEY "${MCP_ZAP_DATA_DIR}/credentials.env")"
   ZAP_API_KEY="$(read_value ZAP_API_KEY "${MCP_ZAP_DATA_DIR}/credentials.env")"
   [[ "${MCP_API_KEY}" =~ ^[a-f0-9]{64}$ && "${ZAP_API_KEY}" =~ ^[a-f0-9]{64}$ && "${MCP_API_KEY}" != "${ZAP_API_KEY}" ]] || die "Invalid local credential file; restore two distinct generated keys."
@@ -182,6 +191,16 @@ load_settings() {
   MCP_ZAP_SERVER_URL="http://127.0.0.1:${MCP_PORT}/mcp"
 }
 
+load_mcp_credentials() {
+  local credentials="${MCP_ZAP_DATA_DIR}/credentials.env"
+  MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET="$(read_value MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET "${credentials}")"
+  CHATGPT_MCP_API_KEY="$(read_value CHATGPT_MCP_API_KEY "${credentials}")"
+  [[ -n "${CHATGPT_MCP_API_KEY}" ]] || die "Missing ChatGPT MCP API key. Stop and start the package to upgrade existing credentials."
+  [[ "${CHATGPT_MCP_API_KEY}" =~ ^[a-f0-9]{64}$ && "${CHATGPT_MCP_API_KEY}" != "${MCP_API_KEY}" &&
+     "${CHATGPT_MCP_API_KEY}" != "${ZAP_API_KEY}" && "${CHATGPT_MCP_API_KEY}" != "${MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET}" ]] ||
+    die "Invalid ChatGPT MCP API key. Restore a distinct generated key."
+}
+
 run_service() {
   local service="$1" token="$2" zap_jar
   load_settings
@@ -195,19 +214,23 @@ run_service() {
         -daemon -host 127.0.0.1 -port "${ZAP_PORT}" -dir "${MCP_ZAP_DATA_DIR}/zap-home" -configfile "${MCP_ZAP_DATA_DIR}/run/zap.properties" -loglevel WARN
       ;;
     mcp)
-      MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET="$(read_value MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET "${MCP_ZAP_DATA_DIR}/credentials.env")"
+      load_mcp_credentials
       if [[ -n "${MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET}" ]]; then
         export MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET
       fi
-      export MCP_API_KEY ZAP_API_KEY ZAP_ALLOW_LOCALHOST ZAP_ALLOW_PRIVATE_NETWORKS ZAP_URL_WHITELIST
+      export ZAP_API_KEY ZAP_ALLOW_LOCALHOST ZAP_ALLOW_PRIVATE_NETWORKS ZAP_URL_WHITELIST
       export SERVER_ADDRESS=127.0.0.1 SERVER_PORT="${MCP_PORT}" ZAP_API_URL=127.0.0.1 ZAP_API_PORT="${ZAP_PORT}"
-      export MCP_SECURITY_MODE=api-key MCP_SECURITY_ENABLED=true JWT_ENABLED=false MCP_CLIENT_ID=macos-client
-      # Reconciliation requires both an explicit scope and a designated operator.
-      export MCP_BOOTSTRAP_CLIENT_SCOPES="*,zap:scan:queue:reconcile"
-      export MCP_BOOTSTRAP_OPERATOR_CLIENT_ID="${MCP_CLIENT_ID}"
+      export MCP_SECURITY_MODE=api-key MCP_SECURITY_ENABLED=true JWT_ENABLED=false
+      # Spring replaces the entire client list. Both identities share one workspace and operator policy.
+      local workspace=macos-client scopes="*,zap:scan:queue:reconcile"
+      export MCP_SERVER_AUTH_APIKEYS_0_CLIENTID="${workspace}" MCP_SERVER_AUTH_APIKEYS_0_KEY="${MCP_API_KEY}"
+      export MCP_SERVER_AUTH_APIKEYS_1_CLIENTID=chatgpt-client MCP_SERVER_AUTH_APIKEYS_1_KEY="${CHATGPT_MCP_API_KEY}"
+      export MCP_SERVER_AUTH_APIKEYS_0_WORKSPACEID="${workspace}" MCP_SERVER_AUTH_APIKEYS_1_WORKSPACEID="${workspace}"
+      export MCP_SERVER_AUTH_APIKEYS_0_SCOPES="${scopes}" MCP_SERVER_AUTH_APIKEYS_1_SCOPES="${scopes}"
+      export ZAP_TRACKING_LOST_OPERATOR_CLIENT_IDS="${MCP_SERVER_AUTH_APIKEYS_0_CLIENTID},${MCP_SERVER_AUTH_APIKEYS_1_CLIENTID}"
       export SPRING_AI_MCP_SERVER_INSTRUCTIONS="Local HTTP preview: use crawl strategy=http. Browser and browser-login add-ons are excluded. Scan only authorized targets and start active scans only with explicit user approval."
       export ZAP_REPORT_DIRECTORY="${MCP_ZAP_DATA_DIR}/reports"
-      export ZAP_AUTOMATION_LOCAL_DIRECTORY="${ZAP_REPORT_DIRECTORY}/workspaces/macos-client/automation"
+      export ZAP_AUTOMATION_LOCAL_DIRECTORY="${ZAP_REPORT_DIRECTORY}/workspaces/${workspace}/automation"
       export ZAP_AUTOMATION_ZAP_DIRECTORY="${ZAP_AUTOMATION_LOCAL_DIRECTORY}"
       export LOGGING_LEVEL_ROOT=WARN LOGGING_LEVEL_MCP_SERVER_ZAP=WARN
       exec "${JAVA}" "-Dmcp.zap.owner=${token}" "-Xmx${MCP_HEAP_MB}m" -Dspring.ai.mcp.server.type=sync -jar "${PACKAGE_DIR}/app/server.jar"
@@ -281,6 +304,7 @@ case "${COMMAND}" in
     lock
     initialize_settings
     load_settings
+    load_mcp_credentials
     if owned_process "${MCP_ZAP_DATA_DIR}/run/zap.pid" && owned_process "${MCP_ZAP_DATA_DIR}/run/mcp.pid"; then
       doctor
       exit 0
@@ -360,7 +384,8 @@ EOF
     ;;
   tunnel)
     load_settings
-    export MCP_ZAP_DATA_DIR MCP_API_KEY MCP_ZAP_SERVER_URL
+    load_mcp_credentials
+    export MCP_ZAP_DATA_DIR CHATGPT_MCP_API_KEY MCP_ZAP_SERVER_URL
     exec "${PACKAGE_DIR}/lib/chatgpt-tunnel.sh" "$@"
     ;;
   *) usage; die "Unknown command: ${COMMAND}" ;;

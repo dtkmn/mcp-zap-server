@@ -77,6 +77,7 @@ class ComposeAutomationConfigurationTest(unittest.TestCase):
         ec2_settings = {
             "MCP_API_KEY": "ci-only-mcp-key",
             "ZAP_API_KEY": "ci-only-zap-key",
+            "MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET": "ci-only-signing-secret",
             "MCP_ZAP_IMAGE": "example.invalid/mcp-zap-server@sha256:" + "0" * 64,
         }
         for compose_file, settings in ((COMPOSE, {}), (ec2, ec2_settings)):

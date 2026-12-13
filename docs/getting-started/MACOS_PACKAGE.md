@@ -59,8 +59,9 @@ to retry.
 Default endpoint: `http://127.0.0.1:7456/mcp`. ZAP's private API uses port `8090`;
 its OAST callback, if started by ZAP, uses an ephemeral loopback port.
 
-Both API keys are generated independently at first start. To configure a
-client with custom HTTP headers:
+On first start, the launcher generates separate API keys for local MCP clients,
+the optional ChatGPT tunnel and ZAP. To configure a local client with custom
+HTTP headers, run:
 
 ```bash
 ./bin/mcp-zap client-config
@@ -98,7 +99,7 @@ The launcher stores its private state in
 | Location | Purpose |
 | --- | --- |
 | `settings.conf` | Ports, heap limits, startup deadline and allowed-target settings |
-| `credentials.env` | MCP and ZAP API keys and the Operation ID signing secret. Never source this file as shell code. |
+| `credentials.env` | Local MCP, ChatGPT MCP and ZAP API keys plus the Operation ID signing secret. Never source this file as shell code. |
 | `reports/` | Report workspaces and automation storage |
 | `zap-home/` | ZAP configuration and local state |
 | `logs/` | Private process diagnostics; treat them as potentially sensitive |

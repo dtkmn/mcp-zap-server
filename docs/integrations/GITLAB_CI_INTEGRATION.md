@@ -1,6 +1,13 @@
 # GitLab CI Integration
 
-This guide shows the GitLab CI template path for the same MCP-backed ZAP security gate flow.
+Use the template, helper and scanner image from the same release.
+For this guide, use the `v0.19.0` files and replace `<release-tag>` in
+`MCP_SERVER_IMAGE` with `v0.19.0`.
+
+The v0.19.0 template removes HTTP seed replay and keeps ZAP port `8090`
+inside the Compose network. When upgrading, remove the old replay variables
+and update consumers of `ci_gate_result/v2` to `ci_gate_result/v3`.
+See [Contract Migration](../scanning/CI_GATE_CONTRACTS.md#contract-migration).
 
 It reuses the shared MCP helper in [`.github/actions/zap-security-gate/mcp_zap_gate.py`](../../.github/actions/zap-security-gate/mcp_zap_gate.py), but packages the surrounding runner logic as GitLab-friendly examples under:
 
@@ -184,10 +191,7 @@ Recommended baseline pattern is the same as the GitHub template:
    net-new findings in `findings-diff.txt`
 4. update the baseline only after intentional acceptance
 
-The provenance-aware contracts are included in released `v0.16.0`.
-Upgrade the copied helper and server together; see the
-[release and upgrade guide](../releases/RELEASE_NOTES_0.16.0.md). Snapshot v3 records
-the running ZAP version and installed add-ons. The gate compares the measured
+Snapshot v3 records the running ZAP version and installed add-ons. The gate compares the measured
 engine version and complete add-on ID, version, and status inventories.
 Matching provenance allows the normal new/resolved counts. `different` or
 `unknown` provenance produces `null` comparison counts and informational
@@ -217,7 +221,7 @@ Default artifacts include:
 ## Notes
 
 - The GitLab wrapper submits scans to the queue and polls their Operation IDs. Failed, cancelled or uncertain outcomes fail the gate without another automatic start.
-- Use PostgreSQL when job history must survive a server restart; both storage options use the same queue.
+- SQLite retains job history across MCP restarts while its private volume exists. Use PostgreSQL for a queue shared by multiple controllers.
 - The compose example enables `ZAP_ALLOW_LOCALHOST=true` and `ZAP_ALLOW_PRIVATE_NETWORKS=true` because CI targets often live on private runner-local networks.
 
 ## Report Format Compatibility

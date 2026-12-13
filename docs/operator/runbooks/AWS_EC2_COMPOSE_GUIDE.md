@@ -6,24 +6,19 @@ API supplied with the example. This path is useful when you have an AWS account
 and want to evaluate the server without creating a Kubernetes cluster.
 
 The [example configuration](../../../examples/aws-ec2/) targets MCP ZAP
-Server **v0.18.0** after publication and ZAP **2.17.1**, with images pinned by digest. The
-[release and upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.18.0/)
-explains image availability; step 4 selects and verifies the published digest
-for this instance. Until `v0.18.0` is published, use the `v0.17.1` source release
-and its matching example instead.
+Server **v0.19.0** and ZAP **2.17.1**, with images pinned by digest. Verify
+that each image supports Linux AMD64 before provisioning the instance.
+For an existing host, read the [upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.19.0/)
+before replacing any containers or storage.
 The reference configuration uses Linux x86_64, 4 vCPUs, 16 GiB RAM and an
 encrypted 40 GiB disk.
 These are a starting point for a small evaluation, not measured production
 capacity or a minimum requirement. Complete the connection, scan, report and
 recovery checks below on your own instance before relying on the deployment.
 
-The corrections introduced in MCP **v0.15.0** apply HTTP crawl depth and child
-limits independently, filter target-report metadata and expose
-`zap_report_read_chunk` for complete report
-retrieval. The older `v0.14.0` image maps HTTP depth to child count and does not
-provide the child setting or chunk tool. Use the intended release image;
-configuration alone cannot add these fixes to an older image.
-See [HTTP crawl limits](https://danieltse.org/mcp-zap-server/scanning/scan-execution-modes/#http-crawl-limits-unreleased-correction).
+Set [HTTP crawl limits](https://danieltse.org/mcp-zap-server/scanning/scan-execution-modes/#http-crawl-limits-unreleased-correction)
+independently for depth and child count. Use `zap_report_read_chunk` to
+retrieve a complete report in parts.
 
 This walkthrough serves one trusted client. Its example blocks external scan
 traffic and contains an owned sample API. For Kubernetes, use the
@@ -124,8 +119,7 @@ the same parameters. `CREATE_COMPLETE` confirms infrastructure creation; it
 does not confirm Session Manager availability or install/start MCP, ZAP or
 Docker. Continue with the connection checks below and steps 3–8. No application
 API keys, containers, VPC, NAT gateway, load balancer, database or backup are created by
-the template. Image selection still requires the published **v0.18.0** digest
-in step 4; infrastructure provisioning does not publish that release.
+the template. Step 4 selects the **v0.19.0** image by digest.
 
 This is a disposable host starter. Its workspace and configuration live on the
 root disk. Stack deletion, instance termination or an update that replaces the
@@ -178,7 +172,7 @@ shell for installation:
 ```bash
 sudo -i
 dnf install -y git
-git clone --depth 1 https://github.com/dtkmn/mcp-zap-server.git /opt/mcp-zap-server
+git clone --depth 1 --branch v0.19.0 https://github.com/dtkmn/mcp-zap-server.git /opt/mcp-zap-server
 cd /opt/mcp-zap-server/examples/aws-ec2
 bash setup-host.sh
 ```
@@ -200,21 +194,22 @@ and [Docker installation](https://docs.aws.amazon.com/AmazonECS/latest/developer
 
 ## 4. Configure credentials and shared storage
 
-Verify that the `v0.18.0` release image is published on GHCR and Docker Hub for
-Linux AMD64 and ARM64; see the [release guide](https://danieltse.org/mcp-zap-server/releases/0.18.0/).
-After publication, the snippet below pulls that tag, reads the GHCR digest returned by Docker,
+The following Bash snippet pulls `ghcr.io/dtkmn/mcp-zap-server:v0.19.0`
+for Linux AMD64, reads the GHCR digest returned by Docker,
 validates its format and saves the immutable image reference as `MCP_ZAP_IMAGE`.
-If publication or digest selection fails, it stops before writing credentials.
+If the pull or digest check fails, it stops before writing credentials.
 Docker documents [image pulls and digest references](https://docs.docker.com/reference/cli/docker/image/pull/).
 Do not reuse an older image's digest with the new tag.
 
-Create two independent secrets: one MCP API key for your client and one ZAP API
-key for MCP-to-ZAP communication. For this example, use **64 random hexadecimal
-characters** per key (32 random bytes, using only `0-9` and `a-f`). Store them in
-your password manager and keep the MCP key available on your client computer.
+Create three independent secrets. The MCP API key authenticates your client,
+the ZAP API key authenticates MCP to ZAP and the signing secret keeps
+[Operation IDs](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#operation-id-signing)
+valid across MCP restarts. Use **64 random hexadecimal characters** per
+secret (32 random bytes, using only `0-9` and `a-f`). Store them in your
+password manager and give the client only the MCP API key.
 This format avoids shell, dotenv and URL delimiters in the example configuration.
 
-On EC2, enter those keys at hidden prompts. Session Manager can record commands
+On a new EC2 installation, enter the secrets at hidden prompts. Session Manager can record commands
 and terminal output, so do not put keys into command text or display them in a
 terminal editor. AWS recommends [non-echoing secret input](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-logging.html).
 The following Bash snippet disables tracing, validates the image and keys, and
@@ -225,13 +220,17 @@ writes a mode `0600` file. Temporary variables are confined to its subshell:
   set +x
   set -euo pipefail
   umask 077
-  MCP_EC2_TAG=ghcr.io/dtkmn/mcp-zap-server:v0.18.0
+  if [[ -e .env || -L .env ]]; then
+    printf 'Existing .env detected. Preserve your keys and update the image reference privately.\n' >&2
+    exit 1
+  fi
+  MCP_EC2_TAG=ghcr.io/dtkmn/mcp-zap-server:v0.19.0
   docker pull "$MCP_EC2_TAG"
   MCP_EC2_DIGEST=$(docker image inspect "$MCP_EC2_TAG" \
     --format '{{range .RepoDigests}}{{println .}}{{end}}' \
     | sed -n '/^ghcr[.]io\/dtkmn\/mcp-zap-server@sha256:/p')
   if [[ ! $MCP_EC2_DIGEST =~ ^ghcr[.]io/dtkmn/mcp-zap-server@sha256:[0-9a-f]{64}$ ]]; then
-    printf 'Expected one GHCR digest for v0.18.0. Verify image publication before retrying.\n' >&2
+    printf 'Expected one GHCR digest for v0.19.0. Check the image tag and registry digest before retrying.\n' >&2
     exit 1
   fi
   MCP_EC2_IMAGE="$MCP_EC2_TAG@${MCP_EC2_DIGEST#*@}"
@@ -239,12 +238,15 @@ writes a mode `0600` file. Temporary variables are confined to its subshell:
   IFS= read -r -s MCP_EC2_KEY </dev/tty
   printf '\nZAP API key (different 64 hex characters): ' >&2
   IFS= read -r -s ZAP_EC2_KEY </dev/tty
+  printf '\nOperation ID signing secret (different 64 hex characters): ' >&2
+  IFS= read -r -s MCP_EC2_SIGNER </dev/tty
   printf '\n' >&2
   if [[ $MCP_EC2_KEY =~ ^[0-9a-f]{64}$ && $ZAP_EC2_KEY =~ ^[0-9a-f]{64}$ &&
-        $MCP_EC2_KEY != "$ZAP_EC2_KEY" ]]; then
-    install -m 0600 /dev/null .env
-    printf 'MCP_ZAP_IMAGE=%s\nMCP_API_KEY=%s\nZAP_API_KEY=%s\nZAP_SPIDER_MAX_DEPTH=10\nZAP_SPIDER_MAX_CHILDREN=10\n' \
-      "$MCP_EC2_IMAGE" "$MCP_EC2_KEY" "$ZAP_EC2_KEY" > .env
+        $MCP_EC2_SIGNER =~ ^[0-9a-f]{64}$ && $MCP_EC2_KEY != "$ZAP_EC2_KEY" &&
+        $MCP_EC2_SIGNER != "$MCP_EC2_KEY" && $MCP_EC2_SIGNER != "$ZAP_EC2_KEY" ]]; then
+    set -o noclobber
+    printf 'MCP_ZAP_IMAGE=%s\nMCP_API_KEY=%s\nZAP_API_KEY=%s\nMCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET=%s\nZAP_SPIDER_MAX_DEPTH=10\nZAP_SPIDER_MAX_CHILDREN=10\n' \
+      "$MCP_EC2_IMAGE" "$MCP_EC2_KEY" "$ZAP_EC2_KEY" "$MCP_EC2_SIGNER" > .env
   else
     printf 'Keys must be different and each contain exactly 64 lowercase hex characters. Retry before starting.\n' >&2
     exit 1
@@ -253,8 +255,8 @@ writes a mode `0600` file. Temporary variables are confined to its subshell:
 ```
 
 Keep `.env` private; never display it in session logs, commit it, or publish fully
-resolved Compose configuration. The example requires the selected image and both
-keys, and refuses missing values before containers start. Other secret-delivery
+resolved Compose configuration. The example requires the selected image and all
+three secrets, and refuses missing values before containers start. Other secret-delivery
 systems can write the same mode `0600` file without printing the values.
 
 The example fixes the client identity to `ec2-operator`. It mounts the same
@@ -275,13 +277,17 @@ The report-read tools will not grant access to a file merely because ZAP generat
 With different mount paths, map both settings to the same underlying storage.
 These paths also support optional, separately managed native ZAP workflows. See the [native plan boundary](https://danieltse.org/mcp-zap-server/getting-started/tool-migration/#automation-framework).
 
-The separate `mcp-launch-safety` named volume stores launch receipts for MCP only,
-outside the shared ZAP workspace and report artifacts. Preserve it when replacing
-the MCP container. Do not delete unresolved receipts to unblock scanning; use
-[launch recovery](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/).
-The sample pins an in-memory release. Before upgrading it to a SQLite-capable
-image, drain the old queue, retain its volume and mount a fresh private volume
-for SQLite. [Queue upgrade instructions](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#starting-fresh-with-sqlite).
+Only MCP mounts the `mcp-data` volume. It stores jobs, launch receipts and
+report history in `/var/lib/mcp-zap/data/scan-jobs.sqlite`. Preserve both
+this volume and the report workspace when replacing containers.
+
+**Upgrading from v0.18.0** requires the new Compose file. Drain the old
+in-memory queue, stop MCP and retain the old `mcp-launch-safety` volume.
+Remove `ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY` from any overrides. Keep the API
+keys, add a dedicated signing secret to the existing private `.env` and
+update `MCP_ZAP_IMAGE` to the verified v0.19.0 digest. Follow the
+[SQLite cutover instructions](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#starting-fresh-with-sqlite)
+to start with a fresh database. Old jobs and receipts do not transfer.
 
 The sample limits scan concurrency and duration. It permits private network targets solely
 for the exact `smoke-target` hostname. Keep those settings for the isolated
@@ -427,10 +433,10 @@ example directory, check health and firewall rules, and reopen the private tunne
 using the newly observed container address. Repeat report readback and a new scan.
 
 Docker and the firewall are enabled at boot; the firewall is also reapplied after
-Docker starts. This recovery check verifies saved report files and new work.
-In-memory sessions, findings and in-progress jobs are not guaranteed to survive
-recreation. Work needing durable job/history state requires separately configured
-and tested persistence.
+Docker starts. Check `zap_scan_history_list` for the saved jobs and report
+entries, then verify report readback separately. A stored job does not prove
+ZAP is still running it. Review [held launches](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#restart-and-ownership)
+before submitting more work.
 
 ## 9. Move beyond the isolated example deliberately
 
@@ -452,8 +458,8 @@ sample firewall wholesale to reach a new target.
 
 ## 10. Clean up and verify billing resources
 
-Save only the reports you need before cleanup. On EC2, stop and remove the sample
-containers/network:
+Save the reports and history you need before deleting the host. On EC2, stop
+and remove the sample containers and network.
 
 ```bash
 docker compose down

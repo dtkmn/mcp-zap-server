@@ -5,12 +5,12 @@ and baseline enforcement. Snapshot version 3 records the scanner that produced
 the export. A missing finding is only a comparable observation when the ZAP
 engine and complete add-on inventory match the baseline.
 
-Scanner provenance in snapshots and diffs is available from `v0.16.0`.
-Upgrade the server and gate together, following the
-[release and upgrade guide](../releases/RELEASE_NOTES_0.16.0.md). A `v0.15.0`
-server does not export snapshot v3.
+This page describes the **v0.19.0** GitHub Actions and GitLab CI helpers.
+The [v0.18.0 helper](https://github.com/dtkmn/mcp-zap-server/blob/v0.18.0/docs/scanning/CI_GATE_CONTRACTS.md#ci-gate-result-v2)
+emits `ci_gate_result/v2`. Follow [Contract Migration](#contract-migration)
+when updating the gate and server together.
 
-The helper now emits these stable contracts under the configured output directory:
+The v0.19.0 helper writes the following artifacts to the output directory.
 
 - `gate-metadata.json`: `ci_gate_result/v3`
 - `current-findings.json`: `ci_gate_findings_snapshot/v3`, including normalized
@@ -219,12 +219,15 @@ The helper intentionally avoids legacy exported-at timestamps in the diff output
 
 ### Contract Migration
 
-Update the bundled gate with the server. Consumers upgrading from `ci_gate_result/v2`
+The v0.19.0 templates remove HTTP seed request replay and keep ZAP port
+`8090` inside the Compose network. The `seed` baseline mode remains available
+for reviewing the first findings snapshot. It does not replay requests.
+
+Consumers upgrading from `ci_gate_result/v2`
 must accept `ci_gate_result/v3` and remove any dependency on the `seed_requests`
 field or the `seed-requests-results.json` artifact. If your CI job archives an
 entire output directory across runs, use a fresh directory on upgrade so old
-replay results are excluded from the new archive. For older results, use the
-[v2 contract reference](https://github.com/dtkmn/mcp-zap-server/blob/v0.18.0/docs/scanning/CI_GATE_CONTRACTS.md#ci-gate-result-v2).
+replay results are excluded from the new archive.
 
 Remove `seed-requests-file`, `zap-proxy-url` and `seed-request-timeout-seconds`
 from GitHub workflows. For GitLab, remove `ZAP_SEED_REQUESTS_FILE`, `ZAP_PROXY_URL`

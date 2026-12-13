@@ -10,6 +10,9 @@ The callback helper is implemented in [`.github/actions/zap-webhook-callback/sen
 ## What It Sends
 
 The webhook posts one JSON payload after the CI security gate finishes.
+Its `gate` object contains the contents of `gate-metadata.json`. Receivers
+upgrading from v0.18.0 must accept `ci_gate_result/v3` from the v0.19.0 gate.
+See [Contract Migration](../scanning/CI_GATE_CONTRACTS.md#contract-migration).
 
 High-level payload shape:
 
@@ -20,6 +23,7 @@ High-level payload shape:
   "status": "passed",
   "provider": "github",
   "gate": {
+    "contract_version": "ci_gate_result/v3",
     "target_url": "https://staging.example.com",
     "baseline_used": true,
     "new_findings": 0,

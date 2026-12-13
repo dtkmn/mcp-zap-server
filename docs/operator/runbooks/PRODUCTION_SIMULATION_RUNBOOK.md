@@ -26,9 +26,9 @@ Before you start, the environment should already satisfy the production baseline
 - runtime secrets come from a secret manager or Kubernetes Secret references
 - ZAP remains private-only
 - MCP auth and scope enforcement are enabled
-- durable Postgres-backed state is configured for HA MCP deployments
-- Postgres-backed scan history is enabled when pilot evidence must survive
-  restart, failover, or handoff; queued evidence also requires durable scan-job state
+- jobs and [scan history](https://danieltse.org/mcp-zap-server/operations/scan-history-ledger/)
+  share a persistent database, with SQLite for one controller or PostgreSQL for HA
+- the report workspace is backed up separately
 - observability paths, log retention, and alert routing are live
 - rollback and disaster-recovery runbooks are available to the operator
 
@@ -176,13 +176,17 @@ If the deployment uses multiple MCP replicas:
 - confirm no duplicate scan start occurs
 
 A hold does not stop the original scan in ZAP. The current MCP tools cannot
-manually adopt that scan or clear the hold. Preserve the job database and
-journal, and review [Restart and Ownership](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#restart-and-ownership).
+manually adopt that scan or clear the `START_OUTCOME_UNKNOWN` hold. Preserve
+the job database and review [Restart and Ownership](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#restart-and-ownership).
 Do not delete recovery state or submit another scan to bypass an unknown outcome.
 
 If the deployment is single-replica, record that HA recovery is out of scope for this run.
 
 ### 5. Rollback Check
+
+Before a rollback from v0.19.0, verify the prior version can read all stored
+job states. A v0.18.0 worker cannot read `TRACKING_LOST` jobs. Use an isolated
+rehearsal for incompatible versions and keep older workers away from the live queue.
 
 - execute one controlled rollback or rollback rehearsal
 - confirm the rollback revision and operator steps are explicit

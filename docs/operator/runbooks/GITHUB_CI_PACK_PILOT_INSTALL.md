@@ -1,19 +1,21 @@
 # GitHub CI Pack Pilot Install Runbook
 
-Use this runbook when turning the bundled GitHub Actions security gate into a
-pilot install for another repository.
+Install the GitHub Actions security gate in another repository. Use
+`v0.19.0` for the action, scanner image and optional webhook callback.
 
-The goal is not to prove every enterprise workflow. The goal is to give a team
-one copyable GitHub path that starts the gateway, runs a ZAP-backed scan through
-MCP, emits evidence, and fails or warns on net-new findings.
+Before upgrading, remove HTTP seed replay inputs and migrate result consumers
+from `ci_gate_result/v2` to `ci_gate_result/v3`. The v0.19.0 template leaves
+ZAP port `8090` internal. See [Contract Migration](../../scanning/CI_GATE_CONTRACTS.md#contract-migration).
 
-## What Ships Today
+<a id="what-ships-today"></a>
+
+## What v0.19.0 Includes
 
 - Composite action: `.github/actions/zap-security-gate`
 - Copyable workflow: `examples/github-actions/zap-security-gate.yml`
 - Validation workflow: `.github/workflows/zap-security-gate-juice-shop.yml`
 - Optional webhook callback action: `.github/actions/zap-webhook-callback`
-- Artifact contracts in the updated implementation: `ci_gate_result/v3`,
+- The gate produces `ci_gate_result/v3`,
   `ci_gate_findings_snapshot/v3`, `ci_gate_findings_diff/v3`, and
   `ci_gate_artifact_manifest/v1`. Upgrade the server and action together.
 - Legacy v1/v2 snapshots remain readable and retain their identity mode when

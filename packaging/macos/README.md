@@ -50,8 +50,7 @@ a clean browser-downloaded installation.
 
 ## Attach before publishing
 
-Public Mac downloads are not available. Use manual builds with an empty
-`draft_release_tag` for unsigned local previews. Before public distribution,
+For unsigned local previews, leave `draft_release_tag` empty. Before public distribution,
 complete signing/notarization and the downloaded-package checks below.
 
 This repository uses immutable releases. Prepare the assets before publication:

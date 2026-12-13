@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- [Page through scan history](docs/src/content/docs/operations/scan-history-ledger.md#page-through-history) with `zap_scan_history_list`. Use `from` and `to` to filter by recorded time and pass `cursor` to read older entries.
+
 ### Changed
 
 - Fresh bootstrap and macOS installations save an Operation ID signing secret. If a Compose service `env_file` supplies this secret, [move it to the project’s private `.env`](docs/src/content/docs/operations/scan-queue-retry-policy.md#operation-id-signing) before upgrading.

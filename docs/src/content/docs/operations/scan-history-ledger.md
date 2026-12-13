@@ -84,6 +84,37 @@ entry with `zap_scan_history_get` after the switch.
 MCP reports an error if it cannot save a history entry. A generated report
 file can already exist even if saving its ledger entry fails.
 
+## Page through history
+
+Call `zap_scan_history_list` with no arguments for the newest entries you can
+access. The default page size and maximum are 50 unless the operator changes
+`max-list-entries`. Use a smaller positive `limit` for a shorter page.
+
+For example, to list completed jobs with status `succeeded` recorded during May
+in UTC, pass these arguments to `zap_scan_history_list`.
+
+```json
+{
+  "evidenceType": "scan_job",
+  "status": "succeeded",
+  "from": "2026-05-01T00:00:00Z",
+  "to": "2026-06-01T00:00:00Z",
+  "limit": 50
+}
+```
+
+If the response includes **Next cursor**, copy its value into the `cursor`
+argument on the next call. Keep the same workspace, `evidenceType`, `status`,
+`target` and time filters. You can change `limit` between calls. When the
+response has no cursor, you have reached the end. Omit `cursor` to start over.
+
+Both time bounds are optional. Use ISO 8601 timestamps with `Z` or a UTC offset.
+The range includes `from` and excludes `to`. For jobs, the recorded time is the
+completion time if available, otherwise the start time or queue creation time.
+Entries with the same recorded time are ordered by descending entry ID.
+Each call reads current history. A job that starts or finishes while you page
+can move to a newer position. Restart from the first page to see those updates.
+
 ## Retention And Export
 
 `retention-days` controls how long dedicated ledger entries are kept. A value of

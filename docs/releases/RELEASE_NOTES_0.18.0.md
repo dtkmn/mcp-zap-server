@@ -9,24 +9,21 @@ and apply V9 before starting new PostgreSQL workers.
 | Claude Desktop MCPB `0.18.0` | Scanner `v0.18.0` |
 | MCP ZAP Connect for Codex and Claude Code `0.18.0` | Verified scanner checkout and image `v0.18.0` |
 
-Check [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases)
-for the tag and any Desktop downloads you need. Verify the image for your platform
-in the registry your installation uses. Compose, MCP ZAP Connect and Claude
-Desktop pull `dtkmn/mcp-zap-server:v0.18.0` from Docker Hub by default. Helm
-defaults to `ghcr.io/dtkmn/mcp-zap-server:v0.18.0`. Until the required tag and
-artifacts are available, use a [source build](../../CONTRIBUTING.md#local-stack) to try
-0.18.0, or follow the [v0.17.1 guide](RELEASE_NOTES_0.17.1.md) for the
-published predecessor. See the [0.18.0 changelog](../../CHANGELOG.md#0180).
+Use the [v0.18.0 release and Desktop downloads](https://github.com/dtkmn/mcp-zap-server/releases/tag/v0.18.0)
+and [tagged Compose instructions](https://github.com/dtkmn/mcp-zap-server/blob/v0.18.0/docs/getting-started/SELF_SERVE_FIRST_RUN.md#1-start-the-local-stack).
+Compose, MCP ZAP Connect and Claude Desktop use `dtkmn/mcp-zap-server:v0.18.0`
+from Docker Hub. Helm defaults to `ghcr.io/dtkmn/mcp-zap-server:v0.18.0`.
+See the [0.18.0 changelog](../../CHANGELOG.md#0180).
 
 ## Main Compatibility Changes
 
 ### Codex and Claude Code Plugin Installation
 
-When the `v0.18.0` repository tag is published, select it in your Codex or
+Select the `v0.18.0` repository tag in your Codex or
 Claude Code marketplace configuration to install MCP ZAP Connect `0.18.0`.
 Selecting a tag does not update an existing marketplace automatically. The existing
 `v0.17.1` tag still contains plugin `0.5.0`; it cannot deliver these new files.
-See [plugin installation and updates](https://danieltse.org/mcp-zap-server/getting-started/agent-guided-setup/#versions-and-release-pins).
+See [plugin installation and updates](https://github.com/dtkmn/mcp-zap-server/blob/v0.18.0/plugins/mcp-zap-connect/README.md#versions-and-release-pins).
 
 For a fresh setup, plugin `0.18.0` verifies the checkout against the official
 `v0.18.0` tag and requires the matching `dtkmn/mcp-zap-server:v0.18.0` image.
@@ -285,9 +282,8 @@ literal backend entries in `mcp.env` remain supported.
    identities before replacing a deployment.
 5. Start the new application with chart/configuration and migrations from the
    same reviewed source. A Helm
-   migration hook does not stop old application pods by itself. When evaluating
-   0.18.0 before image publication, build its source explicitly. Confirm the
-   running image matches the intended version before resuming submissions.
+   migration hook does not stop old application pods by itself. Confirm that
+   the running image matches the intended version before resuming submissions.
 6. Rediscover tools through the intended authenticated client. Verify its
    scopes, policy rules, existing report readback, backend and outstanding job
    states before resuming submissions. Deployment health does not establish

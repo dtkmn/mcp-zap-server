@@ -10,42 +10,27 @@ These notes describe each version. Check GitHub Releases above for publication
 status and dates, and verify that its release workflow has published the image
 before deploying it.
 
-The [0.18.0 upgrade guide](RELEASE_NOTES_0.18.0.md) covers tool compatibility,
-the launch journal, V9 migration, and recovery limits. Check publication before
-installing matching artifacts. The [0.18.0 changelog](../../CHANGELOG.md#0180) lists the changes in this version.
+The [v0.19.0 upgrade guide](RELEASE_NOTES_0.19.0.md) covers the move from
+v0.18.0 to SQLite or PostgreSQL, history retention, client settings and CI
+compatibility. For older upgrades, start with the version archive below.
 
 <a id="claude-desktop-downloads-in-the-next-normal-release"></a>
 
 ## Claude Desktop Downloads
 
-The published [v0.17.1 release](https://github.com/dtkmn/mcp-zap-server/releases/tag/v0.17.1)
-contains the Claude Desktop MCPB, its setup guide and both `.sha256` files for
-connector `0.1.0`. From `v0.18.0` onward, the four Desktop filenames use the
-scanner release number. Look for connector `0.18.0` on the `v0.18.0` release
-after publication.
-There is no separate Desktop release or repository. Download the matching set
-from the scanner release and verify its checksums. Those immutable assets
-describe the released build, not subsequent source changes.
+From v0.18.0 onward the scanner and Claude Desktop connector use the same
+version. Download the `.mcpb`, its setup guide and both checksum files from
+one scanner release. For v0.19.0, follow the [Desktop setup guide](../../packaging/claude-desktop/SETUP.md)
+after the release and matching image are available. The
+[published v0.18.0 release](https://github.com/dtkmn/mcp-zap-server/releases/tag/v0.18.0)
+includes all four v0.18.0 assets.
 
-The maintainer creates the normal scanner tag and its draft release, dispatches
-**Claude Desktop MCPB** from `main` with that tag in `draft_release_tag`, reviews
-the four attached assets and their checksums, then publishes the normal release.
-Stable and usual scanner prerelease tags are supported. The workflow builds the
-tagged source reachable from `main`, checks the scanner Gradle version against
-the tag, and requires an existing mutable draft. It does not create or publish a
-release or overwrite existing assets. All assets must be attached before
-publication because the release becomes immutable. Publication then triggers the
-existing scanner Docker release workflow; verify image publication separately.
-
-See the [package release procedure](../../packaging/claude-desktop/README.md#prepare-downloads-for-a-normal-scanner-release)
-for exact filenames and package version rules, and the
-[user setup guide](../../packaging/claude-desktop/SETUP.md) for installation.
-Use the [publishing procedure](PUBLISHING.md) and its read-only preflight before
-publishing. A successful Desktop preview build alone does not attach its files
-to a release.
+Maintainers can use the [publishing procedure](PUBLISHING.md) and
+[Desktop packaging instructions](../../packaging/claude-desktop/README.md#prepare-downloads-for-a-normal-scanner-release).
 
 ## Version Archive
 
+- [0.19.0 release and upgrade guide](./RELEASE_NOTES_0.19.0.md) — SQLite, shared history, PostgreSQL V11 and tracking holds
 - [0.18.0 release and upgrade guide](./RELEASE_NOTES_0.18.0.md) — queued scans, launch-safety storage and V9
 - [0.17.1 release and upgrade guide](./RELEASE_NOTES_0.17.1.md) — distribution requirements, release preflight and inherited upgrade requirements
 - [0.17.0 release and upgrade guide](./RELEASE_NOTES_0.17.0.md) — explicit-deny migration, client defaults and publication checks

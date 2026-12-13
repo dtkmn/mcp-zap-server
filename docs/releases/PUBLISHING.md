@@ -98,13 +98,13 @@ from `main` and packages the tagged source; the tag's scanner version must match
 `build.gradle` and its source must be reachable from `main`.
 
 The draft must contain all four files, using the Desktop version from the tagged
-package metadata. For scanner release `v0.18.0`, the expected filenames are
+package metadata. For scanner release `v0.19.0`, the expected filenames are
 
 ```text
-mcp-zap-connect-claude-desktop-0.18.0.mcpb
-mcp-zap-connect-claude-desktop-0.18.0.mcpb.sha256
-mcp-zap-connect-claude-desktop-0.18.0-setup.md
-mcp-zap-connect-claude-desktop-0.18.0-setup.md.sha256
+mcp-zap-connect-claude-desktop-0.19.0.mcpb
+mcp-zap-connect-claude-desktop-0.19.0.mcpb.sha256
+mcp-zap-connect-claude-desktop-0.19.0-setup.md
+mcp-zap-connect-claude-desktop-0.19.0-setup.md.sha256
 ```
 
 **Stop if any file is missing, empty or incomplete.** A preview artifact in

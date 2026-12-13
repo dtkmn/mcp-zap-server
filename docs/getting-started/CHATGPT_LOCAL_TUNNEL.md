@@ -1,10 +1,12 @@
 # Connect the local Mac preview to ChatGPT
 
-This guide connects the packaged MCP ZAP Server to a private ChatGPT custom MCP
-plugin through OpenAI Secure MCP Tunnel. The server and ZAP stay on your Mac;
-the tunnel client opens an outbound HTTPS connection to OpenAI. The package
-keeps API-key authentication enabled and supplies the local `X-API-Key` header
-through an environment reference.
+The v0.19.0 native preview for **Apple Silicon Macs** includes the
+`./bin/mcp-zap tunnel` helper. It connects the packaged MCP server to a private
+ChatGPT custom MCP plugin through OpenAI Secure MCP Tunnel. The server and ZAP
+stay on your Mac. The tunnel client opens an outbound HTTPS connection to OpenAI.
+
+The [MCP ZAP Connect setup skill](https://danieltse.org/mcp-zap-server/getting-started/agent-guided-setup/)
+uses Docker Compose. That installation does not include this tunnel helper.
 
 This private connection requires internet access, an OpenAI Platform tunnel,
 and compatible account permissions. It does not provide a public plugin listing
@@ -185,13 +187,6 @@ travel through OpenAI and into the ChatGPT conversation. Review what a report
 contains before asking ChatGPT to read it. Disconnecting does not erase an
 existing conversation or its prior outputs. The helper disables raw HTTP
 logging; inspect and redact any diagnostic exports before sharing them.
-
-This guide describes a private custom MCP connection. Public **remote MCP**
-submissions require a production HTTPS MCP endpoint; this tunnel does not
-replace it. A **skills-only** plugin is a separate ZIP submission without a
-bundled MCP connection. Its onboarding can guide local Codex users to set up
-the separate Mac package without a hosted scanner endpoint. Both routes remain
-subject to OpenAI review. See the [submission requirements](https://developers.openai.com/plugins/deploy/submission-errors#zip-upload-errors-and-warnings).
 
 ## Configuration sources
 

@@ -4,29 +4,30 @@ Start a local scanner, connect your AI client and retrieve a complete HTML
 report from a bundled demo target. Follow the three steps below for manual
 Docker setup.
 
-You need Docker 20.10 or newer with its engine running, Docker Compose with
-`--wait` and `--wait-timeout` support, Git, and an MCP client supporting
-Streamable HTTP with custom headers. This standalone guide targets scanner
-`v0.19.0`. Confirm the tag appears in [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases)
-and that the Docker Hub image is available for your platform before
-running the commands. If either is unavailable, follow [Source Development](#source-development)
-or the [tagged v0.18.0 instructions](https://github.com/dtkmn/mcp-zap-server/blob/v0.18.0/README.md).
-Read the [0.18.0 upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.18.0/) before changing an existing installation.
+**This guide targets v0.19.0.** For an existing installation, read the
+[v0.19.0 upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.19.0/)
+before changing the checkout or image. SQLite replaces the in-memory queue.
+PostgreSQL upgrades from v0.18.0 apply V11 directly after V9. V10 is specific
+to SQLite.
 
-Scanner `0.18.0` queues new crawls and active scans with either
-storage backend. PostgreSQL needs migrations through V9. For agent-assisted
-setup, [MCP ZAP Connect](https://danieltse.org/mcp-zap-server/getting-started/agent-guided-setup/)
-`0.19.0` sets up the matching `v0.19.0` checkout and scanner image. The [Claude Desktop connector](https://github.com/dtkmn/mcp-zap-server/blob/main/packaging/claude-desktop/SETUP.md)
-uses the same release number and scanner image. Return to step 3 after the chosen client connects.
+You need Docker 20.10 or newer with its engine running, Docker Compose with
+`--wait` and `--wait-timeout` support, Bash, Git, OpenSSL, curl and an MCP
+client supporting Streamable HTTP with custom headers.
+
+For agent-assisted setup, use [MCP ZAP Connect](https://danieltse.org/mcp-zap-server/getting-started/agent-guided-setup/)
+or the [Claude Desktop connector](https://github.com/dtkmn/mcp-zap-server/blob/main/packaging/claude-desktop/SETUP.md)
+matching your scanner release. Return to step 3 after the client connects.
 
 <a id="1-bootstrap-local-settings"></a>
 <a id="2-start-the-stack"></a>
 
 ## 1. Start The Local Stack
 
-After confirming publication, use the checkout below for a fresh installation.
-For an existing installation, keep its checkout and settings until you are
-ready to follow its upgrade guide.
+Use the same version for the Git checkout and the
+[Docker Hub image](https://hub.docker.com/r/dtkmn/mcp-zap-server/tags).
+The commands below install `v0.19.0`. For other versions, use the instructions
+in the corresponding [release](https://github.com/dtkmn/mcp-zap-server/releases).
+For development, [build from source](#source-development).
 
 ```bash
 git clone --branch v0.19.0 --single-branch https://github.com/dtkmn/mcp-zap-server.git
@@ -34,11 +35,14 @@ cd mcp-zap-server
 ./bin/bootstrap-local.sh --start
 ```
 
-The command creates private `.env` settings and random MCP/ZAP API keys when
-settings are absent. It preserves existing settings, keys, and workspace data,
-downloads missing images, waits for MCP and ZAP health, and verifies
-the authenticated MCP connection. The doctor reads ZAP’s passive status through
-MCP. ZAP’s API port stays inside Compose. Continue after the doctor reports ready.
+When `.env` is absent, bootstrap creates private settings, separate MCP and ZAP
+API keys and an Operation ID signing key. It preserves existing settings,
+keys and workspace data, downloads missing images, waits for MCP and ZAP
+health, and verifies the authenticated MCP connection. The doctor reads ZAP’s
+passive status through MCP. In v0.19.0, ZAP’s API port stays inside Compose.
+Fresh local settings allow
+localhost and private-network targets for the demos. Review those permissions
+before sharing the scanner. Continue after the doctor reports ready.
 
 The packaged local client uses the `*` grant for scan tools,
 including active testing, authentication setup and API imports. The first-report
@@ -48,13 +52,11 @@ your client after you verify the original scan has stopped.
 Existing `.env` files and custom client grants are preserved. See
 [Quick-Start Permissions](https://danieltse.org/mcp-zap-server/getting-started/tool-scope-authorization/#quick-start-permissions)
 for the default and optional per-client restrictions. Tool access does not
-replace authorization to scan a target; crawling also sends traffic.
+replace authorization to scan a target. Crawling also sends traffic.
 
 The default MCP image in this checkout is `dtkmn/mcp-zap-server:v0.19.0`.
-To select a different published version, set
-`IMAGE_TAG` in `.env`. An existing
-`latest` or development tag must be changed deliberately to a released version;
-startup will not overwrite that choice. Keep `.env` out of version control.
+Keep `IMAGE_TAG` aligned with the checkout. Bootstrap preserves existing
+settings, including older tags. Keep `.env` out of version control.
 
 <a id="4-connect-a-client"></a>
 
@@ -124,7 +126,6 @@ demo containers.
 
 For optional active scanning and report handoff, follow the [Scan-To-Evidence
 Guide](https://danieltse.org/mcp-zap-server/scanning/mcp-client-scan-to-evidence/).
-If you still run scanner `v0.17.1`, use its [tagged guide](https://github.com/dtkmn/mcp-zap-server/blob/v0.17.1/docs/src/content/docs/scanning/mcp-client-scan-to-evidence.md).
 
 ## Stop And Restart
 
@@ -145,8 +146,8 @@ image, include the add-ons your workflows need.
 When upgrading from the in-memory queue to SQLite, first follow the
 [fresh SQLite volume instructions](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#starting-fresh-with-sqlite).
 If you set `MCP_DATA_VOLUME` in the installation's `.env`, keep that value on every restart.
-For routine image updates, set `IMAGE_TAG` to the published version you want, then rerun `--start`. Use
-`docker compose pull` when you deliberately want to refresh cached images.
+For a scanner upgrade, follow the [release guide](https://danieltse.org/mcp-zap-server/releases/0.19.0/)
+to update the checkout, settings and image together.
 Do not use `--force` to restart or recover. It replaces `.env`, rotates both
 API keys and the signing secret, and invalidates existing client credentials
 and Operation IDs.
@@ -271,8 +272,8 @@ check pass. The doctor verifies the MCP endpoint and credentials; it does not
 provide the release helper's installation-ownership checks.
 
 `scanner-readiness.sh` and the MCP ZAP Connect scan skill's automatic preflight
-recognize the standard released-image Compose layout. They can report a port or
-configuration conflict for a healthy development stack. Use the checks above
+recognize the standard released-image Compose layout. They can report a missing
+scanner or configuration conflict for a healthy development stack. Use the checks above
 for a source build; do not rename its image or relax the helper's checks. If a
 client runs that helper, explain that this is a source deployment and use its
 verified connection rather than requesting fresh setup.

@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -365,7 +366,7 @@ public class ScanHistoryLedgerService {
         String host;
         try {
             host = URI.create(targetUrl.trim()).getHost();
-        } catch (IllegalArgumentException invalid) {
+        } catch (IllegalArgumentException _) {
             return false;
         }
         if (host == null) return false;
@@ -1001,7 +1002,7 @@ public class ScanHistoryLedgerService {
                 if (key != null && key.recordedAt() != null && hasText(key.id()) && encodeCursor(key, query).equals(token)) {
                     return key;
                 }
-            } catch (IllegalArgumentException | tools.jackson.core.JacksonException invalid) {
+            } catch (IllegalArgumentException | tools.jackson.core.JacksonException _) {
                 // Keep parse errors and client-supplied data out of the tool response.
             }
         }
@@ -1024,16 +1025,14 @@ public class ScanHistoryLedgerService {
         while (keys.hasNext()) {
             // A custom access rule may veto a whole batch, including the lookahead row.
             if (entries.size() == limit && !checkAccess) return new Page(entries, true);
-            var selected = new ArrayList<Key>(take);
-            while (selected.size() < take && keys.hasNext()) selected.add(keys.next());
-            var visible = loadVisible(query, selected);
+            var visible = loadVisibleBatch(query, keys, take);
             for (var entry : visible) {
-                if (entries.size() == limit) return new Page(entries, true);
+                if (entries.size() == limit) return new Page(entries, paginate);
                 entries.add(entry);
-                if (!paginate && entries.size() == limit) return new Page(entries, false);
             }
+            if (!paginate && entries.size() == limit) return new Page(entries, false);
             // Probe one more row for access. If denied, resume bounded reads through hidden rows.
-            take = visible.isEmpty() ? batch : Math.clamp(limit - entries.size(), 1, batch);
+            take = visible.isEmpty() ? batch : Math.clamp((long) limit - entries.size(), 1, batch);
         }
         return new Page(entries, false);
     }
@@ -1045,7 +1044,9 @@ public class ScanHistoryLedgerService {
         return targetMatches(query.targetContains(), target, null);
     }
 
-    private List<ScanHistoryEntry> loadVisible(ScanHistoryQuery query, List<Key> keys) {
+    private List<ScanHistoryEntry> loadVisibleBatch(ScanHistoryQuery query, Iterator<Key> candidates, int take) {
+        var keys = new ArrayList<Key>(take);
+        while (keys.size() < take && candidates.hasNext()) keys.add(candidates.next());
         var jobIds = keys.stream().filter(Key::isJob).map(Key::jobId).toList();
         var storedIds = keys.stream().filter(key -> !key.isJob()).map(Key::id).toList();
         var visible = new HashMap<Key, ScanHistoryEntry>();
@@ -1179,7 +1180,7 @@ public class ScanHistoryLedgerService {
     private boolean targetContains(String evidenceUrl, String requestedUrl) {
         try {
             return UrlScope.parse(evidenceUrl).contains(requestedUrl);
-        } catch (IllegalArgumentException invalidEvidence) {
+        } catch (IllegalArgumentException _) {
             return false;
         }
     }
@@ -1190,7 +1191,7 @@ public class ScanHistoryLedgerService {
             UrlScope.parse(url);
             URI uri = URI.create(url.trim());
             return (uri.getScheme() + "://" + uri.getRawAuthority()).toLowerCase(Locale.ROOT) + uri.getRawPath();
-        } catch (IllegalArgumentException invalidEvidence) {
+        } catch (IllegalArgumentException _) {
             return null;
         }
     }

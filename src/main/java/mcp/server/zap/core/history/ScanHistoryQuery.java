@@ -30,7 +30,7 @@ public record ScanHistoryQuery(
         if (value == null || value.isBlank()) return null;
         try {
             return OffsetDateTime.parse(value.trim()).toInstant();
-        } catch (DateTimeParseException invalid) {
+        } catch (DateTimeParseException _) {
             throw new IllegalArgumentException(field + " must be an ISO 8601 timestamp with Z or a UTC offset");
         }
     }

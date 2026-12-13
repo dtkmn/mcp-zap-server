@@ -109,17 +109,18 @@ class ScanHistoryLedgerServiceTest {
         String first = objectMapper.readTree(callback.call(objectMapper.writeValueAsString(initial))).asString();
         assertThat(first).contains("1. report:7 [report_artifact]");
         service.recordReportArtifact("/new.html", "html", null, Map.of());
-        var next = Map.of("limit", 2, "from", from, "cursor", nextCursor(first));
+        String firstCursor = nextCursor(first);
+        var next = Map.of("limit", 2, "from", from, "cursor", firstCursor);
         String second = objectMapper.readTree(callback.call(objectMapper.writeValueAsString(next))).asString();
         assertThat(second).contains("1. job:8 ", "2. job:7 ").doesNotContain("/new.html", "report:7");
         String last = tool.listHistory(null, null, null, 1, from, null, nextCursor(second));
         assertThat(last).contains("1. hist_7 ").doesNotContain("Next cursor:");
         assertThat(tool.listHistory(null, null, null, 2, null, from, null)).contains("Entries Returned: 0");
 
-        assertThatThrownBy(() -> service.listHistory(null, "queued", null, 1, from, null, nextCursor(first)))
+        assertThatThrownBy(() -> service.listHistory(null, "queued", null, 1, from, null, firstCursor))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cursor");
         RequestIdentityHolder.set("client-b", "client-b");
-        assertThatThrownBy(() -> service.listHistory(null, null, null, 1, from, null, nextCursor(first)))
+        assertThatThrownBy(() -> service.listHistory(null, null, null, 1, from, null, firstCursor))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cursor");
     }
 

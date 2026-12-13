@@ -55,6 +55,7 @@ import java.util.stream.Stream;
 /** Shares history queries and row mapping across PostgreSQL and SQLite. */
 public final class JdbcScanHistoryStore implements ScanHistoryStore {
     private static final int TARGET_PAGE_SIZE = 128;
+    private static final String STATUS = "status";
     private static final Pattern TARGET_FRAGMENT = Pattern.compile("[a-z0-9._~-][a-z0-9._~/-]*");
     private static final Pattern SQL_IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
 
@@ -69,6 +70,9 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
     private final QueryMapper queryMapper;
     private final Table table;
     private final Table jobs;
+    private final Column ledgerId;
+    private final Column jobId;
+    private final Column recordedAt;
     private final RowMapper<ScanJob> jobMapper;
     private final SqlRenderer sqlRenderer;
     private final boolean sqlite;
@@ -82,9 +86,13 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
         this.historyWrites = historyWrites;
         var converter = template.getConverter();
         this.historyEntity = converter.getMappingContext().getRequiredPersistentEntity(ScanHistoryEntry.class);
+        var jobEntity = converter.getMappingContext().getRequiredPersistentEntity(ScanJob.class);
         this.queryMapper = new QueryMapper(converter);
         this.table = Table.create(historyEntity.getTableName());
-        this.jobs = Table.create(converter.getMappingContext().getRequiredPersistentEntity(ScanJob.class).getTableName());
+        this.jobs = Table.create(jobEntity.getTableName());
+        this.ledgerId = table.column(historyEntity.getRequiredIdProperty().getColumnName());
+        this.jobId = jobs.column(jobEntity.getRequiredIdProperty().getColumnName());
+        this.recordedAt = table.column(historyEntity.getRequiredPersistentProperty("recordedAt").getColumnName());
         this.jobMapper = jobMapper;
         var dialect = template.getDataAccessStrategy().getDialect();
         this.sqlRenderer = SqlRenderer.create(new RenderContextFactory(dialect).createRenderContext());
@@ -133,10 +141,11 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
     public List<ScanHistoryEntry> list(ScanHistoryQuery query, int limit) {
         if (limit <= 0) return List.of();
         var parameters = new MapSqlParameterSource();
+        var where = query == null ? Conditions.unrestricted()
+                : range(buildQuery(query, parameters), recordedAt, query, parameters);
         var select = Select.builder().select(Expressions.asterisk()).from(table).limit(limit)
-                .where(range(buildQuery(query, parameters), table.column("recorded_at"), query, parameters))
-                .orderBy(OrderByField.from(table.column("recorded_at")).desc(),
-                        OrderByField.from(table.column("ledger_id")).desc())
+                .where(where)
+                .orderBy(OrderByField.from(recordedAt).desc(), OrderByField.from(ledgerId).desc())
                 .build();
         return mapped("list", () -> template.getDataAccessStrategy().getJdbcOperations()
                 .query(sqlRenderer.render(select), parameters, rowMapper));
@@ -144,6 +153,7 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
 
     @Override
     public Stream<Candidate> candidates(ScanHistoryQuery query, Set<String> requesters, Key after, int batchSize) {
+        Objects.requireNonNull(query, "query");
         // Merge just the head of each ordered source. When a search skips many jobs, the ledger
         // keeps its place and an exhausted source is never queried again.
         record Head(Candidate row, Iterator<Candidate> rest) {}
@@ -153,8 +163,8 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
         };
         var parameters = new MapSqlParameterSource();
         var ledgerScope = buildQuery(query, parameters);
-        advance.accept(pages(after, batchSize, Candidate::key, cursor -> readKeys(table.column("ledger_id"),
-                table.column("recorded_at"), ledgerScope, query, cursor, batchSize, parameters)).iterator());
+        advance.accept(pages(after, batchSize, Candidate::key, cursor -> readKeys(ledgerId, recordedAt,
+                ledgerScope, query, cursor, batchSize, parameters)).iterator());
         if (query.evidenceType() == null || "scan_job".equalsIgnoreCase(query.evidenceType())) {
             Expression recorded = sqlite ? jobs.column("history_time")
                     : Functions.coalesce(jobs.column("completed_at"), jobs.column("started_at"), jobs.column("created_at"));
@@ -164,8 +174,8 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
                 var params = new MapSqlParameterSource();
                 var owner = jobs.column("requester_id").isEqualTo(bind(params, "requester", requester));
                 Condition scope = jobFilters(owner, query, params);
-                advance.accept(pages(after, jobBatch, Candidate::key, cursor -> readKeys(jobs.column("job_id"),
-                        recorded, scope, query, cursor, jobBatch, params)).iterator());
+                advance.accept(pages(after, jobBatch, Candidate::key, cursor -> readKeys(jobId, recorded,
+                        scope, query, cursor, jobBatch, params)).iterator());
             }
         }
         return Stream.iterate(sources.poll(), Objects::nonNull, head -> {
@@ -176,7 +186,7 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
 
     private Condition jobFilters(Condition scope, ScanHistoryQuery query, MapSqlParameterSource params) {
         if (query.status() != null) {
-            scope = scope.and(jobs.column("status").isEqualTo(bind(params, "status", query.status().toUpperCase(Locale.ROOT))));
+            scope = scope.and(jobs.column(STATUS).isEqualTo(bind(params, STATUS, query.status().toUpperCase(Locale.ROOT))));
         }
         if (query.targetContains() == null) return scope;
         String needle = query.targetContains().toLowerCase(Locale.ROOT);
@@ -203,20 +213,11 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
 
     private List<Candidate> readKeys(Column id, Expression recorded, Condition scope, ScanHistoryQuery query,
                                      Key after, int limit, MapSqlParameterSource parameters) {
-        boolean job = id.getRequiredTable() == jobs;
+        boolean job = id.equals(jobId);
         // Put the cursor before the upper date bound so SQLite seeks directly to the next key.
         var where = scope;
         if (after != null) {
-            var time = bindTime(parameters, "after", after.recordedAt());
-            if (job && !after.isJob()) {
-                // Job IDs acquire their "job:" prefix only in the displayed history.
-                where = where.and("job:".compareTo(after.id()) < 0
-                        ? Conditions.isLessOrEqualTo(recorded, time) : Conditions.isLess(recorded, time));
-            } else {
-                var lastId = bind(parameters, "lastId", job ? after.jobId() : after.id());
-                where = where.and(Conditions.isLess(TupleExpression.create(recorded, id),
-                        TupleExpression.create(time, lastId)));
-            }
+            where = where.and(beforeCursor(id, recorded, after, parameters));
         }
         where = range(where, recorded, query, parameters);
         boolean searchTarget = job && query.targetContains() != null;
@@ -231,8 +232,19 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
                 }));
     }
 
+    private Condition beforeCursor(Column id, Expression recorded, Key after, MapSqlParameterSource params) {
+        var time = bindTime(params, "after", after.recordedAt());
+        boolean job = id.equals(jobId);
+        if (job && !after.isJob()) {
+            // For equal timestamps, the displayed "job:" prefix orders all jobs relative to a ledger ID.
+            return "job:".compareTo(after.id()) < 0
+                    ? Conditions.isLessOrEqualTo(recorded, time) : Conditions.isLess(recorded, time);
+        }
+        var lastId = bind(params, "lastId", job ? after.jobId() : after.id());
+        return Conditions.isLess(TupleExpression.create(recorded, id), TupleExpression.create(time, lastId));
+    }
+
     private Condition range(Condition scope, Expression recorded, ScanHistoryQuery query, MapSqlParameterSource params) {
-        if (query == null) return scope;
         if (query.from() != null) {
             scope = scope.and(Conditions.isGreaterOrEqualTo(recorded, bindTime(params, "since", query.from())));
         }
@@ -248,17 +260,17 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
         }
         // PostgreSQL stores microseconds. Round both half-open bounds up instead of JDBC's nearest.
         int remainder = time.getNano() % 1000;
-        return bind(params, name, Timestamp.from(remainder == 0 ? time : time.plusNanos(1000 - remainder)));
+        return bind(params, name, Timestamp.from(remainder == 0 ? time : time.plusNanos(1000L - remainder)));
     }
 
     @Override
     public List<ScanJob> jobsById(List<String> ids) {
-        return readById(jobs.column("job_id"), ids, jobMapper);
+        return readById(jobId, ids, jobMapper);
     }
 
     @Override
     public List<ScanHistoryEntry> entriesById(List<String> ids) {
-        return readById(table.column("ledger_id"), ids, rowMapper);
+        return readById(ledgerId, ids, rowMapper);
     }
 
     private <T> List<T> readById(Column id, List<String> ids, RowMapper<T> mapper) {
@@ -274,7 +286,7 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
         if (requesters.isEmpty()) return Stream.empty();
         var parameters = new MapSqlParameterSource("requesters", requesters);
         var scope = Conditions.in(jobs.column("requester_id"), SQL.bindMarker(":requesters"));
-        return scanTargets(jobs.column("job_id"), jobTarget(), scope, host, parameters, access, (row, index) -> {
+        return scanTargets(jobId, jobTarget(), scope, host, parameters, access, (row, index) -> {
             var job = jobMapper.mapRow(row, index);
             return new TargetRow<>(job.getId(), job.getParameters().get(ScanJobParameterNames.TARGET_URL), job);
         });
@@ -294,14 +306,14 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
         var scope = table.column("workspace_id").isEqualTo(bind(parameters, "workspace", workspace))
                 .and(Conditions.in(Functions.lower(table.column("evidence_type")),
                         SQL.literalOf("scan_run"), SQL.literalOf("scan_job")));
-        return scanTargets(table.column("ledger_id"), table.column("target_url"), scope, host, parameters, access,
+        return scanTargets(ledgerId, table.column("target_url"), scope, host, parameters, access,
                 (row, index) -> {
                     var entry = rowMapper.mapRow(row, index);
                     return new TargetRow<>(entry.id(), entry.target().baseUrl(), entry);
                 });
     }
 
-    private record TargetRow<T>(String id, String url, T record) {}
+    private record TargetRow<T>(String id, String url, T source) {}
 
     private <T> Stream<String> scanTargets(Column key, Expression target, Condition scope,
                                            String host, MapSqlParameterSource parameters, Predicate<T> access,
@@ -321,7 +333,7 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
                     .query(sqlRenderer.render(select), parameters, candidate));
         };
         return pages(null, TARGET_PAGE_SIZE, TargetRow::id, read)
-                .filter(row -> access == null || access.test(row.record()))
+                .filter(row -> access == null || access.test(row.source()))
                 .map(TargetRow::url);
     }
 
@@ -355,12 +367,11 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
 
     private Condition buildQuery(ScanHistoryQuery query, MapSqlParameterSource parameters) {
         Condition filters = Conditions.unrestricted();
-        if (query == null) return filters;
         if (hasText(query.evidenceType())) {
             filters = filters.and(matchesIgnoringCase("evidence_type", query.evidenceType(), parameters));
         }
         if (hasText(query.status())) {
-            filters = filters.and(matchesIgnoringCase("status", query.status(), parameters));
+            filters = filters.and(matchesIgnoringCase(STATUS, query.status(), parameters));
         }
         if (hasText(query.workspaceId())) {
             var workspace = bind(parameters, "workspace", query.workspaceId().trim());

@@ -232,3 +232,12 @@ management:
   endpoint:
     health:
       show-details: never
+
+---
+# SQLite owns one connection to its local file. Only PostgreSQL needs a pool.
+spring:
+  config:
+    activate:
+      on-profile: "!postgres"
+  autoconfigure:
+    exclude: org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration

@@ -6,22 +6,15 @@ Claude Code, Node.js, npm, Git, or a repository checkout.
 
 ## 1. Get the extension
 
-For connector `0.19.0`, check [scanner releases](https://github.com/dtkmn/mcp-zap-server/releases)
-for `v0.19.0` and confirm its four matching downloads are present. If that
-release or its scanner image is unavailable, use the connector and matching guide
-from the [v0.18.0 scanner release](https://github.com/dtkmn/mcp-zap-server/releases/tag/v0.18.0).
-
-Under **Assets**, download:
+Choose the scanner version you want from [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases).
+For `v0.19.0`, download these files and their two `.sha256` files under **Assets**.
 
 - `mcp-zap-connect-claude-desktop-0.19.0.mcpb` — the extension to install.
 - `mcp-zap-connect-claude-desktop-0.19.0-setup.md` — this matching guide.
 
 From `v0.18.0` onward, the bundle and guide use the scanner release number.
-Download both from the same release. Download the adjacent `.sha256` files and check the bundle
-and guide against their matching checksums before installation. When choosing
-another scanner release, verify that all four matching files are present.
-Choose the `.mcpb`, rather than GitHub's automatic **Source code**
-archives. Developers can also use the
+Get all four files from the same release and verify both checksums before
+installation. Install the `.mcpb` file. Developers can also use the
 [local build instructions](https://github.com/dtkmn/mcp-zap-server/blob/main/packaging/claude-desktop/README.md#build-and-check-the-bundle).
 
 This is a macOS preview for Claude Desktop Chat, including Free accounts.
@@ -106,7 +99,7 @@ connections working without reconfiguration.
 
 The extension bundles a snapshot of the scanner setup files and defaults.
 Connector `0.19.0` selects `dtkmn/mcp-zap-server:v0.19.0` for new installs.
-Verify the image is available for your platform on Docker Hub before setup.
+Check the [Docker Hub image](https://hub.docker.com/r/dtkmn/mcp-zap-server/tags) for your platform.
 That scanner queues every new crawl and active scan. Reusing an existing
 installation preserves its version, credentials and settings. Read the
 [v0.19.0 upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.19.0/)

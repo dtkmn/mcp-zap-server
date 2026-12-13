@@ -21,14 +21,10 @@ Claude blocks manual `.mcpb` installs. Ask a workspace owner to add MCP ZAP
 Connect to your organization's extension directory. Install it there, then
 continue with step 3 below. [Anthropic's extension allowlist guide](https://support.claude.com/en/articles/12592343-enabling-and-using-the-desktop-extension-allowlist)
 
-1. For connector `0.19.0`, check [scanner releases](https://github.com/dtkmn/mcp-zap-server/releases)
-   for `v0.19.0` and its four matching assets: the
-   `mcp-zap-connect-claude-desktop-0.19.0.mcpb` bundle,
-   `mcp-zap-connect-claude-desktop-0.19.0-setup.md` guide and their
-   `.sha256` files. Verify both checksums before installation. If the release
-   or scanner image is unavailable, use the connector and matching guide from
-   the [v0.18.0 release](https://github.com/dtkmn/mcp-zap-server/releases/tag/v0.18.0). Developers can also
-   build the local preview below.
+1. Download the `.mcpb` bundle, setup guide and both `.sha256` files from
+   the same [scanner release](https://github.com/dtkmn/mcp-zap-server/releases).
+   Follow the [download instructions](./SETUP.md#1-get-the-extension) to
+   select the matching files and verify both checksums before installation.
 2. In Claude Desktop, open **Settings → Desktop app** and select **Manage** beside
    **Extensions** (or **Settings → Extensions** in older layouts). Under
    **Advanced settings**, find **Extension Developer**, select **Install Extension**
@@ -190,9 +186,8 @@ Use that number in the Desktop manifest, package and lockfile. A change to the
 bundle ships in a new repository release. For the older scanner `v0.17.1`, use
 its original connector `0.1.0`.
 
-Fresh installs use the bundled `.env.example` and Compose configuration.
-Before starting setup, verify that Docker Hub offers
-`dtkmn/mcp-zap-server:v0.19.0` for your platform. Existing installations
+Fresh installs use the bundled `.env.example` and Compose configuration
+with `dtkmn/mcp-zap-server:v0.19.0` from Docker Hub. Existing installations
 retain their own settings and selected image.
 
 The output is:

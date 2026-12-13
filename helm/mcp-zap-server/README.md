@@ -4,11 +4,13 @@ This Helm chart deploys the MCP ZAP Server (Model Context Protocol server for ZA
 
 ## Chart And Image Versions
 
-Chart `0.19.0` selects `ghcr.io/dtkmn/mcp-zap-server:v0.19.0`. Before
-installing, verify the image for your platform in the registry configured
-under `mcp.image.repository`. Read the [0.18.0 upgrade guide](../../docs/releases/RELEASE_NOTES_0.18.0.md)
-for PostgreSQL V9. For an in-memory queue, follow the [fresh SQLite cutover](#scan-launch-safety-storage). For an
-existing `v0.17.1` deployment, retain the chart from that tag until cutover.
+Chart `0.19.0` selects `ghcr.io/dtkmn/mcp-zap-server:v0.19.0` by default.
+Verify that the image supports the architecture of your Kubernetes nodes.
+
+**Upgrading to v0.19.0 requires a maintenance window.** Stop all older MCP
+workers sharing the engine or queue before starting the new version. Read the
+[upgrade guide](../../docs/releases/RELEASE_NOTES_0.19.0.md) and follow the
+[controller replacement procedure](#preserve-launch-ownership-before-replacing-controllers).
 
 Versions `0.17.0` and `0.17.1` keep explicit operator target denies authoritative over local
 and private-network allowances. Existing explicit deny lists remain binding;
@@ -40,9 +42,6 @@ login; see the [0.13.0 upgrade notes](../../docs/releases/RELEASE_NOTES_0.13.0.m
 Upgrading from `v0.11.1` requires V7/V8
 migrations for PostgreSQL scan-job storage. See the [0.12.0 upgrade notes](../../docs/releases/RELEASE_NOTES_0.12.0.md)
 for migration, findings snapshot, and timeout changes.
-Current receipt-aware workers also require V9; follow the
-[launch-ownership upgrade procedure](#preserve-launch-ownership-before-replacing-controllers)
-before replacing older controllers.
 
 The chart pins ZAP 2.17.1 by its multi-platform digest. **When upgrading a
 custom ZAP deployment**, set `zap.image.digest` to your image’s digest
@@ -330,7 +329,7 @@ or update commands that would still run on every start.
 | Job backend | Job storage | Controller requirements |
 | --- | --- | --- |
 | `sqlite` (default) | One private SQLite database on the MCP-only PVC | One controller. The chart uses `Recreate`, briefly interrupting service during replacement. |
-| `postgres` | Shared PostgreSQL job database with migrations through V9 | Supports multiple controllers. The chart omits the SQLite PVC. |
+| `postgres` | Shared PostgreSQL database for jobs and history, migrated through V11 | Supports multiple controllers. The chart omits the SQLite PVC. |
 
 Set `mcp.profiles: [prod, postgres]` to activate both profiles. The chart uses
 this list to choose storage and the rollout strategy, and passes the profiles
@@ -384,10 +383,10 @@ release namespace and verify that the MCP UID/GID (`1000:1000` by default)
 can read and write it. Use a claim separate from the ZAP workspace.
 
 Preserve the job database across replacement and reinstallation.
-Outstanding work may remain held, reserving capacity; neither a saved native ID
-nor a restart permits automatic adoption. Current MCP tools cannot manually
-clear those holds. Do not delete recovery state or select an empty replacement
-to bypass them. See [Restart and Ownership](../../docs/src/content/docs/operations/scan-queue-retry-policy.md#restart-and-ownership).
+An uncertain launch keeps its slot. Only a `TRACKING_LOST` job is eligible for
+[operator reconciliation](../../docs/src/content/docs/operations/scan-queue-retry-policy.md#operator-reconciliation)
+after independently confirming the original execution stopped. Never discard
+recovery state to bypass a hold.
 
 ### OpenAPI Content Import Storage
 
@@ -568,7 +567,7 @@ If you need a new cluster, the optional
 and a walkthrough for a dedicated single-worker cluster in an existing VPC.
 It creates AWS infrastructure separately from this chart. Follow the
 walkthrough's infrastructure, authentication, scan, report and recovery checks
-for your own environment and selected published application version.
+for your environment and application version.
 
 This guidance assumes an existing EKS cluster. Start from
 [values-aws.yaml](values-aws.yaml), keep both services private and select an
@@ -712,17 +711,18 @@ and raw JWT revocation environment entries move to typed chart fields.
 
 ### Preserve launch ownership before replacing controllers
 
-Before upgrading from a controller without launch receipts, pause new scan
-submissions and drain outstanding work where possible. Stop **all** old MCP
-controllers before starting receipt-aware workers, including controllers outside
-this Helm release that share the engine or queue. Prevent an HPA, GitOps operator
-or other supervisor from restarting them during the cutover. Do not use an
-overlapping rolling upgrade for this transition, even when the Postgres backend
-normally permits `RollingUpdate`.
+For **every upgrade from v0.18.0 or earlier to v0.19.0**, pause submissions
+and drain outstanding work. Prevent autoscalers, GitOps and other supervisors
+from restarting old workers. Stop **all** older MCP controllers sharing the
+engine or queue, including those outside this Helm release. Confirm that no
+old worker remains before running `helm upgrade`. PostgreSQL deployments
+normally use `RollingUpdate`, which can overlap workers. Even v0.18.0 workers
+with launch receipts cannot read a `TRACKING_LOST` job written by v0.19.0.
 
 Back up and verify restoration of the job database and any launch journal
-separately from the report workspace. For Postgres, apply all pending migrations through V9 before new workers
-start. For SQLite jobs, retain the private job-storage claim and use one MCP
+separately from the report workspace. For PostgreSQL, keep the `postgres` profile
+in `mcp.profiles` and [migrate the shared database](#database-migrations-and-upgrade-commands).
+For SQLite jobs, retain the private job-storage claim and use one MCP
 controller with `Recreate`. Existing claims must still be writable by MCP.
 If changing a chart-managed job-storage PVC to `existingClaim`, preserve its retention
 and Helm ownership before removing it from the release, as with the workspace
@@ -731,10 +731,9 @@ procedure below; keep the job and workspace claims separate.
 For an in-memory installation, follow the [fresh SQLite cutover](#scan-launch-safety-storage)
 before starting the new controller.
 
-Surviving scans with preserved launch state can remain held after replacement.
-A healthy deployment does not prove that tracking resumed, and current MCP tools cannot manually adopt
-those scans or clear their holds. Do not downgrade to a controller without
-receipt support while outstanding receipt-bearing work remains. Review
+Check the queue after replacement. A healthy deployment can still have held
+jobs. Keep older controllers offline while the store contains jobs in states
+they cannot read. Review
 [Restart and Ownership](../../docs/src/content/docs/operations/scan-queue-retry-policy.md#restart-and-ownership)
 before resuming submissions.
 
@@ -832,13 +831,13 @@ changing the claim or its ownership**.
 
 ### Database migrations and upgrade commands
 
-Postgres scan jobs require migration V9 (`launch_attempt_json`) in addition to
-all earlier migrations. MCP applies pending migrations on startup when the job
-store uses PostgreSQL. Set `migrations.enabled=true` to run migrations in the
+Apply all PostgreSQL migrations through V11. V9 adds launch receipts
+(`launch_attempt_json`), V10 is SQLite-only and V11 indexes job and report
+history. MCP runs Flyway on startup with the `postgres` profile by default.
+Set `migrations.enabled=true` to run migrations in the
 Helm Job instead. The chart then sets `SPRING_FLYWAY_ENABLED=false` on the MCP
 pods. If you apply the SQL outside the chart, leave the Job disabled and set
-`SPRING_FLYWAY_ENABLED=false` in `mcp.env`. Preserve the database and stop
-pre-receipt controllers as described above before upgrading.
+`SPRING_FLYWAY_ENABLED=false` in `mcp.env`.
 
 When the Helm migration Job is enabled, Helm creates the SQL ConfigMap as a weight -10
 pre-install/pre-upgrade hook, then runs Flyway at weight 0. The SQL remains mounted
@@ -853,13 +852,17 @@ the migration hook can complete successfully before Helm deletes that former
 ordinary resource with the same name. The ConfigMap may therefore be absent after
 the first upgrade to hooks; the next migration hook recreates it.
 
+Before choosing **one** of these commands for the v0.19.0 upgrade, verify
+that [all older workers are stopped](#preserve-launch-ownership-before-replacing-controllers)
+and that the values file selects the intended database.
+
 ```bash
 # Upgrade with new values
 helm upgrade mcp-zap ./helm/mcp-zap-server \
   --namespace mcp-zap \
   --values custom-values.yaml
 
-# Upgrade with specific image version after verifying publication
+# Upgrade with an explicit MCP image tag
 helm upgrade mcp-zap ./helm/mcp-zap-server \
   --namespace mcp-zap \
   --values custom-values.yaml \
@@ -899,9 +902,9 @@ names derived from a new release. Set `zap.persistence.existingClaim` to the
 workspace and, for SQLite jobs, set
 `mcp.launchSafety.persistence.existingClaim` to the **separate** job-storage claim.
 Keep both in the release namespace with the verified permissions and access
-modes. With Postgres jobs, reconnect to the preserved job database, apply pending
-migrations through V9, and keep the Postgres backend selected; no SQLite
-claim is needed. History lives in the job database. Preserve any separate
+modes. For PostgreSQL, keep `postgres` in `mcp.profiles`, reconnect to the
+preserved database and apply pending migrations through V11. History lives
+in the job database. Preserve any separate
 JWT-revocation database too.
 
 Queue records live in the job database. Back up the report workspace separately.
@@ -935,7 +938,7 @@ kubectl logs -n mcp-zap -l app.kubernetes.io/name=mcp-server
 kubectl logs -n mcp-zap -l app.kubernetes.io/name=zap-proxy
 
 # Check pod status
-kubectl describe pod -n mcp-zap <pod-name>
+kubectl describe pods -n mcp-zap -l app.kubernetes.io/instance=mcp-zap
 ```
 
 ## Troubleshooting
@@ -1059,11 +1062,15 @@ helm upgrade --install mcp-zap ./helm/mcp-zap-server \
   --namespace mcp-zap-prod \
   --values /tmp/mcp-zap-values-ha.yaml
 
-# 4) Validate that the Flyway migration hook completed and MCP leadership is healthy
+# 4) Look for failed migration jobs and check MCP leadership
 kubectl get jobs -n mcp-zap-prod
 kubectl get pods -n mcp-zap-prod -l app.kubernetes.io/name=mcp-server
 kubectl logs -n mcp-zap-prod -l app.kubernetes.io/name=mcp-server | grep -E "leadership acquired|leadership released"
 ```
+
+Helm deletes the migration Job on success. Verify that the Helm command
+succeeded and the Flyway history in the intended PostgreSQL database records
+successful migrations through V11. An empty Jobs list alone cannot confirm this.
 
 ### Example 3: GKE with Ingress + TLS
 

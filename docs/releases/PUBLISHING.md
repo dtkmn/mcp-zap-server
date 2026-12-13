@@ -49,9 +49,9 @@ Set the plugin's scanner checkout and image to the intended release before
 tagging the reviewed commit. Test fresh setup and existing-installation
 preservation locally. After publication, verify that fresh Codex and Claude
 Code setups can obtain the official tag and image.
-Candidate guides can include the new tag with an explicit publication check
-and a link to the previous published release. Recommend the new tag for
-installation once its tag and image are available. Use `main` only for development.
+Keep setup examples pinned to the intended version. Link to the
+[latest release](https://github.com/dtkmn/mcp-zap-server/releases/latest)
+for downloads and reserve `main` for development.
 
 Use a checkout of the approved commit with `origin` pointing to the intended
 repository. The command below fetches the release tags and verifies that

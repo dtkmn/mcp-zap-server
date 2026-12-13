@@ -1,14 +1,8 @@
 # Release Notes Archive
 
-Version-specific release note snapshots live here to keep the repository root focused.
-GitHub Releases remains the canonical public release archive:
-[github.com/dtkmn/mcp-zap-server/releases](https://github.com/dtkmn/mcp-zap-server/releases).
+[Latest release](https://github.com/dtkmn/mcp-zap-server/releases/latest) · [All releases](https://github.com/dtkmn/mcp-zap-server/releases)
 
 ## Version Notes
-
-These notes describe each version. Check GitHub Releases above for publication
-status and dates, and verify that its release workflow has published the image
-before deploying it.
 
 The [v0.19.0 upgrade guide](RELEASE_NOTES_0.19.0.md) covers the move from
 v0.18.0 to SQLite or PostgreSQL, history retention, client settings and CI
@@ -20,10 +14,8 @@ compatibility. For older upgrades, start with the version archive below.
 
 From v0.18.0 onward the scanner and Claude Desktop connector use the same
 version. Download the `.mcpb`, its setup guide and both checksum files from
-one scanner release. For v0.19.0, follow the [Desktop setup guide](../../packaging/claude-desktop/SETUP.md)
-after the release and matching image are available. The
-[published v0.18.0 release](https://github.com/dtkmn/mcp-zap-server/releases/tag/v0.18.0)
-includes all four v0.18.0 assets.
+one scanner release. Follow the [Desktop setup guide](../../packaging/claude-desktop/SETUP.md)
+to verify and install the bundle.
 
 Maintainers can use the [publishing procedure](PUBLISHING.md) and
 [Desktop packaging instructions](../../packaging/claude-desktop/README.md#prepare-downloads-for-a-normal-scanner-release).

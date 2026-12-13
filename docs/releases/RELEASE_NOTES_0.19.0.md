@@ -5,13 +5,9 @@ Upgrading from v0.18.0 changes how the server stores jobs and report history.
 If you use PostgreSQL, explicitly select the `postgres` profile. Otherwise MCP
 selects SQLite.
 
-Check [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases) and
-the registry you use for the matching v0.19.0 image. Compose pulls from
+Use the v0.19.0 checkout and matching scanner image. Compose pulls from
 [Docker Hub](https://hub.docker.com/r/dtkmn/mcp-zap-server/tags) by default.
 Helm uses [GHCR](https://github.com/dtkmn/mcp-zap-server/pkgs/container/mcp-zap-server).
-Until the required artifacts are available, use the
-[v0.18.0 installation instructions](https://github.com/dtkmn/mcp-zap-server/blob/v0.18.0/docs/getting-started/SELF_SERVE_FIRST_RUN.md#1-start-the-local-stack)
-and [v0.18.0 client plugin](https://github.com/dtkmn/mcp-zap-server/blob/v0.18.0/plugins/mcp-zap-connect/README.md).
 For a new v0.19.0 installation, follow [Self-Serve First Run](https://danieltse.org/mcp-zap-server/getting-started/self-serve-first-run/).
 
 ## 1. Prepare the cutover
@@ -30,8 +26,8 @@ For a new v0.19.0 installation, follow [Self-Serve First Run](https://danieltse.
 ## 2. Choose the job database
 
 For either database, Compose users should keep the project name and private
-`.env`, use the v0.19.0 Compose file and set `IMAGE_TAG=v0.19.0` once the
-image is published. Bootstrap preserves any image tag in an existing `.env`.
+`.env`, use the v0.19.0 Compose file and set `IMAGE_TAG=v0.19.0`. Bootstrap
+preserves any image tag in an existing `.env`.
 
 Remove `ZAP_SCAN_JOBS_STORE_BACKEND`, `ZAP_SCAN_QUEUE_STORE_BACKEND` and the old
 Helm value `mcp.scan.jobs.store.backend` wherever configured. Use one of the

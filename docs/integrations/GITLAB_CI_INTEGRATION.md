@@ -36,7 +36,7 @@ The helper starts scans, checks their status, and generates reports. It uses `to
 
 Artifacts are written into `.zap-artifacts/` by default and uploaded as GitLab job artifacts.
 
-The `mcp-launch-safety` volume is private to MCP and excluded from uploaded
+The `mcp-data` volume is private to MCP and excluded from uploaded
 artifacts. SQLite-enabled images keep the job database there across restarts.
 For a persistent runner upgrading from an in-memory queue, drain the old
 installation and select a fresh SQLite volume. [Queue upgrade instructions](../src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).

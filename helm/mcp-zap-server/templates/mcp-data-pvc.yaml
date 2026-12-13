@@ -2,7 +2,7 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: {{ include "mcp-zap-server.fullname" . }}-mcp-launch-safety
+  name: {{ include "mcp-zap-server.fullname" . }}-mcp-data
   {{- if .Values.mcp.launchSafety.persistence.retainOnDelete }}
   annotations:
     helm.sh/resource-policy: keep

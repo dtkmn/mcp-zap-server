@@ -102,12 +102,15 @@ records. Migration V9 adds the launch receipt fields. An explicitly configured
 Postgres store must initialize successfully. A missing URL or unavailable store
 stops startup even when the legacy job-store `fail-fast` setting is false.
 
-SQLite is the default job store for a single MCP controller. Jobs, including
-held launches, are stored in `scan-jobs.sqlite` in the directory selected by
-`ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY`. The default for a standalone server is
-`~/.mcp-zap/scan-launch-safety`. The supplied containers use
-`/var/lib/mcp-zap/scan-launch-safety/receipts` on an MCP-only volume, outside
-the report and automation directories. Preserve this directory across restarts.
+SQLite is the default for a single MCP controller. Jobs, held launches and
+report history share `scan-jobs.sqlite`. Report files stay in the report workspace.
+
+- `MCP_DATA_DIRECTORY` selects the private SQLite directory. Standalone Java
+  defaults to `~/.mcp-zap/data`.
+- The supplied containers use `/var/lib/mcp-zap/data`. Only MCP mounts the
+  `mcp-data` volume at `/var/lib/mcp-zap`. Keep this storage separate from
+  report and automation directories.
+
 Use a local filesystem that supports file locking. MCP creates the private
 state directory with mode `0700` and the database with mode `0600`. If you
 create the directory yourself, give the MCP process ownership and set the same
@@ -147,6 +150,26 @@ Keep engine lifecycle changes under the same operator's control. Outstanding
 work can remain held after an engine restart or session replacement. The controller
 cannot automatically detect every engine-only restart.
 
+## Operation ID signing
+
+Keep the same signing secret, job database, client and workspace to reuse a
+`zop_` ID. Fresh bootstrap setups save `MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET`
+in the private `.env`. The macOS preview uses `credentials.env`. Repeating setup
+preserves these files. Docker bootstrap's `--force` rotates the keys.
+
+For an existing installation without a stable key, generate one with
+`openssl rand -hex 32`. Set the variable in the private settings file or
+server environment and recreate MCP. Supply the same value to every replica.
+If you already rely on `JWT_SECRET`, omit the dedicated setting entirely.
+An empty value suppresses that fallback.
+
+**Compose upgrades.** If a custom service `env_file` supplies the signing key,
+move the same value to the project's private `.env` before recreating MCP.
+The Compose `environment` entry takes precedence over the service file.
+
+Without a configured secret, IDs work only in the issuing process. Changing
+the key invalidates previous IDs. Stored jobs and history remain available.
+
 ## Starting fresh with SQLite
 
 Upgrading from the old `in-memory` job backend starts an empty SQLite queue.
@@ -163,25 +186,24 @@ to open a queue directory containing the old `launches.properties` journal.
    subsequent SQLite restarts and upgrades.
 
 **Docker Compose.** After draining the old queue, run `docker compose stop mcp-server`
-from the existing project. Keep its project name. With the SQLite-capable
-image selected, merge the following into the project's `docker-compose.override.yml`.
-Choose an unused volume name for this installation.
+from the existing project. Keep its project name and private `.env`. Use the new
+release's Compose file and set `IMAGE_TAG` in `.env` to its matching published tag.
+The default volume is now `<project>_mcp-data`. Compose leaves the old
+`<project>_mcp-launch-safety` volume intact.
 
-```yaml
-volumes:
-  mcp-launch-safety:
-    name: "${COMPOSE_PROJECT_NAME}-sqlite-jobs"
+To choose another volume, set `MCP_DATA_VOLUME` in the project's `.env` to its
+full Docker volume name. For a fresh queue, choose a unique, unused name.
+
+```dotenv
+MCP_DATA_VOLUME=my-scanner-data
 ```
 
-Start the new controller with `docker compose up -d mcp-server`. Keep the override
-for subsequent commands. If you specify Compose files with `-f`, include this
-override alongside your usual files. The original launch volume stays available
-for inspection.
+Start with `./bin/bootstrap-local.sh --start` or `docker compose up -d mcp-server`.
+Keep the same volume on every restart. Leave `MCP_DATA_VOLUME` unset in your shell.
+Use manual Compose commands for custom deployments with additional Compose files.
 
-**Standalone Java.** Set `ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY` to an unused
-absolute path outside the report and automation directories, for example
-`"$HOME/.mcp-zap/sqlite-jobs"`, before starting MCP. Use the same setting on
-each launch.
+**Standalone Java.** Remove `ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY`. Use the default
+`~/.mcp-zap/data` or set `MCP_DATA_DIRECTORY` to a fresh, private absolute path.
 
 **Helm.** With the default SQLite profile selection, point
 `mcp.launchSafety.persistence.existingClaim` at a fresh, writable MCP-only PVC. Retain the old PVC. See the [Helm storage instructions](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#scan-launch-safety-storage).

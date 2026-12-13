@@ -125,7 +125,8 @@ final class SpringScanJobRows {
     }
 
     ScanHistoryStore historyStore(JdbcScanHistoryStore.Connections connections) {
-        return new JdbcScanHistoryStore(connections, historyWrites, sqlite, template, historyMapper);
+        return new JdbcScanHistoryStore(connections, historyWrites, sqlite, template, historyMapper,
+                (row, index) -> validated(mapper.mapRow(row, index)));
     }
 
     SelectBuilder.SelectWhere selectMappedColumns(Class<?> aggregateType) {

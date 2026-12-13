@@ -3,6 +3,7 @@ package mcp.server.zap.core.configuration;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 
 @Getter
 @Setter
@@ -13,11 +14,16 @@ public class ScanJobStoreProperties {
 
     @Getter
     @Setter
-    public static class Postgres {
+    public static class Postgres implements JdbcConnectionDetails {
         private String url = "";
         private String username = "";
         private String password = "";
         private String tableName = "scan_jobs";
         private boolean failFast = false;
+
+        @Override
+        public String getJdbcUrl() {
+            return url;
+        }
     }
 }

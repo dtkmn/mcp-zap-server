@@ -1,5 +1,6 @@
 package mcp.server.zap.core.service.queue;
 
+import com.zaxxer.hikari.HikariDataSource;
 import mcp.server.zap.core.configuration.ScanJobStoreProperties;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
 import mcp.server.zap.core.gateway.ScanTrackingLostException;
@@ -8,6 +9,7 @@ import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -56,10 +58,17 @@ class PostgresScanLaunchSafetyTest {
                     .withMemory(FIXTURE_MEMORY_BYTES)
                     .withNanoCPUs(1_000_000_000L));
 
+    @AutoClose
+    private static final HikariDataSource pool = new HikariDataSource();
+
     @BeforeAll
     static void migrateSchema() {
+        pool.setJdbcUrl(POSTGRES.getJdbcUrl());
+        pool.setUsername(POSTGRES.getUsername());
+        pool.setPassword(POSTGRES.getPassword());
+        pool.setMaximumPoolSize(4);
         Flyway.configure()
-                .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .dataSource(pool)
                 .locations("classpath:db/postgresql")
                 .load()
                 .migrate();
@@ -363,7 +372,7 @@ class PostgresScanLaunchSafetyTest {
         properties.setUsername(POSTGRES.getUsername());
         properties.setPassword(POSTGRES.getPassword());
         properties.setFailFast(true);
-        return new PostgresScanJobStore(properties, new ObjectMapper());
+        return new PostgresScanJobStore(pool, properties, new ObjectMapper());
     }
 
     private ScanJobLaunchSafety safety(PostgresScanJobStore store, String worker) throws Exception {

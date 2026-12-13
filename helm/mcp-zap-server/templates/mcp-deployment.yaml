@@ -11,9 +11,9 @@
 {{- end }}
 {{- $sharedWorkspace := and .Values.zap.persistence.enabled .Values.zap.persistence.shareWithMcp }}
 {{- $workspaceClaim := default (printf "%s-zap-pvc" (include "mcp-zap-server.fullname" .)) .Values.zap.persistence.existingClaim }}
-{{- $launchClaim := default (printf "%s-mcp-launch-safety" (include "mcp-zap-server.fullname" .)) .Values.mcp.launchSafety.persistence.existingClaim }}
-{{- if and $localStore .Values.zap.persistence.enabled (eq $launchClaim $workspaceClaim) }}
-{{- fail "Launch safety requires an MCP-only claim separate from the ZAP/report workspace claim" }}
+{{- $dataClaim := default (printf "%s-mcp-data" (include "mcp-zap-server.fullname" .)) .Values.mcp.launchSafety.persistence.existingClaim }}
+{{- if and $localStore .Values.zap.persistence.enabled (eq $dataClaim $workspaceClaim) }}
+{{- fail "SQLite data requires an MCP-only claim separate from the ZAP/report workspace claim" }}
 {{- end }}
 {{- $automationDirectory := "" }}
 {{- if $sharedWorkspace }}
@@ -93,8 +93,8 @@ spec:
         - name: ZAP_API_URL
           value: "{{ default (printf "%s-zap" (include "mcp-zap-server.fullname" .)) .Values.mcp.zapClient.url }}"
         {{- if $localStore }}
-        - name: ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY
-          value: /var/lib/mcp-zap/scan-launch-safety/receipts
+        - name: MCP_DATA_DIRECTORY
+          value: {{ include "mcp-zap-server.dataMount" . }}/data
         {{- end }}
         - name: ZAP_API_PORT
           value: "{{ .Values.mcp.zapClient.port }}"
@@ -272,8 +272,8 @@ spec:
         {{- end }}
         {{- end }}
         {{- if $localStore }}
-        - name: mcp-launch-safety
-          mountPath: /var/lib/mcp-zap/scan-launch-safety
+        - name: mcp-data
+          mountPath: {{ include "mcp-zap-server.dataMount" . }}
         {{- end }}
         {{- end }}
       {{- if or $sharedWorkspace $localStore }}
@@ -284,9 +284,9 @@ spec:
           claimName: {{ $workspaceClaim | quote }}
       {{- end }}
       {{- if $localStore }}
-      - name: mcp-launch-safety
+      - name: mcp-data
         persistentVolumeClaim:
-          claimName: {{ $launchClaim | quote }}
+          claimName: {{ $dataClaim | quote }}
       {{- end }}
       {{- end }}
       {{- with .Values.mcp.nodeSelector }}

@@ -41,7 +41,7 @@ Artifacts emitted into the configured output directory include:
 - `webhook-delivery.json` when the optional callback step is enabled
 - copied report artifacts under `reports/` when the generated report file can be mapped back to the runner workspace
 
-The `mcp-launch-safety` volume is private to MCP and excluded from uploaded
+The `mcp-data` volume is private to MCP and excluded from uploaded
 artifacts. SQLite-enabled images keep the job database there across restarts.
 For a persistent runner upgrading from an in-memory queue, drain the old
 installation and select a fresh SQLite volume. [Queue upgrade instructions](../src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).

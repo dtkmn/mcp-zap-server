@@ -246,7 +246,7 @@ true
 
 {{- define "mcp-zap-server.isLaunchSafetyProperty" -}}
 {{- $name := regexReplaceAll "[^a-z0-9]" (lower .) "" -}}
-{{- if or (hasPrefix "zapscanjobslaunchsafety" $name) (eq $name "zapscanlaunchjournaldirectory") -}}true{{- end -}}
+{{- if or (hasPrefix "zapscanjobslaunchsafety" $name) (has $name (list "mcpdatadirectory" "zapscanlaunchjournaldirectory")) -}}true{{- end -}}
 {{- end }}
 
 {{/*
@@ -273,6 +273,15 @@ Other JSON configuration, including bootstrap authentication profiles, remains s
 {{- include "mcp-zap-server.validateSecurityJson" (dict "values" $value "prefix" (printf "%s." $property) "sharedWorkspace" $.sharedWorkspace "contentImport" $.contentImport) -}}
 {{- end -}}
 {{- end -}}
+{{- end }}
+
+{{- define "mcp-zap-server.dataMount" -}}/var/lib/mcp-zap{{- end }}
+
+{{/* Compare whole directory components, including the same directory and either parent. */}}
+{{- define "mcp-zap-server.mountsOverlap" -}}
+{{- $left := printf "%s/" (trimSuffix "/" (clean (index . 0))) -}}
+{{- $right := printf "%s/" (trimSuffix "/" (clean (index . 1))) -}}
+{{- if or (hasPrefix $left $right) (hasPrefix $right $left) -}}true{{- end -}}
 {{- end }}
 
 {{/*
@@ -381,8 +390,7 @@ Validate security-sensitive Helm values before rendering resources.
 {{- if or (not (regexMatch "^/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$" $importMount)) (regexMatch "(^|/)[.][.]?(/|$)" $importMount) -}}
 {{- fail "zap.persistence.contentImport.mountPath must be an absolute non-root portable directory without dot segments" -}}
 {{- end -}}
-{{- $workspaceMount := trimSuffix "/" .Values.zap.persistence.mountPath -}}
-{{- if or (eq $importMount $workspaceMount) (hasPrefix (printf "%s/" $workspaceMount) $importMount) (hasPrefix (printf "%s/" $importMount) $workspaceMount) -}}
+{{- if include "mcp-zap-server.mountsOverlap" (list $importMount .Values.zap.persistence.mountPath) -}}
 {{- fail "content import mountPath must be separate from the report and automation workspace mountPath" -}}
 {{- end -}}
 {{- end -}}
@@ -400,6 +408,13 @@ Validate security-sensitive Helm values before rendering resources.
 {{- if or (not (hasPrefix "/" $mountPath)) (eq $mountPath "/") (regexMatch "(^|/)[.][.]?(/|$)" $mountPath) -}}
 {{- fail "zap.persistence.mountPath must be an absolute non-root directory without dot segments" -}}
 {{- end -}}
+{{- if not (has "postgres" .Values.mcp.profiles) -}}
+{{- $dataMount := include "mcp-zap-server.dataMount" . -}}
+{{- if or (include "mcp-zap-server.mountsOverlap" (list $dataMount $mountPath))
+          (and $contentImport.enabled (include "mcp-zap-server.mountsOverlap" (list $dataMount $contentImport.mountPath))) -}}
+{{- fail (printf "Shared workspace and content import paths must be separate from the private MCP data mount %s" $dataMount) -}}
+{{- end -}}
+{{- end -}}
 {{- $automationSubdirectory := .Values.zap.persistence.automationSubdirectory -}}
 {{- if not (kindIs "string" $automationSubdirectory) -}}
 {{- fail "zap.persistence.automationSubdirectory must be a nonempty portable relative directory without dot segments" -}}
@@ -413,7 +428,7 @@ Validate security-sensitive Helm values before rendering resources.
 {{- range .Values.mcp.env -}}
 {{- $name := regexReplaceAll "[^a-z0-9]" (lower .name) "" -}}
 {{- if eq (include "mcp-zap-server.isLaunchSafetyProperty" .name) "true" -}}
-{{- fail (printf "mcp.env must not override chart-owned launch safety variable %s; use mcp.launchSafety" .name) -}}
+{{- fail (printf "mcp.env must not override chart-owned storage or launch safety variable %s; use mcp.launchSafety" .name) -}}
 {{- end -}}
 {{- if eq (include "mcp-zap-server.isDatabaseSelectionProperty" .name) "true" -}}
 {{- fail (printf "Remove %s from mcp.env and set mcp.profiles so the MCP pod and its storage use the same database" .name) -}}

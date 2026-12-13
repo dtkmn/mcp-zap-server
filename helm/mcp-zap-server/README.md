@@ -341,6 +341,31 @@ On upgrade, move any `mcp.scan.jobs.store.backend` or job backend environment
 setting into this list. Keep profile settings out of imported Secrets, ConfigMaps
 and JVM options. SQLite and PostgreSQL maintain separate queues.
 
+For SQLite, the chart mounts the `mcp-data` volume at `/var/lib/mcp-zap` in
+the MCP pod only. It sets `MCP_DATA_DIRECTORY` to `/var/lib/mcp-zap/data` so
+MCP can create a private directory with mode `0700` for jobs and report
+history. The shared workspace and content import mounts cannot use
+`/var/lib/mcp-zap`, a parent directory or a subdirectory of that mount.
+The default claim name ends in `-mcp-data`. Continue to configure the claim
+through `mcp.launchSafety.persistence`.
+
+To keep Operation IDs valid across restarts and replicas, share a signing
+secret. The HA preset already supplies `JWT_SECRET` to every replica. For a
+dedicated key, generate a value once with `openssl rand -hex 32`, store it in
+the referenced Kubernetes Secret and append this entry to `mcp.env`.
+
+```yaml
+mcp:
+  env:
+    - name: MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: mcp-zap-runtime
+          key: OPERATION_SIGNING_SECRET
+```
+
+Changing the key invalidates existing [Operation IDs](../../docs/src/content/docs/operations/scan-queue-retry-policy.md#operation-id-signing).
+
 **Replacing the in-memory queue is a breaking change.** Pause submissions and
 finish or stop outstanding work on the old installation. Confirm the outcome
 of any uncertain launch before stopping all old controllers. Preserve the old

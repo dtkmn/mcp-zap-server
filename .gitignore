@@ -27,6 +27,7 @@ __pycache__/
 .env
 .env.local
 .env.*.local
+operation-signing.key
 
 # macOS
 .DS_Store

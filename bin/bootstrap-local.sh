@@ -17,17 +17,18 @@ Usage: ./bin/bootstrap-local.sh [--start] [--wait-timeout SECONDS]
                                 [--force] [--workspace /absolute/path]
 
 Prepare private .env settings and workspace directories for local Docker use.
-New settings use generated MCP/ZAP API keys, allow the personal client to
-confirm a stopped tracking-lost scan, disable JWT, and allow the bundled
-localhost/private-network demo targets.
+Setup generates MCP and ZAP API keys and an Operation ID signing key.
+New settings allow the personal client to confirm a stopped tracking-lost
+scan, disable JWT, and allow the bundled localhost/private-network demo targets.
 
 Existing settings and keys are preserved. Use --start to download missing
 release images, start the stack without building source, wait for container
 health, and verify authenticated MCP readiness. The health wait defaults to
 300 seconds; --wait-timeout accepts 1 through 900 seconds.
 
---force deliberately replaces .env and rotates both keys. It is not a restart
-or repair option. --workspace applies when creating or resetting settings.
+--force replaces .env and rotates all three keys, invalidating existing
+Operation IDs. Do not use it to restart or repair the stack.
+--workspace applies when creating or resetting settings.
 EOF
 }
 
@@ -119,6 +120,28 @@ if [[ -e "$ENV_FILE" && ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
+# Bootstrap pins docker-compose.yml and .env. A different file selection can
+# silently attach a different queue when switching from manual Compose.
+if [[ "$START" -eq 1 ]]; then
+  for alternate in compose.yaml compose.yml docker-compose.yaml {docker-compose,compose}.override.{yml,yaml}; do
+    if [[ -e "$REPO_ROOT/$alternate" || -L "$REPO_ROOT/$alternate" ]]; then
+      echo "Found $alternate. Use your manual Compose setup." >&2
+      echo "For a custom volume, follow the SQLite upgrade guide before setting MCP_DATA_VOLUME in .env." >&2
+      exit 1
+    fi
+  done
+  compose_override='^[[:space:]]*(export[[:space:]]+)?(COMPOSE_FILE|COMPOSE_ENV_FILES)[[:space:]]*='
+  if [[ -n "${COMPOSE_FILE:-}" || -n "${COMPOSE_ENV_FILES:-}" ]] ||
+     ( [[ -f "$ENV_FILE" ]] && grep -Eq "$compose_override" "$ENV_FILE" ); then
+    echo "COMPOSE_FILE or COMPOSE_ENV_FILES selects a custom setup. Use the same manual Compose command on every restart." >&2
+    exit 1
+  fi
+  if [[ -n "${MCP_DATA_VOLUME+x}" ]]; then
+    echo "Set MCP_DATA_VOLUME in the installation's .env and unset it in your shell before using --start." >&2
+    exit 1
+  fi
+fi
+
 if [[ -f "$ENV_FILE" && "$FORCE" -ne 1 ]]; then
   if [[ "$WORKSPACE_SET" -eq 1 ]]; then
     echo "Existing workspace settings are preserved. --workspace applies only when creating settings or explicitly using --force." >&2
@@ -131,8 +154,9 @@ else
     echo "Could not find $ENV_EXAMPLE" >&2
     exit 1
   fi
-  if ! zap_key="$(openssl rand -hex 32)" || ! mcp_key="$(openssl rand -hex 32)"; then
-    echo "Could not generate local API keys. Existing settings were preserved." >&2
+  if ! zap_key="$(openssl rand -hex 32)" || ! mcp_key="$(openssl rand -hex 32)" ||
+     ! signing_key="$(openssl rand -hex 32)"; then
+    echo "Could not generate local keys. Existing settings were preserved." >&2
     exit 1
   fi
   mkdir -p "${WORKSPACE_DIR}/zap-wrk" "${WORKSPACE_DIR}/zap-home"
@@ -141,10 +165,12 @@ else
   trap 'rm -f "${settings_file:-}"' EXIT
   # A single-quoted dotenv value keeps spaces, dollars and backslashes literal.
   workspace_value="'${WORKSPACE_DIR//\'/\\\'}'"
-  BOOTSTRAP_ZAP_KEY="$zap_key" BOOTSTRAP_MCP_KEY="$mcp_key" BOOTSTRAP_WORKSPACE="$workspace_value" awk '
+  BOOTSTRAP_ZAP_KEY="$zap_key" BOOTSTRAP_MCP_KEY="$mcp_key" \
+  BOOTSTRAP_SIGNING_KEY="$signing_key" BOOTSTRAP_WORKSPACE="$workspace_value" awk '
     BEGIN {
       settings["ZAP_API_KEY"]=ENVIRON["BOOTSTRAP_ZAP_KEY"]
       settings["MCP_API_KEY"]=ENVIRON["BOOTSTRAP_MCP_KEY"]
+      settings["MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET"]=ENVIRON["BOOTSTRAP_SIGNING_KEY"]
       settings["MCP_BOOTSTRAP_CLIENT_SCOPES"]="*,zap:scan:queue:reconcile"
       settings["MCP_BOOTSTRAP_OPERATOR_CLIENT_ID"]="${MCP_CLIENT_ID:-default-client}"
       settings["LOCAL_ZAP_WORKPLACE_FOLDER"]=ENVIRON["BOOTSTRAP_WORKSPACE"]

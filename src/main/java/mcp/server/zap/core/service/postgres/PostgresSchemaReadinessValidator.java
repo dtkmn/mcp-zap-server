@@ -1,6 +1,5 @@
 package mcp.server.zap.core.service.postgres;
 
-import mcp.server.zap.core.configuration.ScanJobStoreProperties;
 import mcp.server.zap.core.configuration.TokenRevocationStoreProperties;
 import mcp.server.zap.core.history.ScanHistoryEntry;
 import mcp.server.zap.core.model.ScanJob;
@@ -23,6 +22,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 @Component
@@ -33,21 +33,20 @@ public class PostgresSchemaReadinessValidator implements InitializingBean {
             new RenderContextFactory(JdbcPostgresDialect.INSTANCE).createRenderContext());
 
     private final ScanJobStore jobStore;
-    private final ScanJobStoreProperties jobProperties;
+    private final Optional<JdbcTemplate> jobJdbc;
     private final TokenRevocationStoreProperties revocationProperties;
 
-    public PostgresSchemaReadinessValidator(ScanJobStore jobStore, ScanJobStoreProperties jobProperties,
+    public PostgresSchemaReadinessValidator(ScanJobStore jobStore, Optional<JdbcTemplate> jobJdbc,
                                            TokenRevocationStoreProperties revocationProperties) {
         this.jobStore = jobStore;
-        this.jobProperties = jobProperties;
+        this.jobJdbc = jobJdbc;
         this.revocationProperties = revocationProperties;
     }
 
     @Override
     public void afterPropertiesSet() {
-        var jobs = jobProperties.getPostgres();
         if (jobStore instanceof PostgresScanJobStore postgres) {
-            var jdbc = jdbc(jobs.getUrl(), jobs.getUsername(), jobs.getPassword());
+            var jdbc = jobJdbc.orElseThrow(() -> new IllegalStateException("Postgres job store requires JDBC"));
             validateTableAccessible(jdbc, "scan job", postgres.selectMappedColumns(ScanJob.class));
             validateTableAccessible(jdbc, "scan history", postgres.selectMappedColumns(ScanHistoryEntry.class));
         }

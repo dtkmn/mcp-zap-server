@@ -11,6 +11,7 @@ import java.sql.DriverManager;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import javax.sql.DataSource;
 import mcp.server.zap.McpServerApplication;
 import mcp.server.zap.core.gateway.EngineRuntimeAccess;
 import mcp.server.zap.core.history.ScanHistoryLedgerService;
@@ -40,7 +41,8 @@ class ScanJobStoreConfigurationTest {
     void explicitPostgresCannotLoseLaunchAuthorityThroughBlankUrlFallback(boolean failFast) {
         ScanJobStoreProperties properties = new ScanJobStoreProperties();
         properties.getPostgres().setFailFast(failFast);
-        assertThatThrownBy(() -> createPostgres(properties)).hasMessageContaining("requires its URL");
+        assertThatThrownBy(() -> new ScanJobStoreConfiguration().postgresConnectionDetails(properties))
+                .hasMessageContaining("requires its URL");
     }
 
     @Test
@@ -48,7 +50,10 @@ class ScanJobStoreConfigurationTest {
         ScanJobStoreProperties properties = new ScanJobStoreProperties();
         properties.getPostgres().setUrl("jdbc:postgresql://unused.invalid/fixture");
         properties.getPostgres().setTableName("invalid;table");
-        assertThatThrownBy(() -> createPostgres(properties)).hasMessageContaining("must not fall back to local storage");
+        var mapper = new DefaultListableBeanFactory().getBeanProvider(ObjectMapper.class);
+        assertThatThrownBy(() -> new ScanJobStoreConfiguration().postgresJobStore(
+                mock(DataSource.class), properties, mapper, new ScanHistoryLedgerProperties()))
+                .hasMessageContaining("must not fall back to local storage");
     }
 
     @Test
@@ -71,6 +76,7 @@ class ScanJobStoreConfigurationTest {
         try {
             RequestIdentityHolder.set("test-client", "test-client");
             try (var first = startMcp(state)) {
+                assertThat(first.getBeansOfType(DataSource.class)).isEmpty();
                 Instant now = Instant.now();
                 var job = new ScanJob("job-7", ScanJobType.ACTIVE_SCAN, Map.of("targetUrl", target),
                         now, 1, "test-client", null);
@@ -125,7 +131,7 @@ class ScanJobStoreConfigurationTest {
         return new SpringApplicationBuilder(McpServerApplication.class, OfflineEngine.class)
                 .profiles("test")
                 .run("--server.address=127.0.0.1", "--server.port=0",
-                        "--zap.scan.jobs.launch-safety.journal-directory=" + state);
+                        "--mcp.data.directory=" + state);
     }
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -145,6 +151,15 @@ class ScanJobStoreConfigurationTest {
         assertThat(state).doesNotExist();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY", "zap.scan.jobs.launch-safety.journal-directory"})
+    void retiredDirectorySettingCannotSilentlySwitchQueues(String key) throws IOException {
+        Path data = root.toRealPath().resolve("data");
+        storeContext(data).withPropertyValues(key + "=" + root.resolve("old")).run(context ->
+                assertThat(context.getStartupFailure()).hasMessageContaining("MCP_DATA_DIRECTORY"));
+        assertThat(data).doesNotExist();
+    }
+
     @Test
     void conflictingStorageProfilesFailBeforeOpeningAStore() throws IOException {
         Path state = root.toRealPath().resolve("state");
@@ -156,7 +171,7 @@ class ScanJobStoreConfigurationTest {
     private ApplicationContextRunner storeContext(Path state) {
         return new ApplicationContextRunner().withUserConfiguration(ScanJobStoreConfiguration.class)
                 .withBean(ScanHistoryLedgerProperties.class)
-                .withPropertyValues("zap.scan.jobs.launch-safety.journal-directory=" + state);
+                .withPropertyValues("mcp.data.directory=" + state);
     }
 
     @Test
@@ -179,16 +194,9 @@ class ScanJobStoreConfigurationTest {
         assertThat(reports).doesNotExist();
     }
 
-    private ScanJobStore createPostgres(ScanJobStoreProperties properties) {
-        var mapper = new DefaultListableBeanFactory().getBeanProvider(ObjectMapper.class);
-        return new ScanJobStoreConfiguration().postgresJobStore(properties, mapper, new ScanHistoryLedgerProperties());
-    }
-
     private SqliteScanJobStore createSqlite(Path directory) throws IOException {
-        var storage = new ScanLaunchSafetyProperties();
-        storage.setJournalDirectory(directory.toString());
         var mapper = new DefaultListableBeanFactory().getBeanProvider(ObjectMapper.class);
-        return new ScanJobStoreConfiguration().sqliteJobStore(mapper, storage,
+        return new ScanJobStoreConfiguration().sqliteJobStore(mapper, directory.toString(),
                 root.toRealPath().resolve("reports").toString(), root.toRealPath().resolve("automation").toString());
     }
 }

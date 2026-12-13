@@ -31,7 +31,7 @@ class LaunchSafetyDeploymentTest(unittest.TestCase):
 
     def job_claims(self, resources):
         return [r for r in resources if r.get("kind") == "PersistentVolumeClaim"
-                and r["metadata"]["name"].endswith("-mcp-launch-safety")]
+                and r["metadata"]["name"].endswith("-mcp-data")]
 
     def test_sqlite_has_private_persistent_mcp_only_state_and_recreate(self):
         resources = self.render()
@@ -40,11 +40,13 @@ class LaunchSafetyDeploymentTest(unittest.TestCase):
         container = mcp["spec"]["template"]["spec"]["containers"][0]
         self.assertIn("--spring.profiles.active=default,sqlite", container["args"])
         self.assertNotIn("ZAP_SCAN_RECONCILE_OPERATOR_CLIENT_IDS", env_values(container))
-        self.assertEqual(env_values(container)["ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY"],
-                         "/var/lib/mcp-zap/scan-launch-safety/receipts")
-        self.assertEqual(len(self.job_claims(resources)), 1)
+        self.assertEqual(env_values(container)["MCP_DATA_DIRECTORY"], "/var/lib/mcp-zap/data")
+        self.assertIn({"name": "mcp-data", "mountPath": "/var/lib/mcp-zap"}, container["volumeMounts"])
+        claim, = self.job_claims(resources)
+        self.assertIn({"name": "mcp-data", "persistentVolumeClaim": {"claimName": claim["metadata"]["name"]}},
+                      mcp["spec"]["template"]["spec"]["volumes"])
         zap = find_resource(resources, "Deployment", name="launch-safety-mcp-zap-server-zap")
-        self.assertNotIn("mcp-launch-safety", [v["name"] for v in zap["spec"]["template"]["spec"].get("volumes", [])])
+        self.assertNotIn("mcp-data", [v["name"] for v in zap["spec"]["template"]["spec"].get("volumes", [])])
 
     def test_removed_backend_reports_how_to_upgrade(self):
         self.render("--set", "mcp.scan.jobs.store.backend=postgres", error="use mcp.profiles")
@@ -61,7 +63,8 @@ class LaunchSafetyDeploymentTest(unittest.TestCase):
         container = mcp["spec"]["template"]["spec"]["containers"][0]
         self.assertIn("--spring.profiles.active=prod,postgres", container["args"])
         self.assertEqual(self.job_claims(resources), [])
-        self.assertNotIn("mcp-launch-safety", [v["name"] for v in mcp["spec"]["template"]["spec"].get("volumes", [])])
+        self.assertNotIn("MCP_DATA_DIRECTORY", env_values(container))
+        self.assertNotIn("mcp-data", [v["name"] for v in mcp["spec"]["template"]["spec"].get("volumes", [])])
 
     def test_conflicting_database_profiles_and_malformed_lists_fail_rendering(self):
         self.render("--set-json", 'mcp.profiles=["sqlite","postgres"]', error="Choose only one database profile")
@@ -97,28 +100,39 @@ class LaunchSafetyDeploymentTest(unittest.TestCase):
         resources = self.render("--set", "mcp.launchSafety.persistence.existingClaim=operator-private-state")
         self.assertEqual(self.job_claims(resources), [])
         volumes = self.mcp(resources)["spec"]["template"]["spec"]["volumes"]
-        journal = next(v for v in volumes if v["name"] == "mcp-launch-safety")
-        self.assertEqual(journal["persistentVolumeClaim"]["claimName"], "operator-private-state")
+        data = next(v for v in volumes if v["name"] == "mcp-data")
+        self.assertEqual(data["persistentVolumeClaim"]["claimName"], "operator-private-state")
 
-    def test_journal_claim_cannot_alias_the_zap_workspace(self):
+    def test_data_claim_cannot_alias_the_zap_workspace(self):
         self.render("--set", "mcp.launchSafety.persistence.existingClaim=shared-sensitive",
                     "--set", "zap.persistence.existingClaim=shared-sensitive", error="MCP-only claim")
 
-    def test_chart_owned_journal_and_authority_cannot_be_overridden_through_extra_env(self):
-        for name in ("ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY", "ZAP_SCAN_JOBS_LAUNCHSAFETY_JOURNALDIRECTORY"):
+    def test_private_sqlite_mount_cannot_overlap_a_shared_mount(self):
+        imports = ("--set", "zap.persistence.contentImport.enabled=true",
+                   "--set", "zap.persistence.workspaceSubPath=workspace",
+                   "--set", "mcp.deploymentStrategy.type=Recreate")
+        for setting in ("zap.persistence.mountPath", "zap.persistence.contentImport.mountPath"):
+            for path in ("/var/lib", "/var/lib/mcp-zap", "/var/lib/mcp-zap/data"):
+                with self.subTest(setting=setting, path=path):
+                    self.render(*imports, "--set", f"{setting}={path}", error="private MCP data mount")
+        self.render("--set", "zap.persistence.mountPath=/var/lib/mcp-zap-reports")
+        self.render("--set", "mcp.profiles[0]=postgres", "--set", "zap.persistence.mountPath=/var/lib/mcp-zap")
+
+    def test_chart_owned_data_directory_and_authority_cannot_be_overridden_through_extra_env(self):
+        for name in ("MCP_DATA_DIRECTORY", "ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY", "ZAP_SCAN_JOBS_LAUNCHSAFETY_JOURNALDIRECTORY"):
             with self.subTest(name=name):
                 self.render("--set-json", "mcp.env=" + json.dumps([{"name": name, "value": "/tmp/unsafe"}]),
-                            error="chart-owned launch safety")
+                            error="chart-owned storage")
 
     def test_json_and_jvm_aliases_cannot_change_storage_authority_after_mount_selection(self):
         for value in ({"zap.scan.jobs.store.backend": "in-memory"},
                       {"spring": {"profiles": {"include": ["postgres"]}}},
-                      {"zap": {"scan": {"jobs": {"launch-safety": {"journal-directory": "/tmp/unsafe"}}}}}):
+                      {"mcp": {"data": {"directory": "/tmp/unsafe"}}}):
             with self.subTest(value=value):
                 self.render("--set", "mcp.profiles[0]=postgres", "--set-json",
                             "mcp.env=" + json.dumps([{"name": "SPRING_APPLICATION_JSON", "value": json.dumps(value)}]),
                             error="launch ownership property")
-        for name, value in (("JAVA_TOOL_OPTIONS", "-Dzap.scan.jobs.launch-safety.journal-directory=/tmp/unsafe"),
+        for name, value in (("JAVA_TOOL_OPTIONS", "-Dmcp.data.directory=/tmp/unsafe"),
                             ("JDK_JAVA_OPTIONS", "-Dspring.profiles.active=postgres")):
             with self.subTest(name=name):
                 self.render("--set-json", "mcp.env=" + json.dumps([{"name": name, "value": value}]),

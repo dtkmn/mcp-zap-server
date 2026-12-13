@@ -98,7 +98,7 @@ The launcher stores its private state in
 | Location | Purpose |
 | --- | --- |
 | `settings.conf` | Ports, heap limits, startup deadline and allowed-target settings |
-| `credentials.env` | Two generated keys; never source it as shell code |
+| `credentials.env` | MCP and ZAP API keys and the Operation ID signing secret. Never source this file as shell code. |
 | `reports/` | Report workspaces and automation storage |
 | `zap-home/` | ZAP configuration and local state |
 | `logs/` | Private process diagnostics; treat them as potentially sensitive |
@@ -109,16 +109,14 @@ To move launcher-managed state, set `MCP_ZAP_DATA_DIR` to an absolute directory
 before each command. Do not point it at a shared or linked directory. Keep the same state
 directory during ordinary upgrades. Credentials, settings and reports survive
 stop and replacement of the package. Builds with SQLite retain queue records and report history in
-`~/.mcp-zap/scan-launch-safety/scan-jobs.sqlite`. Preserve that private
+`~/.mcp-zap/data/scan-jobs.sqlite`. Preserve that private
 directory separately from `MCP_ZAP_DATA_DIR`; it is shared by launches under
 the same macOS account.
 
-When replacing a package that used the in-memory queue, first finish or stop
-outstanding jobs and confirm their outcomes. Stop the old package and any
-other controller using its queue directory. Move the entire
-`~/.mcp-zap/scan-launch-safety` directory to an unused private backup path.
-Keep it intact. On its first start, the SQLite-capable package creates a new
-queue at the original path. Old launch receipts and queued jobs do not transfer.
+When replacing a package that used the in-memory queue, finish or stop
+outstanding jobs and confirm their outcomes. Stop the old package and keep
+`~/.mcp-zap/scan-launch-safety` intact. The new queue starts empty.
+Old launch receipts and queued jobs do not transfer.
 
 After moving or replacing the package, regenerate the private Codex entry if
 you changed ports or rotated the MCP key. Its URL/header configuration does not

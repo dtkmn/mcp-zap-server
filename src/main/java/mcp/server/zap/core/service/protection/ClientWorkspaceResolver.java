@@ -9,6 +9,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
+import java.util.HashSet;
+import java.util.Set;
+
 /**
  * Resolves client and workspace identity from authentication plus configured client metadata.
  */
@@ -61,6 +64,21 @@ public class ClientWorkspaceResolver implements WorkspaceIdentityResolver {
         }
 
         return DEFAULT_CLIENT_ID.equals(clientId) ? DEFAULT_WORKSPACE_ID : clientId.trim();
+    }
+
+    /** Queue rows store requester IDs, while ledger entries already carry the resolved workspace. */
+    public Set<String> requesterIdsForWorkspace(String workspaceId) {
+        Set<String> candidates = new HashSet<>();
+        candidates.add(workspaceId);
+        candidates.add(DEFAULT_CLIENT_ID);
+        for (var client : apiKeyProperties.getApiKeys()) {
+            if (hasText(client.getClientId()) && hasText(client.getWorkspaceId())
+                    && workspaceId.equals(client.getWorkspaceId().trim())) {
+                candidates.add(client.getClientId());
+            }
+        }
+        candidates.removeIf(id -> !workspaceId.equals(resolveWorkspaceId(id)));
+        return candidates;
     }
 
     public GatewayExecutionContext resolveExecutionContext(Authentication authentication, String correlationId) {

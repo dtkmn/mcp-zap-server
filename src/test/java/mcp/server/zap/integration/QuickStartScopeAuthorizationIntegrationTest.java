@@ -34,7 +34,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "zap.scan.jobs.launch-safety.journal-directory=${user.dir}/build/test-launch-journals/${random.uuid}",
+        "mcp.data.directory=${user.dir}/build/test-mcp-data/${random.uuid}",
         "mcp.server.auth.apiKeys[0].key=restricted-scope-integration-key",
         "mcp.server.auth.apiKeys[0].clientId=restricted-scope-client",
         "mcp.server.auth.apiKeys[0].scopes=mcp:tools:list,zap:scan:read,zap:scan:crawl:run,zap:scan:stop,zap:alerts:read,zap:report:read,zap:report:generate",

@@ -1,5 +1,6 @@
 package mcp.server.zap.core.service;
 
+import com.zaxxer.hikari.HikariDataSource;
 import tools.jackson.databind.ObjectMapper;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.model.ScanJob;
@@ -13,6 +14,7 @@ import mcp.server.zap.core.service.queue.ScanJobLaunchSafety;
 import mcp.server.zap.core.service.queue.leadership.LeadershipDecision;
 import mcp.server.zap.core.service.queue.leadership.QueueLeadershipCoordinator;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -81,10 +83,17 @@ class PostgresBackedScanJobQueueServiceTest {
     private UrlValidationService urlValidationService;
     private ScanLimitProperties scanLimitProperties;
 
+    @AutoClose
+    private static final HikariDataSource pool = new HikariDataSource();
+
     @BeforeAll
     static void migrateSchema() {
+        pool.setJdbcUrl(POSTGRES.getJdbcUrl());
+        pool.setUsername(POSTGRES.getUsername());
+        pool.setPassword(POSTGRES.getPassword());
+        pool.setMaximumPoolSize(4);
         Flyway.configure()
-                .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .dataSource(pool)
                 .locations("classpath:db/postgresql")
                 .load()
                 .migrate();
@@ -660,7 +669,7 @@ class PostgresBackedScanJobQueueServiceTest {
         properties.setUsername(POSTGRES.getUsername());
         properties.setPassword(POSTGRES.getPassword());
         properties.setFailFast(true);
-        return new PostgresScanJobStore(properties, new ObjectMapper());
+        return new PostgresScanJobStore(pool, properties, new ObjectMapper());
     }
 
     private ScanJob queuedJob(String id, ScanJobType type, String targetUrl, String idempotencyKey) {

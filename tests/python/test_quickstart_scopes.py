@@ -10,6 +10,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCKER = shutil.which("docker")
+SIGNING_SECRET = "MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET"
 NATIVE_ALIASES = (
     "MCP_SERVER_AUTH_APIKEYS_0_CLIENTID",
     "MCP_SERVER_AUTH_APIKEYS_0_KEY",
@@ -33,7 +34,7 @@ class QuickStartScopesTest(unittest.TestCase):
             and name not in ("BASH_ENV", "ENV", "CDPATH")
         }
 
-    def bootstrap(self, *arguments):
+    def bootstrap(self, *arguments, expected_error=None):
         result = subprocess.run(
             ["bash", str(self.root / "bin/bootstrap-local.sh"), *arguments],
             cwd=self.root,
@@ -42,7 +43,11 @@ class QuickStartScopesTest(unittest.TestCase):
             text=True,
             timeout=15,
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
+        if expected_error:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(expected_error, result.stderr)
+        else:
+            self.assertEqual(result.returncode, 0, result.stderr)
         return result
 
     def settings(self):
@@ -59,9 +64,10 @@ class QuickStartScopesTest(unittest.TestCase):
         self.assertNotIn("MCP_CLIENT_CONFIG_FILE", settings)
         for name in NATIVE_ALIASES:
             self.assertNotIn(name, settings)
-        self.assertRegex(settings["MCP_API_KEY"], r"^[a-f0-9]{64}$")
-        self.assertRegex(settings["ZAP_API_KEY"], r"^[a-f0-9]{64}$")
-        self.assertNotEqual(settings["MCP_API_KEY"], settings["ZAP_API_KEY"])
+        keys = {settings["MCP_API_KEY"], settings["ZAP_API_KEY"], settings[SIGNING_SECRET]}
+        self.assertEqual(len(keys), 3)
+        for key in keys:
+            self.assertRegex(key, r"^[a-f0-9]{64}$")
         self.assertEqual(settings["MCP_SECURITY_MODE"], "api-key")
         self.assertEqual(settings["MCP_SECURITY_ENABLED"], "true")
         self.assertEqual(settings["JWT_ENABLED"], "false")
@@ -103,14 +109,46 @@ class QuickStartScopesTest(unittest.TestCase):
         self.bootstrap()
         self.assertEqual((self.root / ".env").read_bytes(), before)
 
+    @unittest.skipUnless(DOCKER, "Docker Compose is required for configuration rendering")
+    def test_data_volume_matches_manual_compose_after_bootstrap_rerun(self):
+        self.bootstrap()
+        config = self.compose_config()
+        self.assertEqual(config["volumes"]["mcp-data"]["name"], f"{config['name']}_mcp-data")
+
+        with (self.root / ".env").open("a") as settings:
+            settings.write("MCP_DATA_VOLUME=my-scanner-data\n")
+        self.bootstrap()
+        for manual in (True, False):
+            with self.subTest(manual=manual):
+                config = self.compose_config(manual=manual)
+                self.assertEqual(config["volumes"]["mcp-data"]["name"], "my-scanner-data")
+
+    def test_start_rejects_ambiguous_queue_storage_before_creating_settings(self):
+        self.environment.pop("DOCKER_CONTEXT", None)
+        self.environment["DOCKER_HOST"] = f"unix://{self.root}/no-engine.sock"
+        for key, value in (("MCP_DATA_VOLUME", ""), ("MCP_DATA_VOLUME", "other-queue"),
+                           ("COMPOSE_FILE", "custom.yml"), ("COMPOSE_ENV_FILES", "other.env")):
+            self.environment[key] = value
+            self.bootstrap("--start", expected_error=key)
+            del self.environment[key]
+        override = self.root / "docker-compose.override.yml"
+        override.write_text("volumes:\n  mcp-data:\n    name: existing-queue\n")
+        self.bootstrap("--start", expected_error=override.name)
+        self.assertFalse((self.root / ".env").exists())
+        override.rename(self.root / "custom.yml")
+        (self.root / ".env").write_text("COMPOSE_FILE=docker-compose.yml:custom.yml\n")
+        self.bootstrap("--start", expected_error="COMPOSE_FILE")
+
     def test_explicit_force_replaces_legacy_keys_with_personal_settings(self):
         (self.root / ".env").write_text(
             "MCP_API_KEY=legacy-key\nZAP_API_KEY=legacy-zap-key\n"
+            f"{SIGNING_SECRET}=legacy-signing-key\n"
         )
         self.bootstrap("--force")
         settings = self.settings()
         self.assertRegex(settings["MCP_API_KEY"], r"^[a-f0-9]{64}$")
         self.assertRegex(settings["ZAP_API_KEY"], r"^[a-f0-9]{64}$")
+        self.assertRegex(settings[SIGNING_SECRET], r"^[a-f0-9]{64}$")
         self.assertEqual(settings["MCP_BOOTSTRAP_CLIENT_SCOPES"], "*,zap:scan:queue:reconcile")
         self.assertNotIn("MCP_CLIENT_SCOPES", settings)
         self.assertNotIn("MCP_CLIENT_CONFIG_FILE", settings)
@@ -139,8 +177,11 @@ class QuickStartScopesTest(unittest.TestCase):
     def test_fresh_settings_grant_only_the_personal_client_reconciliation(self):
         self.bootstrap()
         settings = self.settings()
-        environment = self.render_compose()
+        services = self.compose_config()["services"]
+        environment = services.pop("mcp-server")["environment"]
         self.assertEqual(environment["MCP_API_KEY"], settings["MCP_API_KEY"])
+        self.assertEqual(environment[SIGNING_SECRET], settings[SIGNING_SECRET])
+        self.assertNotIn(settings[SIGNING_SECRET], json.dumps(services))
         self.assertEqual(environment["MCP_CLIENT_ID"], "default-client")
         self.assertEqual(environment["MCP_BOOTSTRAP_OPERATOR_CLIENT_ID"], environment["MCP_CLIENT_ID"])
         self.assertEqual(environment["MCP_BOOTSTRAP_CLIENT_SCOPES"], "*,zap:scan:queue:reconcile")
@@ -226,9 +267,14 @@ class QuickStartScopesTest(unittest.TestCase):
             self.assertNotIn(name, environment)
 
     def render_compose(self, *override_files):
+        return self.compose_config(*override_files)["services"]["mcp-server"]["environment"]
+
+    def compose_config(self, *override_files, manual=False):
         # Configuration only: never starts containers or contacts a Docker daemon.
-        arguments = [DOCKER, "compose", "--project-directory", str(self.root), "--env-file", str(self.root / ".env"),
-                     "-f", str(self.root / "docker-compose.yml")]
+        arguments = [DOCKER, "compose"]
+        if not manual:
+            arguments.extend(["--project-directory", str(self.root), "--env-file", str(self.root / ".env"),
+                              "-f", str(self.root / "docker-compose.yml")])
         for override in override_files:
             arguments.extend(["-f", str(override)])
         result = subprocess.run(
@@ -240,7 +286,7 @@ class QuickStartScopesTest(unittest.TestCase):
             timeout=30,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        return json.loads(result.stdout)["services"]["mcp-server"]["environment"]
+        return json.loads(result.stdout)
 
 
 if __name__ == "__main__":

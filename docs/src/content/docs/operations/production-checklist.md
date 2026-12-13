@@ -58,10 +58,11 @@ For Kubernetes, follow the [private EKS deployment guidance](https://github.com/
 
 ## 6. HA and State Management
 
-- [ ] Use durable queue state for multi-replica MCP deployments.
+- [ ] Before upgrading to v0.19.0, [stop all older MCP workers](../scan-queue-retry-policy/#restart-and-ownership) sharing the engine or queue.
+- [ ] Keep jobs and report history on persistent SQLite storage for one controller or shared PostgreSQL for multiple replicas. Back up report files separately.
+- [ ] For PostgreSQL, activate the `postgres` profile and verify database migrations through V11.
+- [ ] Preserve the [Operation ID signing secret](../scan-queue-retry-policy/#operation-id-signing) across restarts and replicas.
 - [ ] Use shared PostgreSQL JWT revocation for multiple replicas or revocations that must survive restart; in Helm configure `mcp.security.jwt.revocation`, not raw duplicate environment entries.
-- [ ] Use Postgres-backed scan history when scan evidence must survive restart, failover, or release handoff.
-- [ ] Use Postgres-backed scan-job state when queued jobs are part of release or pilot evidence.
 - [ ] Set a sane queue claim lease with `ZAP_SCAN_QUEUE_CLAIM_LEASE_MS`.
 - [ ] If you expose streamable HTTP through multiple replicas, enable sticky ingress or equivalent client affinity.
 - [ ] Test worker loss with a running job that has a recorded launch receipt: after lease expiry, confirm it is held as `START_OUTCOME_UNKNOWN`, retains capacity, and is not automatically adopted by another replica.

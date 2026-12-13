@@ -21,10 +21,6 @@ Use `definitionType=openapi`, a supported `sourceKind`, and `source`. An optiona
 
 ### OpenAPI Target Policy
 
-The override validation below is introduced in `v0.14.0` and is not included in
-`v0.13.0`. Check [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases)
-for availability.
-
 The definition source and the API target can be different addresses. URL imports
 validate `source` before ZAP downloads the definition. Both URL and file imports
 also validate any supplied `hostOverride` through the configured scan URL policy
@@ -68,10 +64,8 @@ Use this when:
 ### Client-Supplied OpenAPI Content
 
 `zap_target_import` supports `sourceKind=content` for
-`definitionType=openapi`, introduced in `v0.15.0` and disabled by default. Use
-the matching server image and deployment files; check
-[GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases) and verify
-that the release workflow has published the image before deploying it.
+`definitionType=openapi` from `v0.15.0` onward. This option is disabled by
+default. Use the deployment files that match your server image.
 
 `source` must contain the actual UTF-8 JSON/YAML definition text. If a file is
 attached to a chat, the AI client must read it and pass its contents to this tool.
@@ -160,9 +154,8 @@ contract, and configure both absolute paths explicitly. They can
 differ, for example MCP `/srv/mcp-imports` and ZAP `/zap/imports`, but must map the
 same files. A local write is not an upload to an unrelated remote ZAP filesystem.
 
-For **Helm**, chart `0.19.0` retains the sibling-directory storage option
-introduced in `0.15.0`, mounting staging read-only in ZAP with the matching
-`v0.19.0` image after publication:
+For **Helm**, pair chart `0.19.0` with image `v0.19.0`. These settings mount
+the staging directory read-only in ZAP alongside the workspace.
 
 ```yaml
 zap:
@@ -187,8 +180,7 @@ creates staging with mode `0750` and rejects symlinks or incompatible ownership.
 The chart configures content enablement and both directory paths automatically.
 Keep one MCP writer; `Recreate` avoids overlapping writers during upgrades and
 briefly interrupts MCP service. This preset does not establish EFS/NFS or
-multi-writer support. Use server image `v0.19.0` with chart `0.19.0` after
-publication; the `v0.14.0` image does not include content import.
+multi-writer support.
 
 **Existing PVC users must migrate first:** setting `workspaceSubPath` changes the
 visible report/automation directory and does not move files. Quiesce all writers,

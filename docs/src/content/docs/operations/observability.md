@@ -31,7 +31,7 @@ MCP ZAP Server exposes a practical observability baseline:
 | `mcp.zap.audit.events` | Counter | Audit-stream emission volume |
 | `mcp.zap.protection.rejections` | Counter | Rate-limit, quota, and overload rejections |
 | `mcp.zap.invalid_mcp_requests` | Counter | Malformed MCP request rejections by reason |
-| `mcp.zap.adapter.rejections` | Counter | Gateway 0.11.0 integration in ZAP v0.14.0: typed adapter rejections by bounded reason code |
+| `mcp.zap.adapter.rejections` | Counter | Typed gateway adapter rejections by bounded reason code |
 | `mcp.protection.rate_limited` | Counter | Legacy/shared rate-limit rejection count |
 | `mcp.protection.workspace_quota_rejections` | Counter | Legacy/shared workspace-quota rejection count |
 | `mcp.protection.backpressure_rejections` | Counter | Legacy/shared overload rejection count |
@@ -56,11 +56,9 @@ and history retention use their own settings.
 
 <a id="development-http-metric-labels"></a>
 
-### HTTP metric labels in v0.14.0
+<a id="http-metric-labels-in-v0140"></a>
 
-The following changes apply to `v0.14.0` and are not included in `v0.13.0`.
-Check [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases) for
-availability:
+### HTTP metric labels
 
 - The `path` tag uses the matched route pattern, including configured MCP
   endpoints and templates such as `/entries/{id}`. Requests rejected before
@@ -92,12 +90,12 @@ not establish a caller or workspace identity.
 
 <a id="development-gateway-0110-audit-schema"></a>
 
-### Gateway 0.11.0 audit schema in v0.14.0
+<a id="gateway-0110-audit-schema-in-v0140"></a>
 
-ZAP `v0.14.0` uses published Gateway `0.11.0` libraries. This integration is not
-included in ZAP `v0.13.0`, which uses Gateway `0.10.0`.
-Its WebFlux callbacks publish one shared audit event per signal, after updating
-ZAP's existing domain metrics. The schema below applies to `v0.14.0`:
+### Gateway audit schema
+
+MCP ZAP Server v0.19.0 uses MCP Gateway Core 0.11.1. WebFlux callbacks
+update the domain metrics and publish one shared audit event per signal.
 
 | Type | Outcome | Data |
 | --- | --- | --- |
@@ -151,7 +149,7 @@ Error-body fields depend on the response path:
 | --- | --- |
 | HTTP governance errors: permission denial (`403`), protection rejection (`429`), invalid message shape (`400`), or body-size limit (`413`) | Normally include `correlationId` and the server HTTP `requestId`. |
 | Gateway JSON-RPC errors, such as an unknown or disabled tool (`-32602`) | Contain only `jsonrpc`, JSON-RPC `id`, and `error.code` / `error.message`; trace through the response header. |
-| ZAP `v0.14.0` with Gateway `0.11.0`: invalid execution context (`500`) | Contains only `{"error":"invalid_execution_context"}`; trace through the response header. |
+| Invalid execution context (`500`) | Contains only `{"error":"invalid_execution_context"}`; trace through the response header. |
 
 The JSON-RPC `id` and server HTTP `requestId` are separate identifiers. Use the
 response correlation header across these paths, including errors whose bodies

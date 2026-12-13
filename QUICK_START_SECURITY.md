@@ -13,10 +13,15 @@ ready.
 
 ## Local Security Reality
 
-The default local stack uses API-key authentication and publishes host ports
-on loopback. Bootstrap generates separate MCP and ZAP keys and enables
-localhost/private-network targets for the bundled demos. Those target settings
-are for an isolated lab and need review before shared deployment.
+The v0.19.0 local Compose stack uses API-key authentication. By default, only
+MCP and the demo apps publish ports on loopback. ZAP's API port `8090` stays
+on the private `zap-control` network. The v0.18.0 stack also publishes `8090`
+on loopback by default.
+
+The standalone application blocks localhost and private targets by default.
+Local Compose enables both for the bundled demos. Review `ZAP_ALLOW_LOCALHOST`
+and `ZAP_ALLOW_PRIVATE_NETWORKS` before shared use. Link-local targets remain
+blocked with URL validation enabled.
 
 - Keep `.env`, keys, bearer tokens, and client configs containing credentials
   out of version control and shared logs.
@@ -35,6 +40,9 @@ imports, findings, history and reports. Run only the target and operations the
 user requests; the grant does not authorize a scan by itself. Target URL and
 network restrictions remain separate controls.
 
+Fresh personal v0.19.0 bootstrap also designates the local client as an operator
+with the explicit `zap:scan:queue:reconcile` scope. Use it only after verifying
+that the original execution of a `TRACKING_LOST` job has stopped.
 Bootstrap preserves existing `.env` files, keys and custom client grants.
 Operators can configure explicit per-client scopes for restricted or shared
 deployments. Follow

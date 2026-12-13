@@ -19,11 +19,9 @@ Authentication answers who is calling. Authorization still answers which MCP too
 - **Security**: Authentication and per-tool scope checks are disabled
 - **Setup**: Minimal configuration required
 
-This does not restore retired tools or make every request
-valid. In **v0.11.1 and later**, adapter tool-availability and request-validation
-checks remain active in `none` mode. The
-[unknown/disabled-tool error contract](../getting-started/tool-scope-authorization/#unknown-and-disabled-tools)
-is not included in v0.11.0; see that section for version requirements.
+The server still checks request validity and
+[tool availability](../getting-started/tool-scope-authorization/#unknown-and-disabled-tools)
+in `none` mode.
 
 **Configuration:**
 ```yaml
@@ -44,9 +42,6 @@ export MCP_SECURITY_MODE=none
 - Integration testing
 - Debugging connectivity issues
 - Proof of concept demos
-
-**CSRF Protection:**
-- ✅ Disabled for MCP protocol compatibility (MCP endpoints don't use CSRF tokens)
 
 **Risks:**
 - ❌ No authentication or authorization
@@ -74,27 +69,16 @@ mcp:
     auth:
       apiKeys:
         - clientId: my-client
-          key: your-secure-api-key-here
+          key: ${MCP_API_KEY}
 ```
 
-**Environment Variables:**
-```bash
-export MCP_SECURITY_MODE=api-key
-export MCP_API_KEY=your-secure-api-key-here
-export MCP_CLIENT_ID=my-client
-```
+With the packaged configuration, set `MCP_SECURITY_MODE=api-key` and provide
+a unique, generated `MCP_API_KEY` through private settings. The registered
+client ID defaults to `default-client`. Set `MCP_CLIENT_ID` to override it.
 
-**Usage:**
-```bash
-# cURL example
-curl -H "X-API-Key: your-secure-api-key-here" \
-  http://localhost:7456/mcp
-
-# Python example
-import requests
-headers = {"X-API-Key": "your-secure-api-key-here"}
-response = requests.post("http://localhost:7456/mcp", headers=headers)
-```
+Configure a Streamable HTTP client to send the key in `X-API-Key` on each
+request. Follow [MCP client setup](../getting-started/mcp-client-authentication/)
+and verify the connection with `zap_passive_scan_status`.
 
 **When to Use:**
 - ✅ Docker Compose deployments
@@ -103,13 +87,10 @@ response = requests.post("http://localhost:7456/mcp", headers=headers)
 - ✅ Simple authentication requirements
 - ✅ When you want minimal client configuration
 
-**CSRF Protection:**
-- ✅ Disabled by design for stateless API authentication (no cookie sessions)
-
 **Advantages:**
 - Simple to configure
 - No token expiration
-- Easy to share with trusted clients
+- Separate keys can identify different clients
 - Minimal overhead
 
 **Limitations:**
@@ -144,55 +125,18 @@ mcp:
     auth:
       apiKeys:
         - clientId: client-1
-          key: api-key-for-client-1
+          key: ${MCP_API_KEY}
       jwt:
         enabled: true
-        secret: your-256-bit-secret-key-minimum-32-chars
+        secret: ${JWT_SECRET}
         issuer: mcp-zap-server
         accessTokenExpiry: 3600      # 1 hour
         refreshTokenExpiry: 604800   # 7 days
 ```
 
-**Environment Variables:**
-```bash
-export MCP_SECURITY_MODE=jwt
-export MCP_SECURITY_ENABLED=true
-export JWT_ENABLED=true
-export JWT_SECRET=your-256-bit-secret-key-minimum-32-chars-required
-export MCP_API_KEY=your-initial-api-key
-```
-
-**Usage Workflow:**
-
-1. **Get Access Token** (exchange API key for JWT):
-```bash
-curl -X POST http://localhost:7456/auth/token \
-  -H "Content-Type: application/json" \
-  -d '{"apiKey": "your-api-key", "clientId": "client-1"}'
-```
-
-Response:
-```json
-{
-  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "tokenType": "Bearer",
-  "expiresIn": 3600
-}
-```
-
-2. **Use Access Token**:
-```bash
-curl -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
-  http://localhost:7456/mcp
-```
-
-3. **Refresh Token** (one-time use; server returns a rotated refresh token):
-```bash
-curl -X POST http://localhost:7456/auth/refresh \
-  -H "Content-Type: application/json" \
-  -d '{"refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."}'
-```
+With the packaged configuration, keep the registered API key and set a
+separate `JWT_SECRET` in private settings. See [JWT setup](jwt-authentication/)
+for the required settings, token exchange, MCP initialization and refresh.
 
 **When to Use:**
 - ✅ Production environments
@@ -201,9 +145,6 @@ curl -X POST http://localhost:7456/auth/refresh \
 - ✅ Public or semi-public access
 - ✅ Compliance requirements (audit trails)
 - ✅ Fine-grained access control needed
-
-**CSRF Protection:**
-- ✅ Disabled by design for stateless API authentication (no cookie sessions)
 
 **Advantages:**
 - Tokens expire automatically (access: 1hr, refresh: 7 days)
@@ -221,6 +162,8 @@ curl -X POST http://localhost:7456/auth/refresh \
 ## Authorization Still Applies
 
 Both API-key and JWT clients can be constrained with per-tool scopes.
+For a browser-facing reverse proxy, review the
+[CSRF guidance](../reference/security-policy/#industry-standards).
 
 Useful follow-on docs:
 
@@ -234,12 +177,11 @@ Useful follow-on docs:
 
 <a id="development-migration-registered-api-keys"></a>
 
-### Registered API keys in v0.14.0
+<a id="registered-api-keys-in-v0140"></a>
 
-**Version `v0.14.0` change; not included in `v0.13.0`.** Check
-[GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases) and the
-[upgrade notes](https://github.com/dtkmn/mcp-zap-server/blob/main/docs/releases/RELEASE_NOTES_0.14.0.md)
-for availability and deployment preparation. Every API key must match an
+### Registered API keys
+
+Every API key must match an
 entry in `mcp.server.auth.apiKeys`. The legacy `mcp.server.apiKey` fallback is
 removed. A nonblank value for that property, including relaxed spellings such as
 `mcp.server.api-key` or `MCP_SERVER_API_KEY`, fails startup with a migration
@@ -296,7 +238,7 @@ mcp:
     auth:
       apiKeys:
         - clientId: staging-client
-          key: generate-secure-random-key-here
+          key: ${MCP_API_KEY}
 ```
 
 Update clients to include API key header.
@@ -364,7 +306,7 @@ deployments must [map those values into the application's Spring configuration](
 
 | Scenario | Recommended Mode | Why |
 |----------|-----------------|-----|
-| Local development | `none` | No authentication overhead |
+| Local development | `api-key` | Matches the default local installation |
 | Docker Compose (internal) | `api-key` | Simple, sufficient for trusted networks |
 | Kubernetes (internal) | `api-key` or `jwt` | Depends on security requirements |
 | Cloud deployment (public) | `jwt` | Token expiration, better security |
@@ -382,7 +324,7 @@ deployments must [map those values into the application's Spring configuration](
 mcp:
   server:
     security:
-      mode: none  # No auth for local dev
+      mode: api-key
 ```
 
 ### Staging Setup:

@@ -1,11 +1,16 @@
 # GitHub Actions Integration
 
-This guide shows how to run `mcp-zap-server` as a GitHub Actions security gate without inventing your own MCP client glue.
+Use the GitHub Action and scanner image from the same release.
+For this guide, replace `<release-tag>` with `v0.19.0` in both references.
+
+Upgrading from v0.18.0? The gate result changes from `ci_gate_result/v2`
+to `ci_gate_result/v3`. Remove HTTP seed replay inputs and update metadata
+consumers using the [contract migration guide](../scanning/CI_GATE_CONTRACTS.md#contract-migration).
 
 The integration ships as a reusable composite action in [`.github/actions/zap-security-gate`](../../.github/actions/zap-security-gate/action.yml) plus a copyable workflow example in [`examples/github-actions/zap-security-gate.yml`](../../examples/github-actions/zap-security-gate.yml).
 
 The [Juice Shop workflow](../../.github/workflows/zap-security-gate-juice-shop.yml)
-provides a runnable example that builds the image, starts Juice Shop on the same
+provides a runnable example that builds or loads the image, starts Juice Shop on the same
 Compose network and runs the action twice. Review runner permissions, target
 connectivity, secrets and artifact access in your own repository before enabling
 a release gate.
@@ -17,7 +22,8 @@ For pilot installation, rollback, and preflight checks, use the
 
 ## What The Action Does
 
-The action starts the bundled services and calls MCP. ZAP port `8090` is internal to the Compose network.
+The action starts the bundled services and calls MCP. The v0.19.0 Compose
+configuration keeps ZAP port `8090` internal to the Compose network.
 
 1. `zap_crawl_start`
 2. `zap_crawl_status`
@@ -84,8 +90,6 @@ If you are calling the action from another repository, replace the local action 
 uses: dtkmn/mcp-zap-server/.github/actions/zap-security-gate@<release-tag>
 ```
 
-Replace the placeholder with an existing published release tag.
-
 ## Baseline Strategy
 
 The action expects an optional baseline file that contains either:
@@ -101,10 +105,7 @@ Recommended pattern:
    net-new findings in `findings-diff.txt`
 4. update the baseline only after an intentionally accepted security state change
 
-The provenance-aware contracts are included in released `v0.16.0`.
-Upgrade the action and server together; see the
-[release and upgrade guide](../releases/RELEASE_NOTES_0.16.0.md). Snapshot v3
-records the running ZAP version and installed add-on inventory. Comparability is
+Snapshot v3 records the running ZAP version and installed add-on inventory. Comparability is
 `matching` only when
 both exports contain the same measured engine version and complete add-on ID,
 version, and status inventory. Old v1/v2 baselines remain readable, but their

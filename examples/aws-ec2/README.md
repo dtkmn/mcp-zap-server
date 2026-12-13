@@ -1,8 +1,6 @@
 # Private EC2 example
 
-This source example targets MCP ZAP Server v0.18.0 after publication and ZAP 2.17.1.
-Verify the matching image before deployment; until then use the published
-`v0.17.1` source release and its image.
+This example targets MCP ZAP Server `v0.19.0` and ZAP 2.17.1.
 It uses a dedicated Amazon Linux 2023 x86_64 instance
 and serves one trusted MCP client through AWS Session Manager. It publishes no
 container ports. The included `smoke-target`
@@ -11,15 +9,14 @@ without granting scanning containers Internet access.
 
 The [AWS deployment walkthrough](../../docs/operator/runbooks/AWS_EC2_COMPOSE_GUIDE.md)
 is the canonical guide for IAM, EC2, image selection, secrets, private client
-access, verification and cleanup. Set `MCP_ZAP_IMAGE` to the verified v0.18.0
-digest reference in `.env`; the [release guide](../../docs/releases/RELEASE_NOTES_0.18.0.md)
-explains publication checks and immutable image selection. Do not substitute an
-older release digest for an unpublished tag.
+access, verification and cleanup. Set `MCP_ZAP_IMAGE` to the verified v0.19.0
+digest reference in `.env`. Read the [upgrade guide](../../docs/releases/RELEASE_NOTES_0.19.0.md)
+before changing an existing installation.
 
 | File | Purpose |
 | --- | --- |
 | `compose.yaml` | Required MCP image reference, pinned supporting images, isolated network, memory limits and aligned workspace paths. |
-| `.env.example` | Required MCP image digest and separate MCP/ZAP API keys; intentionally empty, with default crawl limits. |
+| `.env.example` | Required MCP image digest, separate MCP and ZAP API keys, a persistent Operation ID signing secret and default crawl limits. |
 | `setup-host.sh` | Root-only host preparation for Amazon Linux 2023 x86_64. |
 | `firewall.sh` | Bridge-scoped host/forward rules, installed persistently by host setup. |
 | `smoke-api.py` | Minimal internal scan fixture; never expose its port. |
@@ -47,13 +44,14 @@ both automation directories to the matching `workspaces/<client-id>/automation`
 path. Use the current MCP container IP for SSM remote-host forwarding; Docker
 may assign a different address when a container is recreated.
 
-The MCP-only `mcp-launch-safety` named volume keeps launch receipts across
-container replacement, separately from the shared workspace and report artifacts.
-Do not delete unresolved receipts to unblock scans; follow the launch-recovery
-guidance in the deployment walkthrough.
+The MCP-only `mcp-data` volume stores the SQLite queue and report history.
+Keep it and the shared report workspace across container replacements.
+Keep the same `MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET` so Operation IDs
+remain valid. For upgrades from the old in-memory queue, follow the
+[SQLite cutover instructions](../../docs/src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).
 
 Stop the application with `sudo docker compose down` from this directory. The
-host workspace, `.env` and named launch-safety volume remain on disk. For a temporary trial, terminate the
+host workspace, `.env` and named database volume remain on disk. For a temporary trial, terminate the
 dedicated EC2 instance and verify its root volume is deleted, then remove only
 the IAM and security-group resources created for it. Stopping EC2 alone does not
 remove its storage charges. Firewall files are host configuration and disappear

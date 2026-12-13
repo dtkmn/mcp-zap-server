@@ -52,7 +52,7 @@ services:
     networks: [isolated]
 
   mcp-server:
-    image: ${MCP_ZAP_IMAGE:?Set MCP_ZAP_IMAGE to the verified v0.18.0 release digest in .env}
+    image: ${MCP_ZAP_IMAGE:?Set MCP_ZAP_IMAGE to the verified v0.19.0 release digest in .env}
     platform: linux/amd64
     depends_on:
       zap:
@@ -67,7 +67,8 @@ services:
       MCP_SECURITY_ENABLED: "true"
       MCP_SECURITY_ALLOW_PLACEHOLDER_API_KEY: "false"
       JWT_ENABLED: "false"
-      ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY: /var/lib/mcp-zap/scan-launch-safety/receipts
+      MCP_DATA_DIRECTORY: /var/lib/mcp-zap/data
+      MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET: ${MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET:?Set a persistent Operation ID signing secret in .env}
       ZAP_URL_VALIDATION_ENABLED: "true"
       ZAP_ALLOW_LOCALHOST: "false"
       ZAP_ALLOW_PRIVATE_NETWORKS: "true"
@@ -84,7 +85,7 @@ services:
       ZAP_AUTOMATION_ZAP_DIRECTORY: /zap/wrk/workspaces/ec2-operator/automation
     volumes:
       - ./workspace:/zap/wrk
-      - mcp-launch-safety:/var/lib/mcp-zap/scan-launch-safety
+      - mcp-data:/var/lib/mcp-zap
     mem_limit: 1g
     restart: unless-stopped
     networks: [isolated]
@@ -101,4 +102,4 @@ networks:
         - subnet: 172.30.250.0/24
 
 volumes:
-  mcp-launch-safety:
+  mcp-data:

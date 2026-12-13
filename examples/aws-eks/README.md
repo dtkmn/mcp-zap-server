@@ -2,10 +2,10 @@
 
 This example creates a new, dedicated **standard EKS cluster** in your existing
 VPC, then hands application installation to the existing Helm chart. It targets
-chart `0.19.0` and MCP `v0.19.0` after publication. The
-[release guide](../../docs/releases/RELEASE_NOTES_0.18.0.md) explains image
-selection and upgrade requirements. Verify image availability before deployment;
-until then use the published `v0.17.1` source release and matching chart/image. CloudFormation
+chart `0.19.0` and MCP `v0.19.0`. Verify that the image supports the
+node architecture before provisioning the cluster. Read the
+[v0.19.0 upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.19.0/)
+before replacing an existing deployment. CloudFormation
 does not install MCP, ZAP, application credentials, target access rules or a database.
 
 The single-worker configuration does not provide HA or define production scan
@@ -297,7 +297,7 @@ use this same class but must remain separate; do not share the database with ZAP
 For an existing SQLite installation, preserve its actual claims. When replacing
 an in-memory queue, drain the old installation, keep its PVC and provision a
 fresh private SQLite PVC. Follow the [storage and upgrade instructions](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#scan-launch-safety-storage)
-for `existingClaim` reuse or Postgres/V9 requirements.
+for `existingClaim` reuse or PostgreSQL migrations through V11.
 
 Keep one MCP replica, one ZAP engine and both services on `ClusterIP`. SQLite
 jobs use `Recreate` rollouts with a brief MCP interruption. Preserve the chart's
@@ -312,18 +312,18 @@ diagnosing connectivity. Use Kubernetes port forwarding over its authenticated
 connection for initial MCP access, or configure authenticated TLS ingress before
 remote exposure. Never expose the ZAP API as a client endpoint.
 
-Use a chart and application image from the same **published** release. Verify the
-image workflow and registry digest. This source chart selects `v0.19.0`; install it only after matching image publication.
-To pin MCP,
-set `mcp.image.repository` to the verified registry repository and
+Use a chart and application image from the same release. Verify the release
+workflow and the image digest in the registry. To pin MCP, set
+`mcp.image.repository` to the verified registry repository and
 `mcp.image.tag` to `v0.19.0@sha256:` followed by its actual 64-character digest.
 The chart pins ZAP by default. For a custom ZAP image, set
 `zap.image.repository` and `zap.image.digest` together. Record the rendered
 image references and running image IDs. Persistent ZAP state can supply newer
 add-ons than the image contains.
 
-After provisioning the referenced Secret through the Helm guide and reviewing
-storage, secrets, network rules and image references in your values file, install:
+For an existing deployment, [stop all older MCP workers](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#preserve-launch-ownership-before-replacing-controllers)
+before upgrading to v0.19.0. Verify the referenced Secret, storage, network
+rules and image references in your values file before running Helm.
 
 ```bash
 helm upgrade --install mcp-zap ./helm/mcp-zap-server \

@@ -37,7 +37,7 @@ esac
 
 [[ -n "${MCP_ZAP_DATA_DIR:-}" && "${MCP_ZAP_DATA_DIR}" == /* && "${MCP_ZAP_DATA_DIR}" != / && "${MCP_ZAP_DATA_DIR}" != *$'\n'* ]] || die "Use the package launcher with an absolute application data directory."
 [[ -d "${MCP_ZAP_DATA_DIR}" && ! -L "${MCP_ZAP_DATA_DIR}" && -O "${MCP_ZAP_DATA_DIR}" ]] || die "Application storage must be an existing directory owned by the current user."
-[[ -n "${MCP_API_KEY:-}" ]] || die "The package launcher must supply the local MCP API key. Run start first."
+[[ -n "${CHATGPT_MCP_API_KEY:-}" ]] || die "The package launcher must supply the ChatGPT MCP API key. Run start first."
 [[ "${MCP_ZAP_SERVER_URL:-}" =~ ^http://127\.0\.0\.1:([1-9][0-9]{0,4})/mcp$ ]] || die "The packaged MCP endpoint must use HTTP on 127.0.0.1 with the /mcp path."
 [[ "${BASH_REMATCH[1]}" -le 65535 ]] || die "The packaged MCP endpoint has an invalid port."
 
@@ -62,7 +62,7 @@ chmod 700 "${tunnel_dir}"
 # from the caller's shell must not change the target or create another channel.
 unset TUNNEL_CLIENT_CONFIG TUNNEL_CLIENT_PROFILE TUNNEL_CLIENT_PROFILE_FILE
 unset CONTROL_PLANE_TUNNEL_ID MCP_COMMAND
-export MCP_API_KEY
+unset MCP_API_KEY ZAP_API_KEY MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET
 
 if [[ "${action}" == init ]]; then
   if [[ -e "${profile}" && "${replace}" == 0 ]]; then
@@ -87,8 +87,8 @@ runtime_args=(
   --control-plane.base-url https://api.openai.com
   --control-plane.url-path ""
   --mcp.server-url "${MCP_ZAP_SERVER_URL}"
-  --mcp.extra-headers 'X-API-Key: env:MCP_API_KEY'
-  --mcp.discovery-extra-headers 'X-API-Key: env:MCP_API_KEY'
+  --mcp.extra-headers 'X-API-Key: env:CHATGPT_MCP_API_KEY'
+  --mcp.discovery-extra-headers 'X-API-Key: env:CHATGPT_MCP_API_KEY'
   --health.listen-addr 127.0.0.1:0
   --health.url-file "${tunnel_dir}/health-url"
   --log.http-raw-unsafe=false

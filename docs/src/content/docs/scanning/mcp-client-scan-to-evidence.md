@@ -117,8 +117,8 @@ profile's allowed origin. Profiles hold exact `env:NAME` or
 references or inline secrets.
 
 Prepared form-login sessions support HTTP crawling and active scans.
-In `v0.13.0`, prepared browser sessions support direct and queued Client Spider
-crawls with `strategy=client`; they do not support active scans. Bearer
+Prepared browser sessions support only queued Client Spider crawls with
+`strategy=client`. Active scans cannot use those sessions. Bearer
 and API-key session preparation is useful as a contract and validation path,
 but support for these session types depends on the scan tool.
 

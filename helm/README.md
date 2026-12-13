@@ -3,9 +3,7 @@
 This directory contains Helm charts for deploying MCP ZAP Server to Kubernetes.
 
 Use the chart from the same release as your MCP image. Its `appVersion` sets
-the default image tag. Before installing, confirm image availability in
-[GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases) and the
-corresponding release workflow. See
+the default image tag. See
 [chart and image versions](mcp-zap-server/README.md#chart-and-image-versions).
 
 ## Quick Start
@@ -39,7 +37,8 @@ The Helm chart deploys:
 
 2. **MCP Server** (1 pod by default)
    - Streamable MCP sessions are stored in memory per replica
-   - Additional replicas require session affinity and appropriate shared stores
+   - One controller uses private SQLite storage by default
+   - Multiple replicas require session affinity and shared PostgreSQL storage
    - Auto-scaling is disabled by default
    - 512Mi memory request and 1Gi limit by default
 
@@ -59,6 +58,7 @@ mcp-zap-server/
 │   ├── zap-service.yaml    # ZAP service
 │   ├── zap-pvc.yaml        # ZAP persistent volume claim
 │   ├── mcp-deployment.yaml # MCP server deployment
+│   ├── mcp-data-pvc.yaml   # Private SQLite storage for jobs and history
 │   ├── mcp-service.yaml    # MCP service
 │   ├── mcp-hpa.yaml        # Horizontal pod autoscaler
 │   ├── mcp-ingress.yaml    # Ingress (optional)
@@ -75,6 +75,12 @@ to keep credential references, ingress, and network policy together. Read the
 before changing the replica count or enabling autoscaling.
 
 ## Upgrading
+
+Before upgrading to v0.19.0, [preserve the queue and stop all older MCP workers](mcp-zap-server/README.md#preserve-launch-ownership-before-replacing-controllers).
+The default rolling update can leave incompatible workers running together.
+For PostgreSQL, include `postgres` in `mcp.profiles` and arrange for
+[migrations through V11](mcp-zap-server/README.md#database-migrations-and-upgrade-commands)
+before the new workers start. An old in-memory queue cannot be imported into SQLite.
 
 Read the [workspace preservation procedure](mcp-zap-server/README.md#preserve-the-workspace-before-changing-claims)
 before moving a `0.13.0` chart-managed PVC to `existingClaim` or the HA reference's

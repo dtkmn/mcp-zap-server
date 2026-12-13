@@ -5,11 +5,15 @@ description: "Retry budgets, uncertain-start holds and cancellation for queued s
 ---
 ## Scope
 
+In v0.19.0, a single controller uses SQLite by default. Multiple controllers
+use shared PostgreSQL. Before upgrading, review [restart and ownership](#restart-and-ownership)
+and the [release guide](../../releases/0.19.0/).
+
 This policy applies to queue-managed scan job families:
 
 - `ACTIVE_SCAN`, `ACTIVE_SCAN_AS_USER`
 - `SPIDER_SCAN`, `SPIDER_SCAN_AS_USER`, `AJAX_SPIDER`
-- `CLIENT_SPIDER` (in `v0.13.0`; see [Client Spider](../../scanning/client-spider/))
+- `CLIENT_SPIDER` (see [Client Spider](../../scanning/client-spider/))
 
 ## Default Policy
 
@@ -48,13 +52,16 @@ The attempt remains associated with that job until its outcome is resolved.
 | `STARTING` | A recorded native start is in flight | Reserved |
 | `START_OUTCOME_UNKNOWN` | ZAP may have accepted the start, but its outcome is unconfirmed | Reserved |
 | `RUNNING` | The accepted native scan ID is recorded | Reserved until completion or cancellation is established |
-| `TRACKING_LOST` (unreleased) | ZAP no longer recognizes the saved HTTP Spider, Active Scan or Client Spider ID. The final scan result is unknown. | Reserved until an operator confirms the original scan has stopped |
+| `TRACKING_LOST` (from v0.19.0) | ZAP no longer recognizes the saved HTTP Spider, Active Scan or Client Spider ID. The final scan result is unknown. | Reserved until an operator confirms the original scan has stopped |
 
 If your client receives `START_OUTCOME_UNKNOWN` or `TRACKING_LOST`, stop the
 workflow and report the Operation ID and returned status to the user. A
 replacement scan requires a new decision from the user.
 
-Checking a queued operation by its Operation ID returns the latest saved status and any unresolved cleanup jobs you can access. The queue updates progress on its scheduled tick, so two status requests between ticks can return the same percentage.
+Checking an Operation ID returns the latest saved status and any unresolved
+cleanup jobs you can access. The queue checks progress on a schedule with a
+five-second delay by default (`ZAP_SCAN_QUEUE_DISPATCH_INTERVAL_MS=5000`).
+Two requests between checks can return the same percentage.
 
 For a tracking-lost job, status labels the last recorded percentage as **last known**.
 If the queue never recorded progress above 0%, it reports that percentage as unknown.
@@ -82,25 +89,19 @@ Without a trusted native ID, the queue cannot claim that a stop has completed.
 
 ## Restart and Ownership
 
-When upgrading to a version that reports `TRACKING_LOST`, stop all earlier MCP
-workers sharing the engine and queue before starting the new version. Earlier
-versions cannot account for this held state. Keep the new version in place
-while a tracking-lost job remains in the job store.
+**Upgrading from v0.18.0 or earlier** requires a maintenance window. Pause
+submissions, drain outstanding work and stop every older MCP worker sharing
+the engine or queue before starting v0.19.0. Older versions cannot read
+`TRACKING_LOST` jobs. Avoid overlapping rollouts and keep older workers offline
+while the store contains states they cannot read. If replacing the in-memory
+queue, follow [Starting fresh with SQLite](#starting-fresh-with-sqlite).
 
-When upgrading from a version without launch receipts, drain outstanding work
-where possible, then stop all old controllers before starting receipt-aware
-workers. Preserve the job database and journal and apply migration V9 for Postgres.
-Surviving work may remain held; current MCP tools cannot manually resume it.
-Do not run old and new workers against the same engine and queue during this
-upgrade: older workers
-do not understand the held launch states. Normal joins among receipt-aware
-workers follow the ownership rules below. Do not downgrade to an older controller
-while outstanding receipt-bearing work remains.
-
-Postgres stores retain launch attempts and accepted scan receipts with their job
-records. Migration V9 adds the launch receipt fields. An explicitly configured
-Postgres store must initialize successfully. A missing URL or unavailable store
-stops startup even when the legacy job-store `fail-fast` setting is false.
+PostgreSQL stores launch attempts and accepted scan receipts with their job
+records. Preserve that database. Flyway runs at startup by default with the
+`postgres` profile. Apply all PostgreSQL migrations through V11 if you manage
+them separately. V9 adds receipt fields, V10 is SQLite-only and V11 adds
+history indexes. A missing URL or unavailable PostgreSQL store stops startup
+even when the legacy job-store `fail-fast` setting is false.
 
 SQLite is the default for a single MCP controller. Jobs, held launches and
 report history share `scan-jobs.sqlite`. Report files stay in the report workspace.
@@ -181,9 +182,10 @@ to open a queue directory containing the old `launches.properties` journal.
    uncertain, keep submissions paused and resolve it before switching.
 2. Stop the old MCP controller and keep its private queue directory or volume
    intact. Keep the existing ZAP workspace, reports and credentials.
-3. Remove the old job backend setting and give the new controller an unused
-   private queue directory or volume. SQLite is the default without the `postgres` profile. Keep using that same storage for
-   subsequent SQLite restarts and upgrades.
+3. Remove `ZAP_SCAN_JOBS_STORE_BACKEND`, its alias `ZAP_SCAN_QUEUE_STORE_BACKEND`
+   and `ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY` wherever configured. Give the new
+   controller an unused private directory or volume. SQLite is the default
+   without the `postgres` profile. Keep using that same storage on restart.
 
 **Docker Compose.** After draining the old queue, run `docker compose stop mcp-server`
 from the existing project. Keep its project name and private `.env`. Use the new
@@ -202,7 +204,7 @@ Start with `./bin/bootstrap-local.sh --start` or `docker compose up -d mcp-serve
 Keep the same volume on every restart. Leave `MCP_DATA_VOLUME` unset in your shell.
 Use manual Compose commands for custom deployments with additional Compose files.
 
-**Standalone Java.** Remove `ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY`. Use the default
+**Standalone Java.** Use the default
 `~/.mcp-zap/data` or set `MCP_DATA_DIRECTORY` to a fresh, private absolute path.
 
 **Helm.** With the default SQLite profile selection, point
@@ -210,7 +212,7 @@ Use manual Compose commands for custom deployments with additional Compose files
 
 ## Operator Reconciliation
 
-An operator can use `zap_scan_job_reconcile` to release one `TRACKING_LOST`
+From v0.19.0, an operator can use `zap_scan_job_reconcile` to release one `TRACKING_LOST`
 job's slot after independently confirming its original scan has stopped.
 A missing scan ID or an idle snapshot alone is insufficient evidence.
 

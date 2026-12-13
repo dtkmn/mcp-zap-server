@@ -49,9 +49,9 @@ Set the plugin's scanner checkout and image to the intended release before
 tagging the reviewed commit. Test fresh setup and existing-installation
 preservation locally. After publication, verify that fresh Codex and Claude
 Code setups can obtain the official tag and image.
-Candidate guides can include the new tag with an explicit publication check
-and a link to the previous published release. Recommend the new tag for
-installation once its tag and image are available. Use `main` only for development.
+Keep setup examples pinned to the intended version. Link to the
+[latest release](https://github.com/dtkmn/mcp-zap-server/releases/latest)
+for downloads and reserve `main` for development.
 
 Use a checkout of the approved commit with `origin` pointing to the intended
 repository. The command below fetches the release tags and verifies that
@@ -98,13 +98,13 @@ from `main` and packages the tagged source; the tag's scanner version must match
 `build.gradle` and its source must be reachable from `main`.
 
 The draft must contain all four files, using the Desktop version from the tagged
-package metadata. For scanner release `v0.18.0`, the expected filenames are
+package metadata. For scanner release `v0.19.0`, the expected filenames are
 
 ```text
-mcp-zap-connect-claude-desktop-0.18.0.mcpb
-mcp-zap-connect-claude-desktop-0.18.0.mcpb.sha256
-mcp-zap-connect-claude-desktop-0.18.0-setup.md
-mcp-zap-connect-claude-desktop-0.18.0-setup.md.sha256
+mcp-zap-connect-claude-desktop-0.19.0.mcpb
+mcp-zap-connect-claude-desktop-0.19.0.mcpb.sha256
+mcp-zap-connect-claude-desktop-0.19.0-setup.md
+mcp-zap-connect-claude-desktop-0.19.0-setup.md.sha256
 ```
 
 **Stop if any file is missing, empty or incomplete.** A preview artifact in

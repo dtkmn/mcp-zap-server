@@ -51,7 +51,7 @@ scanner's `/mcp` endpoint; cloud-hosted clients need a reachable remote endpoint
 | Cursor Desktop | [Plugin setup](../self-serve-first-run/#guided-setup-in-cursor) or [manual HTTP configuration](#cursor) | Local scanner access, `X-API-Key`, and available Agent usage on Free or paid accounts. |
 | Claude Code | [Local plugin preview](../self-serve-first-run/#guided-setup-in-claude-code) or [manual HTTP configuration](#claude-code) | Local scanner access, `X-API-Key`, and access to Claude Code. |
 | Claude Desktop | [Local MCPB extension](#claude-desktop), macOS preview | Docker and Claude Desktop, including Free accounts; no Claude Code subscription required. |
-| ChatGPT | [Secure MCP Tunnel guide](../chatgpt-local-tunnel/) | Platform tunnel permissions and ChatGPT developer-mode access. A cloud client cannot connect directly to this machine's loopback endpoint. |
+| ChatGPT | [Secure MCP Tunnel guide](../chatgpt-local-tunnel/) | The v0.19.0 helper requires the native Apple Silicon preview, OpenAI tunnel client, Platform tunnel permissions and ChatGPT developer-mode access. Docker Compose does not include the helper. |
 | Open WebUI | [Native Streamable HTTP connection](#open-webui) | Separate Open WebUI installation with custom-header support and network access to the scanner. |
 | Other Streamable HTTP clients | [Generic connection values](#generic-streamable-http-clients) | MCP initialization, session handling and the configured authentication header. |
 | Claude chat remote connectors | Remote endpoint required | Cannot connect directly to this machine's `localhost` endpoint; use the local Desktop extension or Claude Code for a local scanner. |
@@ -350,12 +350,8 @@ network. Validate with tool discovery and the first-scan procedure above.
 ## Claude Desktop
 
 Follow the [Claude Desktop download, setup and first-scan guide](https://github.com/dtkmn/mcp-zap-server/blob/main/packaging/claude-desktop/SETUP.md)
-for the macOS MCPB preview. Choose a
-[scanner release](https://github.com/dtkmn/mcp-zap-server/releases) whose assets
-include the `.mcpb`, matching guide and both checksums. From `v0.18.0` onward, the bundle filename and its default scanner image
-use the scanner release number. For `v0.17.1`, use Desktop connector `0.1.0`
-and the guide included with that release. If a release has no MCPB assets,
-use the local build instructions below.
+for the macOS MCPB preview. Get the `.mcpb`, setup guide and both checksums
+from the same [scanner release](https://github.com/dtkmn/mcp-zap-server/releases).
 The [package README](https://github.com/dtkmn/mcp-zap-server/tree/main/packaging/claude-desktop)
 contains the local developer build and normal-release draft procedure.
 It packages a local MCP server with agent-callable prerequisite, setup and

@@ -53,7 +53,16 @@ If an older client received a signed Operation ID for a direct start, it can sti
 
 ## Unresolved Launches and Reconciliation
 
-Calling `zap_scan_job_reconcile` confirms that a `TRACKING_LOST` job has stopped and releases its slot. Omit the former `resolution` parameter. Operators can read the attempt details in the job's scan history entry. The originating client can use its Operation ID with the usual attack or crawl status tool. Remove `zap_scan_job_reconciliation_status` from clients and runtime policy bundles. See [operator setup and confirmation](../../operations/scan-queue-retry-policy/#operator-reconciliation).
+In v0.19.0, an approved operator can use `zap_scan_job_reconcile` after
+independently verifying that the original scan stopped. The tool records the
+confirmation for a `TRACKING_LOST` job and releases its slot. It sends no stop
+request to ZAP. The final outcome remains unknown.
+
+Read the job ID, attempt ID and reconciliation version from the job's scan
+history entry. Omit the former `resolution` parameter. The originating client
+can use its Operation ID with the usual attack or crawl status tool. Remove
+`zap_scan_job_reconciliation_status` from clients and runtime policy bundles.
+See [operator setup and confirmation](../../operations/scan-queue-retry-policy/#operator-reconciliation).
 
 Remove the obsolete `ZAP_SCAN_RECONCILE_OPERATOR_CLIENT_IDS` environment variable, `zap.scan.jobs.launch-safety.operator-client-ids` property and Helm `mcp.launchSafety.operatorClientIds` value from existing configurations. The separate add-on maintenance operator settings remain in use. When replacing an in-memory queue, finish outstanding work on the old installation and start SQLite with fresh storage. [Queue upgrade instructions](../../operations/scan-queue-retry-policy/#starting-fresh-with-sqlite).
 

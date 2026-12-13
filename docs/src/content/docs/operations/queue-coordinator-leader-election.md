@@ -17,6 +17,11 @@ does not restrict normal dispatch to one replica.
 
 ## Configuration
 
+For multiple MCP replicas, activate the `postgres` profile and configure
+[shared job storage](../scan-queue-retry-policy/#restart-and-ownership).
+The coordinator backend only controls leadership. Selecting `postgres-lock`
+alone leaves the default job database on SQLite.
+
 ```yaml
 zap:
   scan:
@@ -60,8 +65,9 @@ Environment variables:
 - queue admission supports an optional client-generated `idempotencyKey`; a safe retry returns the existing durable job rather than creating a duplicate
 - queue status responses surface claim owner and claim expiry
 
-Held jobs retain their capacity reservations, and ZAP may still be running the
-scan. The current MCP tools cannot manually adopt the scan or clear its hold.
+`START_OUTCOME_UNKNOWN` jobs retain their capacity reservations, and ZAP may
+still be running the scan. The current MCP tools cannot manually adopt that
+scan or clear this hold.
 See [Restart and Ownership](../scan-queue-retry-policy/#restart-and-ownership)
 for the recovery limitations.
 
@@ -98,10 +104,10 @@ If you use `postgres-lock`, also verify the coordinator leadership metrics still
 
 - MCP replicas fail with missing-schema errors:
   - run Flyway migrations before scaling replicas
-  - verify the expected shared tables exist (`scan_jobs`, `jwt_token_revocation`, and `scan_history_entries` when the ledger is Postgres-backed)
+  - verify `scan_jobs` and `scan_history_entries` in the job database and `jwt_token_revocation` in the configured PostgreSQL revocation store if used
 - A job remains held after worker loss:
   - this is expected for an outstanding launch whose ownership is unconfirmed; a saved scan ID alone does not permit adoption
-  - preserve the job database and journal; do not delete recovery state or submit a replacement scan to bypass the hold
+  - preserve the job database and avoid submitting a replacement scan to bypass the hold
 - Claims expire unexpectedly:
   - verify worker clocks are reasonably in sync
   - confirm Flyway/schema readiness completed and `claim_owner_id`, `claim_fence_id`, `claim_heartbeat_at`, and `claim_expires_at` columns are present in `scan_jobs`

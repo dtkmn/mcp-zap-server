@@ -7,14 +7,18 @@ const generatedRoot = join(repoRoot, 'docs/src/content/docs/generated');
 
 const pages = [
   {
+    source: 'docs/releases/RELEASE_NOTES_0.19.0.md',
+    slug: 'releases/0.19.0',
+    title: 'v0.19.0 Release and Upgrade Guide',
+    description: 'Move from v0.18.0 to SQLite or PostgreSQL, preserve report history, and update clients and CI.',
+  },
+  {
     source: 'docs/releases/RELEASE_NOTES_0.18.0.md',
     slug: 'releases/0.18.0',
     title: 'v0.18.0 Release and Upgrade Guide',
     description: 'Upgrade from v0.17.1 to queued scan starts and plan for tool changes, storage migration and recovery limits.',
     links: {
-      'RELEASE_NOTES_0.17.1.md': '/mcp-zap-server/releases/0.17.1/',
       '../../CHANGELOG.md#0180': 'https://github.com/dtkmn/mcp-zap-server/blob/main/CHANGELOG.md#0180',
-      '../../CONTRIBUTING.md#local-stack': 'https://github.com/dtkmn/mcp-zap-server/blob/main/CONTRIBUTING.md#local-stack',
       '../src/content/docs/getting-started/tool-surfaces.md': '/mcp-zap-server/getting-started/tool-surfaces/',
       '../src/content/docs/getting-started/tool-migration.md': '/mcp-zap-server/getting-started/tool-migration/',
       '../src/content/docs/operations/scan-queue-retry-policy.md': '/mcp-zap-server/operations/scan-queue-retry-policy/',
@@ -150,9 +154,6 @@ const pages = [
       '../../helm/mcp-zap-server/values-aws.yaml': 'https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/values-aws.yaml',
       '../aws-ec2/': 'https://github.com/dtkmn/mcp-zap-server/tree/main/examples/aws-ec2',
       '../../docs/src/content/docs/operations/production-checklist.md': '/mcp-zap-server/operations/production-checklist/',
-      '../../docs/releases/RELEASE_NOTES_0.16.0.md': '/mcp-zap-server/releases/0.16.0/',
-      '../../docs/releases/RELEASE_NOTES_0.17.0.md': '/mcp-zap-server/releases/0.17.0/',
-      '../../docs/releases/RELEASE_NOTES_0.18.0.md': '/mcp-zap-server/releases/0.18.0/',
     },
   },
   {

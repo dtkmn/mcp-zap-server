@@ -13,7 +13,7 @@ scanner. Install the `.mcpb` in Desktop Chat; use the plugin below for Claude Co
 
 ## Versions and Release Pins
 
-Normal GitHub installations select a published repository tag, not `main`.
+Choose a tag from [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases).
 Starting with `0.18.0`, fresh scanner setup uses the same release as the plugin.
 
 | Release tag | Plugin version | Scanner checkout and image for fresh setup |
@@ -22,11 +22,10 @@ Starting with `0.18.0`, fresh scanner setup uses the same release as the plugin.
 | `v0.18.0` | `0.18.0` | `v0.18.0` |
 | `v0.17.1` | `0.5.0` | `v0.17.1` |
 
-Use the `0.19.0` installation commands below once its tag is available in
-[GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases) and the
-`dtkmn/mcp-zap-server:v0.19.0` image is available for your platform on Docker Hub.
-Until then, use `v0.18.0` for the marketplace, checkout and image. See the
-[tagged plugin guide](https://github.com/dtkmn/mcp-zap-server/blob/v0.18.0/plugins/mcp-zap-connect/README.md).
+The commands and prompts below use `v0.19.0`. For another version, use
+the plugin instructions at the corresponding Git tag. Read the
+[v0.19.0 upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.19.0/)
+before changing an existing scanner.
 
 ## Requirements
 
@@ -107,8 +106,7 @@ help with this prerequisite before the plugin is installed. Keep the same
 terminal open if you use the temporary PATH adjustment. If your CLI does not
 recognize the plugin commands below, update the app or CLI as described there.
 
-Once the [matching release and image are available](#versions-and-release-pins),
-run these commands from your home directory using your normal Codex installation:
+Run these commands in your terminal.
 
 ```bash
 cd "$HOME"
@@ -129,8 +127,9 @@ public-directory listing.
 
 ### Prepare a Pinned Scanner Checkout
 
-The `0.19.0` setup skill clones the `v0.19.0` release into a new directory.
-If you prepare the checkout yourself, use the same tag and give the skill that directory:
+For a fresh installation, the setup skill clones `v0.19.0` into a new directory.
+To prepare the checkout yourself, run the following command and give the
+skill that directory.
 
 ```bash
 git clone --branch v0.19.0 --single-branch \
@@ -290,8 +289,7 @@ See [Claude Code MCP scopes and configuration](https://code.claude.com/docs/en/m
 
 ### Install From A Marketplace
 
-Once the [matching release and image are available](#versions-and-release-pins),
-install from the tagged GitHub marketplace:
+Install from the tagged GitHub marketplace.
 
 ```bash
 claude plugin marketplace add 'dtkmn/mcp-zap-server#v0.19.0'
@@ -310,8 +308,8 @@ claude plugin marketplace add /absolute/path/to/mcp-zap-server
 claude plugin install mcp-zap-connect@mcp-zap-connect --scope user
 ```
 
-The local path selects that checkout, including its unreleased changes. It is
-not a release-pinned GitHub installation.
+The local path uses the files in that checkout, including local edits.
+Use the tagged marketplace above to pin a release.
 
 The marketplace index at repository-root `.claude-plugin/marketplace.json`
 points to this existing plugin folder. These commands describe distribution
@@ -347,11 +345,11 @@ follow the upgrade instructions for the selected [scanner release](https://githu
 
 ### Select a Different Release for an Existing Marketplace
 
-Back up the client's private configuration first. Use a verified published tag;
-use the `v0.19.0` examples below once its tag is published. Keep `v0.17.1`
-if you want the older `0.5.0` plugin. Preserve unrelated entries, permissions and plugin
-enabled states. Managed or project settings can override user configuration;
-resolve those through the deployment's existing administration process.
+Back up the client's private configuration first. Choose the
+[release matching your scanner](#versions-and-release-pins).
+Preserve unrelated entries, permissions and plugin enabled states. Managed or
+project settings can override user configuration. Resolve those through the
+deployment's existing administration process.
 
 For **Codex**, update only `ref` in the existing marketplace table in its
 effective user `config.toml` (normally `~/.codex/config.toml`, or the configured
@@ -410,6 +408,8 @@ the update. Reload if prompted and verify the installed plugin version before se
 <a id="cursor-preview-reference"></a>
 
 ## Cursor Desktop Free
+
+Copy the plugin from the checkout matching your scanner.
 
 Use a local Cursor Agent chat on the scanner's machine. Free accounts require
 available Agent allowance; MCP access does not bypass model usage limits.

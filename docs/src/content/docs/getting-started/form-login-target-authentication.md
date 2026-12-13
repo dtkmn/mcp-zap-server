@@ -30,7 +30,7 @@ build a second login engine from scratch.
 | Target authentication | Prepare and validate | Crawls and active scans use it |
 | --- | --- | --- |
 | Traditional HTML username/password form | Yes | Yes, with the HTTP spider and active scan |
-| Browser username/password login (`kind: browser`) | Yes, in `v0.13.0` | Client Spider only, with `strategy: client` |
+| Browser username/password login (`kind: browser`) | Yes | Client Spider only, with `strategy: client` |
 | Target bearer token | Credential reference only | No automatic header injection yet |
 | Target API key | Credential reference only | No automatic header injection yet |
 | Custom login steps/scripts, OAuth, SSO, MFA, or CAPTCHA | Unavailable through MCP | Unsupported through MCP |
@@ -41,13 +41,6 @@ APIs, and JavaScript-heavy single-page applications may need browser authenticat
 For Client Spider, use a separate [browser profile](../../scanning/authenticated-scanning-best-practices/#browser-authentication-for-client-spider).
 Custom login steps and scripts require a separately managed ZAP workflow; they are not exposed by the MCP tools. ZAP itself recommends
 [browser-based or client-script authentication for modern flows](https://www.zaproxy.org/blog/2025-07-03-authentication-improvements/).
-
-The form-login profile workflow is available in `v0.10.0` and later. `v0.9.1`
-and earlier do not contain this contract. In `v0.13.0`, Client Spider and browser
-profiles add the browser workflow described above; `v0.12.0` does not contain
-these features. Before installing a version, check
-[GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases) and confirm
-successful image publication in the release workflow.
 
 ## Before You Start
 

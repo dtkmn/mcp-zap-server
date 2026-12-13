@@ -25,6 +25,7 @@ class ToolSurfaceDeploymentTest(unittest.TestCase):
                 settings = Path(temporary) / "settings.env"
                 settings.write_text(
                     "MCP_API_KEY=fixture-mcp-key\nZAP_API_KEY=fixture-zap-key\n"
+                    "MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET=fixture-signing-secret\n"
                     "ZAP_IMAGE=example.invalid/zap:fixture\n"
                     "MCP_ZAP_IMAGE=example.invalid/server:fixture\n"
                     "MCP_SERVER_IMAGE=example.invalid/server:fixture\n"
@@ -45,13 +46,9 @@ class ToolSurfaceDeploymentTest(unittest.TestCase):
                 server = config["services"]["mcp-server"]
                 self.assertNotIn("MCP_SERVER_TOOLS_SURFACE", server["environment"])
                 self.assertNotIn("ZAP_SCAN_RECONCILE_OPERATOR_CLIENT_IDS", server["environment"])
-                if name == "examples/aws-ec2/compose.yaml":
-                    # This example targets the 0.18.0 image and its launch journal.
-                    mount = "/var/lib/mcp-zap/scan-launch-safety"
-                    self.assertEqual(server["environment"]["ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY"], f"{mount}/receipts")
-                else:
-                    mount = "/var/lib/mcp-zap"
-                    self.assertEqual(server["environment"]["MCP_DATA_DIRECTORY"], f"{mount}/data")
+                mount = "/var/lib/mcp-zap"
+                self.assertNotIn("ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY", server["environment"])
+                self.assertEqual(server["environment"]["MCP_DATA_DIRECTORY"], f"{mount}/data")
                 private_mounts = [volume for volume in server["volumes"] if volume["target"] == mount]
                 self.assertEqual(len(private_mounts), 1)
                 private = private_mounts[0]

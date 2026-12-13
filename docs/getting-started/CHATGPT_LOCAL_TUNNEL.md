@@ -1,10 +1,12 @@
 # Connect the local Mac preview to ChatGPT
 
-This guide connects the packaged MCP ZAP Server to a private ChatGPT custom MCP
-plugin through OpenAI Secure MCP Tunnel. The server and ZAP stay on your Mac;
-the tunnel client opens an outbound HTTPS connection to OpenAI. The package
-keeps API-key authentication enabled and supplies the local `X-API-Key` header
-through an environment reference.
+The v0.19.0 native preview for **Apple Silicon Macs** includes the
+`./bin/mcp-zap tunnel` helper. It connects the packaged MCP server to a private
+ChatGPT custom MCP plugin through OpenAI Secure MCP Tunnel. The server and ZAP
+stay on your Mac. The tunnel client opens an outbound HTTPS connection to OpenAI.
+
+The [MCP ZAP Connect setup skill](https://danieltse.org/mcp-zap-server/getting-started/agent-guided-setup/)
+uses Docker Compose. That installation does not include this tunnel helper.
 
 This private connection requires internet access, an OpenAI Platform tunnel,
 and compatible account permissions. It does not provide a public plugin listing
@@ -23,7 +25,7 @@ and HTML report generation and retrieval for authorized targets.
 - In [Platform tunnel settings](https://platform.openai.com/settings/organization/tunnels),
   select an existing tunnel associated with your Platform organization and
   target ChatGPT workspace. Obtain its complete `tunnel_` ID. This helper does
-  not create tunnels, API keys, permissions, or plugins.
+  not create OpenAI tunnels, Platform API keys, permissions, or plugins.
 - The OpenAI runtime key and its principal need Tunnels **Read + Use** for that
   tunnel. Creating or managing a tunnel separately requires **Read + Manage**.
   These permissions apply to the Platform organization. An API key being
@@ -71,11 +73,16 @@ available port; `tunnel/health-url` records the running listener's base URL.
 Check `/readyz` at that URL before connecting ChatGPT. A leftover URL file does
 not establish that a client is still running.
 
-The helper always selects the package's current `http://127.0.0.1:PORT/mcp`
-endpoint and injects `X-API-Key: env:MCP_API_KEY` for MCP traffic and startup
-discovery probes. The launcher supplies the local key from its private
-`credentials.env`. The OpenAI runtime key authenticates the outbound tunnel
-client, and the local MCP key authenticates its connection to the server.
+The launcher generates a dedicated `CHATGPT_MCP_API_KEY` in its private
+`credentials.env`. The helper uses that key for both discovery and tool calls
+to `http://127.0.0.1:PORT/mcp`. The OpenAI runtime key authenticates the
+outbound tunnel separately.
+
+**Upgrading from a shared key?** Finish any guided operations first. Operation
+IDs belong to the client that started them. Stop the tunnel and the old package,
+then start the new package with the same data directory. Startup adds the
+tunnel key and keeps your local client key. Run `./bin/mcp-zap tunnel run`
+again with your existing profile.
 
 The optional `./bin/mcp-zap tunnel doctor` invokes the vendor's diagnostic check.
 It does not verify OpenAI tunnel permissions or a ChatGPT connection. In client
@@ -99,9 +106,11 @@ and make a harmless status call in ChatGPT.
    grant ChatGPT access to its tools. Confirm that ChatGPT discovers the ZAP tool names and schemas, then install/select the plugin in a conversation.
 
 The [official private-tunnel example](https://developers.openai.com/cookbook/examples/partners/aws/chatgpt_agents_sdk_aws_agentcore_cookbook/notebooks/chatgpt_agents_sdk_aws_agentcore_cookbook#7-test-the-plugin-connection-in-chatgpt-through-secure-mcp-tunnel)
-uses this connector authentication choice. This setup gives allowed tunnel
-callers the configured local MCP identity; it does not establish separate
-customer identities or isolation.
+uses this connector authentication choice. Everyone allowed to use this tunnel
+acts as `chatgpt-client`. It shares the `macos-client` workspace and permissions
+with local Claude Code and Codex clients, including access to scan history,
+reports and operator reconciliation. Grant access only to people you trust
+with those permissions.
 
 ## Check the connection
 
@@ -154,15 +163,13 @@ distribution for browser/AJAX crawling or active scanning.
 - ChatGPT tools missing or stale: refresh the plugin after its server metadata
   changes, then inspect discovered tools and resolve any actual call error.
 
-This tunnel flow uses a static local `MCP_API_KEY`, without automatic expiry;
-JWT is not used for local forwarding. Use a fresh cryptographically random
-64-character lowercase hexadecimal replacement, different from `ZAP_API_KEY`.
-Update `MCP_API_KEY` privately in `credentials.env`, retaining owner-only
-read/write permissions (mode `600`). Restart the packaged services, then stop
-and restart every tunnel client through the helper so each loads the replacement.
-Editing the file alone does not update a running server or tunnel client.
-OpenAI runtime-key expiry/revocation and tunnel workspace access are separate
-from this local-key procedure.
+The local tunnel key has no automatic expiry. To rotate just that key, stop
+the tunnel and packaged services. Replace only `CHATGPT_MCP_API_KEY` in
+`credentials.env` with a fresh, unique, cryptographically random 64-character
+lowercase hexadecimal value. Keep the file owner-only (mode `600`). Start
+the package and relaunch the tunnel through the helper. Your local clients
+keep their existing `MCP_API_KEY`. OpenAI runtime keys and tunnel access are
+managed separately.
 
 Stopping the foreground client with Ctrl-C closes this local transport. Stop
 the package with `./bin/mcp-zap stop` when you also want ZAP and MCP stopped;
@@ -180,13 +187,6 @@ travel through OpenAI and into the ChatGPT conversation. Review what a report
 contains before asking ChatGPT to read it. Disconnecting does not erase an
 existing conversation or its prior outputs. The helper disables raw HTTP
 logging; inspect and redact any diagnostic exports before sharing them.
-
-This guide describes a private custom MCP connection. Public **remote MCP**
-submissions require a production HTTPS MCP endpoint; this tunnel does not
-replace it. A **skills-only** plugin is a separate ZIP submission without a
-bundled MCP connection. Its onboarding can guide local Codex users to set up
-the separate Mac package without a hosted scanner endpoint. Both routes remain
-subject to OpenAI review. See the [submission requirements](https://developers.openai.com/plugins/deploy/submission-errors#zip-upload-errors-and-warnings).
 
 ## Configuration sources
 

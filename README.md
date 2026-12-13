@@ -19,29 +19,22 @@
 
 `mcp-zap-server` exposes ZAP through MCP over streamable HTTP so agentic tools can run operator-controlled security workflows without brittle glue scripts or unsafe scanner access.
 
-This checkout targets scanner `0.19.0`. New crawls and active scans always use the job
-queue, with either SQLite or PostgreSQL storage. A standalone installation
-from this checkout selects `v0.19.0`. Verify that the image is published for
-your platform before starting. If you use the old in-memory scan queue, finish
-outstanding work before switching to a fresh SQLite queue. [Upgrade instructions](./docs/src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).
+## MCP ZAP Server v0.19.0
 
-| Installation | Scanner selected for fresh setup |
-| --- | --- |
-| Standalone Compose, Helm chart and Claude Desktop connector `0.19.0` | `v0.19.0` |
-| MCP ZAP Connect plugin `0.19.0` for Codex and Claude Code | `v0.19.0` checkout and image |
+Use a single local scanner with SQLite or share a PostgreSQL queue across MCP
+workers. Both store scan jobs and report history. In v0.19.0 you can page
+through that history, filter by date and reconcile jobs that ZAP can no
+longer identify.
 
-The current-source feature set includes:
+[Latest release and downloads](https://github.com/dtkmn/mcp-zap-server/releases/latest) · [Documentation](https://danieltse.org/mcp-zap-server/)
 
-- **scan tools** for crawling, active and passive scanning, API imports, findings and reports
-- **operator control** through API-key or JWT auth, tool scopes, runtime policy bundles, rate limits, and audit events
-- **self-hosted deployment** with Docker Compose for local adoption and Helm for Kubernetes
-- **scan tracking** with queued starts, status and stop controls, and findings baselines
-
-Full documentation: [danieltse.org/mcp-zap-server](https://danieltse.org/mcp-zap-server/)
+**Upgrading from v0.18.0?** Read the [v0.19.0 upgrade guide](./docs/releases/RELEASE_NOTES_0.19.0.md)
+before replacing the server. The old in-memory queue does not transfer to
+SQLite. PostgreSQL deployments must select the `postgres` profile and stop
+all old workers before the new ones start.
 
 An experimental [headless Apple Silicon package](./docs/getting-started/MACOS_PACKAGE.md)
-bundles Java and ZAP for HTTP workflows. It is a maintainer-built local preview;
-public downloads are not available, and supplied previews are unsigned.
+bundles Java and ZAP for HTTP workflows. This maintainer-supplied preview is unsigned.
 The [private ChatGPT connection guide](./docs/getting-started/CHATGPT_LOCAL_TUNNEL.md)
 explains Secure MCP Tunnel prerequisites and access to a local scanner.
 
@@ -57,52 +50,35 @@ Prerequisites:
 
 - Docker 20.10+
 - Docker Compose v2 or newer (`docker compose`) with `--wait` and `--wait-timeout` support
-- your own MCP client with Streamable HTTP and custom-header support
+- Git, Bash, OpenSSL and curl for manual setup
+- An MCP client that supports Streamable HTTP and custom headers
 
-For scanner `0.19.0`, check [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases)
-for the tag and verify the Docker Hub image `dtkmn/mcp-zap-server:v0.19.0` for your platform.
-If the tag or image is unavailable, use the [source build instructions](./CONTRIBUTING.md#local-stack)
-or the [published v0.18.0 instructions](https://github.com/dtkmn/mcp-zap-server/blob/v0.18.0/README.md).
-Keep existing settings and image selections until a deliberate upgrade.
+Use the same version for the scanner image, repository checkout and client package.
 
-Prefer to ask Codex to handle setup? Manually install the optional
-[MCP ZAP Connect plugin](./docs/getting-started/SELF_SERVE_FIRST_RUN.md#guided-setup-in-codex),
-then ask it to check prerequisites, start the Docker stack, configure your private
-MCP connection and verify status. The skill can help install missing prerequisites
-with your approval, then recheck and continue setup. Scanning is a separate
-request. The commands below remain available without the plugin.
+| Client | Setup |
+| --- | --- |
+| Codex | [Install MCP ZAP Connect and ask Codex to verify the connection](./docs/getting-started/SELF_SERVE_FIRST_RUN.md#guided-setup-in-codex) |
+| Claude Code | [Install the plugin in a local session](./plugins/mcp-zap-connect/README.md#claude-code-local-preview) |
+| Cursor Desktop | [Use the local Agent chat](./docs/getting-started/SELF_SERVE_FIRST_RUN.md#guided-setup-in-cursor) |
+| Claude Desktop on macOS | [Verify the bundle and setup guide against their checksums](./packaging/claude-desktop/SETUP.md) |
+| Other Streamable HTTP clients | Follow the manual Compose steps below |
 
-For Cursor Desktop Free, follow the [Cursor setup instructions](./docs/getting-started/SELF_SERVE_FIRST_RUN.md#guided-setup-in-cursor).
-Use a local Agent chat with available Cursor allowance to set up the scanner,
-check status, then request a demo crawl and report separately.
+### Manual Docker Compose setup
 
-[Claude Code local preview](./plugins/mcp-zap-connect/README.md#claude-code-local-preview)
-uses the same scanner and setup skill in a local Claude Code session.
-
-For Claude Desktop Free, the [Desktop 0.19.0 setup guide](./packaging/claude-desktop/SETUP.md)
-lists the four matching downloads to check for in the `v0.19.0` release.
-Check the bundle and guide against their companion SHA256 files before installing.
-The macOS MCPB preview adds agent-callable setup tools around the Docker scripts
-and reuses existing installations. It is separate from the Claude Code plugin.
-For a contributor build, use the [local bundle instructions](./packaging/claude-desktop/README.md#build-and-check-the-bundle).
-
-For a fresh standalone installation, use the checkout below after verifying the tag
-and image. If you already have an installation, keep its checkout and settings
-until you are ready to follow its upgrade guide.
+To install v0.19.0, run these commands in a new directory.
 
 ```bash
 git clone --branch v0.19.0 --single-branch https://github.com/dtkmn/mcp-zap-server.git
 cd mcp-zap-server
-
 ./bin/bootstrap-local.sh --start
 ```
 
-This creates missing settings, preserves existing keys and workspace data,
-and starts a versioned release image. It reports ready after container health
-and authenticated MCP checks pass. The packaged client uses the `*` grant for scan tools. Run scans only when requested. Existing settings retain their
-permissions. See
+Bootstrap creates missing settings, preserves existing keys and workspace data,
+and checks container health and authenticated MCP access. Fresh personal
+installations also grant permission to reconcile a held job after confirming
+the original scan has stopped. Existing grants are preserved. Review
 [quick-start permissions](./docs/src/content/docs/getting-started/tool-scope-authorization.md#quick-start-permissions)
-for the default and optional per-client restrictions.
+before sharing access.
 
 Use [Self-Serve First Run](./docs/getting-started/SELF_SERVE_FIRST_RUN.md) for
 version selection, configuration, stopping/restarting, startup timeouts,
@@ -138,21 +114,16 @@ permissions and standalone OCI use.
 
 ## Discovery Metadata
 
-This source includes `0.19.0` MCP Registry metadata in
-[`.mcp/server.json`](./.mcp/server.json). Metadata in source does not publish a
-registry version or image. Check the
-[MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.dtkmn%2Fmcp-zap-server/versions/latest)
-and use metadata from the same published version as the image you deploy.
-The image includes the MCP server name expected by registry and catalog tooling.
-The published `0.16.0` version and its immutable digest remain documented in the
-[0.16.0 release guide](./docs/releases/RELEASE_NOTES_0.16.0.md).
+The [MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.dtkmn%2Fmcp-zap-server/versions/latest)
+publishes separately from GitHub and the container registries. Check that the
+listed version matches the image you deploy. The [registry manifest](./.mcp/server.json)
+in this checkout targets v0.19.0.
 
 Docker Compose remains the easiest installation path because the MCP server is designed to operate with a ZAP sidecar and explicit auth keys. The OCI package metadata is for advanced standalone installs where ZAP is already running and reachable from the MCP container.
 
 ## What You Get
 
-These capabilities describe scanner `0.19.0`. For the older scanner, use the
-[tagged v0.17.1 feature guide](https://github.com/dtkmn/mcp-zap-server/blob/v0.17.1/README.md#what-you-get).
+The following capabilities apply to v0.19.0.
 
 - **Scan tools** for crawling, active and passive scanning, API imports, findings, reports and scan history.
 - **Scan controls** for inspecting policies, setting up authentication and tracking or stopping queued scans.
@@ -165,48 +136,27 @@ These capabilities describe scanner `0.19.0`. For the older scanner, use the
 
 See the [Client Spider guide](./docs/src/content/docs/scanning/client-spider.md) for browser setup, authenticated crawling and reports.
 
-## Version 0.18.0
+## Release and upgrade guides
 
-Read the [release and upgrade guide](./docs/releases/RELEASE_NOTES_0.18.0.md) for client
-compatibility, storage migration, and the limits of scan recovery.
-
-## Version 0.17.1
-
-The [tagged 0.17.1 release and upgrade guide](https://github.com/dtkmn/mcp-zap-server/blob/v0.17.1/docs/releases/RELEASE_NOTES_0.17.1.md)
-describes neutral recorded-findings responses, authoritative explicit target
-denies, permission-aware next actions, and the local client setup options.
-The release, Docker Hub/GHCR images and Desktop `0.1.0` downloads are available.
-MCP Registry publication is separate; use the registry check above when relying
-on registry discovery. The queued scan starts and V9 changes in current source
-are not part of the published `v0.17.1` runtime.
-The `v0.17.0` GitHub release is incomplete: its Desktop assets are absent and
-its image-release workflow did not complete. See the upgrade guide for availability checks.
-
-## Version 0.16.0
-
-See the [0.16.0 release and upgrade guide](./docs/releases/RELEASE_NOTES_0.16.0.md) for that release's behavior and requirements.
-
-## Version 0.15.0
-
-See the [0.15.0 release and upgrade guide](./docs/releases/RELEASE_NOTES_0.15.0.md) for that release's behavior and requirements.
-
-## Version 0.14.0
-
-See the [0.14.0 release and upgrade guide](./docs/releases/RELEASE_NOTES_0.14.0.md) for that release's behavior and requirements.
-
-The [release notes archive](./docs/releases/README.md) and [changelog](./CHANGELOG.md) cover earlier versions. For changes to older MCP integrations, use [Migrating older clients](./docs/src/content/docs/getting-started/tool-migration.md). Verify the matching image and distribution in [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases) before deployment.
+See [Upgrading to v0.19.0](./docs/releases/RELEASE_NOTES_0.19.0.md) for database,
+configuration and CI changes. The [release archive](./docs/releases/README.md)
+covers earlier versions. See the [changelog](./CHANGELOG.md) for individual
+changes and [Migrating older clients](./docs/src/content/docs/getting-started/tool-migration.md)
+for replaced tools.
 
 ## Security Defaults
 
-The default posture is intentionally conservative:
+The local Compose stack binds its published ports to loopback. This limits
+inbound connections. **Local bootstrap enables localhost and private-network
+targets** for the bundled demos. The standalone application defaults both
+permissions to off. Link-local targets remain blocked with URL validation
+enabled. Review [Quick Start Security](./QUICK_START_SECURITY.md) before
+using a shared network.
 
-- `api-key` mode is the base runtime default.
-- `none` mode is for explicit local dev/test only.
-- Docker Compose binds published ports to loopback by default.
+- API-key authentication is the default. Reserve `none` for explicit local development or testing.
 - The Java 25 JVM image uses a digest-pinned distroless runtime with no shell or
   package manager; debug it through logs, metrics, and external diagnostic
   containers rather than installing tools into the application container.
-- URL validation blocks localhost, private networks, and link-local targets by default.
 - Target authentication is optional and profiles default to an empty list. When enabled, the server binds an exact server-side credential reference and login settings to one approved origin; callers provide only `profileId` and `targetUrl`.
 - Public auth exchange endpoints are rate-limited.
 - MCP request bodies have a hard early size cap.
@@ -238,7 +188,8 @@ flowchart LR
   MCP -->|"reports / findings / history"| Evidence["Evidence + reports"]
 ```
 
-For current-source multi-replica queueing, shared PostgreSQL storage, launch holds and ingress affinity, use these operations guides. Released `v0.17.1` deployments should use the [tagged Helm guide](https://github.com/dtkmn/mcp-zap-server/blob/v0.17.1/helm/mcp-zap-server/README.md):
+For multiple replicas, review how the workers share PostgreSQL, claim jobs
+and route MCP sessions.
 
 - [Queue Coordinator and Worker Claims](https://danieltse.org/mcp-zap-server/operations/queue-coordinator-leader-election/)
 - [Multi-Replica Deployment Requirements](https://danieltse.org/mcp-zap-server/operations/local-ha-compose/)
@@ -266,8 +217,8 @@ require their own adapters and explicit capability boundaries.
 
 ## Documentation Map
 
-The links below track current-source guidance and versioned release notes. If you run
-`v0.17.1`, use the [v0.17.1 documentation tree](https://github.com/dtkmn/mcp-zap-server/tree/v0.17.1/docs).
+The guides cover v0.19.0. For older deployments, select the matching
+[release notes and documentation](./docs/releases/README.md).
 
 Start here:
 

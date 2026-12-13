@@ -6,17 +6,18 @@ description: "Queryable scan, queue, and report evidence for release handoff and
 
 # Scan History Ledger
 
-The scan history ledger is the shared evidence trail for the gateway. It answers
-the operator question: what scan or report evidence exists, when was it created,
-what target did it relate to, and which backend reference can be used to trace it?
+In v0.19.0, scan jobs and report history use the same database. The ledger
+shows when each entry was recorded, its target and the reference you can use
+to trace it. Read the [upgrade guide](../../releases/0.19.0/) before changing
+storage.
 
 ## What Is Recorded
 
-The shared core records three evidence shapes:
+The ledger records three types of evidence.
 
 | Evidence type | Source | Notes |
 | --- | --- | --- |
-| `scan_job` | Durable queue state from `scan_jobs` | Includes queued, running, succeeded, failed, and cancelled queue jobs. |
+| `scan_job` | Durable queue state from `scan_jobs` | Includes pending, running, held and terminal jobs. |
 | `scan_run` | Retained direct-start history | Historical active scan, traditional Spider, AJAX Spider, and Client Spider start records remain readable. New scan requests use the queue. |
 | `report_artifact` | Generated report artifacts | Captures report path, media type, target scope, client, and workspace. |
 
@@ -40,8 +41,11 @@ SQLite installation, `scan-jobs.sqlite` stores jobs in `scan_jobs` and report
 metadata in `scan_history_entries`. Both survive an MCP restart. Report files
 stay at their recorded locations.
 
-Activate the `postgres` Spring profile to use PostgreSQL. Jobs and history share
-one connection. The database user needs permission to read and write both tables.
+Activate the `postgres` Spring profile to use PostgreSQL. Jobs and history
+share a connection pool. The database user needs permission to read and write
+both tables. Flyway applies the V11 history indexes on both databases by
+default. If you run PostgreSQL migrations separately, apply them through V11
+before starting MCP.
 
 ```yaml
 spring:
@@ -85,6 +89,8 @@ MCP reports an error if it cannot save a history entry. A generated report
 file can already exist even if saving its ledger entry fails.
 
 ## Page through history
+
+The `from`, `to` and `cursor` arguments require v0.19.0 or later.
 
 Call `zap_scan_history_list` with no arguments for the newest entries you can
 access. The default page size and maximum are 50 unless the operator changes
@@ -170,9 +176,7 @@ forking the shared ledger implementation.
 
 Before relying on the ledger for release evidence:
 
-1. Verify that `scan_history_entries` exists in the job database. MCP migrates
-   it at startup by default. If you manage PostgreSQL migrations externally,
-   apply them before starting MCP.
+1. Verify that `scan_history_entries` and `scan_jobs` exist in the job database.
 2. Confirm `zap_scan_history_list` returns queue jobs after a scan.
 3. When upgrading, confirm retained `scan_run` history remains readable without treating it as completion evidence.
 4. Generate a report and confirm a `report_artifact` entry appears.

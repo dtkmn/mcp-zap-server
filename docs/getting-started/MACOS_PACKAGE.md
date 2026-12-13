@@ -1,12 +1,12 @@
 # Headless macOS package
 
-The macOS package is an **Apple Silicon local preview**. It bundles MCP ZAP
+The v0.19.0 macOS package is an **Apple Silicon local preview**. It bundles MCP ZAP
 Server, ZAP and a private Java runtime. Its launcher needs no Docker, system
 Java, Git, Gradle, Python or source compilation. Connect an existing MCP client;
 the package does not include a chat UI or model.
 
-Public downloads of this native package are not yet available. This preview is
-unsigned. Follow macOS's normal security controls when opening a supplied preview.
+Use a maintainer-supplied archive or [build the preview locally](#build-and-release-instructions).
+The preview is unsigned. Follow macOS's normal security controls when opening it.
 The separately released [Claude Desktop MCPB](https://danieltse.org/mcp-zap-server/getting-started/mcp-client-authentication/#claude-desktop)
 is a client adapter for a Docker-based scanner, not this native package.
 
@@ -59,8 +59,9 @@ to retry.
 Default endpoint: `http://127.0.0.1:7456/mcp`. ZAP's private API uses port `8090`;
 its OAST callback, if started by ZAP, uses an ephemeral loopback port.
 
-Both API keys are generated independently at first start. To configure a
-client with custom HTTP headers:
+On first start, the launcher generates separate API keys for local MCP clients,
+the optional ChatGPT tunnel and ZAP. To configure a local client with custom
+HTTP headers, run:
 
 ```bash
 ./bin/mcp-zap client-config
@@ -86,9 +87,10 @@ No OpenAI tunnel or separate tunnel runtime credential is required for this
 direct local connection. Approve only tool calls for your authorized target
 and intended workflow; client tool approvals are separate from MCP authentication.
 
-ChatGPT has separate connection prerequisites. See
-[Private ChatGPT Connection](CHATGPT_LOCAL_TUNNEL.md); a local HTTP endpoint
-alone is not reachable by ChatGPT's cloud service.
+To connect ChatGPT, use the bundled [tunnel helper](CHATGPT_LOCAL_TUNNEL.md)
+with the separately installed OpenAI tunnel client. The helper uses its own
+MCP key and shares the local workspace and operator permissions. The Docker
+Compose setup skill does not install this preview.
 
 ## Settings, reports and resources
 
@@ -98,7 +100,7 @@ The launcher stores its private state in
 | Location | Purpose |
 | --- | --- |
 | `settings.conf` | Ports, heap limits, startup deadline and allowed-target settings |
-| `credentials.env` | MCP and ZAP API keys and the Operation ID signing secret. Never source this file as shell code. |
+| `credentials.env` | Local MCP, ChatGPT MCP and ZAP API keys plus the Operation ID signing secret. Never source this file as shell code. |
 | `reports/` | Report workspaces and automation storage |
 | `zap-home/` | ZAP configuration and local state |
 | `logs/` | Private process diagnostics; treat them as potentially sensitive |
@@ -117,6 +119,12 @@ When replacing a package that used the in-memory queue, finish or stop
 outstanding jobs and confirm their outcomes. Stop the old package and keep
 `~/.mcp-zap/scan-launch-safety` intact. The new queue starts empty.
 Old launch receipts and queued jobs do not transfer.
+
+Before starting the new package, check the private `credentials.env` for
+`MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET`. Keep its existing value. If it
+is missing, add it once with a separate random 32-byte value encoded as
+64 hexadecimal characters. The launcher preserves older credentials files.
+Without a persistent signing secret, Operation IDs expire at the next restart.
 
 After moving or replacing the package, regenerate the private Codex entry if
 you changed ports or rotated the MCP key. Its URL/header configuration does not
@@ -188,7 +196,6 @@ An SSH session without a logged-in desktop is not supported by this preview.
 ## Build and release instructions
 
 Contributors can use the [macOS maintainer guide](https://github.com/dtkmn/mcp-zap-server/blob/main/packaging/macos/README.md)
-for local builds and manual GitHub Actions preview downloads. Public Mac
-downloads are not available; the supplied preview is unsigned. Keep the
+for local builds and manual GitHub Actions preview downloads. Keep the
 package's matching source-delivery materials and dependency notices together
 when building or redistributing it.

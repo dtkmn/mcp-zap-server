@@ -16,12 +16,12 @@ JWT is not the fastest local setup path. Use it when you need token expiry, refr
 ## Step 1: Configure JWT Mode
 
 For the supplied Docker Compose stack, set these values in `.env`. Keep the
-generated `MCP_API_KEY` from your existing setup:
+generated `MCP_API_KEY` from your existing setup.
 
 ```bash
 MCP_SECURITY_MODE=jwt
+MCP_SECURITY_ENABLED=true
 JWT_ENABLED=true
-MCP_API_KEY=your-mcp-api-key
 ```
 
 ## Step 2: Generate JWT Secret
@@ -30,15 +30,9 @@ MCP_API_KEY=your-mcp-api-key
 openssl rand -base64 32
 ```
 
-Then add it to `.env`:
-
-```bash
-JWT_SECRET=your-generated-secret-key-here
-```
-
-Replace any example secret from an older `.env`; it is not a usable signing key.
-Keep `JWT_ENABLED=false` for API-key-only setups. The supplied Compose file now
-passes JWT settings into the container, so enabling JWT takes effect on recreate.
+Save that value as `JWT_SECRET` in your private `.env` if you are setting
+up JWT for the first time. Preserve an existing signing key across restarts.
+Keep `JWT_ENABLED=false` for API-key-only setups.
 
 ## Step 3: Apply The Configuration
 
@@ -60,19 +54,10 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --force-rec
 doctor checks the API-key connection, not JWT issuance or bearer tokens; use
 steps 4–6 below to verify JWT readiness.
 
-For a local JVM process, export the settings before starting it. `bootRun` does
-not automatically read `.env`; supply your ZAP connection and API keys as well:
-
-```bash
-export MCP_SECURITY_MODE=jwt
-export JWT_ENABLED=true
-export JWT_SECRET=your-generated-secret-key-here
-export MCP_API_KEY=your-mcp-api-key
-export ZAP_API_URL=localhost
-export ZAP_API_PORT=8090
-export ZAP_API_KEY=your-zap-api-key
-./gradlew bootRun
-```
+For a standalone JVM, supply the same settings and the connection details
+for your own ZAP service through the process environment before running
+`./gradlew bootRun`. Gradle does not load the Compose `.env` automatically.
+The supplied Compose network keeps ZAP port 8090 private.
 
 ## Step 4: Get JWT Tokens
 
@@ -85,7 +70,7 @@ curl -s -X POST http://localhost:7456/auth/token \
   }'
 ```
 
-Response shape:
+Example response for a client with limited permissions
 
 ```json
 {
@@ -98,7 +83,10 @@ Response shape:
 }
 ```
 
-If your local config still uses the legacy wildcard client, the response may show `["*"]`. Replace that with explicit scopes before shared or production use.
+The response reflects the registered client’s scopes. A fresh v0.19.0
+personal installation switched to JWT keeps `["*", "zap:scan:queue:reconcile"]`.
+For shared deployments, [grant explicit scopes](../tool-scope-authorization/)
+and designate only trusted operators for reconciliation.
 
 ## Step 5: Initialize The MCP Session
 

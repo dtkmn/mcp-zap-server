@@ -107,10 +107,9 @@ connections working without reconfiguration.
 The extension bundles a snapshot of the scanner setup files and defaults.
 Connector `0.19.0` selects `dtkmn/mcp-zap-server:v0.19.0` for new installs.
 Verify the image is available for your platform on Docker Hub before setup.
-That scanner queues every new crawl and active scan. Connector `0.1.0` from
-`v0.17.1` continues to select its original scanner. Reusing an existing
+That scanner queues every new crawl and active scan. Reusing an existing
 installation preserves its version, credentials and settings. Read the
-[upgrade instructions for your scanner release](https://github.com/dtkmn/mcp-zap-server/releases)
+[v0.19.0 upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.19.0/)
 before changing that installation.
 
 If a prerequisite is missing, resolve it and ask Claude to check again. If it

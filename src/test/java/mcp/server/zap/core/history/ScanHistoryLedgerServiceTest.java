@@ -3,6 +3,8 @@ package mcp.server.zap.core.history;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import mcp.server.zap.core.configuration.ApiKeyProperties;
@@ -12,6 +14,7 @@ import mcp.server.zap.core.gateway.TargetDescriptor;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
+import mcp.server.zap.core.service.ScanHistoryMcpToolsService;
 import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import mcp.server.zap.core.service.protection.RequestIdentityHolder;
@@ -19,6 +22,9 @@ import mcp.server.zap.extension.api.evidence.EvidenceMetadataEnricher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.ai.tool.method.MethodToolCallbackProvider;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -83,6 +89,80 @@ class ScanHistoryLedgerServiceTest {
                 .contains("Entry ID: job:job-1")
                 .contains("Backend Reference: zap-active-1")
                 .contains("lastKnownProgress: 45");
+    }
+
+    @Test
+    void cursorOrdersEqualTimesAcrossJobsAndReportsEvenWhenNewerHistoryArrives() {
+        var tool = new ScanHistoryMcpToolsService(service);
+        Instant at = Instant.now().minusSeconds(60);
+        scanJobStore.upsertAll(List.of(
+                new ScanJob("7", ScanJobType.SPIDER_SCAN, Map.of(), at, 1, "client-a", null),
+                new ScanJob("8", ScanJobType.SPIDER_SCAN, Map.of(), at, 1, "client-a", null)));
+        for (String id : List.of("report:7", "hist_7")) {
+            historyStore.append(new ScanHistoryEntry(id, at, "report_artifact", "report", "generated", "zap",
+                    null, "artifact", null, null, null, "/reports/7.html", null, "client-a", "client-a", Map.of()));
+        }
+        String from = at.atOffset(ZoneOffset.ofHours(10)).toString();
+        var callback = Arrays.stream(MethodToolCallbackProvider.builder().toolObjects(tool).build().getToolCallbacks())
+                .filter(item -> "zap_scan_history_list".equals(item.getToolDefinition().name())).findFirst().orElseThrow();
+        var initial = Map.of("limit", 1, "from", from);
+        String first = objectMapper.readTree(callback.call(objectMapper.writeValueAsString(initial))).asString();
+        assertThat(first).contains("1. report:7 [report_artifact]");
+        service.recordReportArtifact("/new.html", "html", null, Map.of());
+        var next = Map.of("limit", 2, "from", from, "cursor", nextCursor(first));
+        String second = objectMapper.readTree(callback.call(objectMapper.writeValueAsString(next))).asString();
+        assertThat(second).contains("1. job:8 ", "2. job:7 ").doesNotContain("/new.html", "report:7");
+        String last = tool.listHistory(null, null, null, 1, from, null, nextCursor(second));
+        assertThat(last).contains("1. hist_7 ").doesNotContain("Next cursor:");
+        assertThat(tool.listHistory(null, null, null, 2, null, from, null)).contains("Entries Returned: 0");
+
+        assertThatThrownBy(() -> service.listHistory(null, "queued", null, 1, from, null, nextCursor(first)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cursor");
+        RequestIdentityHolder.set("client-b", "client-b");
+        assertThatThrownBy(() -> service.listHistory(null, null, null, 1, from, null, nextCursor(first)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cursor");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "https://example.test, scan_7",
+            "https://example.test, /scan_7",
+            "https://example.test:00443, https://example.test:443/scan_7",
+            "https://example.test:, https://example.test/scan_7"
+    })
+    void pagesRefillAfterDeniedRowsAndMatchOnlyTheDisplayedJobTarget(String origin, String filter) {
+        Instant at = Instant.now();
+        for (String id : List.of("9", "8", "7", "6", "5")) {
+            String path = switch (id) {
+                case "8" -> "/other?q=scan_7";
+                case "7" -> "/scan%5F7";
+                default -> "/scan_7";
+            };
+            scanJobStore.upsertAll(List.of(new ScanJob(id, ScanJobType.SPIDER_SCAN,
+                    Map.of("targetUrl", origin + path), at, 1, "client-a", null)));
+        }
+        service.setScanJobAccessBoundary(job -> !"9".equals(job.getId()));
+        service.setScanHistoryAccessBoundary(entry -> !"job:5".equals(entry.id()));
+        String first = service.listHistory("scan_job", "QUEUED", filter, 1);
+        assertThat(first).contains("1. job:7 ").doesNotContain("job:9", "job:8");
+        String last = service.listHistory("scan_job", "QUEUED", filter, 1, null, null, nextCursor(first));
+        assertThat(last).contains("1. job:6 ").doesNotContain("Next cursor:", "job:5");
+    }
+
+    @Test
+    void rejectsBadCursorsAndInvalidOrEmptyTimeWindows() {
+        String at = "2026-05-01T00:00:00Z";
+        assertThatThrownBy(() -> service.listHistory(null, null, null, 5, null, null, "bad.cursor"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cursor");
+        assertThatThrownBy(() -> service.listHistory(null, null, null, 5, "2026-05-01", null, null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("from");
+        assertThatThrownBy(() -> service.listHistory(null, null, null, 5, at, at, null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("earlier");
+    }
+
+    private String nextCursor(String page) {
+        return page.lines().filter(line -> line.startsWith("Next cursor: "))
+                .findFirst().orElseThrow().substring("Next cursor: ".length());
     }
 
     @Test
@@ -197,6 +277,42 @@ class ScanHistoryLedgerServiceTest {
 
         assertThat(service.getHistoryEntry("job:client-auth-job"))
                 .contains("Backend Reference: 8", "authenticated: true");
+    }
+
+    @Test
+    void sharedWorkspaceTargetsRespectBothAccessRulesAndRetainEscapedPaths() {
+        var writer = new ApiKeyProperties.ApiKeyClient();
+        writer.setClientId("writer");
+        writer.setWorkspaceId(" shared ");
+        var keys = new ApiKeyProperties();
+        keys.setApiKeys(List.of(writer));
+        var ledger = new ScanHistoryLedgerService(historyStore, scanJobStore, properties(),
+                new ClientWorkspaceResolver(keys), new GatewayRecordFactory(), objectMapper);
+        RequestIdentityHolder.set("reader", "shared");
+        String app = "https://example.test/app%207";
+        String api = "https://api.test/v1";
+        scanJobStore.upsertAll(List.of(new ScanJob("job-7", ScanJobType.SPIDER_SCAN,
+                Map.of("targetUrl", app + "?view=summary"), Instant.now(), 1, "writer", null)));
+        historyStore.append(historicalDirectEntry("run-7", "active_scan", "7",
+                new TargetDescriptor(TargetDescriptor.Kind.WEB, api, "api.test"), "writer", "shared", Map.of()));
+
+        assertThat(ledger.visibleScanTargetBaseUrls()).containsExactly(api, app);
+        assertThat(ledger.hasVisibleScanEvidenceForTarget(app + "/child")).isTrue();
+        assertThat(ledger.hasVisibleScanEvidenceForTarget(app + "0")).isFalse();
+        assertThat(ledger.hasVisibleScanEvidenceForTarget(app + "/../other")).isFalse();
+        assertThat(ledger.hasVisibleScanEvidenceForTarget("https://api.test:444/v1")).isFalse();
+
+        ledger.setScanJobAccessBoundary(job -> !"job-7".equals(job.getId()));
+        ledger.setScanHistoryAccessBoundary(entry -> !"run-7".equals(entry.id()));
+        assertThat(ledger.hasVisibleScanEvidenceForTarget(app)).isFalse();
+        assertThat(ledger.hasVisibleScanEvidenceForTarget(api)).isFalse();
+        assertThat(ledger.visibleScanTargetHosts()).isEmpty();
+
+        ledger.setScanJobAccessBoundary(job -> true);
+        ledger.setScanHistoryAccessBoundary(entry -> true);
+        assertThat(ledger.visibleScanTargetHosts()).containsExactly("api.test", "example.test");
+        RequestIdentityHolder.set("reader", "other-workspace");
+        assertThat(ledger.visibleScanTargetHosts()).isEmpty();
     }
 
     @Test

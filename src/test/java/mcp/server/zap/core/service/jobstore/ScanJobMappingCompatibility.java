@@ -1,13 +1,23 @@
 package mcp.server.zap.core.service.jobstore;
 
+import mcp.server.zap.core.configuration.ApiKeyProperties;
+import mcp.server.zap.core.configuration.ScanHistoryLedgerProperties;
+import mcp.server.zap.core.gateway.GatewayRecordFactory;
 import mcp.server.zap.core.gateway.TargetDescriptor;
 import mcp.server.zap.core.history.ScanHistoryEntry;
+import mcp.server.zap.core.history.ScanHistoryLedgerService;
 import mcp.server.zap.core.history.ScanHistoryQuery;
 import mcp.server.zap.core.history.ScanHistoryStore;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
+import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
+import mcp.server.zap.core.service.protection.RequestIdentityHolder;
+import mcp.server.zap.extension.api.evidence.EvidenceMetadataEnricher;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.core.NestedExceptionUtils;
+import tools.jackson.databind.ObjectMapper;
+
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -16,10 +26,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -27,6 +39,120 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class ScanJobMappingCompatibility {
     private ScanJobMappingCompatibility() {}
+
+    private static ScanHistoryLedgerService ledger(ScanJobStore store, int limit) {
+        var properties = new ScanHistoryLedgerProperties();
+        properties.setMaxListEntries(limit);
+        properties.setMaxExportEntries(limit);
+        var beans = new StaticListableBeanFactory();
+        return new ScanHistoryLedgerService(store.historyStore(), store, properties,
+                new ClientWorkspaceResolver(new ApiKeyProperties()), new GatewayRecordFactory(),
+                beans.getBeanProvider(ObjectMapper.class), beans.getBeanProvider(EvidenceMetadataEnricher.class));
+    }
+
+    static void checkBoundedHistoryPages(ScanJobStore store, Statement sql) throws SQLException {
+        String completed = "2026-01-02T03:04:05.123456000Z";
+        // All jobs finish together. The first row beyond each page must be usable as a key
+        // without mapping its job type, which this version of the server cannot read.
+        sql.execute("""
+                WITH RECURSIVE ids(n) AS (VALUES (10000) UNION ALL SELECT n + 1 FROM ids WHERE n < 19999)
+                INSERT INTO scan_jobs (job_id, job_type, status, last_known_progress, parameters_json,
+                    attempt_count, max_attempts, requester_id, queue_position, busy_wait_count,
+                    cancel_attempt_count, created_at, completed_at, updated_at)
+                SELECT 'scan-' || n, CASE WHEN n IN (19949, 19899) THEN 'UNKNOWN_TO_THIS_VERSION' ELSE 'SPIDER_SCAN' END,
+                    'SUCCEEDED', 100, CASE WHEN n = 10000 THEN '{"targetUrl":"https://example.test/scan_7/status"}'
+                        ELSE '{"targetUrl":"https://example.test/scanA7/status"}' END,
+                    1, 1, 'page-client', 0, 0, 0, '2026-01-01T00:00:00.000000000Z', '%s', '%s'
+                FROM ids
+                """.formatted(completed, completed));
+        assertEquals(10_000L, store.countByStatus(ScanJobStatus.SUCCEEDED));
+        var ledger = ledger(store, 50);
+        RequestIdentityHolder.set("page-client", "page-client");
+        try {
+            // The one-nanosecond window must work even on PostgreSQL, which stores microseconds.
+            String after = Instant.parse(completed).plusNanos(1).toString();
+            String first = ledger.listHistory(null, null, null, 50, completed, after, null);
+            assertJobPage(first, 19999);
+            String prefix = "Next cursor: ";
+            String cursor = first.lines().filter(line -> line.startsWith(prefix))
+                    .findFirst().orElseThrow().substring(prefix.length());
+
+            sql.executeUpdate("UPDATE scan_jobs SET job_type = 'SPIDER_SCAN' WHERE job_id = 'scan-19949'");
+            assertJobPage(ledger.listHistory(null, null, null, 50, completed, after, cursor), 19949);
+            assertTrue(ledger.listHistory(null, null, null, 50, after, null, null).contains("Entries Returned: 0\n"));
+            assertTrue(ledger.listHistory(null, null, null, 50, null, completed, null).contains("Entries Returned: 0\n"));
+            // Reach the oldest target without loading the unsupported job in between.
+            String oldest = ledger.listHistory("scan_job", "succeeded", "scan_7", 1);
+            assertTrue(oldest.contains("1. job:scan-10000 "));
+            assertFalse(oldest.contains("Next cursor:"));
+
+            // The database should discard the 9,999 unrelated URLs before returning candidate keys.
+            for (String target : List.of("/scan_7", "https://example.test/scan_7", "/scan_7/status")) {
+                var query = new ScanHistoryQuery("scan_job", "succeeded", target, "page-client");
+                var ids = store.historyStore().candidates(query, Set.of("page-client"), null, 2)
+                        .limit(2).map(candidate -> candidate.key().id()).toList();
+                assertEquals(List.of("job:scan-10000"), ids, target);
+            }
+        } finally {
+            RequestIdentityHolder.clear();
+        }
+    }
+
+    private static void assertJobPage(String page, int firstId) {
+        assertTrue(page.contains("Entries Returned: 50\n"));
+        for (int i = 0; i < 50; i++) {
+            String expected = (i + 1) + ". job:scan-" + (firstId - i) + " [scan_job]";
+            assertTrue(page.contains("\n" + expected + "\n"), expected);
+        }
+    }
+
+    static void checkRetainedScanEvidence(ScanJobStore store) {
+        var ledger = ledger(store, 1);
+        String queued = "https://example.test/queued";
+        String direct = "https://example.test/direct";
+        String newer = "https://example.test/newer";
+        String report = "https://example.test/report-only";
+        var jobs = new ArrayList<ScanJob>();
+        Instant start = Instant.now().minusSeconds(300);
+        // The newer IDs sort ahead of job-7, pushing it past the first database page.
+        for (int i = 0; i <= 130; i++) {
+            String id = i == 0 ? "7" : Integer.toString(1000 + i);
+            var job = new ScanJob("job-" + id, ScanJobType.SPIDER_SCAN, Map.of("targetUrl", i == 0 ? queued : newer),
+                    start.plusSeconds(i), 1, "client-a", null);
+            job.markRunning(id);
+            job.markSucceeded(100);
+            jobs.add(job);
+        }
+        store.upsertAll(jobs);
+        var history = store.historyStore();
+        var target = new TargetDescriptor(TargetDescriptor.Kind.WEB, direct, "example.test");
+        history.append(new ScanHistoryEntry("run-7", start, "scan_run", "spider_scan", "started", "zap",
+                target, "direct", "7", null, null, null, null, "client-a", "client-a", Map.of()));
+
+        RequestIdentityHolder.set("client-a", "client-a");
+        try {
+            ledger.recordReportArtifact("/reports/latest.html", "html", report, Map.of());
+            assertTrue(ledger.hasVisibleScanEvidenceForTarget(queued + "/child"));
+            assertTrue(ledger.hasVisibleScanEvidenceForTarget(direct + "/child"));
+            assertFalse(ledger.hasVisibleScanEvidenceForTarget(report));
+            assertEquals(List.of(direct, newer, queued), ledger.visibleScanTargetBaseUrls());
+            // A row-level rule can reject a whole page without hiding the next eligible record.
+            assertEquals(List.of(queued), history.jobTargets(Set.of("client-a"), "example.test",
+                    job -> "7".equals(job.getZapScanId())).toList());
+            assertEquals(List.of(direct), history.ledgerTargets("client-a", "example.test",
+                    entry -> "7".equals(entry.backendReference())).toList());
+            assertTrue(ledger.listHistory(null, null, null, 10).contains("Entries Returned: 1\n"));
+            var exported = new ObjectMapper().readTree(ledger.exportHistory(null, null, null, 10));
+            assertEquals(List.of("report_artifact"), exported.path("entries").findValuesAsString("evidenceType"));
+
+            RequestIdentityHolder.set("client-b", "client-b");
+            assertFalse(ledger.hasVisibleScanEvidenceForTarget(queued));
+            assertFalse(ledger.hasVisibleScanEvidenceForTarget(direct));
+            assertTrue(ledger.visibleScanTargetBaseUrls().isEmpty());
+        } finally {
+            RequestIdentityHolder.clear();
+        }
+    }
 
     static void checkHistoryRetention(ScanHistoryStore history, ChronoUnit precision) {
         Instant cutoff = Instant.parse("2026-01-02T03:04:05.123456Z");

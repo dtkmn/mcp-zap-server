@@ -1,9 +1,14 @@
 package mcp.server.zap.core.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.zaxxer.hikari.HikariDataSource;
+import io.micrometer.core.instrument.MeterRegistry;
 import mcp.server.zap.core.gateway.EngineRuntimeAccess;
 import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
@@ -18,7 +23,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 /** MCP initializes a fresh PostgreSQL database before the shared queue tests use its job store. */
 @Tag("docker")
 @Testcontainers
-@SpringBootTest
+@SpringBootTest(properties = {
+        "spring.datasource.hikari.maximum-pool-size=1",
+        "spring.datasource.hikari.connection-timeout=2000"
+})
 @ActiveProfiles({"test", "postgres"})
 @DirtiesContext
 // The inherited tests drive their own queue and fake engine against the application's real store.
@@ -34,6 +42,9 @@ class PostgresQueuedScanIntegrationTest extends QueuedScanIntegrationTest {
     @Autowired
     private PostgresScanJobStore jobStore;
 
+    @Autowired
+    private HikariDataSource pool;
+
     @DynamicPropertySource
     static void jobStoreConnection(DynamicPropertyRegistry properties) {
         properties.add("zap.scan.jobs.store.postgres.url", POSTGRES::getJdbcUrl);
@@ -41,9 +52,27 @@ class PostgresQueuedScanIntegrationTest extends QueuedScanIntegrationTest {
         properties.add("zap.scan.jobs.store.postgres.password", POSTGRES::getPassword);
     }
 
+    @Test
+    void jobsAndHistoryReuseTheSamePooledConnection(@Autowired MeterRegistry metrics) {
+        assertThat(pool.getMaximumPoolSize()).isOne();
+        var borrows = metrics.get("hikaricp.connections.acquire").tag("pool", pool.getPoolName()).timer();
+        var creations = metrics.get("hikaricp.connections.creation").tag("pool", pool.getPoolName()).timer();
+        long opened = creations.count();
+        long beforeJob = borrows.count();
+
+        assertThat(jobStore.loadStrict("job-7")).isEmpty();
+        assertThat(borrows.count()).isGreaterThan(beforeJob);
+        long beforeHistory = borrows.count();
+        assertThat(jobStore.historyStore().load("report:7")).isEmpty();
+        assertThat(borrows.count()).isGreaterThan(beforeHistory);
+
+        assertThat(creations.count()).isEqualTo(opened);
+        assertThat(pool.getHikariPoolMXBean().getActiveConnections()).isZero();
+    }
+
     @Override
     protected ScanJobStore newStore() throws Exception {
-        try (var connection = POSTGRES.createConnection("");
+        try (var connection = pool.getConnection();
              var statement = connection.createStatement()) {
             statement.execute("DELETE FROM scan_jobs");
         }

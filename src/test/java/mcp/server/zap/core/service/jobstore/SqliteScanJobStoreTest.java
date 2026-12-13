@@ -63,6 +63,23 @@ class SqliteScanJobStoreTest {
     }
 
     @Test
+    void historyPagesOnlyMapTheRequestedJobs() throws Exception {
+        Path file = database();
+        try (var store = open(file);
+             var db = DriverManager.getConnection("jdbc:sqlite:" + file.toUri());
+             var sql = db.createStatement()) {
+            ScanJobMappingCompatibility.checkBoundedHistoryPages(store, sql);
+        }
+    }
+
+    @Test
+    void retainedScanTargetsOutliveTheHistoryDisplayWindow() throws Exception {
+        try (var store = open(database())) {
+            ScanJobMappingCompatibility.checkRetainedScanEvidence(store);
+        }
+    }
+
+    @Test
     void reportHistoryPreservesNanosecondRetentionBoundaries() throws Exception {
         try (var store = open(database())) {
             ScanJobMappingCompatibility.checkHistoryRetention(store.historyStore(), ChronoUnit.NANOS);

@@ -1,5 +1,6 @@
 package mcp.server.zap.core.service.jobstore;
 
+import com.zaxxer.hikari.HikariDataSource;
 import tools.jackson.databind.ObjectMapper;
 import mcp.server.zap.core.configuration.ScanJobStoreProperties;
 import mcp.server.zap.core.configuration.TokenRevocationStoreProperties;
@@ -11,6 +12,7 @@ import mcp.server.zap.core.service.queue.ScanJobClaimToken;
 import mcp.server.zap.core.service.queue.ScanJobLaunchSafety;
 import mcp.server.zap.core.service.postgres.PostgresSchemaReadinessValidator;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -21,6 +23,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.BeanCreationException;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.core.NestedExceptionUtils;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.testcontainers.junit.jupiter.Container;
@@ -36,6 +40,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -74,10 +79,17 @@ class PostgresScanJobStoreRaceHarnessTest {
                     .withMemory(256L * 1024 * 1024)
                     .withNanoCPUs(1_000_000_000L));
 
+    @AutoClose
+    private static final HikariDataSource pool = new HikariDataSource();
+
     @BeforeAll
     static void migrateSchema() {
+        pool.setJdbcUrl(POSTGRES.getJdbcUrl());
+        pool.setUsername(POSTGRES.getUsername());
+        pool.setPassword(POSTGRES.getPassword());
+        pool.setMaximumPoolSize(4);
         Flyway.configure()
-                .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .dataSource(pool)
                 .locations("classpath:db/postgresql")
                 .load()
                 .migrate();
@@ -92,7 +104,7 @@ class PostgresScanJobStoreRaceHarnessTest {
     void generatedCountPreservesStoreFailureAndPostgresSqlState() {
         var properties = storeProperties(false);
         properties.setTableName("missing_scan_jobs");
-        var store = new PostgresScanJobStore(properties, new ObjectMapper());
+        var store = new PostgresScanJobStore(pool, properties, new ObjectMapper());
 
         var failure = assertThrows(IllegalStateException.class, () -> store.countByStatus(ScanJobStatus.RUNNING));
 
@@ -118,7 +130,7 @@ class PostgresScanJobStoreRaceHarnessTest {
                         CREATE TRIGGER ignore_revised_report BEFORE UPDATE ON tenant_history FOR EACH ROW
                         WHEN (NEW.ledger_id = 'report:7' AND NEW.status = 'ignored') EXECUTE FUNCTION pg_temp.ignore_report()
                         """);
-                var jobs = new PostgresScanJobStore(storeProperties(false), new ObjectMapper(), "tenant_history");
+                var jobs = new PostgresScanJobStore(pool, storeProperties(false), new ObjectMapper(), "tenant_history");
                 var emptyTargetOnRead = new TargetDescriptor(TargetDescriptor.Kind.WEB, null, null);
                 ScanJobMappingCompatibility.checkHistoryWrites(jobs.historyStore(),
                         Instant.parse("2026-01-02T03:04:05.123456Z"), emptyTargetOnRead,
@@ -135,7 +147,7 @@ class PostgresScanJobStoreRaceHarnessTest {
              var sql = db.createStatement()) {
             sql.execute("CREATE TABLE lookup_history (LIKE scan_history_entries INCLUDING ALL)");
             try {
-                var store = new PostgresScanJobStore(storeProperties(true), new ObjectMapper(), " Lookup_History ");
+                var store = new PostgresScanJobStore(pool, storeProperties(true), new ObjectMapper(), " Lookup_History ");
                 ScanJobMappingCompatibility.checkHistoryLookup(store.historyStore(), sql, "lookup_history",
                         Instant.parse("2026-01-02T03:04:05.123456Z"), TargetDescriptor.Kind.WEB);
             } finally {
@@ -150,7 +162,7 @@ class PostgresScanJobStoreRaceHarnessTest {
              var sql = db.createStatement()) {
             sql.execute("CREATE TABLE retention_history (LIKE scan_history_entries INCLUDING ALL)");
             try {
-                var store = new PostgresScanJobStore(storeProperties(true), new ObjectMapper(), "retention_history");
+                var store = new PostgresScanJobStore(pool, storeProperties(true), new ObjectMapper(), "retention_history");
                 ScanJobMappingCompatibility.checkHistoryRetention(store.historyStore(), ChronoUnit.MICROS);
             } finally {
                 sql.execute("DROP TABLE retention_history");
@@ -164,6 +176,19 @@ class PostgresScanJobStoreRaceHarnessTest {
     }
 
     @Test
+    void historyPagesOnlyMapTheRequestedJobs() throws Exception {
+        try (var db = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+             var sql = db.createStatement()) {
+            ScanJobMappingCompatibility.checkBoundedHistoryPages(newStore(), sql);
+        }
+    }
+
+    @Test
+    void retainedScanTargetsOutliveTheHistoryDisplayWindow() {
+        ScanJobMappingCompatibility.checkRetainedScanEvidence(newStore());
+    }
+
+    @Test
     void directlyMapsLegacyRowsInTheConfiguredPostgresTable() throws Exception {
         try (var connection = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
              var statement = connection.createStatement()) {
@@ -171,7 +196,7 @@ class PostgresScanJobStoreRaceHarnessTest {
             try {
                 var properties = storeProperties(true);
                 properties.setTableName("Tenant_Jobs");
-                var store = new PostgresScanJobStore(properties, new ObjectMapper());
+                var store = new PostgresScanJobStore(pool, properties, new ObjectMapper());
                 ScanJobMappingCompatibility.checkLegacyRow(store, connection, "tenant_jobs", "2026-01-02T03:04:05.123456Z");
                 assertTrue(newStore().list().isEmpty());
             } finally {
@@ -190,9 +215,9 @@ class PostgresScanJobStoreRaceHarnessTest {
                 properties.setTableName("evolution_jobs");
                 ScanJobMappingCompatibility.seedOlderWriterAndFutureColumn(db, "evolution_jobs");
                 ScanJobMappingCompatibility.saveAroundLegacyTimestamp(
-                        new PostgresScanJobStore(properties, new ObjectMapper()), db, "evolution_jobs");
+                        new PostgresScanJobStore(pool, properties, new ObjectMapper()), db, "evolution_jobs");
                 ScanJobMappingCompatibility.checkReopenedHoldAndFutureColumn(
-                        new PostgresScanJobStore(properties, new ObjectMapper()), db, "evolution_jobs");
+                        new PostgresScanJobStore(pool, properties, new ObjectMapper()), db, "evolution_jobs");
             } finally {
                 sql.execute("DROP TABLE evolution_jobs");
             }
@@ -363,8 +388,8 @@ class PostgresScanJobStoreRaceHarnessTest {
     private void startReadinessContext(ScanJobStoreProperties jobs) {
         try (var context = new AnnotationConfigApplicationContext()) {
             context.registerBean(ScanJobStore.class,
-                    () -> new PostgresScanJobStore(jobs.getPostgres(), new ObjectMapper(), "readiness_history"));
-            context.registerBean(ScanJobStoreProperties.class, () -> jobs);
+                    () -> new PostgresScanJobStore(pool, jobs.getPostgres(), new ObjectMapper(), "readiness_history"));
+            context.registerBean(JdbcTemplate.class, () -> new JdbcTemplate(pool));
             context.register(TokenRevocationStoreProperties.class, PostgresSchemaReadinessValidator.class);
             context.refresh();
         }
@@ -386,8 +411,10 @@ class PostgresScanJobStoreRaceHarnessTest {
             properties.getPostgres().setUrl(url);
             properties.getPostgres().setUsername(POSTGRES.getUsername());
             properties.getPostgres().setPassword(POSTGRES.getPassword());
-            var store = new PostgresScanJobStore(properties.getPostgres(), new ObjectMapper());
-            var validator = new PostgresSchemaReadinessValidator(store, properties, new TokenRevocationStoreProperties());
+            var source = new DriverManagerDataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword());
+            var store = new PostgresScanJobStore(source, properties.getPostgres(), new ObjectMapper());
+            var validator = new PostgresSchemaReadinessValidator(store, Optional.of(new JdbcTemplate(source)),
+                    new TokenRevocationStoreProperties());
 
             IllegalStateException error = assertThrows(IllegalStateException.class, validator::afterPropertiesSet);
             assertTrue(error.getMessage().contains("Apply Flyway migrations"));
@@ -597,7 +624,7 @@ class PostgresScanJobStoreRaceHarnessTest {
         properties.setPassword(POSTGRES.getPassword());
         properties.setTableName("missing_ajax_scan_jobs");
         properties.setFailFast(false);
-        PostgresScanJobStore store = new PostgresScanJobStore(properties, new ObjectMapper());
+        PostgresScanJobStore store = new PostgresScanJobStore(pool, properties, new ObjectMapper());
         AtomicInteger actionCalls = new AtomicInteger();
 
         assertThrows(IllegalStateException.class, () -> store.tryWithAjaxLifecycleLock(snapshot -> {
@@ -755,7 +782,7 @@ class PostgresScanJobStoreRaceHarnessTest {
     }
 
     private PostgresScanJobStore newStore(boolean failFast) {
-        return new PostgresScanJobStore(storeProperties(failFast), new ObjectMapper());
+        return new PostgresScanJobStore(pool, storeProperties(failFast), new ObjectMapper());
     }
 
     private ScanJobStoreProperties.Postgres storeProperties(boolean failFast) {

@@ -6,6 +6,7 @@ import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import java.time.Instant;
 import java.util.List;
@@ -24,7 +25,7 @@ class PostgresScanJobStoreTest {
         properties.setUrl("jdbc:postgresql://127.0.0.1:1/mcp_zap");
         properties.setFailFast(false);
 
-        PostgresScanJobStore store = new PostgresScanJobStore(properties, new ObjectMapper());
+        var store = new PostgresScanJobStore(new DriverManagerDataSource(properties.getUrl()), properties, new ObjectMapper());
         ScanJob job = new ScanJob("job-1", ScanJobType.ACTIVE_SCAN, Map.of(), Instant.EPOCH, 1);
 
         assertDoesNotThrow(() -> store.upsertAll(List.of(job)));
@@ -35,7 +36,7 @@ class PostgresScanJobStoreTest {
         ScanJobStoreProperties.Postgres properties = new ScanJobStoreProperties.Postgres();
         properties.setUrl("jdbc:postgresql://127.0.0.1:1/mcp_zap");
         properties.setFailFast(false);
-        PostgresScanJobStore store = new PostgresScanJobStore(properties, new ObjectMapper());
+        var store = new PostgresScanJobStore(new DriverManagerDataSource(properties.getUrl()), properties, new ObjectMapper());
         AtomicInteger actionCalls = new AtomicInteger();
 
         assertThrows(IllegalStateException.class, () -> store.tryWithAjaxLifecycleLock(snapshot -> {

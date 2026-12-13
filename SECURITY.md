@@ -24,17 +24,19 @@ All security vulnerabilities in this project should be reported responsibly and 
 - **CSRF Protection**: 
   - **Intentionally disabled** for all authentication modes
   - **Reason**: This is an API-only server using token-based authentication (JWT/API keys), not session cookies
-  - **Not a security risk**: CSRF attacks only affect cookie-based authentication in browsers
-  - **Follows OWASP guidelines**: CSRF protection is not applicable for stateless RESTful APIs
-  - See: [OWASP CSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
+  - Review browser authentication and CSRF controls if a proxy supplies credentials on behalf of users.
 - **Configurable Security**: Can be adjusted per environment (development vs production)
 
 ### URL Validation & Access Control
 
 - **Whitelist/Blacklist Support**: Control which domains can be scanned
-- **Private Network Protection**: Prevents scanning internal/private networks by default
-- **Localhost Protection**: Blocks localhost scanning unless explicitly enabled
 - **Protocol Validation**: Only HTTP/HTTPS protocols are allowed
+
+The standalone application blocks localhost and private network targets by
+default. The local Docker Compose stack and fresh bootstrap settings enable
+`ZAP_ALLOW_LOCALHOST` and `ZAP_ALLOW_PRIVATE_NETWORKS` for the bundled demos.
+Review both settings before sharing a deployment. Binding published ports
+to loopback limits incoming connections. Target rules govern outbound requests.
 
 With URL validation enabled, explicit `ZAP_URL_BLACKLIST` rules take precedence
 over `ZAP_URL_WHITELIST`, `ZAP_ALLOW_LOCALHOST` and
@@ -64,11 +66,13 @@ services:
       - target-policy.env
 ```
 
-Load it alongside the base file with
-`docker compose -f docker-compose.yml -f target-policy-compose.yml config` to
-check the effective configuration before operating the stack. Bare Java
-processes read the runtime environment directly. URL preflight checks do not
-provide engine-side network isolation.
+Validate the files together with
+`docker compose -f docker-compose.yml -f target-policy-compose.yml config --quiet`.
+This checks the configuration syntax. To confirm the policy, inspect only
+`ZAP_URL_BLACKLIST` in the MCP service environment. The full resolved
+configuration can expose API keys and the signing secret. Bare Java processes
+read the runtime environment directly. URL preflight checks do not provide
+engine-side network isolation.
 
 ### Resource Management
 
@@ -128,9 +132,7 @@ provide engine-side network isolation.
 9. **CSRF Protection Disabled (By Design)**:
    - CSRF is disabled because this is an API-only server with token-based authentication
    - Authentication uses JWT tokens and API keys in HTTP headers, NOT cookies
-   - CSRF attacks only affect cookie-based authentication in web browsers
-   - This follows industry best practices for RESTful API security
-   - Security is provided by strong token authentication, not CSRF tokens
+   - Review the authentication boundary of any browser-facing proxy.
 
 ### For Development
 
@@ -141,35 +143,36 @@ provide engine-side network isolation.
 
 ## CSRF Protection - Why It's Disabled
 
-This server **intentionally disables CSRF protection**, and this is the correct security decision for the following reasons:
+The MCP server disables Spring Security's CSRF filter for its API clients.
 
 ### What is CSRF?
 Cross-Site Request Forgery (CSRF) is an attack where a malicious website tricks a user's browser into making unwanted requests to a different website where the user is authenticated. This works because browsers **automatically** send cookies with requests.
 
-### Why CSRF Protection is Not Needed Here
+<a id="why-csrf-protection-is-not-needed-here"></a>
 
-1. **No Cookies Used**: This server uses JWT tokens and API keys sent in HTTP headers (`Authorization`, `X-API-Key`), NOT cookies. Browsers don't automatically send these headers to other sites.
+### How MCP requests authenticate
 
-2. **API-Only Server**: This is a machine-to-machine API, not a web application with HTML forms. CSRF only affects browsers.
-
-3. **Stateless Authentication**: Each request includes explicit credentials. There's no session state that could be exploited.
-
-4. **MCP Protocol**: MCP clients (Claude Desktop, Cursor, mcpo) don't support CSRF token exchange.
+In API-key and JWT modes, clients explicitly supply credentials in
+`X-API-Key` or `Authorization` headers on protected requests. An MCP
+session ID alone grants no access.
 
 ### Industry Standards
 
-According to OWASP (Open Web Application Security Project):
-> "CSRF protection is not needed for APIs that don't use cookies for authentication."
-
-Reference: [OWASP CSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
+Browsers can automatically send credentials such as cookies or HTTP Basic
+authentication even to stateless applications. Review
+[Spring Security's CSRF guidance](https://docs.spring.io/spring-security/reference/features/exploits/csrf.html)
+and the [OWASP CSRF Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
+when adding browser-facing authentication.
 
 ### GitHub Security Alerts
 
-If you receive GitHub security alerts about disabled CSRF protection, this is a **false positive**. Security scanners often flag disabled CSRF without understanding the context. You can safely dismiss these alerts with the explanation that this is an API-only server using token-based authentication.
+Review each alert against the deployed authentication flow, including any
+reverse proxy. If a browser supplies credentials automatically, enforce
+appropriate CSRF protections at that boundary.
 
 ### Actual Security Measures
 
-Instead of CSRF protection (which doesn't apply), this server uses:
+The server also provides the following controls.
 - ✅ Strong JWT secret keys (256-bit minimum)
 - ✅ Token expiration (1 hour access tokens)
 - ✅ Refresh token rotation
@@ -193,7 +196,7 @@ This server tracks the [Model Context Protocol Security Best Practices](https://
 - **Scope Minimization**: API-key and JWT clients can be constrained with per-tool scopes. The server has an authoritative tool-to-scope registry and fails startup if an exposed MCP tool lacks a mapping.
 - **Wildcard Migration Control**: Legacy `*` scopes remain available only when `MCP_SECURITY_AUTHORIZATION_ALLOW_WILDCARD=true`. Shared or production deployments should disable wildcard scopes after explicit client grants are configured.
 - **Abuse Protection**: Rate limiting, workspace quotas, backpressure decisions, and audit events are available for shared deployments.
-- **SSRF Reduction for Scan Targets**: URL validation blocks localhost/private network targets by default and supports allowlists/blacklists. Operators should still enforce network egress policy for defense in depth.
+- **SSRF Reduction for Scan Targets**: Review the [target rules and local Compose defaults](#url-validation--access-control) and enforce network egress policy for defense in depth.
 
 ### ⚠️ Operator Responsibilities
 
@@ -227,8 +230,8 @@ expire or the affected deployment behavior changes.
 
 ### Network Security
 
-- By default, the server blocks internal network scanning
-- The default Docker Compose stack publishes host ports on loopback only
+- The v0.19.0 local Compose stack publishes MCP and demo ports on loopback by default. ZAP listens on the private `zap-control` network without a host mapping for port `8090`.
+- Local Compose permits localhost and private network targets for the bundled demos. Link-local targets remain blocked with URL validation enabled.
 - Review and configure URL validation settings for your environment
 - Consider network-level isolation (VPCs, firewalls) for additional protection
 
@@ -282,4 +285,4 @@ This policy is modeled after GitHub’s recommended [Security Policy template](h
 
 ---
 
-*Last updated: 2026-04-29*
+*Last updated 2026-12-13*

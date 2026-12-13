@@ -1,4 +1,4 @@
-"""Exercise tunnel initialization with private temporary state and a fake client."""
+"""Check the arguments and environment passed to the external tunnel client."""
 
 import json
 from pathlib import Path
@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "packaging/macos/chatgpt-tunnel.sh"
 SUFFIX = "0123456789abcdefghijklmnopqrstuv"
 VALID_ID = "tunnel_az09_" + SUFFIX
-KEY = "fixture-private-mcp-key"
+KEY = "fixture-chatgpt-mcp-key"
 RUNTIME_KEY = "fixture-private-runtime-key"
 OVERRIDES = (
     "TUNNEL_CLIENT_CONFIG", "TUNNEL_CLIENT_PROFILE", "TUNNEL_CLIENT_PROFILE_FILE",
@@ -25,7 +25,10 @@ from pathlib import Path
 Path(os.environ["TUNNEL_TEST_CALL"]).write_text(json.dumps({
     "args": sys.argv[1:],
     "runtime_key_matches": os.environ.get("MCP_ZAP_TUNNEL_API_KEY") == os.environ["CONTROL_PLANE_API_KEY"],
-    "mcp_key_matches": os.environ.get("MCP_API_KEY") == "fixture-private-mcp-key",
+    "mcp_key_matches": os.environ.get("CHATGPT_MCP_API_KEY") == "fixture-chatgpt-mcp-key",
+    "unexpected_keys": [name for name in (
+        "MCP_API_KEY", "ZAP_API_KEY", "MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET",
+    ) if name in os.environ],
     "overrides": [key for key in (
         "TUNNEL_CLIENT_CONFIG", "TUNNEL_CLIENT_PROFILE", "TUNNEL_CLIENT_PROFILE_FILE",
         "CONTROL_PLANE_TUNNEL_ID", "MCP_COMMAND",
@@ -51,7 +54,10 @@ class MacosChatgptTunnelTest(unittest.TestCase):
             "PATH": "/usr/bin:/bin", "LC_ALL": "C",
             "MCP_ZAP_DATA_DIR": str(self.data),
             "MCP_ZAP_SERVER_URL": "http://127.0.0.1:7456/mcp",
-            "MCP_API_KEY": KEY,
+            "CHATGPT_MCP_API_KEY": KEY,
+            "MCP_API_KEY": "fixture-local-client-key",
+            "ZAP_API_KEY": "fixture-engine-key",
+            "MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET": "fixture-signing-secret",
             "OPENAI_API_KEY": "fixture-unused-openai-key",
             "CONTROL_PLANE_API_KEY": RUNTIME_KEY,
             "MCP_ZAP_TUNNEL_CLIENT": str(client),
@@ -59,20 +65,32 @@ class MacosChatgptTunnelTest(unittest.TestCase):
             **{key: "unrelated-caller-override" for key in OVERRIDES},
         }
 
-    def run_init(self, tunnel_id, *extra):
+    def run_helper(self, *arguments):
         result = subprocess.run(
-            ["/bin/bash", str(SCRIPT), "init", tunnel_id, *extra],
+            ["/bin/bash", str(SCRIPT), *arguments],
             cwd=self.directory, env=self.environment, capture_output=True, text=True, timeout=5,
         )
-        for secret in (KEY, RUNTIME_KEY, self.environment["OPENAI_API_KEY"]):
+        for secret in (KEY, RUNTIME_KEY, self.environment["OPENAI_API_KEY"], self.environment["MCP_API_KEY"]):
             self.assertNotIn(secret, result.stdout + result.stderr)
         return result
 
-    def assert_forwarded(self, tunnel_id, *extra):
-        result = self.run_init(tunnel_id, *extra)
+    def run_init(self, tunnel_id, *extra):
+        return self.run_helper("init", tunnel_id, *extra)
+
+    def forwarded_args(self, *arguments):
+        result = self.run_helper(*arguments)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stderr, "")
         call = json.loads(self.call.read_text())
+        self.call.unlink()
+        self.assertTrue(call["runtime_key_matches"])
+        self.assertTrue(call["mcp_key_matches"])
+        self.assertEqual(call["unexpected_keys"], [])
+        self.assertEqual(call["overrides"], [])
+        self.assertEqual(self.tunnel.stat().st_mode & 0o777, 0o700)
+        return call["args"]
+
+    def assert_forwarded(self, tunnel_id, *extra):
         expected = [
             "init", "--sample", "sample_mcp_remote_no_auth",
             "--profile", "chatgpt-local", "--profile-dir", str(self.tunnel),
@@ -82,12 +100,17 @@ class MacosChatgptTunnelTest(unittest.TestCase):
         ]
         if extra:
             expected.append("--force")
-        self.assertEqual(call["args"], expected)
-        self.assertTrue(call["runtime_key_matches"])
-        self.assertTrue(call["mcp_key_matches"])
-        self.assertEqual(call["overrides"], [])
-        self.assertEqual(self.tunnel.stat().st_mode & 0o777, 0o700)
-        self.call.unlink()
+        self.assertEqual(self.forwarded_args("init", tunnel_id, *extra), expected)
+
+    def test_discovery_and_tool_calls_use_only_the_tunnel_mcp_key(self):
+        self.tunnel.mkdir()
+        self.profile.touch()
+        for action in ("doctor", "run"):
+            with self.subTest(action=action):
+                args = self.forwarded_args(action)
+                self.assertEqual(args[0], action)
+                for flag in ("--mcp.extra-headers", "--mcp.discovery-extra-headers"):
+                    self.assertEqual(args[args.index(flag) + 1], "X-API-Key: env:CHATGPT_MCP_API_KEY")
 
     def test_documented_forms_pass_complete_id_without_normalization(self):
         for tunnel_id in (
@@ -175,7 +198,7 @@ class MacosChatgptTunnelTest(unittest.TestCase):
     def test_non_loopback_endpoint_and_missing_key_remain_rejected(self):
         for setting, value, error in (
             ("MCP_ZAP_SERVER_URL", "http://example.com:7456/mcp", "127.0.0.1"),
-            ("MCP_API_KEY", "", "local MCP API key"),
+            ("CHATGPT_MCP_API_KEY", "", "ChatGPT MCP API key"),
         ):
             with self.subTest(setting=setting):
                 original = self.environment[setting]

@@ -390,7 +390,7 @@ public class ScanHistoryLedgerService {
         var requesters = clientWorkspaceResolver.requesterIdsForWorkspace(workspace);
         // A job match can satisfy an access check without reading the legacy scan ledger.
         Supplier<Stream<String>> queued = () -> historyStore.jobTargets(requesters, host,
-                scanJobAccessBoundary == null ? null : this::canReadJob);
+                hasCustomAccessRules() ? this::canReadJobTarget : null);
         Supplier<Stream<String>> stored = () -> historyStore.ledgerTargets(workspace, host,
                 scanHistoryAccessBoundary == null ? null : this::canReadEntry);
         return Stream.of(queued, stored).flatMap(Supplier::get).filter(this::hasText);
@@ -1019,7 +1019,7 @@ public class ScanHistoryLedgerService {
                 .iterator();
 
         var entries = new ArrayList<ScanHistoryEntry>();
-        boolean checkAccess = scanJobAccessBoundary != null || scanHistoryAccessBoundary != null;
+        boolean checkAccess = hasCustomAccessRules();
         int take = batch;
         while (keys.hasNext()) {
             // A custom access rule may veto a whole batch, including the lookahead row.
@@ -1142,6 +1142,15 @@ public class ScanHistoryLedgerService {
         String haystack = String.join(" ", safe(target == null ? null : target.baseUrl()),
                 safe(target == null ? null : target.displayName()), safe(artifact));
         return haystack.toLowerCase(Locale.ROOT).contains(needle.toLowerCase(Locale.ROOT));
+    }
+
+    private boolean hasCustomAccessRules() {
+        return scanJobAccessBoundary != null || scanHistoryAccessBoundary != null;
+    }
+
+    private boolean canReadJobTarget(ScanJob job) {
+        // A job supplies history evidence only if both rules allow it.
+        return canReadJob(job) && (scanHistoryAccessBoundary == null || canReadEntry(fromScanJob(job)));
     }
 
     private boolean canReadJob(ScanJob job) {

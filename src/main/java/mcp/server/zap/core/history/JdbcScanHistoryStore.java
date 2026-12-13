@@ -274,7 +274,10 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
         if (requesters.isEmpty()) return Stream.empty();
         var parameters = new MapSqlParameterSource("requesters", requesters);
         var scope = Conditions.in(jobs.column("requester_id"), SQL.bindMarker(":requesters"));
-        return scanTargets(jobs.column("job_id"), jobTarget(), scope, host, parameters, jobMapper, access);
+        return scanTargets(jobs.column("job_id"), jobTarget(), scope, host, parameters, access, (row, index) -> {
+            var job = jobMapper.mapRow(row, index);
+            return new TargetRow<>(job.getId(), job.getParameters().get(ScanJobParameterNames.TARGET_URL), job);
+        });
     }
 
     private Expression jobTarget() {
@@ -291,18 +294,24 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
         var scope = table.column("workspace_id").isEqualTo(bind(parameters, "workspace", workspace))
                 .and(Conditions.in(Functions.lower(table.column("evidence_type")),
                         SQL.literalOf("scan_run"), SQL.literalOf("scan_job")));
-        return scanTargets(table.column("ledger_id"), table.column("target_url"), scope, host, parameters, rowMapper, access);
+        return scanTargets(table.column("ledger_id"), table.column("target_url"), scope, host, parameters, access,
+                (row, index) -> {
+                    var entry = rowMapper.mapRow(row, index);
+                    return new TargetRow<>(entry.id(), entry.target().baseUrl(), entry);
+                });
     }
 
+    private record TargetRow<T>(String id, String url, T record) {}
+
     private <T> Stream<String> scanTargets(Column key, Expression target, Condition scope,
-                                           String host, MapSqlParameterSource parameters, RowMapper<T> mapper,
-                                           Predicate<T> access) {
+                                           String host, MapSqlParameterSource parameters, Predicate<T> access,
+                                           RowMapper<TargetRow<T>> fullRow) {
         var criteria = scope.and(targetFilter(target, host, parameters));
-        // Only an extension needs the complete record. Run its predicate after releasing the SQLite lock.
-        record TargetRow<T>(String id, String url, T record) {}
-        var columns = access == null ? List.of(key, target) : List.of(key, target, Expressions.asterisk());
-        RowMapper<TargetRow<T>> candidate = (row, index) -> new TargetRow<>(row.getString(1), row.getString(2),
-                access == null ? null : mapper.mapRow(row, index));
+        // The full record already contains the ID and URL. Only custom access rules need it.
+        var columns = access == null ? List.of(key, target) : List.of(Expressions.asterisk());
+        RowMapper<TargetRow<T>> candidate = access == null
+                ? (row, index) -> new TargetRow<>(row.getString(1), row.getString(2), null)
+                : fullRow;
         // The ID cursor advances over denied rows too. Each page owns its connection only during the read.
         Function<String, List<TargetRow<T>>> read = after -> {
             var where = after == null ? criteria : criteria.and(key.isGreater(bind(parameters, "after", after)));

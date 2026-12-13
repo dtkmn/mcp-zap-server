@@ -280,6 +280,30 @@ class ScanHistoryLedgerServiceTest {
     }
 
     @Test
+    void hiddenJobCannotSupplyTargetEvidenceButAnotherVisibleJobCan() {
+        String target = "https://example.test/app";
+        var parameters = Map.of("targetUrl", target);
+        scanJobStore.upsertAll(List.of(new ScanJob("7", ScanJobType.SPIDER_SCAN,
+                parameters, Instant.now(), 1, "client-a", null)));
+        service.setScanHistoryAccessBoundary(entry -> !"job:7".equals(entry.id()));
+
+        assertThat(service.listHistory(null, null, null, 10)).contains("Entries Returned: 0");
+        assertThatThrownBy(() -> service.getHistoryEntry("job:7"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("No scan history entry");
+        assertThat(service.visibleScanTargetBaseUrls()).isEmpty();
+        assertThat(service.visibleScanTargetHosts()).isEmpty();
+        assertThat(service.hasVisibleScanEvidenceForTarget(target)).isFalse();
+
+        service.setScanJobAccessBoundary(job -> true);
+        assertThat(service.hasVisibleScanEvidenceForTarget(target)).isFalse();
+
+        scanJobStore.upsertAll(List.of(new ScanJob("8", ScanJobType.SPIDER_SCAN,
+                parameters, Instant.now(), 1, "client-a", null)));
+        assertThat(service.visibleScanTargetBaseUrls()).containsExactly(target);
+        assertThat(service.hasVisibleScanEvidenceForTarget(target)).isTrue();
+    }
+
+    @Test
     void sharedWorkspaceTargetsRespectBothAccessRulesAndRetainEscapedPaths() {
         var writer = new ApiKeyProperties.ApiKeyClient();
         writer.setClientId("writer");

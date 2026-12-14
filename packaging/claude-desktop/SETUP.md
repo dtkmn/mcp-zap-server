@@ -87,10 +87,12 @@ Do not crawl, scan, wait for passive analysis, or generate reports yet.
 2. Review the proposed changes. If you want to proceed, approve setup in chat.
 3. When Claude asks to run **Scanner setup**, choose **Allow once** again.
 
-A fresh setup uses `~/.mcp-zap-server`, downloads the standard published scanner images, and
-starts the scanner and bundled demo applications. Initial image downloads may
-take a while. A healthy existing scanner is reused without replacing its keys
-or client settings.
+A fresh setup uses `~/.mcp-zap-server` and downloads the published scanner
+images. The published `0.19.0` bundle uses Docker Hub and starts both demo
+apps. Bundles with the `demos` profile start only MCP and ZAP by default.
+Claude Desktop keeps the configured registry. If Docker Hub rate-limits a
+download, wait for the limit to clear and retry setup in the same directory.
+A healthy existing scanner is reused without replacing its keys or client settings.
 
 A new installation generates its own credentials. Other clients' settings are
 left unchanged; this does not connect Codex or Cursor to a replacement scanner
@@ -115,8 +117,11 @@ does not start a scan or establish that any website is secure.
 
 ## 5. Run the first demo scan
 
-The standard fresh setup includes OWASP Juice Shop, a deliberately vulnerable
-local demo. Send a separate message:
+This example needs OWASP Juice Shop, a deliberately vulnerable local demo.
+If your installation makes demos optional, follow the
+[demo startup instructions](https://danieltse.org/mcp-zap-server/getting-started/self-serve-first-run/#optional-demo-applications)
+from the scanner directory (`~/.mcp-zap-server` for a fresh installation).
+Once Juice Shop is running, send a separate message.
 
 ```text
 Check scanner_check_readiness first, then verify this connection with one

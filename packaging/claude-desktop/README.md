@@ -87,6 +87,11 @@ images. Keys and scanner workspace data belong to that installation rather than
 the extension's install directory. An existing healthy installation is reused;
 setup must not replace its settings or rotate its keys.
 
+The published `0.19.0` bundle starts both demo apps along with MCP and ZAP.
+In bundles that offer the `demos` Compose profile, fresh setup needs only port `7456` and
+[demo applications](https://danieltse.org/mcp-zap-server/getting-started/self-serve-first-run/#optional-demo-applications)
+start separately. Run any demo commands from the selected scanner directory.
+
 A fresh installation generates new scanner credentials. Preserving Codex/Cursor
 settings does not reconnect those clients if they still hold another
 installation's key. Reuse or restore their original scanner to retain those

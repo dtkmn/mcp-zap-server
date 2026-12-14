@@ -101,11 +101,6 @@ test('missing Docker returns installation guidance without leaking diagnostics',
   await assert.rejects(fs.stat(f.directory), { code: 'ENOENT' });
 });
 
-test('fresh setup allows an unrelated listener on ZAP’s internal port', async (t) => {
-  const f = await fixture(t, { existing: false, probePort: async (port) => port === 8090 });
-  assert.equal((await f.controller.prerequisites()).ok, true);
-});
-
 test('duplicates and unrelated Docker port ownership fail closed', async (t) => {
   const f = await fixture(t);
   f.state.containers.push(scanner(f.directory, { id: 'b'.repeat(64) }));
@@ -130,7 +125,7 @@ test('an unrelated generic mcp-server service is not adopted as this product', a
   assert.equal((await f.controller.prerequisites()).code, 'PORT_CONFLICT');
 });
 
-test('healthy reuse preserves unrelated host and Docker listeners on demo ports', async (t) => {
+test('reuse and restart preserve unrelated host and Docker listeners on demo ports', async (t) => {
   const probed = [];
   const f = await fixture(t, { probePort: async (port) => { probed.push(port); return port === 3001; } });
   const foreign = scanner('/unrelated/checkout', { id: 'b'.repeat(64), project: 'foreign' });
@@ -142,7 +137,8 @@ test('healthy reuse preserves unrelated host and Docker listeners on demo ports'
   assert.deepEqual(probed, []);
   assert.equal(f.state.calls.some((call) => call.args[0]?.endsWith('bootstrap-local.sh')), false);
   f.state.containers[0].State.Running = false;
-  assert.equal((await f.controller.setup({ confirm: true })).code, 'PORT_CONFLICT');
+  assert.equal((await f.controller.prerequisites()).code, 'PREREQUISITES_READY');
+  assert.deepEqual(probed, [7456]);
 });
 
 test('another checkout using the same Compose project is not adopted', async (t) => {
@@ -283,16 +279,17 @@ test('custom Compose settings are preserved for reuse but never started', async 
 });
 
 test('foreign host listeners prevent any staging', async (t) => {
-  const f = await fixture(t, { existing: false, probePort: async (port) => port === 3001 });
+  const f = await fixture(t, { existing: false, probePort: async (port) => port === 7456 });
   assert.equal((await f.controller.setup({ confirm: true })).code, 'PORT_CONFLICT');
   await assert.rejects(fs.stat(f.directory), { code: 'ENOENT' });
 });
 
-test('confirmed new setup stages exact files privately and only invokes fixed bootstrap', async (t) => {
-  const f = await fixture(t, { existing: false });
+test('fresh setup stages trusted files and starts even with ZAP and demo ports occupied', async (t) => {
+  const f = await fixture(t, { existing: false, probePort: async (port) => [8090, 3001, 3002].includes(port) });
   f.state.onBootstrap = async () => {
     await fs.writeFile(path.join(f.directory, '.env'), envText(), { mode: 0o600 });
     f.state.containers = [scanner(f.directory, { project: 'mcp-zap-server' })];
+    f.state.containers[0].Config.Image = 'ghcr.io/dtkmn/mcp-zap-server:v0.16.0';
     return ok('private diagnostics ' + KEY);
   };
   const result = await f.controller.setup({ confirm: true });

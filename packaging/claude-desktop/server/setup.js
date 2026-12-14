@@ -4,12 +4,12 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
-const URL = 'http://127.0.0.1:7456/mcp';
-const PORTS = [7456, 3001, 3002];
+const MCP_PORT = 7456;
+const URL = `http://127.0.0.1:${MCP_PORT}/mcp`;
 const FILES = ['docker-compose.yml', '.env.example', 'bin/bootstrap-local.sh', 'bin/self-serve-doctor.sh'];
 const DOCKER_INSTALL = 'https://docs.docker.com/get-docker/';
 const INSPECT_FORMAT = '{"Id":{{json .Id}},"Config":{"Image":{{json .Config.Image}},"Labels":{{json .Config.Labels}},"Env":{{json .Config.Env}}},"State":{{json .State}},"NetworkSettings":{"Ports":{{json .NetworkSettings.Ports}}},"HostConfig":{"PortBindings":{{json .HostConfig.PortBindings}}}}';
-const OVERRIDES = ['ZAP_API_KEY', 'MCP_SECURITY_MODE', 'MCP_SECURITY_ENABLED', 'JWT_ENABLED', 'MCP_ZAP_BIND_ADDRESS', 'IMAGE_TAG', 'ZAP_IMAGE', 'LOCAL_ZAP_WORKPLACE_FOLDER', 'COMPOSE_PROJECT_NAME'];
+const OVERRIDES = ['ZAP_API_KEY', 'MCP_SECURITY_MODE', 'MCP_SECURITY_ENABLED', 'JWT_ENABLED', 'MCP_ZAP_BIND_ADDRESS', 'IMAGE_TAG', 'MCP_IMAGE_REPOSITORY', 'ZAP_IMAGE', 'LOCAL_ZAP_WORKPLACE_FOLDER', 'COMPOSE_PROJECT_NAME'];
 
 const RECOVERY = {
   DOCKER_MISSING: ['Install Docker using its official instructions, then open your local engine.', 'install_docker'],
@@ -193,7 +193,7 @@ export function createSetupController({ env = process.env, platform = process.pl
     const containers = await inventory();
     // A generic Compose service name is not product identity: unrelated apps can
     // also name a service mcp-server. Their published ports remain conflicts.
-    const scanners = containers.filter((container) => /^dtkmn\/mcp-zap-server(?::|@|$)/.test(container.Config.Image ?? ''));
+    const scanners = containers.filter((container) => /^(?:ghcr\.io\/)?dtkmn\/mcp-zap-server(?::|@|$)/.test(container.Config.Image ?? ''));
     if (scanners.length > 1) fail('DUPLICATE_SCANNERS', 'More than one scanner installation was found. Select and resolve the duplicate installations before continuing.');
     const scanner = scanners[0];
     const healthy = Boolean(scanner?.State.Running && scanner.State.Health?.Status === 'healthy');
@@ -210,13 +210,12 @@ export function createSetupController({ env = process.env, platform = process.pl
     for (const container of containers) {
       const own = labels(container)['com.docker.compose.project'] === project;
       if (own && labels(container)['com.docker.compose.project.working_dir'] !== directory) fail('OWNERSHIP_CONFLICT', 'Another checkout owns containers with this Compose project name. No containers were changed.');
-      const requiredPorts = healthy ? [7456] : PORTS;
-      if (container.State.Running && bindings(container).some((binding) => requiredPorts.includes(binding.port)) && !own) fail('PORT_CONFLICT', 'Another Docker installation occupies a required scanner port. Preserve it and resolve the conflict before setup.');
+      if (container.State.Running && !own && bindings(container).some((binding) => binding.port === MCP_PORT)) fail('PORT_CONFLICT', 'Another Docker installation occupies the MCP port. Preserve it and resolve the conflict before setup.');
     }
     if (scanner) {
       const configFiles = labels(scanner)['com.docker.compose.project.config_files'];
       if (configFiles && configFiles !== path.join(directory, 'docker-compose.yml')) fail('COMPOSE_LAYOUT_UNSUPPORTED', 'The existing scanner uses a different Compose file layout. Use its existing manual setup instructions.');
-      const published = bindings(scanner).filter((binding) => binding.port === 7456 && binding.containerPort === '7456/tcp');
+      const published = bindings(scanner).filter((binding) => binding.port === MCP_PORT && binding.containerPort === '7456/tcp');
       if (published.length !== 1 || published[0].host !== '127.0.0.1' || bindings(scanner).some((binding) => binding.containerPort === '7456/tcp' && binding.host !== '127.0.0.1')) fail('UNSAFE_BINDING', 'The scanner must publish port 7456 only on 127.0.0.1 for this local extension. Keep the existing deployment unchanged and review its binding.');
     }
     const effective = scanner ? containerEnv(scanner) : null;
@@ -258,12 +257,9 @@ export function createSetupController({ env = process.env, platform = process.pl
     const help = await run('docker', ['compose', 'up', '--help']);
     if (help.code !== 0 || !/(^|\s)--wait(?:\s|,|$)/m.test(help.stdout) || !help.stdout.includes('--wait-timeout')) fail('COMPOSE_TOO_OLD', 'Update Docker Compose to a version supporting --wait and --wait-timeout.');
     const ctx = await context();
-    // Healthy reuse does not start demos or ZAP, so those ports need not be
-    // available. Keep the MCP endpoint ownership check for every path.
-    for (const port of ctx.healthy ? [7456] : PORTS) {
-      const ownedListener = ctx.containers.some((container) => container.State.Running && labels(container)['com.docker.compose.project'] === ctx.project && bindings(container).some((binding) => binding.port === port));
-      if (!ownedListener && await probePort(port)) fail('PORT_CONFLICT', 'A required scanner port is occupied by another application. Preserve that application and resolve the conflict before setup.');
-    }
+    // The standard setup publishes only MCP. Demo applications are opt-in.
+    const ownedListener = ctx.containers.some((container) => container.State.Running && labels(container)['com.docker.compose.project'] === ctx.project && bindings(container).some((binding) => binding.port === MCP_PORT));
+    if (!ownedListener && await probePort(MCP_PORT)) fail('PORT_CONFLICT', 'The MCP port is occupied by another application. Preserve that application and resolve the conflict before setup.');
     return ctx;
   }
 

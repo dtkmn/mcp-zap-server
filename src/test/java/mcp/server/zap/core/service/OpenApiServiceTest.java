@@ -10,7 +10,10 @@ import mcp.server.zap.core.gateway.EngineApiImportAccess.SoapUrlImportRequest;
 import mcp.server.zap.core.gateway.EngineApiImportAccess.UrlImportRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -28,14 +31,16 @@ public class OpenApiServiceTest {
         service = new OpenApiService(importAccess, urlValidationService, mock(OpenApiContentImportService.class));
     }
 
-    @Test
-    void importOpenApiSpecReturnsAsyncMessage() {
+    @ParameterizedTest
+    @CsvSource({"9, false, unconfirmed", "Skipped an unsupported operation, true, may be partial"})
+    void openApiDiagnosticsDoNotEstablishCoverageOrJobIds(String diagnostic, boolean recognized, String expected) {
         when(importAccess.importOpenApiUrl(new UrlImportRequest("http://example.com/api.yaml", "host")))
-                .thenReturn(new ImportResult(java.util.List.of("9")));
+                .thenReturn(new ImportResult(java.util.List.of(diagnostic), recognized));
 
         String result = service.importOpenApiSpec("http://example.com/api.yaml", "host");
 
-        assertTrue(result.contains("jobs: 9"));
+        assertThat(result).contains(diagnostic, expected, "Review imported endpoints")
+                .doesNotContain("completed", "ready to scan", "jobs:", "asynchronously");
         verify(urlValidationService).validateUrl("http://example.com/api.yaml");
         verify(urlValidationService).validateUrl("http://host");
         verify(urlValidationService).validateUrl("https://host");
@@ -63,7 +68,8 @@ public class OpenApiServiceTest {
 
         String result = service.importOpenApiSpecFile(" /tmp/api.yaml ", " api.example.com ");
 
-        assertTrue(result.contains("OpenAPI import completed and is ready to scan"));
+        assertThat(result).contains("OpenAPI import completed with no reported import warnings", "Review imported endpoints")
+                .doesNotContain("ready to scan");
         verify(importAccess).importOpenApiFile(request);
         verify(urlValidationService).validateUrl("http://api.example.com");
         verify(urlValidationService).validateUrl("https://api.example.com");

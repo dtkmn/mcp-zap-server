@@ -37,7 +37,7 @@ public class OpenApiService {
     }
 
     /**
-     * Import an OpenAPI/Swagger spec by URL into ZAP and return the importId.
+     * Import an OpenAPI/Swagger spec by URL and report ZAP's diagnostics.
      *
      * @param apiUrl       The OpenAPI/Swagger spec URL (JSON or YAML)
      * @param hostOverride Optional full HTTP(S) target or authority/path override with an explicit host
@@ -52,12 +52,12 @@ public class OpenApiService {
 
         ImportResult result = engineApiImportAccess.importOpenApiUrl(
                 new UrlImportRequest(normalizedApiUrl, validateOpenApiTargetOverride(hostOverride)));
-        return formatImportResponse("OpenAPI import", result);
+        return formatOpenApiResponse(result);
     }
 
 
     /**
-     * Import an OpenAPI/Swagger spec from a local file into ZAP and return the importId.
+     * Import an OpenAPI/Swagger spec from a ZAP-readable file and report ZAP's diagnostics.
      *
      * @param filePath     The path to the OpenAPI/Swagger spec file (JSON or YAML)
      * @param hostOverride Optional full HTTP(S) target or authority/path override with an explicit host
@@ -70,7 +70,21 @@ public class OpenApiService {
         String normalizedFilePath = requireText(filePath, "filePath");
         ImportResult result = engineApiImportAccess.importOpenApiFile(
                 new FileImportRequest(normalizedFilePath, validateOpenApiTargetOverride(hostOverride)));
-        return formatImportResponse("OpenAPI import", result);
+        return formatOpenApiResponse(result);
+    }
+
+    private String formatOpenApiResponse(ImportResult result) {
+        String status;
+        if (result == null || !result.recognized()) {
+            status = "OpenAPI import outcome is unconfirmed. The response from ZAP was missing or unexpected.";
+        } else if (result.values().isEmpty()) {
+            status = "OpenAPI import completed with no reported import warnings.";
+        } else {
+            status = "OpenAPI import returned warnings or errors. Coverage may be partial.";
+        }
+        String diagnostics = result == null || result.values().isEmpty()
+                ? "" : "\nZAP diagnostics: " + String.join(" | ", result.values());
+        return status + " Review imported endpoints before proceeding." + diagnostics;
     }
 
     public String importGraphqlSchemaUrl(

@@ -69,11 +69,10 @@ repositories {
 }
 
 ext {
-    set('springAiVersion', "2.0.3")
+    set('springAiVersion', "2.1.0")
     set('netty.version', '4.2.22.Final')
     set('jackson-bom.version', "3.2.4")
     set('postgresql.version', '42.7.15')
-    set('logback.version', '1.6.4')
 }
 
 dependencies {

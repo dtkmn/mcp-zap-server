@@ -40,7 +40,7 @@ services:
 
   mcp-server:
     # Use the matching published release for Linux AMD64 and ARM64.
-    image: dtkmn/mcp-zap-server:${IMAGE_TAG:-v0.19.0}
+    image: ${MCP_IMAGE_REPOSITORY:-dtkmn/mcp-zap-server}:${IMAGE_TAG:-v0.19.0}
     restart: always
     depends_on:
       zap:
@@ -138,12 +138,14 @@ services:
       - mcp-data:/var/lib/mcp-zap
 
   juice-shop:
+    profiles: [demos]
     image: bkimminich/juice-shop:v19.1.1
     restart: always
     ports:
       - "${MCP_ZAP_BIND_ADDRESS:-127.0.0.1}:3001:3000"
 
   petstore:
+    profiles: [demos]
     image: swaggerapi/petstore3:1.0.27
     restart: always
     ports:

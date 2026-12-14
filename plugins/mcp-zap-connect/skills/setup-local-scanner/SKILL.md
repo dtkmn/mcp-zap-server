@@ -261,11 +261,17 @@ that request. Installing this plugin alone does not authorize execution.
    restarting the user's app.
    In Codex, look for `zap_passive_scan_status` on the scanner connection
    you just registered. If it is available, call it as described in step 5.
-   If it is missing in the **Codex CLI**, ask the user to exit Codex, run
-   `codex resume` in the same directory, select this setup conversation, and
-   type `continue`. Wait for that reply without creating or running a proxy
-   helper. In the resumed chat, retry `zap_passive_scan_status` once through
-   the connection just registered.
+   If it is missing in the **Codex CLI**, check the startup error first.
+   On HTTP 401, stop and report the authentication failure. Preserve the keys.
+   Normally use `codex resume`. If a confirmed `MODERN` server (`2026-07-28`)
+   rejects the handshake with `Missing required header: Mcp-Method`, check
+   `codex features list`. If `mcp_2026_07_28` is available and disabled,
+   offer `codex resume --enable mcp_2026_07_28` for this session only.
+   If the flag is absent or already enabled, stop and report the handshake error.
+   Ask the user to exit Codex, run the chosen command in the same directory,
+   select this setup conversation and type `continue`. Wait for that reply
+   without creating or running a proxy helper. In the resumed chat, retry
+   `zap_passive_scan_status` once through the connection just registered.
    On **Codex desktop**, use the client's MCP refresh action if available.
    If the user needs to refresh, ask them to select **Restart** in
    **Settings → MCP servers** and reply `continue` in this chat. Then retry

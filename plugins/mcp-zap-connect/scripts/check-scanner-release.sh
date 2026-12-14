@@ -27,10 +27,12 @@ done
 canonical="$(cd "$DIRECTORY" && pwd -P)"
 [[ "$DIRECTORY" == "$canonical" ]] || block INVALID_DIRECTORY 'Use the real checkout path without linked components.'
 command -v git >/dev/null 2>&1 || block GIT_MISSING 'Git is required to verify the selected release.'
-for variable in GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_REPLACE_REF_BASE GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS; do
+for variable in GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_REPLACE_REF_BASE; do
   [[ -z "${!variable:-}" ]] || block ENVIRONMENT_CONFLICT 'A Git environment override changes the selected checkout. Review it without changing the installation.'
 done
-git_read=(git --no-optional-locks --no-replace-objects -C "$DIRECTORY")
+# Clients pass credentials and other settings through Git's per-command config.
+# Ignore both forms for local reads so they cannot redirect checkout verification.
+git_read=(env -u GIT_CONFIG_COUNT -u GIT_CONFIG_PARAMETERS git --no-optional-locks --no-replace-objects -C "$DIRECTORY")
 root="$("${git_read[@]}" rev-parse --show-toplevel 2>/dev/null)" || block RELEASE_MISMATCH 'The selected directory is not a Git checkout.'
 [[ "$root" == "$DIRECTORY" ]] || block RELEASE_MISMATCH 'Select the checkout root, not a subdirectory.'
 head="$("${git_read[@]}" rev-parse --verify HEAD 2>/dev/null)" || block RELEASE_MISMATCH 'The checkout has no verifiable commit.'

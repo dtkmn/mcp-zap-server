@@ -132,8 +132,14 @@ starlight-theme-select {
 }
 
 .site-title {
+	color: var(--sl-color-white);
+	font-weight: 700;
 	font-size: clamp(1.05rem, 1.4vw, 1.35rem);
 	text-shadow: 0 0 18px rgba(214, 45, 32, 0.38);
+}
+
+.site-title img {
+	margin-inline-end: 0.55rem;
 }
 
 .site-title::after {
@@ -723,16 +729,37 @@ site-search dialog {
 	animation: scan-sweep 9s linear infinite;
 }
 
-.mission-terminal pre {
-	margin: 0 0 1.25rem;
-	border: 0;
-	padding: 0;
-	background: transparent;
-	color: var(--sl-color-accent);
-	overflow-x: auto;
-	font-size: clamp(0.72rem, 1.2vw, 0.95rem);
-	line-height: 1.32;
-	text-shadow: 0 0 16px rgba(214, 45, 32, 0.26);
+.mission-brand {
+	display: flex;
+	align-items: center;
+	gap: clamp(0.8rem, 2vw, 1.5rem);
+	margin-bottom: 1.5rem;
+}
+
+.mission-brand img {
+	margin: 0;
+	width: clamp(3rem, 9vw, 5.5rem);
+	height: auto;
+}
+
+.mission-brand .sl-heading-wrapper {
+	display: flex;
+	align-items: center;
+	margin: 0;
+	font-size: clamp(1.2rem, 5vw, 3rem);
+}
+
+.mission-brand h1 {
+	font-size: inherit;
+	line-height: 1.1;
+}
+
+.mission-brand h1 span {
+	display: block;
+	margin-top: 0.35rem;
+	font: 500 0.875rem var(--sl-font-mono);
+	color: var(--sl-color-accent-high);
+	text-transform: none;
 }
 
 .mission-lead {
@@ -1070,10 +1097,6 @@ site-search dialog {
 
 	.mission-terminal {
 		padding: 1rem;
-	}
-
-	.mission-terminal pre {
-		font-size: 0.72rem;
 	}
 
 	.ops-header-left {

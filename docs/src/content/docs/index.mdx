@@ -5,25 +5,21 @@ template: splash
 editUrl: false
 ---
 
+import brand from '../../../../images/brand.svg?url';
+
 <div class="mission-terminal">
-  <pre>{`  __  __  _____ _____    _____  __  _____
- |  \\/  |/ ____|  __ \\  |___  |/  \\|  __ \\
- | \\  / | |    | |__) |    / // /\\ \\ |__) |
- | |\\/| | |    |  ___/    / // /__\\ \\  ___/
- | |  | | |____| |       / // /____\\ \\ |
- |_|  |_|\\_____|_|      /_//_/      \\_\\_|
+  <div class="mission-brand" id="welcome-friend">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset={import.meta.env.BASE_URL + 'favicon.svg'} />
+      <img src={brand} alt="" width="88" height="88" />
+    </picture>
 
- > MCP ZAP SERVER
- > DOCUMENTATION / v0.19.0`}</pre>
+    # MCP ZAP Server <span>v0.19.0</span>
 
-  <a id="welcome-friend"></a>
+  </div>
 
-  # MCP ZAP Server v0.19.0
-
-  <p class="mission-lead">
-    Connect your AI client to a self-hosted ZAP scanner. Keep jobs and report history
-    in a local SQLite database or share PostgreSQL across MCP workers.
-  </p>
+  <p class="mission-lead">Connect your AI client to a self-hosted ZAP scanner. Keep jobs and report history
+    in a local SQLite database or share PostgreSQL across MCP workers.</p>
 
   <section class="mission-entry" aria-label="Start here">
 

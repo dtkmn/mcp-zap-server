@@ -1,34 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
-  <title id="title">MCP ZAP Server logo</title>
-  <desc id="desc">A shield with connected MCP nodes, a scanning lens, and a lightning mark.</desc>
-  <defs>
-    <linearGradient id="bg" x1="120" y1="80" x2="904" y2="944" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#07111F"/>
-      <stop offset="0.58" stop-color="#0B1628"/>
-      <stop offset="1" stop-color="#10243A"/>
-    </linearGradient>
-    <linearGradient id="shield" x1="262" y1="132" x2="762" y2="832" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#35D4FF"/>
-      <stop offset="0.48" stop-color="#238BFF"/>
-      <stop offset="1" stop-color="#2557D6"/>
-    </linearGradient>
-    <linearGradient id="bolt" x1="577" y1="320" x2="704" y2="565" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFF07A"/>
-      <stop offset="1" stop-color="#FFB02E"/>
-    </linearGradient>
-  </defs>
-  <rect width="1024" height="1024" rx="192" fill="url(#bg)"/>
-  <path d="M512 106c106 67 219 111 339 130v220c0 217-126 376-339 466-213-90-339-249-339-466V236c120-19 233-63 339-130Z" fill="url(#shield)"/>
-  <path d="M291 363l107 112-83 128 139 77 116-119" fill="none" stroke="#07111F" stroke-width="54" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M291 363l107 112-83 128 139 77 116-119" fill="none" stroke="#EAFBFF" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
-  <g stroke="#07111F" stroke-width="28">
-    <circle cx="291" cy="363" r="44" fill="#EAFBFF"/>
-    <circle cx="398" cy="475" r="44" fill="#EAFBFF"/>
-    <circle cx="315" cy="603" r="44" fill="#EAFBFF"/>
-    <circle cx="454" cy="680" r="44" fill="#EAFBFF"/>
-  </g>
-  <circle cx="644" cy="430" r="128" fill="#F8FCFF" stroke="#07111F" stroke-width="42"/>
-  <path d="M735 522l125 125" fill="none" stroke="#07111F" stroke-width="70" stroke-linecap="round"/>
-  <path d="M734 521l125 125" fill="none" stroke="#F8FCFF" stroke-width="30" stroke-linecap="round"/>
-  <path d="M630 319l-68 132h68l-38 126 136-174h-73l48-84h-73Z" fill="url(#bolt)" stroke="#07111F" stroke-width="20" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="128" height="128" fill="#d62d20" role="img">
+  <title>MCP ZAP Server</title>
+  <path d="M14 3H33V12L20 22V74L33 84V93H14L2 81V15Z"/>
+  <path transform="translate(96 0) scale(-1 1)" d="M14 3H33V12L20 22V74L33 84V93H14L2 81V15Z"/>
+  <path d="M31 27H49L68 48 49 69H31L50 48Z"/>
 </svg>

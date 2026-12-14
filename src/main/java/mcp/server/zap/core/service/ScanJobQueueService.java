@@ -553,13 +553,8 @@ public class ScanJobQueueService {
     public String getScanJobStatus(
             String jobId
     ) {
-        String normalizedJobId = requireText(jobId, "jobId");
-        ScanJob job = loadVisibleJob(normalizedJobId);
-        String detail = responseFormatter.formatJobDetail(job, job.getQueuePosition(), Instant.now());
-        List<String> cleanupIds = scanJobStore.listUnresolvedCleanupJobs(normalizedJobId).stream()
-                .filter(this::canCurrentRequesterAccess)
-                .map(ScanJob::getId).toList();
-        return cleanupIds.isEmpty() ? detail : detail + "\nUnresolved cleanup jobs: " + String.join(", ", cleanupIds);
+        ScanJob job = loadVisibleJob(requireText(jobId, "jobId"));
+        return responseFormatter.formatJobDetail(job, job.getQueuePosition(), Instant.now());
     }
 
     /** Record an authorized operator's confirmation locally. The next queue cycle observes the released slot. */
@@ -620,7 +615,7 @@ public class ScanJobQueueService {
             Instant now = Instant.now();
             if (job.hasUnresolvedLaunch()
                     || (job.getStatus() == ScanJobStatus.RUNNING && hasText(job.getZapScanId()))
-                    || ((job.getType() == ScanJobType.AJAX_SPIDER || job.isCleanupJob())
+                    || (job.getType() == ScanJobType.AJAX_SPIDER
                     && (job.getStatus() == ScanJobStatus.RUNNING
                     || (job.getStatus() == ScanJobStatus.QUEUED
                     && (job.hasLiveClaim(now) || job.isCancellationRequested()))))) {
@@ -986,6 +981,10 @@ public class ScanJobQueueService {
             validateIdempotentReplay(admitted, candidate);
             log.info("Reused existing scan job {} for requester {} idempotency key {}",
                     admitted.getId(), requesterId, normalizedIdempotencyKey);
+            // A completed retry already has its answer. Dispatching would only affect unrelated jobs.
+            if (admitted.getStatus().isTerminal()) {
+                return new AdmittedJob(admitted, true);
+            }
         } else {
             log.info("Enqueued scan job {} ({})", admitted.getId(), type);
         }

@@ -14,8 +14,9 @@ import mcp.server.zap.core.gateway.ScanTrackingLostException;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
-import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
+import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
+import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import org.springframework.stereotype.Service;
 
 /** Write-ahead launch ownership. A renewable claim never substitutes for an external-effect receipt. */
@@ -86,6 +87,12 @@ public class ScanJobLaunchSafety implements AutoCloseable {
     private void fenceOrphanedReceipts(boolean initialRecovery) {
         Instant now = Instant.now();
         store.updateUnfinished(jobs -> {
+            // Before v0.18, a separate cleanup job prevented retries of its original request.
+            if (initialRecovery && store instanceof PostgresScanJobStore
+                    && jobs.stream().anyMatch(job -> job.getParameters().containsKey("cleanupOfJobId"))) {
+                throw new IllegalStateException("PostgreSQL has unfinished legacy cleanup jobs. "
+                        + "Queue recovery stopped to prevent duplicate scans. Check the original ZAP instance.");
+            }
             for (ScanJob job : jobs) {
                 if (initialRecovery && job.getLaunchAttempt() == null && !job.getStatus().isTerminal()
                         && (job.getStatus() == ScanJobStatus.RUNNING

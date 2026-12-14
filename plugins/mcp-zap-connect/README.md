@@ -127,63 +127,78 @@ public-directory listing.
 
 ### Prepare a Pinned Scanner Checkout
 
-For a fresh installation, the setup skill clones `v0.19.0` into a new directory.
-To prepare the checkout yourself, run the following command and give the
-skill that directory.
+For a fresh installation, ask the setup skill to clone `v0.19.0` into
+`~/mcp-zap-local`. Keep that directory across upgrades. If you already have a
+development checkout, leave it in place and choose a separate, unused directory
+for the release. To prepare the checkout yourself, run the following command
+and give the skill that directory.
 
 ```bash
 git clone --branch v0.19.0 --single-branch \
   https://github.com/dtkmn/mcp-zap-server.git \
-  "$HOME/mcp-zap-server-v0.19.0"
+  "$HOME/mcp-zap-local"
 ```
 
 The plugin looks up the official GitHub tag on the first check of each release.
 After the checkout, setup files, and Docker installation pass, it saves the verified
 commit in `$XDG_CACHE_HOME/mcp-zap-connect/` (default `~/.cache/mcp-zap-connect/`).
 Later checks use that commit locally and still confirm that Compose selects
-`dtkmn/mcp-zap-server:v0.19.0`. Removing a release's `.commit` file makes its
+the matching release image. Removing a release's `.commit` file makes its
 next check contact GitHub again.
 Setup finishes by checking readiness and making an authenticated status call through the selected client.
 
-For an existing scanner, use its checkout and keep its settings, credentials, workspace and reports.
-If the version differs, the plugin reports the mismatch. For an upgrade, follow the instructions for the selected
+The published `v0.19.0` installer uses Docker Hub and starts both demos.
+If `./bin/bootstrap-local.sh --help` lists `--ghcr`, the setup skill can
+retry once with `./bin/bootstrap-local.sh --start --ghcr` when Docker Hub
+rate-limits an MCP or ZAP download or the registry times out. Both images
+use GitHub Container Registry for that run only.
+
+When demos are optional, setup needs only MCP's
+host port `7456`. Start [optional demo applications](https://danieltse.org/mcp-zap-server/getting-started/self-serve-first-run/#optional-demo-applications)
+separately before using examples that require them.
+
+For an existing scanner, reuse its directory, settings and data volume.
+If the version differs, setup stops. Choose a separate installation or
+follow the upgrade instructions for the selected
 [scanner release](https://github.com/dtkmn/mcp-zap-server/releases).
+Separate installations still need the same host ports by default. Run only
+one standard stack at a time.
 You can still request status through an existing MCP connection.
 
 ## Use In Codex
 
-In the desktop app:
+- **Codex CLI** — Run `codex`, confirm **MCP ZAP Connect** is enabled in
+  `/plugins`, then select `setup-local-scanner` in `/skills`. Press Enter to
+  send the selected skill. No extra prompt is required.
+- **Codex desktop** — Open **Plugins → MCP ZAP Connect**, confirm it is enabled,
+  select **Try now** and send the setup request in a local chat. If the skill
+  is missing, restart the app and open a new local chat.
 
-1. Open **Plugins**, find **MCP ZAP Connect** among your installed or personal
-   plugins, and open its page.
-2. Confirm it is enabled, then select **Try now** to invoke its setup skill in
-   a local conversation on this machine.
-3. Send the setup request below.
-
-If the plugin or skill is missing, restart the desktop app and open a new local
-conversation with the plugin enabled. For CLI use, run `codex`, use `/plugins`
-to confirm the plugin is enabled, then `/skills` to select `setup-local-scanner`.
-
-Ask:
+If you have a development checkout, you can add this to the skill before sending.
 
 ```text
-Set up MCP ZAP Server in Codex using Docker Compose.
-Reuse my existing scanner installation if it matches the release.
-For a fresh setup, use the v0.19.0 checkout and scanner image.
-Preserve my settings and other MCP connections.
-Verify with zap_passive_scan_status on the scanner you just registered.
-If the tool is missing in the CLI, ask me to exit Codex, run codex resume in
-the same directory, select this setup conversation, and type “continue”.
-Wait for my reply, then retry zap_passive_scan_status on that connection.
-Only report success when the status returns. Do not run a scan.
+Install v0.19.0 separately in ~/mcp-zap-local. Leave my development checkout
+untouched. Verify with zap_passive_scan_status only. Do not run a scan.
 ```
 
+If Codex blocks the GitHub release check or Docker socket access, review the
+specific request (`/permissions` shows settings when available) without granting
+blanket access, changing policy or skipping verification.
+
+Setup is complete when `zap_passive_scan_status` returns through the newly
+registered connection in Codex. If the tool is missing after registration,
+follow the prompt for your client.
+
+- **CLI** — Exit Codex, run `codex resume` in the same directory, select this
+  setup conversation and type `continue` to retry the status call.
+- **Desktop** — Select **Restart** in **Settings → MCP servers** and reply
+  `continue` in the setup conversation.
+
 The skill preserves unrelated settings and keeps keys in private local
-configuration. On desktop, if Codex asks you to refresh, select **Restart** in
-**Settings → MCP servers** and reply `continue` in the setup conversation. Scanning
-requires a separate request identifying your authorized target and intended
-workflow. The packaged local client uses the `*` grant, which covers active scans,
-authentication setup and API imports. Run only the requested workflow.
+configuration. Scanning requires a separate request identifying your authorized
+target and intended workflow. The packaged local client uses the `*` grant,
+which covers active scans, authentication setup and API imports. Run only the
+requested workflow.
 Fresh personal setup also lets you ask
 the client to release a tracking-lost job once you have verified the original
 scan stopped. Reconnecting to an existing installation preserves its grants.

@@ -45,8 +45,8 @@ preflight commands, recovery or another client's status call to that request.
    verifies the checkout and setup files against the cached `v0.19.0` release
    commit. Only a missing release record requires a lookup at GitHub. It also
    checks the effective Compose image and any existing scanner container for
-   this directory against `dtkmn/mcp-zap-server:v0.19.0`. Require exit 0 and
-   `COMPATIBLE`. If it blocks or times out, preserve
+   this directory against `dtkmn/mcp-zap-server:v0.19.0` or its matching GHCR
+   image. Require exit 0 and `COMPATIBLE`. If it blocks or times out, preserve
    the selected installation and use its own deployment procedure; do not fetch,
    switch versions, replace files or change client settings to make it pass.
 
@@ -97,8 +97,11 @@ preflight commands, recovery or another client's status call to that request.
   immediately before bootstrap. If it does not report `COMPATIBLE`, explain the
   manual recovery path instead of executing checkout helpers. Never use
   `--force`, delete settings, remove volumes or prune
-  resources. Explain that the existing bootstrap may obtain missing published
-  images and start bundled demo services. Recheck preflight after recovery and
+  resources. Explain which images and services the verified checkout starts.
+  The published `v0.19.0` bootstrap includes both demo apps. Where demos
+  are optional, keep them disabled during scanner recovery. If a requested
+  demo is unavailable, report that separately and wait for approval before
+  starting it. Recheck preflight after recovery and
   verify the selected client's status before proceeding.
 - **Missing settings:** stop the scan and offer the setup skill as a separate
   approved setup action. Do not create a replacement installation or new keys

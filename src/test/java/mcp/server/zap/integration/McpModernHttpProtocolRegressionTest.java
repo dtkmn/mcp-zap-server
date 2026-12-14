@@ -1,10 +1,15 @@
 package mcp.server.zap.integration;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import mcp.server.zap.core.service.ZapInitializationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,10 +18,12 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.zaproxy.clientapi.core.ClientApi;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -52,6 +59,9 @@ class McpModernHttpProtocolRegressionTest {
     @Autowired
     private ClientApi zap;
 
+    @MockitoBean
+    private ZapInitializationService initialization;
+
     private WebTestClient client;
 
     @BeforeEach
@@ -69,6 +79,31 @@ class McpModernHttpProtocolRegressionTest {
         authenticated("tools/call")
                 .jsonPath("$.result.content[0].text").value(String.class, text -> assertThat(text).contains("Records remaining: 0"));
         verify(zap.pscan).recordsToScan();
+    }
+
+    @Test
+    void setupDoctorVerifiesModernServerThroughItsPublicHealthRoute(@TempDir Path temp) throws Exception {
+        assumeTrue(Files.isExecutable(Path.of("/bin/bash")) && Files.isExecutable(Path.of("/usr/bin/curl")),
+                "The local doctor requires Bash and curl");
+        String base = "http://127.0.0.1:" + port;
+        Path env = Files.writeString(temp.resolve("doctor.env"), "MCP_API_KEY=modern-test-key\n");
+        Path output = temp.resolve("doctor.log");
+        var doctor = new ProcessBuilder("/bin/bash", "bin/self-serve-doctor.sh", "--skip-docker",
+                "--env-file", env.toString(), "--protocol-version", VERSION,
+                "--health-url", base + "/checks/actuator/health", "--server-url", base + ENDPOINT)
+                .redirectErrorStream(true).redirectOutput(output.toFile());
+        doctor.environment().clear();
+        doctor.environment().putAll(Map.of("PATH", "/usr/bin:/bin", "HOME", temp.toString(), "TMPDIR", temp.toString()));
+
+        Process process = doctor.start();
+        try {
+            assertThat(process.waitFor(30, TimeUnit.SECONDS)).as("doctor completed").isTrue();
+            assertThat(process.exitValue()).as("Doctor output%n%s", Files.readString(output)).isZero();
+            verify(initialization).ensureInitialized();
+            verify(zap.pscan).recordsToScan();
+        } finally {
+            process.destroyForcibly();
+        }
     }
 
     @Test

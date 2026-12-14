@@ -203,6 +203,7 @@ tasks.register('cleanStandalonePolicyMetadataExtensionOutput', Delete) {
 }
 
 tasks.named('test') {
+    inputs.file('bin/self-serve-doctor.sh')
     inputs.files(
             fileTree('examples/policy-bundles') { include '*.json' }
     )

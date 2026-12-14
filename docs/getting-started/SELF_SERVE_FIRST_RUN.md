@@ -322,6 +322,14 @@ docker compose --project-directory "$PWD" --env-file "$PWD/.env" \
 ./bin/self-serve-doctor.sh
 ```
 
+The doctor defaults to the `2025-11-25` session protocol. If you configured
+your source build with `spring.ai.mcp.server.protocol=MODERN`, run
+`./bin/self-serve-doctor.sh --protocol-version 2026-07-28`. The doctor checks
+`server/discover`, lists tools and reads passive status without a session.
+For scripts that call the doctor, run `export MCP_PROTOCOL_VERSION=2026-07-28`
+in the calling shell. This selects the check only. The server and your MCP
+client must support the selected protocol independently.
+
 Confirm the expected development MCP image, healthy MCP/ZAP services and
 the MCP loopback binding (`127.0.0.1:7456` by default) before accepting
 the doctor's endpoint checks. Resolve any

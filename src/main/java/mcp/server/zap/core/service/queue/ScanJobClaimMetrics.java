@@ -9,22 +9,19 @@ public final class ScanJobClaimMetrics {
     private final Counter expiredClaimRecoveryCounter;
     private final Counter renewedClaimCounter;
     private final Counter claimConflictCounter;
-    private final Counter lateResultCleanupCounter;
 
     private ScanJobClaimMetrics(
             Counter queuedClaimCounter,
             Counter runningRecoveryCounter,
             Counter expiredClaimRecoveryCounter,
             Counter renewedClaimCounter,
-            Counter claimConflictCounter,
-            Counter lateResultCleanupCounter
+            Counter claimConflictCounter
     ) {
         this.queuedClaimCounter = queuedClaimCounter;
         this.runningRecoveryCounter = runningRecoveryCounter;
         this.expiredClaimRecoveryCounter = expiredClaimRecoveryCounter;
         this.renewedClaimCounter = renewedClaimCounter;
         this.claimConflictCounter = claimConflictCounter;
-        this.lateResultCleanupCounter = lateResultCleanupCounter;
     }
 
     public static ScanJobClaimMetrics create(MeterRegistry meterRegistry) {
@@ -37,13 +34,12 @@ public final class ScanJobClaimMetrics {
                 counter(meterRegistry, "running_recovered"),
                 counter(meterRegistry, "expired_claim_recovered"),
                 counter(meterRegistry, "renewed"),
-                counter(meterRegistry, "conflict"),
-                counter(meterRegistry, "late_result_cleanup")
+                counter(meterRegistry, "conflict")
         );
     }
 
     public static ScanJobClaimMetrics noop() {
-        return new ScanJobClaimMetrics(null, null, null, null, null, null);
+        return new ScanJobClaimMetrics(null, null, null, null, null);
     }
 
     public void recordQueuedClaims(int count) {
@@ -64,10 +60,6 @@ public final class ScanJobClaimMetrics {
 
     public void recordClaimConflicts(int count) {
         increment(claimConflictCounter, count);
-    }
-
-    public void recordLateResultCleanups(int count) {
-        increment(lateResultCleanupCounter, count);
     }
 
     private static Counter counter(MeterRegistry meterRegistry, String event) {

@@ -56,10 +56,6 @@ public class ScanJobResponseFormatter {
                 .append(formatProgress(job)).append('\n')
                 .append("Submitted: ").append(job.getCreatedAt());
 
-        if (job.isCleanupJob()) {
-            sb.append('\n').append("Cleanup for Job ID: ").append(job.getCleanupOfJobId());
-        }
-
         if (job.getStartedAt() != null) {
             sb.append('\n').append("Started: ").append(job.getStartedAt());
         }

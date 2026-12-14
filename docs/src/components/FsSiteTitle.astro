@@ -3,6 +3,7 @@ const { siteTitle, siteTitleHref } = Astro.locals.starlightRoute;
 ---
 
 <a href={siteTitleHref} class="site-title ops-glitch-link">
+	<img src={import.meta.env.BASE_URL + 'favicon.svg'} alt="" width="26" height="26" />
 	<span class="ops-glitch-shell" translate="no">
 		<span class="ops-glitch-base">{siteTitle}</span>
 		<span class="ops-glitch-ghost ops-glitch-ghost-red" aria-hidden="true">{siteTitle}</span>

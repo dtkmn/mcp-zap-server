@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="images/brand.png" alt="MCP ZAP Server logo" width="180">
+  <picture>
+    <source media="(prefers-reduced-motion: no-preference)" srcset="images/brand.svg">
+    <img src="images/brand.png" alt="MCP ZAP Server logo" width="112" height="112">
+  </picture>
 </p>
 
 <h1 align="center">MCP ZAP Server</h1>

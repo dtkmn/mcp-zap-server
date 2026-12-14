@@ -5,15 +5,16 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import mcp.gateway.spring.webflux.McpGatewayWebFluxProperties;
 import mcp.server.zap.core.logging.RequestLogContext;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferFactory;
 import org.springframework.core.io.buffer.DataBufferLimitException;
 import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -22,6 +23,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -31,15 +34,14 @@ import reactor.core.publisher.Mono;
 @Component
 public class McpRequestBodyLimitWebFilter implements WebFilter, Ordered {
     private final ObjectMapper objectMapper;
-    private final String mcpEndpoint;
+    private final PathPattern mcpEndpoint;
     private final int maxBodyBytes;
 
     public McpRequestBodyLimitWebFilter(ObjectProvider<ObjectMapper> objectMapperProvider,
-                                        @Value("${spring.ai.mcp.server.streamable-http.mcp-endpoint:/mcp}") String mcpEndpoint,
-                                        @Value("${mcp.server.request.max-body-bytes:262144}") int maxBodyBytes) {
+                                        McpGatewayWebFluxProperties properties) {
         this.objectMapper = objectMapperProvider.getIfAvailable(ObjectMapper::new);
-        this.mcpEndpoint = normalizeEndpoint(mcpEndpoint);
-        this.maxBodyBytes = Math.max(1024, maxBodyBytes);
+        this.mcpEndpoint = PathPatternParser.defaultInstance.parse(properties.mcpEndpoint());
+        this.maxBodyBytes = properties.maxBodyBytes();
     }
 
     @Override
@@ -68,9 +70,8 @@ public class McpRequestBodyLimitWebFilter implements WebFilter, Ordered {
     }
 
     private boolean isRelevantRequest(ServerWebExchange exchange) {
-        return exchange.getRequest().getMethod() != null
-                && "POST".equalsIgnoreCase(exchange.getRequest().getMethod().name())
-                && mcpEndpoint.equals(exchange.getRequest().getPath().value());
+        return HttpMethod.POST.equals(exchange.getRequest().getMethod())
+                && mcpEndpoint.matches(exchange.getRequest().getPath().pathWithinApplication());
     }
 
     private Mono<Void> writePayloadTooLarge(ServerWebExchange exchange) {
@@ -113,13 +114,6 @@ public class McpRequestBodyLimitWebFilter implements WebFilter, Ordered {
             }
         };
         return exchange.mutate().request(decoratedRequest).build();
-    }
-
-    private String normalizeEndpoint(String endpoint) {
-        if (endpoint == null || endpoint.isBlank()) {
-            return "/mcp";
-        }
-        return endpoint.startsWith("/") ? endpoint : "/" + endpoint;
     }
 
     @Override

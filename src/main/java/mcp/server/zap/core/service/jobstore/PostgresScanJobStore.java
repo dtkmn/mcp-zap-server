@@ -37,11 +37,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import static mcp.server.zap.core.service.jobstore.SpringScanJobRows.JOB_ORDER;
 import static mcp.server.zap.core.service.jobstore.SpringScanJobRows.WHERE_UNFINISHED;
@@ -268,19 +266,18 @@ public class PostgresScanJobStore implements ScanJobStore {
             return retryTransaction("queued-job claim", connection -> {
                 lockTableForQueueMutation(connection);
 
-                int activeSlotsRemaining = Math.max(0,
-                        maxConcurrentActiveScans - countCapacityInUse(ACTIVE_TYPES, now));
-                int spiderSlotsRemaining = Math.max(0,
-                        maxConcurrentSpiderScans - countCapacityInUse(SPIDER_TYPES, now));
-                boolean ajaxBusy = hasAjaxCapacityInUse(now);
-                Set<String> awaitingCleanup = loadJobsAwaitingCleanup();
-
                 List<ScanJob> candidates = loadClaimableQueuedJobs(connection, now);
+                if (candidates.isEmpty()) return List.of();
+
+                int activeSlotsRemaining = remainingSlots(candidates, ACTIVE_TYPES, maxConcurrentActiveScans, now);
+                int spiderSlotsRemaining = remainingSlots(candidates, SPIDER_TYPES, maxConcurrentSpiderScans, now);
+                boolean ajaxBusy = spiderSlotsRemaining > 0
+                        && candidates.stream().anyMatch(job -> job.getType() == ScanJobType.AJAX_SPIDER)
+                        && hasAjaxCapacityInUse(now);
+
                 ArrayList<ScanJob> claimedJobs = new ArrayList<>();
                 for (ScanJob job : candidates) {
-                    if (job.isCleanupJob() || awaitingCleanup.contains(job.getId())) {
-                        continue;
-                    }
+                    if (activeSlotsRemaining == 0 && spiderSlotsRemaining == 0) break;
                     boolean activeFamily = job.getType().isActiveFamily();
                     if (activeFamily && activeSlotsRemaining <= 0) {
                         continue;
@@ -391,17 +388,6 @@ public class PostgresScanJobStore implements ScanJobStore {
             return rows.findUnfinished();
         } catch (Exception e) {
             throw new IllegalStateException("Cannot read unfinished Postgres scan jobs", e);
-        }
-    }
-
-    @Override
-    public List<ScanJob> listUnresolvedCleanupJobs(String sourceJobId) {
-        try {
-            return jdbc.execute((ConnectionCallback<List<ScanJob>>) connection ->
-                    loadJobs(connection, WHERE_UNFINISHED + " AND parameters_json::jsonb ->> ? = ?", false,
-                            ScanJob.CLEANUP_OF_JOB_ID, sourceJobId));
-        } catch (Exception e) {
-            throw new IllegalStateException("Cannot read unresolved Postgres cleanup jobs", e);
         }
     }
 
@@ -543,17 +529,6 @@ public class PostgresScanJobStore implements ScanJobStore {
         }
     }
 
-    private Set<String> loadJobsAwaitingCleanup() {
-        var query = queries.sql("SELECT parameters_json::jsonb ->> :sourceKey FROM " + tableName
-                        + " WHERE status IN (:statuses)")
-                .param("sourceKey", ScanJob.CLEANUP_OF_JOB_ID)
-                .param("statuses", List.of(ScanJobStatus.QUEUED.name(), ScanJobStatus.RUNNING.name(),
-                        ScanJobStatus.TRACKING_LOST.name()));
-        try (var ids = query.query(String.class).stream()) {
-            return ids.filter(this::hasText).collect(Collectors.toSet());
-        }
-    }
-
     private List<ScanJob> loadClaimableQueuedJobs(Connection connection, Instant now) throws SQLException {
         String sql = "SELECT * FROM " + tableName + " WHERE status = ? "
                 + "AND cancel_requested_at IS NULL "
@@ -574,22 +549,25 @@ public class PostgresScanJobStore implements ScanJobStore {
         }
     }
 
-    private int countCapacityInUse(List<String> family, Instant now) {
-        return queries.sql("SELECT COUNT(*) FROM " + tableName + " WHERE job_type IN (:family)"
+    private int remainingSlots(List<ScanJob> candidates, List<String> family, int limit, Instant now) {
+        if (limit <= 0 || candidates.stream().noneMatch(job -> family.contains(job.getType().name()))) {
+            return 0;
+        }
+        int occupied = queries.sql("SELECT COUNT(*) FROM " + tableName + " WHERE job_type IN (:family)"
                         + " AND (status IN (:occupied) OR (status = :queued AND claim_owner_id IS NOT NULL"
                         + " AND claim_expires_at > :now))")
                 .param("family", family).param("occupied", RUNNING_OR_HELD)
                 .param("queued", ScanJobStatus.QUEUED.name()).param("now", Timestamp.from(now), Types.TIMESTAMP)
                 .query(Integer.class).optional().orElse(0);
+        return Math.max(0, limit - occupied);
     }
 
     private boolean hasAjaxCapacityInUse(Instant now) {
-        return queries.sql("SELECT 1 FROM " + tableName + " WHERE job_type = :ajax"
-                        + " AND (status IN (:occupied) OR (status = :queued AND (cancel_requested_at IS NOT NULL"
-                        + " OR (claim_owner_id IS NOT NULL AND claim_expires_at > :now)))) LIMIT 1")
+        // Keep the live statuses visible to PostgreSQL even when it reuses a generic query plan.
+        return queries.sql("SELECT 1 FROM " + tableName + WHERE_UNFINISHED
+                        + " AND job_type = :ajax AND (status <> :queued OR cancel_requested_at IS NOT NULL"
+                        + " OR (claim_owner_id IS NOT NULL AND claim_expires_at > :now)) LIMIT 1")
                 .param("ajax", ScanJobType.AJAX_SPIDER.name())
-                .param("occupied", List.of(ScanJobStatus.RUNNING.name(), ScanJobStatus.STARTING.name(),
-                        ScanJobStatus.START_OUTCOME_UNKNOWN.name()))
                 .param("queued", ScanJobStatus.QUEUED.name()).param("now", Timestamp.from(now), Types.TIMESTAMP)
                 .query(Integer.class).optional().isPresent();
     }

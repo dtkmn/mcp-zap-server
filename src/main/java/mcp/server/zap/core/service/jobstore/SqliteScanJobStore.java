@@ -209,11 +209,6 @@ public class SqliteScanJobStore implements ScanJobStore, AutoCloseable {
     }
 
     @Override
-    public synchronized List<ScanJob> listUnresolvedCleanupJobs(String sourceJobId) {
-        return query(WHERE_UNFINISHED + " AND parameters_json ->> ? = ?" + ORDER, ScanJob.CLEANUP_OF_JOB_ID, sourceJobId);
-    }
-
-    @Override
     public synchronized long countByStatus(ScanJobStatus status) {
         try {
             return rows.countByStatus(status);
@@ -222,13 +217,10 @@ public class SqliteScanJobStore implements ScanJobStore, AutoCloseable {
         }
     }
 
-    private List<ScanJob> query(String whereAndOrder, String... arguments) {
-        return read(() -> {
-            try (var sql = database.prepareStatement(SELECT + whereAndOrder)) {
-                for (int i = 0; i < arguments.length; i++) sql.setString(i + 1, arguments[i]);
-                return rows.query(sql);
-            }
-        });
+    private List<ScanJob> query(String whereAndOrder) throws SQLException {
+        try (var sql = database.prepareStatement(SELECT + whereAndOrder)) {
+            return rows.query(sql);
+        }
     }
 
     private <T> T read(Work<T> work) {
@@ -271,9 +263,7 @@ public class SqliteScanJobStore implements ScanJobStore, AutoCloseable {
             int active = activeLimit;
             int spiders = spiderLimit;
             boolean ajaxBusy = false;
-            Set<String> awaitingCleanup = new HashSet<>();
             for (ScanJob job : live) {
-                if (job.isCleanupJob()) awaitingCleanup.add(job.getCleanupOfJobId());
                 boolean occupied = job.getStatus().isRunningOrHeld() || job.hasLiveClaim(now);
                 if (occupied) {
                     if (job.getType().isActiveFamily()) active--;
@@ -284,8 +274,7 @@ public class SqliteScanJobStore implements ScanJobStore, AutoCloseable {
             var claimed = new ArrayList<ScanJob>();
             for (ScanJob job : live) {
                 if (active <= 0 && spiders <= 0) break;
-                if (job.getStatus() != ScanJobStatus.QUEUED || job.isCancellationRequested() || job.isCleanupJob()
-                        || awaitingCleanup.contains(job.getId()) || job.hasLiveClaim(now)
+                if (job.getStatus() != ScanJobStatus.QUEUED || job.isCancellationRequested() || job.hasLiveClaim(now)
                         || (job.getNextAttemptAt() != null && now.isBefore(job.getNextAttemptAt()))) continue;
                 boolean activeFamily = job.getType().isActiveFamily();
                 boolean ajax = job.getType() == ScanJobType.AJAX_SPIDER;

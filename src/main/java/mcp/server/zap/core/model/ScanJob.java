@@ -11,7 +11,6 @@ import org.springframework.data.relational.core.mapping.Column;
  * Mutable queue job state used by scan orchestration and persistence.
  */
 public class ScanJob {
-    public static final String CLEANUP_OF_JOB_ID = "cleanupOfJobId";
     public static final String TRACKING_LOST_MESSAGE = "Tracking lost. Final scan result unknown.";
 
     @Id
@@ -624,16 +623,6 @@ public class ScanJob {
 
     public boolean isCancellationPending() {
         return isCancellationRequested() && cancelNextAttemptAt != null;
-    }
-
-    /** Source job whose abandoned scan this job tracks for cleanup. */
-    public String getCleanupOfJobId() {
-        return parameters.get(CLEANUP_OF_JOB_ID);
-    }
-
-    public boolean isCleanupJob() {
-        String sourceJobId = getCleanupOfJobId();
-        return sourceJobId != null && !sourceJobId.isBlank();
     }
 
     /** Preserve an existing pending request; an explicit retry opens a new window after failure. */

@@ -391,8 +391,25 @@ class PluginSetupReleaseTest(unittest.TestCase):
                                 (self.checkout / "bin", "RELEASE_MISMATCH")):
             with self.subTest(directory=directory):
                 self.check(code, directory=directory, docker=False)
-        self.environment["GIT_DIR"] = str(self.checkout / ".git")
-        self.check("ENVIRONMENT_CONFLICT", docker=False)
+        for variable in ("GIT_DIR", "GIT_COMMON_DIR"):
+            with self.subTest(variable=variable):
+                self.environment[variable] = str(self.checkout / ".git")
+                self.check("ENVIRONMENT_CONFLICT", docker=False, lookups=0)
+                del self.environment[variable]
+
+    def test_inherited_git_config_is_isolated_during_release_checks(self):
+        self.environment["GIT_CONFIG_COUNT"] = "0"
+        self.warm_then_disconnect()
+        self.environment.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="credential.interactive",
+                                GIT_CONFIG_VALUE_0="false")
+        self.check(lookups=0)
+
+        # Either config channel alone would break an ordinary Git read of this checkout.
+        self.environment.update(GIT_CONFIG_KEY_0="core.bare", GIT_CONFIG_VALUE_0=SECRET,
+                                GIT_CONFIG_PARAMETERS=f"'core.bare={SECRET}'")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.git("rev-parse", "--show-toplevel")
+        self.check(lookups=0)
 
     def test_compose_failure_and_ambiguous_output_do_not_disclose_private_values(self):
         self.environment["CHECK_FIXTURE_FAIL"] = "1"

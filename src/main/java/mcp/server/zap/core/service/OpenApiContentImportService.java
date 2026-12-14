@@ -146,8 +146,8 @@ public class OpenApiContentImportService {
             try {
                 dispatched = true;
                 result = engine.importOpenApiFile(new EngineApiImportAccess.FileImportRequest(zapPath, hostOverride.trim()));
-                if (result == null) {
-                    throw new IllegalStateException("Missing import response");
+                if (result == null || !result.recognized()) {
+                    throw new IllegalStateException("Missing or unexpected import response");
                 }
             } catch (RuntimeException e) {
                 if (e instanceof ZapApiException apiFailure && !apiFailure.mayHaveDispatched()) {
@@ -168,7 +168,7 @@ public class OpenApiContentImportService {
                     throw new IllegalArgumentException("ZAP rejected the staged OpenAPI definition. Review the supported definition format and restricted content contract");
                 }
                 log.warn("OpenAPI content import outcome is unconfirmed; bounded staging retained for recovery");
-                throw new IllegalStateException("OpenAPI content import outcome is unconfirmed. ZAP may still be processing it; inspect the ZAP session before retrying. The staged definition is retained until configured cleanup");
+                throw new IllegalStateException("OpenAPI content import outcome is unconfirmed. ZAP may still be processing it. Review imported endpoints and inspect the ZAP session before retrying. The staged definition is retained until configured cleanup");
             }
             // ZAP's OpenAPI import is synchronous. A returned warning list can mean partial import.
             completed = true;

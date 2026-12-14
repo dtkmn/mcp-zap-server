@@ -351,7 +351,7 @@ public class SecurityMcpToolsService {
                                        String source,
                                        String delegateResponse) {
         return new StringBuilder()
-                .append(SOURCE_KIND_CONTENT.equals(sourceKind) ? "Target import result.\n" : "Target import completed.\n")
+                .append(DEFINITION_TYPE_OPENAPI.equals(definitionType) ? "Target import result.\n" : "Target import completed.\n")
                 .append("Definition Type: ").append(definitionType).append('\n')
                 .append("Source Kind: ").append(sourceKind).append('\n')
                 .append("Source: ").append(SOURCE_KIND_CONTENT.equals(sourceKind) ? "client-supplied definition (contents withheld)" : source).append('\n')

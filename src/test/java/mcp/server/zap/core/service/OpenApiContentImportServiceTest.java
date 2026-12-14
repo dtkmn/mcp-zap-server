@@ -98,10 +98,16 @@ class OpenApiContentImportServiceTest {
         assertThat(stagedDirectories()).isEmpty();
     }
 
-    @Test
-    void timeoutRetainsDefinitionAndSanitizesOutcomeAndCause() {
-        when(engine.importOpenApiFile(any())).thenThrow(new ZapApiException(
-                "secret private-definition /zap/content-test", new SocketTimeoutException("private transport detail")));
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"timeout", "unexpected response"})
+    void unconfirmedImportRetainsDefinitionAndSanitizesOutcomeAndCause(String cause) {
+        String detail = "secret private-definition /zap/content-test";
+        if ("timeout".equals(cause)) {
+            when(engine.importOpenApiFile(any())).thenThrow(new ZapApiException(
+                    detail, new SocketTimeoutException("private transport detail")));
+        } else {
+            when(engine.importOpenApiFile(any())).thenReturn(new EngineApiImportAccess.ImportResult(List.of(detail), false));
+        }
         assertThatThrownBy(() -> service.importContent(CONTENT, TARGET))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("outcome is unconfirmed")
                 .hasMessageContaining("inspect the ZAP session before retrying")

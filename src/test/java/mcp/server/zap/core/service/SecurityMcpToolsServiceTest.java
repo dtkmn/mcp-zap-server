@@ -47,6 +47,21 @@ import static org.mockito.Mockito.when;
 
 class SecurityMcpToolsServiceTest {
 
+    @ParameterizedTest
+    @CsvSource({"url, https://api.example.com/spec.yaml", "file, /zap/wrk/spec.yaml"})
+    void guidedOpenApiImportPreservesUnconfirmedOutcome(String kind, String source) {
+        String diagnostic = "OpenAPI import outcome is unconfirmed. Review imported endpoints.";
+        if ("url".equals(kind)) {
+            when(openApiService.importOpenApiSpec(source, null)).thenReturn(diagnostic);
+        } else {
+            when(openApiService.importOpenApiSpecFile(source, null)).thenReturn(diagnostic);
+        }
+
+        assertThat(service.importTargetDefinition("openapi", kind, source, null, null))
+                .startsWith("Target import result.").contains(source).endsWith(diagnostic)
+                .doesNotContain("completed", "ready to scan");
+    }
+
     @Test
     void contentImportDelegatesActualTextWithoutEchoingDefinitionData() {
         String content = "{\"openapi\":\"3.0.3\",\"description\":\"private-token\"}";

@@ -222,7 +222,7 @@ class ScanJobLaunchSafetyTest {
     }
 
     @Test
-    void outerStartResultCannotCreateLegacyCleanupForAnAlreadyHeldReceipt() throws Exception {
+    void lateStartResultKeepsTheOriginalReceiptOnHold() throws Exception {
         SqliteScanJobStore store = SqliteScanJobStore.inMemory();
         try (store; ScanJobLaunchSafety safety = safety(store, "worker")) {
             ScanJobStartTarget target = claim(store, "job", "worker");

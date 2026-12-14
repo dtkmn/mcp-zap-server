@@ -32,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ScanHistoryLedgerServiceTest {
     private ScanHistoryStore historyStore;
     private SqliteScanJobStore scanJobStore;
+    private final ScanHistoryLedgerProperties ledgerProperties = properties();
     private ScanHistoryLedgerService service;
     private ObjectMapper objectMapper;
 
@@ -41,14 +42,10 @@ class ScanHistoryLedgerServiceTest {
         scanJobStore = SqliteScanJobStore.inMemory();
         historyStore = scanJobStore.historyStore();
         objectMapper = new ObjectMapper().rebuild().findAndAddModules().build();
-        ScanHistoryLedgerProperties properties = new ScanHistoryLedgerProperties();
-        properties.setMaxListEntries(10);
-        properties.setMaxExportEntries(10);
-        properties.setRetentionDays(180);
         service = new ScanHistoryLedgerService(
                 historyStore,
                 scanJobStore,
-                properties,
+                ledgerProperties,
                 new ClientWorkspaceResolver(new ApiKeyProperties()),
                 new GatewayRecordFactory(),
                 objectMapper
@@ -82,6 +79,8 @@ class ScanHistoryLedgerServiceTest {
 
         assertThat(list)
                 .contains("Scan history ledger")
+                .contains("Scan jobs: no automatic expiry")
+                .contains("Report metadata and legacy scan records: pruned when older than 180 days")
                 .contains("job:job-1 [scan_job]")
                 .contains("Status: running")
                 .contains("Target: https://app.example.com");
@@ -365,11 +364,16 @@ class ScanHistoryLedgerServiceTest {
                 .contains("active-77")
                 .contains("/zap/wrk/zap-report-77.json");
         assertThat(root.path("version").asInt()).isEqualTo(1);
+        assertThat(root.path("retentionDays").asInt()).isEqualTo(180);
         assertThat(root.path("entryCount").asInt()).isEqualTo(2);
         assertThat(root.path("entries").findValuesAsString("evidenceType"))
                 .contains("scan_run", "report_artifact");
         assertThat(service.getHistoryEntry("hist_active_77"))
                 .contains("Evidence Type: scan_run", "Status: started", "Execution Mode: direct", "Backend Reference: active-77");
+
+        ledgerProperties.setRetentionDays(0);
+        assertThat(service.listHistory(null, null, "api.example.com", 10))
+                .contains("Report metadata and legacy scan records: pruning disabled");
     }
 
     @Test
@@ -459,7 +463,6 @@ class ScanHistoryLedgerServiceTest {
         ScanHistoryLedgerProperties properties = new ScanHistoryLedgerProperties();
         properties.setMaxListEntries(10);
         properties.setMaxExportEntries(10);
-        properties.setRetentionDays(180);
         return properties;
     }
 

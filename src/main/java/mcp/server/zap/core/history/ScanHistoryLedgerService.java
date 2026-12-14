@@ -188,9 +188,13 @@ public class ScanHistoryLedgerService {
         Page page = readPage(query, limit, decodeCursor(cursor, query), true);
         List<ScanHistoryEntry> entries = page.entries();
 
+        int days = retentionDays();
+        String interval = days == 1 ? "1 day" : days + " days";
         StringBuilder output = new StringBuilder();
         output.append("Scan history ledger\n")
-                .append("Retention: ").append(retentionDays()).append(" days\n")
+                .append("Scan jobs: no automatic expiry\n")
+                .append("Report metadata and legacy scan records: ")
+                .append(days == 0 ? "pruning disabled" : "pruned when older than " + interval).append('\n')
                 .append("Entries Returned: ").append(entries.size()).append('\n');
         if (entries.isEmpty()) {
             output.append("No scan history entries match current filters.");

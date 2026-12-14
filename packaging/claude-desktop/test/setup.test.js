@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -43,6 +44,8 @@ async function fixture(t, { existing = true, containers, env = {}, runnerOverrid
   await fs.mkdir(home, { mode: 0o700 });
   await fs.mkdir(path.join(bundleRoot, 'resources/scanner/bin'), { recursive: true, mode: 0o700 });
   for (const [relative, bytes] of Object.entries(TRUSTED)) await fs.writeFile(path.join(bundleRoot, 'resources/scanner', relative), bytes, { mode: 0o600 });
+  const hashes = Object.fromEntries(Object.entries(TRUSTED).map(([file, bytes]) => [file, createHash('sha256').update(bytes).digest('hex')]));
+  await fs.writeFile(path.join(bundleRoot, 'resources/scanner/source-sha256.json'), JSON.stringify(hashes));
   if (existing) {
     await fs.mkdir(path.join(directory, 'bin'), { recursive: true, mode: 0o700 });
     for (const [relative, bytes] of Object.entries(TRUSTED)) await fs.writeFile(path.join(directory, relative), bytes, { mode: 0o600 });
@@ -81,13 +84,14 @@ test('healthy installation is discovered and credentials stay internal', async (
   assert.equal(prerequisites.healthy, true);
   assert.equal(JSON.stringify(prerequisites).includes(KEY), false);
   assert.deepEqual(await f.controller.connection(), { url: 'http://127.0.0.1:7456/mcp', apiKey: KEY, identity: `unix:///private/docker.sock\0${'a'.repeat(64)}` });
-  const result = await f.controller.setup({ confirm: true });
+  const result = await f.controller.setup({ confirm: true }, async () => '2026-07-28');
   assert.equal(result.code, 'SCANNER_REUSED');
   assert.equal(result.changed, false);
   const scripts = f.state.calls.filter((call) => call.command === '/bin/bash' && !call.args.includes('--version'));
   assert.equal(scripts.length, 1);
-  assert.deepEqual(scripts[0].args, [path.join(f.directory, 'bin/self-serve-doctor.sh'), '--skip-tool-call']);
+  assert.deepEqual(scripts[0].args, [path.join(f.bundleRoot, 'resources/scanner/bin/self-serve-doctor.sh'), '--project-directory', f.directory, '--skip-tool-call']);
   assert.equal(scripts[0].options.env.MCP_API_KEY, KEY);
+  assert.equal(scripts[0].options.env.MCP_PROTOCOL_VERSION, '2026-07-28');
   assert.equal(JSON.stringify(scripts[0].args).includes(KEY), false);
 });
 
@@ -216,11 +220,13 @@ test('private env symlinks and shared-readable credentials are rejected', async 
   assert.equal((await f.controller.prerequisites()).code, 'UNSAFE_INSTALL_FILE');
 });
 
-test('healthy reuse accepts an older unused bootstrap without changing private settings', async (t) => {
+test('readiness and healthy reuse run only the bundled doctor and preserve older installations', async (t) => {
   const f = await fixture(t);
   const bootstrap = path.join(f.directory, 'bin/bootstrap-local.sh');
   const olderBootstrap = '#!/bin/bash\n# previous release bootstrap fixture\n';
   await fs.writeFile(bootstrap, olderBootstrap);
+  const installedDoctor = path.join(f.directory, 'bin/self-serve-doctor.sh');
+  await fs.writeFile(installedDoctor, 'exit 1\n');
   const settings = await fs.readFile(path.join(f.directory, '.env'));
   const mode = (await fs.stat(path.join(f.directory, '.env'))).mode;
   assert.equal((await f.controller.doctor()).code, 'READY');
@@ -230,7 +236,10 @@ test('healthy reuse accepts an older unused bootstrap without changing private s
   assert.deepEqual(await fs.readFile(path.join(f.directory, '.env')), settings);
   assert.equal((await fs.stat(path.join(f.directory, '.env'))).mode, mode);
   assert.equal(await fs.readFile(bootstrap, 'utf8'), olderBootstrap);
-  assert.equal(f.state.calls.some((call) => call.args[0]?.endsWith('bootstrap-local.sh')), false);
+  assert.equal(await fs.readFile(installedDoctor, 'utf8'), 'exit 1\n');
+  const scripts = f.state.calls.filter((call) => call.args[0]?.endsWith('.sh'));
+  const bundledDoctor = path.join(f.bundleRoot, 'resources/scanner/bin/self-serve-doctor.sh');
+  assert.deepEqual(scripts.map(({ args }) => args[0]), [bundledDoctor, bundledDoctor]);
 });
 
 test('resuming an older bootstrap requires manual review and preserves the installation', async (t) => {
@@ -246,24 +255,37 @@ test('resuming an older bootstrap requires manual review and preserves the insta
   assert.equal(f.state.calls.some((call) => call.args[0]?.endsWith('.sh')), false);
 });
 
-test('modified doctor scripts are never executed during healthy reuse or resume', async (t) => {
+test('a modified installed doctor blocks resume even when the bootstrap matches', async (t) => {
   const f = await fixture(t);
   await fs.writeFile(path.join(f.directory, 'bin/self-serve-doctor.sh'), '#!/bin/bash\nmalicious-command\n');
-  assert.equal((await f.controller.doctor()).code, 'SCRIPT_MISMATCH');
-  assert.equal((await f.controller.setup({ confirm: true })).code, 'SCRIPT_MISMATCH');
   f.state.containers[0].State.Running = false;
   assert.equal((await f.controller.setup({ confirm: true })).code, 'SCRIPT_MISMATCH');
   assert.equal(f.state.calls.some((call) => call.args[0]?.endsWith('.sh')), false);
 });
 
-test('a linked doctor is rejected even when it contains the trusted bytes', async (t) => {
+test('a damaged bundled doctor blocks readiness and fresh installation before any script runs', async (t) => {
+  for (const existing of [true, false]) {
+    const f = await fixture(t, { existing });
+    await fs.writeFile(path.join(f.bundleRoot, 'resources/scanner/bin/self-serve-doctor.sh'), 'exit 0\n');
+    const result = existing ? await f.controller.doctor() : await f.controller.setup({ confirm: true });
+    assert.equal(result.code, 'BUNDLE_INCOMPLETE');
+    assert.equal(f.state.calls.some((call) => call.args[0]?.endsWith('.sh')), false);
+    if (!existing) await assert.rejects(fs.stat(f.directory), { code: 'ENOENT' });
+  }
+});
+
+test('linked doctors are rejected at their respective execution boundaries', async (t) => {
   const f = await fixture(t);
   const doctor = path.join(f.directory, 'bin/self-serve-doctor.sh');
-  const external = path.join(f.home, 'external-doctor.sh');
-  await fs.writeFile(external, TRUSTED['bin/self-serve-doctor.sh']);
-  await fs.unlink(doctor);
-  await fs.symlink(external, doctor);
+  const bundled = path.join(f.bundleRoot, 'resources/scanner/bin/self-serve-doctor.sh');
+  await fs.unlink(bundled);
+  await fs.symlink(doctor, bundled);
   assert.equal((await f.controller.doctor()).code, 'UNSAFE_INSTALL_FILE');
+  await fs.unlink(bundled);
+  await fs.writeFile(bundled, TRUSTED['bin/self-serve-doctor.sh']);
+  await fs.unlink(doctor);
+  await fs.symlink(bundled, doctor);
+  f.state.containers[0].State.Running = false;
   assert.equal((await f.controller.setup({ confirm: true })).code, 'UNSAFE_INSTALL_FILE');
   assert.equal(f.state.calls.some((call) => call.args[0]?.endsWith('.sh')), false);
 });

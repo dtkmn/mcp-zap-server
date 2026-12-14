@@ -26,7 +26,7 @@
   "tools": [
     { "name": "scanner_check_prerequisites", "description": "Check local Docker requirements and detect an existing scanner without changing it." },
     { "name": "scanner_setup", "description": "After an explicit setup request, reuse the existing scanner or run the bundled bootstrap in a private installation directory." },
-    { "name": "scanner_check_readiness", "description": "Run the existing authenticated doctor without invoking a scanner tool." }
+    { "name": "scanner_check_readiness", "description": "Run the bundled doctor against the local installation without invoking a scanner tool." }
   ],
   "tools_generated": true,
   "user_config": {

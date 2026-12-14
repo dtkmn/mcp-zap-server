@@ -10,7 +10,11 @@
     "build": "node scripts/build.mjs",
     "verify:status": "node scripts/verify-status.mjs"
   },
-  "dependencies": { "@modelcontextprotocol/sdk": "1.32.2", "zod": "4.6.7" },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/server": "2.5.0",
+    "zod": "4.6.7"
+  },
   "devDependencies": { "@anthropic-ai/mcpb": "2.1.2" },
   "overrides": { "zod": "$zod", "tmp": "0.2.7" }
 }

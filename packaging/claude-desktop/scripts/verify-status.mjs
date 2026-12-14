@@ -1,7 +1,7 @@
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import desktopPackage from '../package.json' with { type: 'json' };
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,7 +23,7 @@ try {
     if (!names.includes(required)) throw new Error('A required packaged tool is missing.');
   }
   console.log('Packaged stdio initialization and setup/status discovery: PASS');
-  const reply = await client.callTool({ name: 'zap_passive_scan_status', arguments: {} }, undefined, { timeout: 30000 });
+  const reply = await client.callTool({ name: 'zap_passive_scan_status', arguments: {} }, { timeout: 30000 });
   if (reply.isError) throw new Error('Status returned an error.');
   // The result contains status data only. No setup/lifecycle/scan/report tool is invoked.
   console.log(JSON.stringify({ tool: 'zap_passive_scan_status', result: reply }, null, 2));

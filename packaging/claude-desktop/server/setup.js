@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -6,7 +7,9 @@ import path from 'node:path';
 
 const MCP_PORT = 7456;
 const URL = `http://127.0.0.1:${MCP_PORT}/mcp`;
-const FILES = ['docker-compose.yml', '.env.example', 'bin/bootstrap-local.sh', 'bin/self-serve-doctor.sh'];
+const DOCTOR = 'bin/self-serve-doctor.sh';
+const SCRIPTS = ['bin/bootstrap-local.sh', DOCTOR];
+const FILES = ['docker-compose.yml', '.env.example', ...SCRIPTS];
 const DOCKER_INSTALL = 'https://docs.docker.com/get-docker/';
 const INSPECT_FORMAT = '{"Id":{{json .Id}},"Config":{"Image":{{json .Config.Image}},"Labels":{{json .Config.Labels}},"Env":{{json .Config.Env}}},"State":{{json .State}},"NetworkSettings":{"Ports":{{json .NetworkSettings.Ports}}},"HostConfig":{"PortBindings":{{json .HostConfig.PortBindings}}}}';
 const OVERRIDES = ['ZAP_API_KEY', 'MCP_SECURITY_MODE', 'MCP_SECURITY_ENABLED', 'JWT_ENABLED', 'MCP_ZAP_BIND_ADDRESS', 'IMAGE_TAG', 'MCP_IMAGE_REPOSITORY', 'ZAP_IMAGE', 'LOCAL_ZAP_WORKPLACE_FOLDER', 'COMPOSE_PROJECT_NAME'];
@@ -265,32 +268,46 @@ export function createSetupController({ env = process.env, platform = process.pl
 
   async function trustedFile(relative) {
     if (!bundleRoot || !path.isAbsolute(bundleRoot)) fail('BUNDLE_INCOMPLETE', 'The extension is missing its packaged scanner resources. Reinstall the extension.');
-    const file = path.join(bundleRoot, 'resources', 'scanner', relative);
+    const root = path.join(bundleRoot, 'resources', 'scanner');
+    const file = path.join(root, relative);
+    await safeDirectory(path.dirname(file));
+    // The packager generates these digests from this release's resources.
+    const hashes = JSON.parse(await readFile(path.join(root, 'source-sha256.json')));
     const bytes = await readFile(file);
-    return bytes;
+    if (createHash('sha256').update(bytes).digest('hex') !== hashes[relative]) {
+      fail('BUNDLE_INCOMPLETE', 'A packaged scanner file failed verification. Reinstall the extension.');
+    }
+    return { relative, file, bytes };
   }
 
-  async function verifyScripts(directory, scripts = FILES.filter((file) => file.startsWith('bin/'))) {
+  async function verifyScripts(directory) {
+    // Startup executes the installed bootstrap, which calls its adjacent doctor.
     await safeDirectory(path.join(directory, 'bin'));
-    for (const relative of scripts) {
-      if (!(await readFile(path.join(directory, relative))).equals(await trustedFile(relative))) fail('SCRIPT_MISMATCH', 'The installation scripts differ from this extension’s packaged scripts. Do not execute them through this extension; review or update the installation manually.');
+    for (const relative of SCRIPTS) {
+      const { bytes } = await trustedFile(relative);
+      if (!(await readFile(path.join(directory, relative))).equals(bytes)) fail('SCRIPT_MISMATCH', 'The installation scripts differ from this extension’s packaged scripts. Do not execute them through this extension; review or update the installation manually.');
     }
   }
 
   async function stage(directory) {
-    const contents = await Promise.all(FILES.map(async (relative) => [relative, await trustedFile(relative)]));
+    const contents = await Promise.all(FILES.map(trustedFile));
     await safeDirectory(directory, true);
     await fs.mkdir(directory, { mode: 0o700 });
     await fs.mkdir(path.join(directory, 'bin'), { mode: 0o700 });
-    for (const [relative, bytes] of contents) await fs.writeFile(path.join(directory, relative), bytes, { flag: 'wx', mode: relative.startsWith('bin/') ? 0o700 : 0o600 });
+    for (const { relative, bytes } of contents) await fs.writeFile(path.join(directory, relative), bytes, { flag: 'wx', mode: relative.startsWith('bin/') ? 0o700 : 0o600 });
   }
 
-  async function doctorInternal(ctx) {
+  function connectionFor(ctx) {
+    return { url: URL, apiKey: ctx.apiKey, identity: `${ctx.endpoint}\0${ctx.scanner.Id}` };
+  }
+
+  async function doctorInternal(ctx, protocolFor) {
     requireReady(ctx);
-    // Healthy reuse executes only the doctor. A newer packaged bootstrap must
-    // not block an existing scanner whose trusted doctor is unchanged.
-    await verifyScripts(ctx.directory, ['bin/self-serve-doctor.sh']);
-    const result = await run('/bin/bash', [path.join(ctx.directory, 'bin/self-serve-doctor.sh'), '--skip-tool-call'], { cwd: ctx.directory, env: { ...runtimeEnv, MCP_API_KEY: ctx.apiKey }, timeoutMs: 150_000 });
+    const doctorEnv = { ...runtimeEnv, MCP_API_KEY: ctx.apiKey };
+    if (protocolFor) doctorEnv.MCP_PROTOCOL_VERSION = await protocolFor(connectionFor(ctx));
+    // Healthy installations supply configuration only. Run this extension's own doctor.
+    const { file: doctor } = await trustedFile(DOCTOR);
+    const result = await run('/bin/bash', [doctor, '--project-directory', ctx.directory, '--skip-tool-call'], { cwd: bundleRoot, env: doctorEnv, timeoutMs: 150_000 });
     if (result.code !== 0 || result.timedOut || result.outputLimit) fail('DOCTOR_FAILED', 'Authenticated readiness did not pass. Existing settings and containers were preserved. Review private local diagnostics before retrying.');
     return success('READY', 'Authenticated readiness passed. No scanner tool was called.', { readinessVerified: true });
   }
@@ -304,14 +321,14 @@ export function createSetupController({ env = process.env, platform = process.pl
       const ctx = await prerequisitesInternal();
       return success('PREREQUISITES_READY', ctx.healthy ? 'Prerequisites passed and an existing healthy scanner can be reused.' : 'Prerequisites passed. Starting a scanner still requires your explicit setup confirmation.', { existingInstallation: ctx.exists, existingScanner: Boolean(ctx.scanner), healthy: ctx.healthy, setupRequired: !ctx.healthy });
     }),
-    setup: ({ confirm = false } = {}) => guarded(async () => {
+    setup: ({ confirm = false } = {}, protocolFor) => guarded(async () => {
       if (busy) fail('SETUP_BUSY', 'Another setup or readiness check is already running. Wait for it to finish.');
       if (confirm !== true) return { ok: false, code: 'CONFIRMATION_REQUIRED', message: 'Confirm local scanner setup before files or containers are changed. Existing installations will be reused when healthy.', needsConfirmation: true };
       busy = true;
       try {
         let ctx = await prerequisitesInternal();
         if (ctx.healthy) {
-          await doctorInternal(ctx);
+          await doctorInternal(ctx, protocolFor);
           return success('SCANNER_REUSED', 'The existing scanner was reused and authenticated readiness passed. No lifecycle changes or scan were performed.', { changed: false, readinessVerified: true });
         }
         if (ctx.scanner?.State.Running) fail('SCANNER_UNHEALTHY', 'The existing scanner is running but unhealthy. Preserve it and diagnose it manually; this extension will not restart it.');
@@ -319,7 +336,8 @@ export function createSetupController({ env = process.env, platform = process.pl
         if (ctx.envBytes && (!ctx.settings.MCP_API_KEY || !ctx.settings.ZAP_API_KEY)) fail('START_MANUALLY', 'The existing private .env has incomplete scanner credentials. Restore them privately; this extension will not generate replacement keys.');
         if (!ctx.exists) { await stage(ctx.directory); ctx = await prerequisitesInternal(); }
         await verifyScripts(ctx.directory);
-        if (!(await readFile(path.join(ctx.directory, 'docker-compose.yml'))).equals(await trustedFile('docker-compose.yml'))) fail('START_MANUALLY', 'The existing Compose file differs from this extension’s template. Start that customized deployment manually; a healthy owned scanner can then be reused without changing its Compose settings.');
+        const { bytes: compose } = await trustedFile('docker-compose.yml');
+        if (!(await readFile(path.join(ctx.directory, 'docker-compose.yml'))).equals(compose)) fail('START_MANUALLY', 'The existing Compose file differs from this extension’s template. Start that customized deployment manually; a healthy owned scanner can then be reused without changing its Compose settings.');
         const result = await run('/bin/bash', [path.join(ctx.directory, 'bin/bootstrap-local.sh'), '--start'], { cwd: ctx.directory, timeoutMs: 420_000 });
         if (result.code !== 0 || result.timedOut || result.outputLimit) fail('SETUP_FAILED', 'Local scanner setup did not complete. Files and containers were retained for private diagnosis. Do not repeat setup until the reported local problem is resolved.');
         const started = await context();
@@ -327,17 +345,17 @@ export function createSetupController({ env = process.env, platform = process.pl
         return success('SCANNER_STARTED', 'The release scanner started and its bootstrap readiness check passed. No scan was started.', { changed: true, readinessVerified: true });
       } finally { busy = false; }
     }),
-    doctor: () => guarded(async () => {
+    doctor: (protocolFor) => guarded(async () => {
       if (busy) fail('SETUP_BUSY', 'Another setup or readiness check is already running. Wait for it to finish.');
       busy = true;
-      try { return await doctorInternal(await prerequisitesInternal()); } finally { busy = false; }
+      try { return await doctorInternal(await prerequisitesInternal(), protocolFor); } finally { busy = false; }
     }),
     connection: async () => {
       try {
         if (busy) fail('SETUP_BUSY', 'Wait for local setup to finish before connecting.');
         const ctx = await context();
         requireReady(ctx);
-        return { url: URL, apiKey: ctx.apiKey, identity: `${ctx.endpoint}\0${ctx.scanner.Id}` };
+        return connectionFor(ctx);
       } catch (error) { const safe = publicError(error); throw new SetupError(safe.code, safe.message); }
     },
   };

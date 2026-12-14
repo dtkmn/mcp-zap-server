@@ -1,23 +1,54 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
+import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import { Server, createMcpHandler, legacyStatelessFallback } from '@modelcontextprotocol/server';
 import { createDesktopServer, LOCAL_TOOLS, PROTOCOL_INSTRUCTIONS } from '../server/mcp.js';
+
+async function connectInMemory(server) {
+  const client = new Client({ name: 'test', version: '1.0.0' });
+  const [left, right] = InMemoryTransport.createLinkedPair();
+  await server.connect(left);
+  await client.connect(right);
+  return client;
+}
 
 async function session(t, options) {
   const app = createDesktopServer(options);
-  const client = new Client({ name: 'test', version: '1.0.0' });
-  const [left, right] = InMemoryTransport.createLinkedPair();
-  await app.server.connect(left);
-  await client.connect(right);
+  const client = await connectInMemory(app.server);
   t.after(async () => { await client.close(); await app.close(); });
-  return { app, client };
+  return { client };
 }
 const text = (reply) => JSON.parse(reply.content[0].text);
 const tool = (name) => ({ name, description: name, inputSchema: { type: 'object', properties: {} } });
 const nativeStatus = () => ({ content: [{ type: 'text', text: 'Passive scan status:\nCompleted: yes\nRecords remaining: 0\nActive tasks: 0\nScan only in scope: false\nPassive analysis backlog is drained.' }] });
 const ready = async () => ({ ok: true, code: 'READY', readinessVerified: true });
+
+test('readiness uses the negotiated HTTP version and falls back only on a legacy server', async (t) => {
+  // Route requests to the SDK's own handlers so both handshakes run without a network listener.
+  const factory = () => new Server({ name: 'scanner', version: '1.0' });
+  const modern = createMcpHandler(factory, { legacy: 'reject' });
+  t.after(() => modern.close());
+  const methods = [];
+  let serve;
+  t.mock.method(globalThis, 'fetch', async (input, init) => {
+    const request = new Request(input, init);
+    if (request.method === 'POST') methods.push((await request.clone().json()).method);
+    return serve(request);
+  });
+  for (const [handler, version, handshake] of [
+    [modern.fetch, '2026-07-28', ['server/discover']],
+    [legacyStatelessFallback(factory), '2025-11-25', ['server/discover', 'initialize', 'notifications/initialized']],
+  ]) {
+    serve = handler;
+    methods.length = 0;
+    const { client } = await session(t, { controller: {
+      doctor: async (protocolFor) => ({ version: await protocolFor({ url: 'http://127.0.0.1/mcp', apiKey: 'test' }) }),
+    } });
+    const reply = await client.callTool({ name: 'scanner_check_readiness', arguments: {} });
+    assert.equal(text(reply).version, version);
+    assert.deepEqual(methods, handshake);
+  }
+});
 
 test('setup tools remain usable with missing Docker/scanner and no key', async (t) => {
   let connects = 0;
@@ -48,19 +79,24 @@ test('setup rejects missing confirmation and arbitrary extra arguments without e
 
 test('native tools are paginated, preserved and forwarded exactly once', async (t) => {
   const calls = [];
-  let pages = 0;
+  const cursors = [];
   const expected = { content: [{ type: 'text', text: '{"recordsToScan":0}' }] };
   const remoteStatus = { ...tool('zap_passive_scan_status'), annotations: { readOnlyHint: true } };
+  // SDK v2 aggregates pages in the client. Serve the two pages at the protocol boundary.
+  const scanner = new Server({ name: 'fixture', version: '1.0.0' }, { capabilities: { tools: {} } });
+  scanner.setRequestHandler('tools/list', ({ params }) => {
+    cursors.push(params?.cursor);
+    return params?.cursor ? { tools: [remoteStatus, tool('scanner_setup')] } : { tools: [tool('zap_crawl_start')], nextCursor: 'next' };
+  });
+  scanner.setRequestHandler('tools/call', ({ params }) => { calls.push(params); return expected; });
+  t.after(() => scanner.close());
   const { client } = await session(t, {
     controller: { connection: async () => ({ url: 'http://127.0.0.1:7456/mcp', apiKey: 'private' }) },
-    connect: async () => ({
-      listTools: async (args) => { pages++; return args.cursor ? { tools: [remoteStatus, tool('scanner_setup')] } : { tools: [tool('zap_crawl_start')], nextCursor: 'next' }; },
-      callTool: async (args) => { calls.push(args); return expected; },
-      close: async () => {},
-    }),
+    connect: () => connectInMemory(scanner),
   });
   const list = await client.listTools();
-  assert.equal(pages, 2);
+  assert.deepEqual(cursors, [undefined, 'next']);
+  assert.ok(list.tools.some((entry) => entry.name === 'zap_crawl_start'));
   assert.equal(list.tools.filter((entry) => entry.name === 'scanner_setup').length, 1);
   assert.deepEqual(list.tools.find((entry) => entry.name === 'zap_passive_scan_status'), remoteStatus);
   assert.deepEqual(await client.callTool({ name: 'zap_passive_scan_status', arguments: {} }), expected);
@@ -94,9 +130,14 @@ test('successful setup refreshes the tool list without calling any scanner tool'
     },
     connect: async () => ({ listTools: async () => ({ tools: [tool('zap_passive_scan_status'), tool('zap_findings_summary')] }), close: async () => {}, callTool: async () => { assert.fail('Setup must not call native scanner tools.'); } }),
   });
-  client.setNotificationHandler(ToolListChangedNotificationSchema, () => { changed++; });
+  client.setNotificationHandler('notifications/tools/list_changed', () => { changed++; });
   assert.equal((await client.listTools()).tools.length, LOCAL_TOOLS.length + 1);
-  assert.equal(text(await client.callTool({ name: 'scanner_setup', arguments: { confirm: true } })).reused, true);
+  const progress = [];
+  const reply = await client.callTool({ name: 'scanner_setup', arguments: { confirm: true } }, {
+    onprogress: (event) => progress.push(event.progress),
+  });
+  assert.equal(text(reply).reused, true);
+  assert.deepEqual(progress, [0]);
   assert.equal(setupCalls, 1);
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(changed, 1);
@@ -112,25 +153,41 @@ test('read-only local checks reject extra fields before invoking scripts', async
 
 test('tool changes refresh through both notifications and a fresh host catalogue request', async (t) => {
   let current = [tool('zap_passive_scan_status')];
-  let handler;
+  let discoveries = 0;
+  const scanner = {
+    listTools: async () => { discoveries++; return { tools: current }; },
+    callTool: async ({ name }) => ({ content: [{ type: 'text', text: name }] }),
+    close: async () => {},
+  };
+  let onToolsChanged;
   let changed = 0;
   const { client } = await session(t, {
     controller: { connection: async () => ({ url: 'http://127.0.0.1:7456/mcp', apiKey: 'private' }) },
-    connect: async () => ({
-      listTools: async () => ({ tools: current }),
-      setNotificationHandler: (_schema, callback) => { handler = callback; },
-      close: async () => {},
-    }),
+    connect: async (_connection, onChanged) => { onToolsChanged = onChanged; return scanner; },
   });
-  client.setNotificationHandler(ToolListChangedNotificationSchema, () => { changed++; });
+  client.setNotificationHandler('notifications/tools/list_changed', () => { changed++; });
   await client.listTools();
   current = [tool('zap_passive_scan_status'), tool('zap_findings_summary')];
-  await handler();
+  onToolsChanged();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(changed, 1);
-  assert.ok((await client.listTools()).tools.some((entry) => entry.name === 'zap_findings_summary'));
-  current = [tool('zap_passive_scan_status')];
-  assert.ok(!(await client.listTools()).tools.some((entry) => entry.name === 'zap_findings_summary'));
+  assert.equal(discoveries, 1, 'A notification alone must not trigger upstream discovery.');
+  const reply = await client.callTool({ name: 'zap_findings_summary', arguments: {} });
+  assert.equal(reply.content[0].text, 'zap_findings_summary');
+  // A change can arrive while the previous list is still in flight.
+  const list = scanner.listTools;
+  scanner.listTools = async () => {
+    const stale = await list();
+    current = [tool('zap_passive_scan_status')];
+    onToolsChanged();
+    scanner.listTools = list;
+    return stale;
+  };
+  const refreshed = await client.listTools({}, { cacheMode: 'refresh' });
+  assert.ok(!refreshed.tools.some((entry) => entry.name === 'zap_findings_summary'));
+  const removed = await client.callTool({ name: 'zap_findings_summary', arguments: {} });
+  assert.equal(text(removed).code, 'UNKNOWN_TOOL');
+  assert.equal(discoveries, 4);
 });
 
 test('a closed connection is replaced before the next explicit call without replay', async (t) => {
@@ -305,18 +362,36 @@ test('new container or credential identity replaces a cached transport without m
   let key = 'private-one';
   const connections = [];
   const calls = [];
+  const closed = [];
+  let firstScanner;
   const { client } = await session(t, {
     controller: { connection: async () => ({ url: 'http://127.0.0.1:7456/mcp', apiKey: key, identity }) },
     connect: async (connection) => {
       connections.push(connection);
       const current = identity;
-      return { listTools: async () => ({ tools: [tool('zap_passive_scan_status')] }), callTool: async () => { calls.push(current); return nativeStatus(); }, close: async () => {} };
+      const scanner = {
+        listTools: async () => ({ tools: [tool('zap_passive_scan_status')] }),
+        callTool: async () => { calls.push(current); return nativeStatus(); },
+        close: async () => { closed.push(current); },
+      };
+      firstScanner ??= scanner;
+      return scanner;
     },
   });
   await client.listTools();
+  // Keep discovery on the old container in flight until after its replacement connects.
+  let rejectOldList;
+  const started = new Promise((resolve) => {
+    firstScanner.listTools = () => new Promise((_, reject) => { rejectOldList = reject; resolve(); });
+  });
+  const oldList = client.listTools({}, { cacheMode: 'refresh' });
+  await started;
   identity = 'container-two';
   key = 'private-two';
   await client.callTool({ name: 'zap_passive_scan_status', arguments: {} });
+  rejectOldList(new Error('Previous container has stopped.'));
+  await oldList;
+  assert.deepEqual(closed, ['container-one']);
   assert.equal(connections.length, 2);
   assert.equal(connections[1].apiKey, 'private-two');
   assert.deepEqual(calls, ['container-two']);
@@ -350,14 +425,15 @@ test('doctor and native error results block workflow dispatch, including subsequ
 test('workflow timeout or error is sanitized and is never retried, replayed or followed by setup', async (t) => {
   let connections = 0;
   const calls = [];
+  const tools = [tool('zap_passive_scan_status'), tool('zap_crawl_start')];
   const { client } = await session(t, {
     controller: { connection: async () => ({ url: 'http://127.0.0.1:7456/mcp', apiKey: 'private' }), doctor: ready, setup: () => assert.fail('No automatic recovery.') },
     connect: async () => {
       connections++;
       return {
-        listTools: async () => ({ tools: [tool('zap_passive_scan_status'), tool('zap_crawl_start')] }),
-        callTool: async (request) => {
-          calls.push(request.name);
+        listTools: async () => ({ tools }),
+        callTool: async (request, options) => {
+          calls.push([request.name, options?.toolDefinition]);
           if (request.name === 'zap_passive_scan_status') return nativeStatus();
           throw new Error('timeout Authorization X-API-Key=private-key');
         }, close: async () => {},
@@ -368,7 +444,8 @@ test('workflow timeout or error is sanitized and is never retried, replayed or f
   assert.equal(text(reply).code, 'TOOL_CALL_FAILED');
   assert.equal(text(reply).recovery.action, 'inspect_last_call');
   assert.doesNotMatch(JSON.stringify(reply), /Authorization|private-key/);
-  assert.deepEqual(calls, ['zap_passive_scan_status', 'zap_crawl_start']);
+  // An explicit definition prevents the SDK from silently retrying a header mismatch.
+  assert.deepEqual(calls, [['zap_passive_scan_status', tools[0]], ['zap_crawl_start', tools[1]]]);
   assert.equal(connections, 1);
 });
 

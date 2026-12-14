@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-ENV_FILE="${REPO_ROOT}/.env"
+ENV_FILE=""
 SERVER_URL="http://localhost:7456/mcp"
 HEALTH_URL="http://localhost:7456/actuator/health"
 MCP_API_KEY="${MCP_API_KEY:-}"
@@ -27,6 +27,8 @@ Checks the local self-serve API-key path end-to-end:
 - live ZAP status through MCP (zap_passive_scan_status)
 
 Options:
+  --project-directory PATH
+                       Use this installation's docker-compose.yml and default .env.
   --env-file PATH      Read MCP_API_KEY from a different env file.
   --api-key VALUE      Override MCP_API_KEY instead of reading it from env.
   --server-url URL     MCP endpoint URL. Default: http://localhost:7456/mcp
@@ -205,8 +207,16 @@ advertises_protocol() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --project-directory)
+      if [[ $# -lt 2 || ! -d "$2" || ! -f "$2/docker-compose.yml" ]]; then
+        echo "--project-directory requires an installation directory containing docker-compose.yml" >&2
+        exit 1
+      fi
+      REPO_ROOT="$(CDPATH= cd -- "$2" && pwd)"
+      shift 2
+      ;;
     --env-file)
-      if [[ $# -lt 2 ]]; then
+      if [[ $# -lt 2 || -z "$2" ]]; then
         echo "--env-file requires a value" >&2
         exit 1
       fi
@@ -264,6 +274,8 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+ENV_FILE="${ENV_FILE:-${REPO_ROOT}/.env}"
 
 case "${MCP_PROTOCOL_VERSION}" in
   2026-07-28) first_method=server/discover ;;

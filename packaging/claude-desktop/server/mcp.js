@@ -1,12 +1,6 @@
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { Server } from '@modelcontextprotocol/server';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import desktopPackage from '../package.json' with { type: 'json' };
-import {
-  CallToolRequestSchema, ListToolsRequestSchema,
-  ListPromptsRequestSchema, GetPromptRequestSchema,
-  ToolListChangedNotificationSchema,
-} from '@modelcontextprotocol/sdk/types.js';
 import { recoveryFailure } from './setup.js';
 
 const EMPTY = { type: 'object', properties: {}, additionalProperties: false };
@@ -25,7 +19,7 @@ export const LOCAL_TOOLS = [
   },
   {
     name: 'scanner_check_readiness',
-    description: 'Run the shared authenticated doctor with --skip-tool-call. Does not start containers or invoke scan/status tools. Report failures before continuing.',
+    description: 'Run the bundled doctor against the local installation. Does not start containers or invoke scanner tools. Report failures before continuing.',
     inputSchema: EMPTY, annotations: READ_ONLY,
   },
 ];
@@ -77,11 +71,16 @@ function requireEmpty(args) {
   if (!args || typeof args !== 'object' || Array.isArray(args) || Object.keys(args).length) throw new Error('Expected empty arguments.');
 }
 
-export async function connectScanner({ url, apiKey }) {
-  const client = new Client({ name: 'mcp-zap-connect-desktop', version: desktopPackage.version });
+export async function connectScanner({ url, apiKey }, onToolsChanged) {
+  const client = new Client({ name: 'mcp-zap-connect-desktop', version: desktopPackage.version }, {
+    // Probe the scanner over HTTP, falling back to initialize for older servers.
+    versionNegotiation: { mode: 'auto' },
+    inputRequired: { autoFulfill: false },
+    listChanged: { tools: { autoRefresh: false, onChanged: () => onToolsChanged?.() } },
+  });
   // Credentials remain inside this process, never in argv or diagnostic output.
   const transport = new StreamableHTTPClientTransport(new URL(url), {
-    requestInit: { headers: { 'X-API-Key': apiKey } },
+    requestInit: { headers: { 'X-API-Key': apiKey }, redirect: 'error' },
   });
   try {
     await client.connect(transport, { timeout: 15000 });
@@ -99,87 +98,85 @@ export function createDesktopServer({ controller, connect = connectScanner }) {
     capabilities: { tools: { listChanged: true }, prompts: {} }, instructions: PROTOCOL_INSTRUCTIONS,
   });
   let upstream;
-  let remoteTools = [];
-  let pending;
-  let connectedIdentity;
-  async function disconnect() {
-    const previous = upstream;
+  async function disconnect(previous) {
+    // A late failure must never tear down a replacement connection.
+    if (!previous || upstream !== previous) return;
     upstream = undefined;
-    remoteTools = [];
-    connectedIdentity = undefined;
-    if (previous) await previous.close().catch(() => {});
+    await previous.client.then((client) => client.close()).catch(() => {});
   }
-  async function refresh(candidate) {
-    const tools = [];
-    const seen = new Set();
-    let cursor;
-    do {
-      const page = await candidate.listTools(cursor ? { cursor } : {}, { timeout: 10000 });
-      tools.push(...page.tools);
-      cursor = page.nextCursor;
-      if (cursor && seen.has(cursor)) throw new Error('Repeated tool-list cursor.');
-      if (cursor) seen.add(cursor);
-    } while (cursor);
-    remoteTools = tools.filter((tool) => !LOCAL_TOOLS.some((local) => local.name === tool.name));
+
+  function clientFor(connection) {
+    const identity = JSON.stringify([connection.url, connection.apiKey, connection.identity]);
+    if (upstream?.identity === identity) return upstream;
+    if (upstream) void disconnect(upstream);
+    const current = { identity };
+    const notify = () => void server.sendToolListChanged().catch(() => {});
+    current.client = connect(connection, () => {
+      if (upstream !== current) return;
+      // Invalidate now, then recheck ownership before the next fetch.
+      current.catalog = undefined;
+      notify();
+    }).then((client) => {
+      client.onclose = () => {
+        if (upstream !== current) return;
+        upstream = undefined;
+        notify();
+      };
+      return client;
+    }).catch((error) => {
+      if (upstream === current) upstream = undefined;
+      throw error;
+    });
+    upstream = current;
+    return current;
   }
+
+  async function protocolFor(connection) {
+    const client = await clientFor(connection).client;
+    return client.getNegotiatedProtocolVersion();
+  }
+
+  async function discover(client) {
+    // The SDK collects every page. Always bypass any previously cached list.
+    try {
+      const { tools } = await client.listTools({}, { timeout: 10000, cacheMode: 'refresh' });
+      return tools.filter((tool) => !LOCAL_TOOLS.some((local) => local.name === tool.name));
+    } catch {
+      throw Object.assign(new Error('Scanner tool discovery failed.'), { code: 'TOOL_DISCOVERY_FAILED' });
+    }
+  }
+
   async function scanner(refreshExisting = false) {
     // Never trust cached Docker ownership, context, health or credentials.
-    const connection = await controller.connection();
-    const identity = JSON.stringify([connection.url, connection.apiKey, connection.identity]);
-    if (upstream && identity !== connectedIdentity) await disconnect();
-    if (upstream) {
-      if (refreshExisting) await refresh(upstream);
-      return upstream;
-    }
-    if (pending) {
-      const candidate = await pending;
-      if (connectedIdentity !== identity) return scanner(refreshExisting);
-      if (refreshExisting) await refresh(candidate);
-      return candidate;
-    }
-    pending = (async () => {
-      await disconnect();
-      const candidate = await connect(connection);
-      try {
-        candidate.onclose = () => {
-          if (upstream === candidate) {
-            upstream = undefined;
-            remoteTools = [];
-            connectedIdentity = undefined;
-            void server.sendToolListChanged().catch(() => {});
-          }
-        };
-        candidate.setNotificationHandler?.(ToolListChangedNotificationSchema, async () => {
-          if (upstream !== candidate) return;
-          try {
-            await refresh(candidate);
-            await server.sendToolListChanged();
-          } catch {
-            if (upstream === candidate) await disconnect();
-          }
-        });
-        await refresh(candidate);
-        upstream = candidate;
-        connectedIdentity = identity;
-        return candidate;
-      } catch {
-        await candidate.close().catch(() => {});
-        const error = new Error('Scanner tool discovery failed.');
-        error.code = 'TOOL_DISCOVERY_FAILED';
-        throw error;
+    let current = upstream;
+    try {
+      current = clientFor(await controller.connection());
+      const client = await current.client;
+      if (upstream !== current) throw new Error('Scanner connection changed.');
+      if (!current.catalog || (refreshExisting && !current.catalog.pending)) {
+        const next = { pending: true };
+        next.tools = discover(client).finally(() => { next.pending = false; });
+        current.catalog = next;
       }
-    })();
-    try { return await pending; } finally { pending = undefined; }
+      const catalog = current.catalog;
+      const tools = await catalog.tools;
+      // A late response from a replaced connection or invalidated list is unusable.
+      return { client, tools: upstream === current && current.catalog === catalog ? tools : [], current };
+    } catch (error) {
+      await disconnect(current);
+      throw error;
+    }
   }
-  server.setRequestHandler(ListToolsRequestSchema, async () => {
-    try { await scanner(true); } catch { await disconnect(); /* Local setup tools remain available offline. */ }
+  server.setRequestHandler('tools/list', async () => {
+    let remoteTools = [];
+    try { remoteTools = (await scanner(true)).tools; } catch { /* Local setup tools remain available offline. */ }
     return { tools: [...LOCAL_TOOLS, ...remoteTools, ...(!remoteTools.some((t) => t.name === STATUS.name) ? [STATUS] : [])] };
   });
-  async function withProgress(request, extra, message, operation) {
-    const progressToken = request.params._meta?.progressToken;
+  async function withProgress({ mcpReq }, message, operation) {
+    const progressToken = mcpReq._meta?.progressToken;
     let progress = 0;
     const notify = () => {
-      if (progressToken !== undefined) void extra.sendNotification({
+      if (progressToken !== undefined) void mcpReq.notify({
         method: 'notifications/progress', params: { progressToken, progress: progress++, message },
       }).catch(() => {});
     };
@@ -187,65 +184,70 @@ export function createDesktopServer({ controller, connect = connectScanner }) {
     const timer = progressToken === undefined ? undefined : setInterval(notify, 5000);
     try { return await operation(); } finally { clearInterval(timer); }
   }
-  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+  server.setRequestHandler('tools/call', async (request, ctx) => {
     const { name, arguments: args = {} } = request.params;
     let dispatched = false;
+    let active;
     try {
       if (name === 'scanner_check_prerequisites') {
         requireEmpty(args);
-        return result(await withProgress(request, extra, 'Checking local Docker requirements and existing scanner ownership.', () => controller.prerequisites()));
+        return result(await withProgress(ctx, 'Checking local Docker requirements and existing scanner ownership.', () => controller.prerequisites()));
       }
       if (name === 'scanner_check_readiness') {
         requireEmpty(args);
-        return result(await withProgress(request, extra, 'Checking authenticated local scanner readiness.', () => controller.doctor()));
+        return result(await withProgress(ctx, 'Checking authenticated local scanner readiness.', () => controller.doctor(protocolFor)));
       }
       if (name === 'scanner_setup') {
         if (!args || typeof args !== 'object' || Array.isArray(args) || args.confirm !== true || Object.keys(args).some((key) => key !== 'confirm')) return failure('CONFIRMATION_REQUIRED');
-        const outcome = await withProgress(request, extra, 'Local scanner setup is in progress; existing data is retained.', () => controller.setup({ confirm: true }));
+        const outcome = await withProgress(ctx, 'Local scanner setup is in progress; existing data is retained.', () => controller.setup({ confirm: true }, protocolFor));
         if (outcome.ok) {
-          await disconnect();
+          await disconnect(upstream);
           try { await scanner(); } catch { /* Readiness remains explicit if reconnect fails. */ }
           await server.sendToolListChanged().catch(() => {});
         }
         return result(outcome);
       }
       if (name === STATUS.name) requireEmpty(args);
-      let client = await scanner();
-      if (!remoteTools.some((tool) => tool.name === name)) return failure('UNKNOWN_TOOL');
+      active = await scanner();
+      const { client, tools } = active;
+      let definition = tools.find((tool) => tool.name === name);
+      if (!definition) return failure('UNKNOWN_TOOL');
       if (!READ_ONLY_TOOLS.has(name)) {
-        const readiness = await withProgress(request, extra, 'Checking current authenticated readiness before the requested workflow.', () => controller.doctor());
+        const readiness = await withProgress(ctx, 'Checking current authenticated readiness before the requested workflow.', () => controller.doctor(protocolFor));
         if (!readiness?.ok || readiness.readinessVerified !== true) {
-          await disconnect();
+          await disconnect(active.current);
           return failure(readiness?.code ?? 'DOCTOR_FAILED');
         }
         // Re-read identity after the doctor, then refresh discovery. Setup or a
         // user change may have replaced the container/credential in between.
-        const authenticatedClient = await scanner(true);
-        if (authenticatedClient !== client) return failure('SCANNER_CONNECTION_FAILED');
-        if (!remoteTools.some((tool) => tool.name === STATUS.name)) return failure('NATIVE_STATUS_FAILED');
+        const authenticated = await scanner(true);
+        if (authenticated.client !== client) return failure('SCANNER_CONNECTION_FAILED');
+        const statusTool = authenticated.tools.find((tool) => tool.name === STATUS.name);
+        if (!statusTool) return failure('NATIVE_STATUS_FAILED');
         let status;
-        try { status = await client.callTool({ name: STATUS.name, arguments: {} }, undefined, { timeout: 60000 }); }
-        catch { await disconnect(); return failure('NATIVE_STATUS_FAILED'); }
-        if (!nativeStatusSucceeded(status)) { await disconnect(); return failure('NATIVE_STATUS_FAILED'); }
+        try { status = await client.callTool({ name: STATUS.name, arguments: {} }, { timeout: 60000, toolDefinition: statusTool }); }
+        catch { await disconnect(active.current); return failure('NATIVE_STATUS_FAILED'); }
+        if (!nativeStatusSucceeded(status)) { await disconnect(active.current); return failure('NATIVE_STATUS_FAILED'); }
         // If the user changed the local installation during the status call,
         // stop rather than sending a workflow to a different scanner.
-        const verifiedClient = await scanner();
-        if (verifiedClient !== client) return failure('SCANNER_CONNECTION_FAILED');
-        if (!remoteTools.some((tool) => tool.name === name)) return failure('UNKNOWN_TOOL');
+        const verified = await scanner();
+        if (verified.client !== client) return failure('SCANNER_CONNECTION_FAILED');
+        definition = verified.tools.find((tool) => tool.name === name);
+        if (!definition) return failure('UNKNOWN_TOOL');
       }
-      // Never replay a tool call after a timeout/disconnection: it may have side effects.
+      // Supplying the verified definition prevents the SDK from retrying a header mismatch.
       dispatched = true;
-      const reply = await client.callTool({ name, arguments: args }, undefined, { timeout: 60000 });
-      if (reply.isError) { await disconnect(); return failure(name === STATUS.name ? 'NATIVE_STATUS_FAILED' : 'TOOL_CALL_FAILED'); }
+      const reply = await client.callTool({ name, arguments: args }, { timeout: 60000, toolDefinition: definition });
+      if (reply.isError) { await disconnect(active.current); return failure(name === STATUS.name ? 'NATIVE_STATUS_FAILED' : 'TOOL_CALL_FAILED'); }
       return reply;
     } catch (error) {
-      await disconnect();
+      await disconnect(active?.current);
       const code = dispatched ? 'TOOL_CALL_FAILED' : error?.message === 'Expected empty arguments.' ? 'INVALID_ARGUMENTS' : error?.code;
       return failure(code ?? 'SCANNER_CONNECTION_FAILED');
     }
   });
-  server.setRequestHandler(ListPromptsRequestSchema, async () => ({ prompts: [{ name: 'setup-local-scanner', description: 'Guide local scanner setup while preserving existing installations and other clients.' }] }));
-  server.setRequestHandler(GetPromptRequestSchema, async (request) => {
+  server.setRequestHandler('prompts/list', async () => ({ prompts: [{ name: 'setup-local-scanner', description: 'Guide local scanner setup while preserving existing installations and other clients.' }] }));
+  server.setRequestHandler('prompts/get', async (request) => {
     if (request.params.name !== 'setup-local-scanner') throw new Error('Unknown prompt.');
     const text = [
       'Set up or reconnect my local MCP ZAP scanner. Check prerequisites first, reuse an existing healthy installation and preserve all other client settings.',
@@ -257,5 +259,5 @@ export function createDesktopServer({ controller, connect = connectScanner }) {
     return { description: 'Local scanner setup', messages: [{ role: 'user', content: { type: 'text', text } }] };
   });
   server.onerror = () => { /* Do not log transport exceptions containing private headers. */ };
-  return { server, close: async () => { await disconnect(); await server.close(); } };
+  return { server, close: async () => { await disconnect(upstream); await server.close(); } };
 }

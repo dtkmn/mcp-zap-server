@@ -41,8 +41,9 @@ must grant each selected step; see
 Existing installations keep their configured scopes. A denied optional step is
 not a reason to widen grants or disable authorization automatically.
 
-For local Compose, scan the container-reachable target URL, not the browser
-preview URL:
+For local Compose, first check that the
+[optional demo application](../../getting-started/self-serve-first-run/#optional-demo-applications)
+you plan to use is running. The browser and the scanner use different URLs.
 
 | App | Browser preview | MCP scan target |
 | --- | --- | --- |

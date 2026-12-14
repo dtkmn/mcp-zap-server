@@ -33,7 +33,7 @@ Compare these source updates with the package versions in your deployed image.
 ## Standalone extension sample
 
 The server and sample share the Spring Boot version in `gradle/libs.versions.toml`.
-Boot `4.1.3` uses Spring Framework `7.0.11`, which includes fixes for
+MCP ZAP Server v0.19.0 ships with Boot `4.1.3` and Spring Framework `7.0.11`, which includes fixes for
 [WebFlux request decoding](https://spring.io/security/cve-2026-59418/) and
 [indexed data binding](https://spring.io/security/cve-2026-59374/).
 The sample declares Spring as `compileOnly`. The server supplies it at runtime.

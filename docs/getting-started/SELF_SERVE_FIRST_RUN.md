@@ -29,15 +29,28 @@ The commands below install `v0.19.0`. For other versions, use the instructions
 in the corresponding [release](https://github.com/dtkmn/mcp-zap-server/releases).
 For development, [build from source](#source-development).
 
+Choose an unused directory such as `~/mcp-zap-local` for a fresh installation.
+Keep your development checkout separate. For an existing scanner, use
+[Stop And Restart](#stop-and-restart) from its original directory.
+
+**Keep each installation's Docker data separate.** The published `v0.19.0`
+bootstrap uses the directory name by default, so two folders named
+`mcp-zap-server` can share a project and SQLite volume. When bootstrap saves a
+unique `COMPOSE_PROJECT_NAME` in `.env`, keep it across restarts and upgrades.
+Leave existing project names and volumes unchanged. Never copy another
+installation's `.env` or reuse its volume for a fresh install. MCP needs
+host port `7456`. Juice Shop and Petstore use `3001` and `3002` respectively
+when running. The published `v0.19.0` installer starts both demos.
+
 ```bash
-git clone --branch v0.19.0 --single-branch https://github.com/dtkmn/mcp-zap-server.git
-cd mcp-zap-server
-./bin/bootstrap-local.sh --start
+git clone --branch v0.19.0 --single-branch https://github.com/dtkmn/mcp-zap-server.git "$HOME/mcp-zap-local" &&
+  cd "$HOME/mcp-zap-local" &&
+  ./bin/bootstrap-local.sh --start
 ```
 
 When `.env` is absent, bootstrap creates private settings, separate MCP and ZAP
-API keys and an Operation ID signing key. It preserves existing settings,
-keys and workspace data, downloads missing images, waits for MCP and ZAP
+API keys and an Operation ID signing key. It preserves existing keys and
+workspace data, downloads missing images, waits for MCP and ZAP
 health, and verifies the authenticated MCP connection. The doctor reads ZAP’s
 passive status through MCP. In v0.19.0, ZAP’s API port stays inside Compose.
 Fresh local settings allow
@@ -49,14 +62,28 @@ including active testing, authentication setup and API imports. The first-report
 workflow below requests only an HTTP crawl, passive analysis and a report.
 Fresh personal setup also lets you release a `TRACKING_LOST` job through
 your client after you verify the original scan has stopped.
-Existing `.env` files and custom client grants are preserved. See
+Existing custom client grants are preserved. See
 [Quick-Start Permissions](https://danieltse.org/mcp-zap-server/getting-started/tool-scope-authorization/#quick-start-permissions)
 for the default and optional per-client restrictions. Tool access does not
 replace authorization to scan a target. Crawling also sends traffic.
 
 The default MCP image in this checkout is `dtkmn/mcp-zap-server:v0.19.0`.
 Keep `IMAGE_TAG` aligned with the checkout. Bootstrap preserves existing
-settings, including older tags. Keep `.env` out of version control.
+tags. Keep `.env` out of version control.
+
+**Docker Hub rate limits and download timeouts.** Bootstrap uses Docker Hub
+by default. If a Docker Hub image download returns HTTP 429 or times out,
+check `./bin/bootstrap-local.sh --help` in the same checkout. If it lists
+`--ghcr`, you can use GitHub Container Registry (GHCR) for this run.
+
+```bash
+./bin/bootstrap-local.sh --start --ghcr
+```
+
+This selects GHCR for both MCP and ZAP, keeps the MCP release tag and ZAP
+digest, and saves no registry change in `.env`. Demo images still come from
+Docker Hub. The published `v0.19.0` installer lacks `--ghcr`. With that
+version, wait for Docker Hub to recover and rerun `./bin/bootstrap-local.sh --start`.
 
 <a id="4-connect-a-client"></a>
 
@@ -84,6 +111,9 @@ server startup; no browser chat UI is bundled.
 <a id="6-use-the-guided-happy-path"></a>
 
 ## 3. Generate Your First Report
+
+This example needs Juice Shop. If it is not already running, see
+[Optional Demo Applications](#optional-demo-applications) first.
 
 Check scanner readiness before each new workflow using the procedure for your
 installation. **Source builds started with `dev.sh`:** follow
@@ -127,6 +157,25 @@ demo containers.
 For optional active scanning and report handoff, follow the [Scan-To-Evidence
 Guide](https://danieltse.org/mcp-zap-server/scanning/mcp-client-scan-to-evidence/).
 
+## Optional Demo Applications
+
+Run `docker compose config --profiles` from your installation directory.
+If it lists `demos`, only MCP and ZAP start by default. You can verify
+the connection without downloading either app.
+
+Start just one app with `docker compose up -d juice-shop` or
+`docker compose up -d petstore`. This command starts both apps.
+
+```bash
+docker compose --profile demos up -d juice-shop petstore
+```
+
+Stop both demos independently of the scanner with
+`docker compose --profile demos stop juice-shop petstore`. When demos
+are optional, restarting the scanner leaves stopped demos off.
+Leave `COMPOSE_PROFILES` unset
+for plugin-managed installations.
+
 ## Stop And Restart
 
 For the standard released-image setup, run this from the repository directory.
@@ -145,12 +194,22 @@ image, include the add-ons your workflows need.
 
 When upgrading from the in-memory queue to SQLite, first follow the
 [fresh SQLite volume instructions](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#starting-fresh-with-sqlite).
-If you set `MCP_DATA_VOLUME` in the installation's `.env`, keep that value on every restart.
+Keep `COMPOSE_PROJECT_NAME`, `MCP_DATA_VOLUME` and `LOCAL_ZAP_WORKPLACE_FOLDER`
+in the installation's `.env` if set. Shell overrides can redirect the SQLite
+database or the report directory.
+If you used a custom project or volume, confirm its original name before
+restarting. A retained volume alone cannot identify its original directory.
 For a scanner upgrade, follow the [release guide](https://danieltse.org/mcp-zap-server/releases/0.19.0/)
 to update the checkout, settings and image together.
 Do not use `--force` to restart or recover. It replaces `.env`, rotates both
 API keys and the signing secret, and invalidates existing client credentials
 and Operation IDs.
+
+Before an intentional reset, check `./bin/bootstrap-local.sh --help`. The
+published v0.19.0 installer resets custom storage settings. Versions that
+preserve storage use `docker compose config --environment` to resolve the
+project, volume and workspace. Use `--workspace` only to change the path.
+Changing the path does not move existing reports or the ZAP profile.
 
 ### Upgrading the ZAP engine
 
@@ -280,7 +339,7 @@ verified connection rather than requesting fresh setup.
 
 After the doctor passes, use [step 2](#2-connect-your-mcp-client) to connect the
 intended client with this installation's existing key. Continue with
-[step 3](#3-generate-your-first-report), whose first action is a native
+[step 3](#3-generate-your-first-report), which includes a native
 `zap_passive_scan_status` call through that client. Shell verification alone
 does not prove that the client loaded the correct connection. Stop on a failed
 status call and diagnose the selected connection before requesting a crawl.

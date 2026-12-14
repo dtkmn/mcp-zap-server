@@ -5,12 +5,12 @@
   },
   "server_libraries": [
     {
-      "jar": "logback-core-1.6.4.jar",
-      "sha256": "1b67779e224455ae7e00bd4ccadaf05c38531927ea4363f66412359373f2e9d7"
+      "jar": "logback-core-1.6.6.jar",
+      "sha256": "5458415d5d58a97ab670632f9b2bdac2d6f7e0e11455b45dd4e64e90d12670ab"
     },
     {
-      "jar": "logback-classic-1.6.4.jar",
-      "sha256": "16ccdfd1847eca169d5651c5f799ea990472350e0c38f68fd6bc47d705ef4a0a"
+      "jar": "logback-classic-1.6.6.jar",
+      "sha256": "5230217ccba7a9d31dda1dd878e5606037a7972282c7d3f8eac1efa80e9463d9"
     },
     {
       "jar": "aspectjweaver-1.9.27.jar",
@@ -139,25 +139,25 @@
     },
     {
       "id": "logback-core",
-      "filename": "logback-core-1.6.4-sources.jar",
-      "url": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-core/1.6.4/logback-core-1.6.4-sources.jar",
-      "sha256": "57fbcfa4278ee5b53733a45b620f27dca753755f6affecde75e2e064a8727ebc",
+      "filename": "logback-core-1.6.6-sources.jar",
+      "url": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-core/1.6.6/logback-core-1.6.6-sources.jar",
+      "sha256": "2da2e76aa79f98770ffba58311b495e0e710b8bc6f46504249d039262668fe96",
       "applies_to": [
-        "app/server.jar!/BOOT-INF/lib/logback-core-1.6.4.jar"
+        "app/server.jar!/BOOT-INF/lib/logback-core-1.6.6.jar"
       ],
       "license": "EPL-2.0",
-      "upstream": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-core/1.6.4/logback-core-1.6.4-sources.jar"
+      "upstream": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-core/1.6.6/logback-core-1.6.6-sources.jar"
     },
     {
       "id": "logback-classic",
-      "filename": "logback-classic-1.6.4-sources.jar",
-      "url": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-classic/1.6.4/logback-classic-1.6.4-sources.jar",
-      "sha256": "8bfff4be62348a0769087caa1004be1d93da6558845cf1ded199bbbf5ab43676",
+      "filename": "logback-classic-1.6.6-sources.jar",
+      "url": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-classic/1.6.6/logback-classic-1.6.6-sources.jar",
+      "sha256": "e3a8a1a00701c54f0b23c2c1427c307e9481da6c0696a7abf3a38a77322288d0",
       "applies_to": [
-        "app/server.jar!/BOOT-INF/lib/logback-classic-1.6.4.jar"
+        "app/server.jar!/BOOT-INF/lib/logback-classic-1.6.6.jar"
       ],
       "license": "EPL-2.0",
-      "upstream": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-classic/1.6.4/logback-classic-1.6.4-sources.jar"
+      "upstream": "https://repo.maven.apache.org/maven2/ch/qos/logback/logback-classic/1.6.6/logback-classic-1.6.6-sources.jar"
     },
     {
       "id": "aspectjweaver",

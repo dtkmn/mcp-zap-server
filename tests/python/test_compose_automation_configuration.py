@@ -14,7 +14,7 @@ DOCKER = shutil.which("docker")
 def render_config(compose_file=COMPOSE, **settings):
     env = {
         key: value for key, value in os.environ.items()
-        if not key.startswith(("MCP_", "ZAP_", "JWT_", "LOCAL_ZAP_"))
+        if not key.startswith(("MCP_", "ZAP_", "JWT_", "LOCAL_ZAP_", "COMPOSE_"))
     }
     command = [
         DOCKER, "compose", "--env-file", compose_file.with_name(".env.example"),
@@ -31,7 +31,7 @@ class ComposeAutomationConfigurationTest(unittest.TestCase):
             self.assertEqual(env.get(key), value, key)
 
     def test_zap_api_is_internal_to_the_mcp_control_network(self):
-        config = render_config()
+        config = render_config(COMPOSE_PROFILES="demos")
         services = config["services"]
         zap = services["zap"]
         self.assertFalse(zap.get("ports"))
@@ -51,6 +51,11 @@ class ComposeAutomationConfigurationTest(unittest.TestCase):
         zap_networks = set(zap["networks"])
         for target in ("juice-shop", "petstore"):
             self.assertTrue(zap_networks.intersection(services[target].get("networks", {})), target)
+
+    def test_default_install_requires_only_the_core_services_and_mcp_port(self):
+        services = render_config()["services"]
+        self.assertEqual(set(services), {"mcp-server", "zap"})
+        self.assertEqual([str(p["published"]) for s in services.values() for p in s.get("ports", [])], ["7456"])
 
     def test_client_and_report_root_drive_both_automation_paths(self):
         for settings in ({}, {"MCP_CLIENT_ID": "build-client", "ZAP_REPORT_DIRECTORY": "/zap/wrk/reports"}):

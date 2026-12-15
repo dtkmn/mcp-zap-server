@@ -67,7 +67,9 @@ zap:
         table-name: scan_history_entries
 ```
 
-Environment variables:
+Pass these environment variables to the MCP server process. With the supplied
+Docker Compose file, add them to the `mcp-server` service's `environment` in
+an override file. Setting them in `.env` alone has no effect.
 
 ```bash
 ZAP_SCAN_HISTORY_RETENTION_DAYS=180
@@ -123,10 +125,21 @@ can move to a newer position. Restart from the first page to see those updates.
 
 ## Retention And Export
 
-`retention-days` controls how long dedicated ledger entries are kept. A value of
-`0` disables automatic pruning. Queue-backed `scan_job` entries are projected
-from the durable queue table, so queue retention is controlled by the queue state
-policy and database maintenance around `scan_jobs`.
+SQLite and PostgreSQL keep completed jobs in `scan_jobs` indefinitely. There
+is no automatic age or row limit. List and export limits only cap the number
+of entries returned per call.
+
+Keep job rows intact. When the same client retries a request with the same
+`idempotencyKey`, job type and parameters, MCP returns the original job even
+after completion. Changing the type or parameters with that key triggers an
+error. Deleting the row removes this protection and can turn a retry into a
+new job.
+
+`retention-days` applies only to `scan_history_entries` across all workspaces.
+By default, MCP removes report metadata and legacy `scan_run` entries older
+than 180 days when it lists or exports history, records a report or checks
+target visibility. Set `0` to disable pruning. Report files stay on disk.
+Monitor database growth and back up the database and report files separately.
 
 Use `zap_scan_history_export` to produce a bounded JSON evidence snapshot for:
 

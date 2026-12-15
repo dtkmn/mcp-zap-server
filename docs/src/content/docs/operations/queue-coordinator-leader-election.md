@@ -87,7 +87,6 @@ Queue claim events include:
 - `expired_claim_recovered`
 - `renewed`
 - `conflict`
-- `late_result_cleanup`
 
 ## Failure Test Scenario
 

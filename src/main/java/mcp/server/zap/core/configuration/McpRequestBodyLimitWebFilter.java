@@ -13,6 +13,7 @@ import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferFactory;
 import org.springframework.core.io.buffer.DataBufferLimitException;
 import org.springframework.core.io.buffer.DataBufferUtils;
+import org.springframework.core.io.buffer.DataBuffers;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -58,7 +59,7 @@ public class McpRequestBodyLimitWebFilter implements WebFilter, Ordered {
                 .flatMap(dataBuffer -> {
                     byte[] bodyBytes = new byte[dataBuffer.readableByteCount()];
                     dataBuffer.read(bodyBytes);
-                    DataBufferUtils.release(dataBuffer);
+                    DataBuffers.release(dataBuffer);
                     return chain.filter(decorateExchange(exchange, bodyBytes));
                 })
                 .onErrorResume(DataBufferLimitException.class, ignored -> writePayloadTooLarge(exchange));

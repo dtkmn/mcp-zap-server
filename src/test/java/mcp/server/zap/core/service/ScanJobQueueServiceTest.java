@@ -442,27 +442,6 @@ public class ScanJobQueueServiceTest {
     }
 
     @Test
-    void scanJobStatusHidesCleanupJobsRejectedByAccessBoundary() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
-        when(scanLimitProperties.getMaxConcurrentActiveScans()).thenReturn(0);
-        ScanJobQueueService queue = launches.guarded(new ScanJobQueueService(
-                activeScanService, spiderScanService, urlValidationService, scanLimitProperties,
-                3, false, store));
-        String sourceId = extractJobId(queue.queueActiveScan("http://example.com", null, null, null));
-        ScanJob cleanup = new ScanJob("hidden-cleanup", ScanJobType.ACTIVE_SCAN,
-                Map.of("targetUrl", "http://example.com", ScanJob.CLEANUP_OF_JOB_ID, sourceId), Instant.now(), 1);
-        store.upsertAll(List.of(store.load(sourceId).orElseThrow(), cleanup));
-        assertThat(queue.getScanJobStatus(sourceId)).contains("Unresolved cleanup jobs: " + cleanup.getId());
-
-        queue.setScanJobAccessBoundary(job -> !cleanup.getId().equals(job.getId()));
-
-        assertThat(queue.getScanJobStatus(sourceId)).contains("Job ID: " + sourceId)
-                .doesNotContain(cleanup.getId(), "Unresolved cleanup jobs:");
-        assertTrue(store.load(cleanup.getId()).isPresent());
-        verify(activeScanService, never()).startActiveScanJob(any(), any(), any(), any());
-    }
-
-    @Test
     void getScanJobStatusRejectsJobsOutsideAccessBoundary() {
         when(activeScanService.startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(startReplies("A-102"));
 
@@ -778,6 +757,21 @@ public class ScanJobQueueServiceTest {
         assertEquals("req-123", storedJob.getIdempotencyKey());
         assertTrue(secondResponse.contains("existing job returned for idempotent retry"));
         assertThat(service.listJobsSnapshot()).extracting(ScanJob::getId).containsExactly(firstJobId);
+
+        // A retry of a finished job must not dispatch another request when a slot opens.
+        service.cancelScanJob(firstJobId);
+        String waiting = extractJobId(service.queueActiveScan("http://example.com/waiting", "true", null, "req-456"));
+        when(activeScanService.startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class)))
+                .thenAnswer(startReplies("7"));
+        when(scanLimitProperties.getMaxConcurrentActiveScans()).thenReturn(1);
+        String replay = service.queueActiveScan("http://example.com/idempotent", "true", null, "req-123");
+        assertEquals(firstJobId, extractJobId(replay));
+        ScanJob untouched = service.getJobForTesting(waiting);
+        assertEquals(ScanJobStatus.QUEUED, untouched.getStatus());
+        assertNull(untouched.getClaimOwnerId());
+
+        service.processQueueOnceForTesting();
+        assertEquals(ScanJobStatus.RUNNING, service.getJobForTesting(waiting).getStatus());
     }
 
     @Test
@@ -974,7 +968,7 @@ public class ScanJobQueueServiceTest {
         });
         doAnswer(invocation -> {
             if (stopCalls.incrementAndGet() == 1) {
-                throw new ZapApiException("ZAP rejected cleanup while initializing", null);
+                throw new ZapApiException("ZAP rejected cancellation while initializing", null);
             }
             lastStoppedCrawl.set(currentCrawl.getAndSet(null));
             return null;
@@ -983,7 +977,7 @@ public class ScanJobQueueServiceTest {
                 new EngineAjaxSpiderExecution.AjaxSpiderStatus(
                         currentCrawl.get() == null ? "stopped" : "running", "0", currentCrawl.get() != null));
 
-        // One startup attempt prevents a fresh launch retry from hiding lost cleanup ownership.
+        // One startup attempt prevents a fresh launch retry from hiding lost crawl ownership.
         ScanJobQueueService queue = launches.guarded(new ScanJobQueueService(activeScanService, spiderScanService, ajax,
                 urlValidationService, scanLimitProperties,
                 new ScanJobQueueService.RetryPolicy(1, 0, 0, 1),
@@ -1006,9 +1000,9 @@ public class ScanJobQueueServiceTest {
 
             ScanJob pending = store.load(jobId).orElseThrow();
             assertFalse(pending.getStatus().isTerminal(),
-                    "A late AJAX crawl whose cleanup failed must remain tracked; actual status: " + pending.getStatus());
+                    "A late AJAX crawl whose cancellation failed must remain tracked; actual status: " + pending.getStatus());
             assertEquals("ajax-spider:late", pending.getZapScanId());
-            assertTrue(pending.isCancellationPending(), "Failed late cleanup must enter the cancellation retry path");
+            assertTrue(pending.isCancellationPending(), "The failed stop must be retried");
             Instant probeAt = Instant.now();
             ScanJob candidate = new ScanJob("blocked-after-late-receipt", ScanJobType.AJAX_SPIDER,
                     Map.of("targetUrl", "http://example.com/probe"), probeAt, 1);
@@ -1021,19 +1015,19 @@ public class ScanJobQueueServiceTest {
             } finally {
                 store.updateAndGet(jobs -> jobs.stream().filter(job -> !candidate.getId().equals(job.getId())).toList());
             }
-            assertEquals(1, startCalls.get(), "Pending cleanup must reserve AJAX ownership before contacting ZAP");
+            assertEquals(1, startCalls.get(), "Pending cancellation must reserve AJAX ownership before contacting ZAP");
 
-            // Submitting another job dispatches the next cleanup retry before its launch.
+            // Submitting another job dispatches the next cancellation retry before its launch.
             String newerId = extractJobId(queue.queueAjaxSpiderScan("http://example.com/newer", null));
             assertEquals(ScanJobStatus.CANCELLED, store.load(jobId).orElseThrow().getStatus());
             assertEquals(ScanJobStatus.RUNNING, store.load(newerId).orElseThrow().getStatus());
             assertEquals(2, stopCalls.get());
             assertEquals(2, startCalls.get());
-            assertEquals("ajax-spider:late", lastStoppedCrawl.get(), "Cleanup must stop the original crawl");
+            assertEquals("ajax-spider:late", lastStoppedCrawl.get(), "Cancellation must stop the original crawl");
             assertEquals("ajax-spider:newer", currentCrawl.get());
 
             queue.processQueueOnceForTesting();
-            assertEquals(2, stopCalls.get(), "Old cleanup must not issue another global stop after the newer crawl starts");
+            assertEquals(2, stopCalls.get(), "Cancellation must not issue another global stop after the newer crawl starts");
             assertEquals("ajax-spider:newer", currentCrawl.get());
             assertEquals(ScanJobStatus.RUNNING, store.load(newerId).orElseThrow().getStatus());
         } finally {
@@ -1044,7 +1038,7 @@ public class ScanJobQueueServiceTest {
     }
 
     @Test
-    void delayedAjaxCleanupCannotStopNewerCrawlAfterOriginalCancellation() throws Exception {
+    void delayedAjaxReceiptCannotStopNewerCrawlAfterOriginalCancellation() throws Exception {
         SqliteScanJobStore store = SqliteScanJobStore.inMemory();
         EngineAjaxSpiderExecution engine = mock(EngineAjaxSpiderExecution.class);
         doCallRealMethod().when(engine).startAjaxSpider(any(), any(NativeScanLaunch.class));
@@ -1098,7 +1092,7 @@ public class ScanJobQueueServiceTest {
             assertEquals(originalId, extractJobId(submission.get(5, TimeUnit.SECONDS)));
             queue.processQueueOnceForTesting();
 
-            assertEquals(1, stops.get(), "A stale cleanup callback must not send a global stop for a terminal job");
+            assertEquals(1, stops.get(), "A stale start callback must not send a global stop for a terminal job");
             assertEquals("ajax-spider:newer", currentCrawl.get());
             assertEquals(ScanJobStatus.RUNNING, store.load(newerId).orElseThrow().getStatus());
             assertEquals(1, store.load(originalId).orElseThrow().getAttempts());
@@ -1461,7 +1455,7 @@ public class ScanJobQueueServiceTest {
         return job;
     }
 
-    private ScanJobQueueService newNativeCleanupService(SqliteScanJobStore store, boolean virtualThreads) {
+    private ScanJobQueueService newNativeCancellationService(SqliteScanJobStore store, boolean virtualThreads) {
         return launches.guardedWithCurrentOwnedFixtures(new ScanJobQueueService(activeScanService, spiderScanService, ajaxSpiderService, clientSpiderService,
                 urlValidationService, scanLimitProperties,
                 new ScanJobQueueService.RetryPolicy(3, 10_000, 10_000, 1),
@@ -1470,38 +1464,34 @@ public class ScanJobQueueServiceTest {
     }
 
     @Test
-    void recoveredLegacyNativeCleanupRetainsCapacityAndDoesNotStopAnUnverifiedId() {
+    void recoveredCancellationRetainsCapacityAndDoesNotStopAnUnverifiedId() {
         Instant now = Instant.now();
         SqliteScanJobStore store = SqliteScanJobStore.inMemory();
-        ScanJob source = new ScanJob("legacy-source", ScanJobType.ACTIVE_SCAN,
-                Map.of("targetUrl", "http://example.com/source"), now.minusSeconds(120), 3);
-        source.incrementAttempts();
-        source.markFailed("Legacy startup did not complete");
-        ScanJob cleanup = new ScanJob("legacy-cleanup", ScanJobType.ACTIVE_SCAN,
-                Map.of("targetUrl", "http://example.com/source", ScanJob.CLEANUP_OF_JOB_ID, source.getId()),
-                now.minusSeconds(90), 0);
-        cleanup.markRunning("native-old");
+        ScanJob running = new ScanJob("job-7", ScanJobType.ACTIVE_SCAN,
+                Map.of("targetUrl", "http://example.com/source"), now.minusSeconds(90), 1);
+        running.beginLaunch(new ScanJob.LaunchAttempt("attempt-7", "previous-controller", running.getCreatedAt(), 0));
+        running.markRunning("7");
         Instant expiredAt = now.minusSeconds(1);
-        cleanup.requestCancellation(expiredAt.minusSeconds(30), expiredAt);
-        store.upsertAll(List.of(source, cleanup));
+        running.requestCancellation(expiredAt.minusSeconds(30), expiredAt);
+        store.upsertAll(List.of(running));
         ScanJobQueueService queue = launches.guarded(new ScanJobQueueService(activeScanService, spiderScanService,
                 ajaxSpiderService, clientSpiderService, urlValidationService, scanLimitProperties,
                 new ScanJobQueueService.RetryPolicy(3, 10_000, 10_000, 1),
                 new ScanJobQueueService.RetryPolicy(3, 10_000, 10_000, 1), false, store,
                 new SingleNodeQueueLeadershipCoordinator()));
-        ScanJob held = store.load(cleanup.getId()).orElseThrow();
+        ScanJob held = store.load(running.getId()).orElseThrow();
         assertEquals(ScanJobStatus.START_OUTCOME_UNKNOWN, held.getStatus());
         assertThrows(IllegalStateException.class, () -> queue.confirmTrackingLostStopped(
                 held.getId(), held.getLaunchAttempt().id(), held.getLaunchAttempt().resolutionVersion(),
                 "operator", "Checked old scan"));
 
         String waitingId = extractJobId(queue.queueActiveScan("http://example.com/waiting", "true", null, null));
-        queue.cancelScanJob(cleanup.getId());
+        queue.cancelScanJob(running.getId());
         queue.processQueueOnceForTesting();
 
-        ScanJob stillHeld = store.load(cleanup.getId()).orElseThrow();
+        ScanJob stillHeld = store.load(running.getId()).orElseThrow();
         assertEquals(ScanJobStatus.START_OUTCOME_UNKNOWN, stillHeld.getStatus());
-        assertEquals("native-old", stillHeld.getZapScanId());
+        assertEquals("7", stillHeld.getZapScanId());
         assertEquals(ScanJobStatus.QUEUED, store.load(waitingId).orElseThrow().getStatus());
         verify(activeScanService, never()).stopActiveScanJob(any());
         verify(activeScanService, never()).startActiveScanJob(any(), any(), any(), any());
@@ -1623,7 +1613,7 @@ public class ScanJobQueueServiceTest {
     @MethodSource("cancellationWindowSettings")
     void configuredCancellationWindowAppliesToAjaxAndNativeReceipts(long expectedWaitMs, String[] properties) {
         SqliteScanJobStore store = SqliteScanJobStore.inMemory();
-        ScanJob source = new ScanJob("configured-cleanup-source", ScanJobType.ACTIVE_SCAN,
+        ScanJob source = new ScanJob("configured-active", ScanJobType.ACTIVE_SCAN,
                 Map.of("targetUrl", "http://example.com/source"), Instant.now(), 3);
         source.markRunning("old-configured");
         source.restoreLaunchAttempt(new ScanJob.LaunchAttempt("configuration-active", "configuration-controller", Instant.now(), 0));
@@ -1664,20 +1654,20 @@ public class ScanJobQueueServiceTest {
                     configured.cancelScanJob(source.getId());
                     configured.cancelScanJob(ajax.getId());
 
-                    ScanJob cleanup = store.load(source.getId()).orElseThrow();
+                    ScanJob cancelledActive = store.load(source.getId()).orElseThrow();
                     ScanJob cancelledAjax = store.load(ajax.getId()).orElseThrow();
-                    assertEquals(Duration.ofMillis(expectedWaitMs), Duration.between(cleanup.getCancelRequestedAt(), cleanup.getCancelDeadlineAt()));
+                    assertEquals(Duration.ofMillis(expectedWaitMs), Duration.between(cancelledActive.getCancelRequestedAt(), cancelledActive.getCancelDeadlineAt()));
                     assertEquals(Duration.ofMillis(expectedWaitMs), Duration.between(cancelledAjax.getCancelRequestedAt(), cancelledAjax.getCancelDeadlineAt()));
-                    assertEquals(cleanup.getCancelDeadlineAt(), cleanup.getCancelNextAttemptAt());
+                    assertEquals(cancelledActive.getCancelDeadlineAt(), cancelledActive.getCancelNextAttemptAt());
                     assertEquals(cancelledAjax.getCancelDeadlineAt(), cancelledAjax.getCancelNextAttemptAt());
-                    cleanup.recordCancellationFailure("Previous cleanup window ended");
+                    cancelledActive.recordCancellationFailure("Previous cancellation window ended");
                     cancelledAjax.recordCancellationFailure("Previous cancellation window ended");
-                    store.upsertAll(List.of(cleanup, cancelledAjax));
+                    store.upsertAll(List.of(cancelledActive, cancelledAjax));
 
-                    configured.cancelScanJob(cleanup.getId());
+                    configured.cancelScanJob(cancelledActive.getId());
                     configured.cancelScanJob(ajax.getId());
 
-                    ScanJob retried = store.load(cleanup.getId()).orElseThrow();
+                    ScanJob retried = store.load(cancelledActive.getId()).orElseThrow();
                     ScanJob retriedAjax = store.load(ajax.getId()).orElseThrow();
                     assertTrue(retried.isCancellationPending());
                     assertTrue(retriedAjax.isCancellationPending());
@@ -1994,14 +1984,13 @@ public class ScanJobQueueServiceTest {
                 return null;
             }).when(spiderScanService).stopSpiderScanJob("scan-cancel");
         }
-        ScanJobQueueService queue = newNativeCleanupService(store, false);
+        ScanJobQueueService queue = newNativeCancellationService(store, false);
         try {
             String response = assertDoesNotThrow(() -> queue.cancelScanJob(running.getId()));
             ScanJob pending = store.load(running.getId()).orElseThrow();
             assertTrue(response.contains("cancellation pending"));
             assertEquals(ScanJobStatus.RUNNING, pending.getStatus());
             assertTrue(pending.isCancellationPending());
-            assertFalse(pending.isCleanupJob());
             assertEquals(1, pending.getCancelAttemptCount());
             Instant requestedAt = pending.getCancelRequestedAt();
             Instant deadline = pending.getCancelDeadlineAt();
@@ -2014,7 +2003,7 @@ public class ScanJobQueueServiceTest {
             assertEquals(deadline, unchanged.getCancelDeadlineAt());
             assertEquals(retryAt, unchanged.getCancelNextAttemptAt());
             assertEquals(1, stops.get(), "Repeated cancellation must preserve the saved backoff");
-            assertEquals(2, store.list().size(), "Ordinary cancellation must not create a cleanup job");
+            assertEquals(2, store.list().size(), "Cancellation must update the existing job");
 
             unchanged.deferCancellationAttempt(Instant.now().minusSeconds(1));
             store.upsertAll(List.of(unchanged));

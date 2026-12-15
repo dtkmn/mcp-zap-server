@@ -58,8 +58,8 @@ If your client receives `START_OUTCOME_UNKNOWN` or `TRACKING_LOST`, stop the
 workflow and report the Operation ID and returned status to the user. A
 replacement scan requires a new decision from the user.
 
-Checking an Operation ID returns the latest saved status and any unresolved
-cleanup jobs you can access. The queue checks progress on a schedule with a
+Checking an Operation ID returns the latest saved status for that job.
+The queue checks progress on a schedule with a
 five-second delay by default (`ZAP_SCAN_QUEUE_DISPATCH_INTERVAL_MS=5000`).
 Two requests between checks can return the same percentage.
 
@@ -261,9 +261,9 @@ Engine integrations identify explicit busy responses; the queue does not guess f
 
 Configure this environment variable alongside the existing retry controls in `.env`/Docker Compose or your deployment's environment settings. PostgreSQL deployments require migration V7, which adds the two busy-wait fields; standard Flyway startup and the Helm migration bundle include it.
 
-## Shared Cancellation and Cleanup Retry Window
+## Shared Cancellation Retry Window
 
-`ZAP_SCAN_QUEUE_CANCEL_MAX_WAIT_MS` (`zap.scan.queue.cancel-max-wait-ms`) sets one stop retry window for cancellation of running queue jobs, AJAX cancellation during startup, and abandoned active, traditional Spider, or Client Spider cleanup. It defaults to `30000` (30 seconds) and must be positive. All paths use the scan family's existing backoff without consuming startup attempts.
+`ZAP_SCAN_QUEUE_CANCEL_MAX_WAIT_MS` (`zap.scan.queue.cancel-max-wait-ms`) sets how long the queue retries stop requests for running jobs. The same window applies when you cancel an AJAX Spider during startup. It defaults to `30000` (30 seconds) and must be positive. Retries use the scan family's existing backoff without consuming startup attempts.
 
 The former `ZAP_SCAN_QUEUE_AJAX_CANCEL_MAX_WAIT_MS` environment variable and `zap.scan.queue.ajax-cancel-max-wait-ms` property remain fallback aliases for this shared setting. The new setting takes precedence. Configure it in `.env`/Docker Compose, deployment environment variables, or Helm's `mcp.env` list.
 
@@ -287,13 +287,27 @@ If an AJAX start returns its ID after a cancellation request, the queue records 
 
 The cancellation deadline bounds retry scheduling, separately from the connection and read timeouts above. An in-flight stop can outlast the cancellation retry window; its lifecycle lock is retained until the call returns, and a timed-out stop leaves cancellation unconfirmed. PostgreSQL deployments require migration V8, included in the application and Helm migration bundles.
 
-## Late Scan Receipts and Existing Cleanup Jobs
+## Late Scan Receipts
 
 When an active scan, traditional Spider, or Client Spider returns a delayed native ID, the queue records it against the same unresolved launch attempt. This includes authenticated scans. The job can then resume status tracking, or finish an explicitly requested cancellation. A late receipt cannot change an already resolved attempt, and does not authorize stopping an unrelated or reused native ID.
 
-Cleanup jobs retained from earlier versions remain visible with `Cleanup for Job ID` / `cleanupForJob`. They retain their scan family's capacity and use the shared cancellation retry window. They cannot be retried or replayed as new scans. Both SQLite and PostgreSQL retain these jobs.
+## Upgrading PostgreSQL with older cleanup jobs
 
-After the retry deadline, an unresolved cleanup remains visible as cancellation unconfirmed and continues to reserve capacity. Background status polling can confirm the scan has finished. The current MCP catalog has no generic cleanup-job control. Historical cleanup-job IDs cannot be used as Operation IDs. Controller or engine replacement does not establish ownership of a saved native ID, and the current MCP catalog cannot manually clear a resulting hold.
+Versions v0.12.0 through v0.17.1 could save a separate cleanup job for a late
+scan response. Before upgrading, pause submissions, verify outstanding scans
+have stopped, and let the existing installation finish any pending cleanup.
+Stop all old workers before starting the new version.
+
+If PostgreSQL contains an unfinished legacy cleanup job, the server refuses
+to start. Retrying the original request could otherwise start a duplicate scan.
+Keep submissions paused and check the previous installation's job records
+and the original ZAP instance. MCP cannot clear a legacy job held as
+`START_OUTCOME_UNKNOWN` through the reconciliation tool. Preserve the database
+and seek operator assistance if the job remains unresolved. Do not delete
+rows to bypass the check or restart an old worker against the upgraded database.
+
+Completed cleanup records remain in history and do not block startup.
+This check does not apply to SQLite.
 
 ## Retryable Errors
 

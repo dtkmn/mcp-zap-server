@@ -37,8 +37,14 @@ public interface EngineApiImportAccess {
     record FileOnlyImportRequest(String filePath) {
     }
 
-    record ImportResult(List<String> values) {
+    /** An empty diagnostic list is meaningful only when the engine response was recognized. */
+    record ImportResult(List<String> values, boolean recognized) {
+        public ImportResult(List<String> values) {
+            this(values, true);
+        }
+
         public ImportResult {
+            recognized = recognized && values != null;
             values = values == null ? List.of() : List.copyOf(values);
         }
     }

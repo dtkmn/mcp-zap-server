@@ -94,7 +94,7 @@ while read -r container_id image; do
   [[ "$container_id" =~ ^[a-f0-9]{12,64}$ && -n "$image" ]] || block CHECK_FAILED 'Docker returned an unsupported inventory. Review it privately.'
   count=$((count + 1))
   [[ "$count" -le 256 ]] || block CHECK_FAILED 'Docker inventory is too large to establish ownership safely.'
-  if [[ "$image" =~ ^dtkmn/mcp-zap-server(:|@) ]]; then scanner_ids+=("$container_id"); fi
+  if [[ "${image#ghcr.io/}" =~ ^dtkmn/mcp-zap-server(:|@) ]]; then scanner_ids+=("$container_id"); fi
 done <<< "$inventory"
 [[ ${#scanner_ids[@]} -gt 0 ]] || block SCANNER_MISSING 'The scanner container is absent from this Docker context.'
 [[ ${#scanner_ids[@]} -le 1 ]] || block DUPLICATE_SCANNERS 'Multiple scanner installations were found. Select their intended ownership before continuing.'
@@ -125,7 +125,7 @@ for inherited in MCP_API_KEY MCP_ZAP_API_KEY; do
 done
 selected_project="$(read_setting COMPOSE_PROJECT_NAME)"
 if [[ -z "$selected_project" ]]; then selected_project="$(basename "$DIRECTORY" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_-]//g; s/^[^a-z0-9]*//')"; fi
-for setting in COMPOSE_PROJECT_NAME IMAGE_TAG ZAP_IMAGE MCP_ZAP_BIND_ADDRESS LOCAL_ZAP_WORKPLACE_FOLDER ZAP_API_KEY JWT_ENABLED MCP_SECURITY_ENABLED MCP_SECURITY_MODE; do
+for setting in COMPOSE_PROJECT_NAME IMAGE_TAG MCP_IMAGE_REPOSITORY ZAP_IMAGE MCP_ZAP_BIND_ADDRESS LOCAL_ZAP_WORKPLACE_FOLDER ZAP_API_KEY JWT_ENABLED MCP_SECURITY_ENABLED MCP_SECURITY_MODE; do
   inherited="${!setting:-}"
   [[ -n "$inherited" ]] || continue
   configured="$(read_setting "$setting")"

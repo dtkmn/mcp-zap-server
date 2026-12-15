@@ -66,8 +66,6 @@ public interface ScanJobStore {
     /** Unfinished work, including held jobs. A failed read must not look like an idle queue. */
     List<ScanJob> listUnfinished();
 
-    List<ScanJob> listUnresolvedCleanupJobs(String sourceJobId);
-
     long countByStatus(ScanJobStatus status);
 
     /**

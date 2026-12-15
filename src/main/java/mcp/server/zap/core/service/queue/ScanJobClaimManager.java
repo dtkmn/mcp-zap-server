@@ -111,10 +111,6 @@ public class ScanJobClaimManager {
         metrics.recordClaimConflicts(count);
     }
 
-    public void recordLateResultCleanup(int count) {
-        metrics.recordLateResultCleanups(count);
-    }
-
     public Collection<ScanJob> copyJobs(Collection<ScanJob> jobs) {
         return copyJobSnapshot(jobs).values();
     }

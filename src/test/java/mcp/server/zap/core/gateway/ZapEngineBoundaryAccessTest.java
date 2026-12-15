@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import mcp.server.zap.core.exception.ZapApiException;
 import mcp.server.zap.core.gateway.EngineApiImportAccess.UrlImportRequest;
 import mcp.server.zap.core.gateway.EngineContextAccess.AuthenticationConfigRequest;
@@ -22,6 +23,8 @@ import mcp.server.zap.core.gateway.EngineRuntimeAccess.ScannerInventory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.zaproxy.clientapi.core.ApiResponse;
@@ -315,15 +318,25 @@ class ZapEngineBoundaryAccessTest {
                 "", "", "", "zap-report-1", "", "/tmp/reports", "false");
     }
 
-    @Test
-    void apiImportAdapterFlattensZapResponses() throws Exception {
-        when(openapi.importUrl("http://example.com/api.yaml", "host"))
-                .thenReturn(new ApiResponseList("imports", List.of(new ApiResponseElement("id", "9"))));
+    static Stream<Arguments> openApiResponses() {
+        return Stream.of(
+                Arguments.of(new ApiResponseList("importUrl"), true, List.of()),
+                Arguments.of(new ApiResponseList("importUrl", List.of(element("warning", "Skipped operation"))),
+                        true, List.of("Skipped operation")),
+                Arguments.of(null, false, List.of()),
+                Arguments.of(new ApiResponseList("other"), false, List.of()),
+                Arguments.of(new ApiResponseList("importUrl", List.of(element("warning", " "))), false, List.of()),
+                Arguments.of(new ApiResponseList("importUrl", List.of(element("id", "9"))), false, List.of("9")));
+    }
 
-        EngineApiImportAccess.ImportResult result =
-                importAccess.importOpenApiUrl(new UrlImportRequest("http://example.com/api.yaml", "host"));
+    @ParameterizedTest
+    @MethodSource("openApiResponses")
+    void openApiAdapterPreservesDiagnosticsAndResponseShape(ApiResponse response, boolean recognized,
+                                                           List<String> diagnostics) throws Exception {
+        when(openapi.importUrl("http://example.com/api.yaml", "host")).thenReturn(response);
 
-        assertThat(result.values()).containsExactly("9");
+        assertThat(importAccess.importOpenApiUrl(new UrlImportRequest("http://example.com/api.yaml", "host")))
+                .isEqualTo(new EngineApiImportAccess.ImportResult(diagnostics, recognized));
     }
 
     @Test
@@ -814,7 +827,7 @@ class ZapEngineBoundaryAccessTest {
         ));
     }
 
-    private ApiResponseElement element(String name, String value) {
+    private static ApiResponseElement element(String name, String value) {
         return new ApiResponseElement(name, value);
     }
 

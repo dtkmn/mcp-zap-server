@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- The [setup doctor](docs/getting-started/SELF_SERVE_FIRST_RUN.md#source-development) can check a modern MCP server with `--protocol-version 2026-07-28`. The default remains `2025-11-25`.
+
+### Fixed
+
+- With a custom WebFlux base path, the health endpoint remains public and authentication requests still count toward the rate limit.
+
 ## [0.19.0]
 
 Read the [v0.19.0 upgrade guide](./docs/releases/RELEASE_NOTES_0.19.0.md) before switching from v0.18.0.

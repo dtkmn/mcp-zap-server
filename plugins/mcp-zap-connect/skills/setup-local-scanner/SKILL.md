@@ -36,6 +36,10 @@ that client's passive-status call; setup prerequisites must not block it.
   an access error. Locate an installed executable or Docker Desktop first;
   use its full path or a session-only PATH adjustment before proposing another
   installation. Do not change shell startup files or Docker contexts as a shortcut.
+- If Codex blocks GitHub release verification or Docker socket access, identify
+  the required action and ask the user to review that request individually
+  (`/permissions` shows settings when available). Never change policy, request
+  broad access or skip verification.
 - Explain the missing tool and propose the specific download, installation or
   update, including any administrator access or Docker restart it requires.
   Obtain approval before downloading or installing prerequisites, updating
@@ -76,19 +80,25 @@ that client's passive-status call; setup prerequisites must not block it.
   check the desktop app's bundled CLI first, then guide an approved installation
   only if needed.
 
-### Reuse the project
+### Choose the scanner checkout
 
-- Reuse the selected existing `mcp-zap-server` checkout without updating it.
-  For a fresh installation only, clone the supported published scanner release
-  into a new user-owned directory:
+- When the user submits this skill by itself, set up or reconnect the current
+  client and verify passive status only. Do not start a crawl or scan.
+- Reuse the user's selected installation in place without updating it. A source
+  checkout or plugin cache alone does not identify an installed scanner. If the
+  intended installation is unclear, ask which to use before making changes.
+- For a fresh personal installation, suggest `~/mcp-zap-local` unless the user
+  chose another path. Keep the directory name stable across releases. If the
+  destination exists or is a symlink, stop and clarify. Clone only into a new
+  user-owned directory.
 
   ```bash
-  git clone --branch v0.19.0 --single-branch https://github.com/dtkmn/mcp-zap-server.git "<new-scanner-directory>"
+  git clone --branch v0.19.0 --single-branch https://github.com/dtkmn/mcp-zap-server.git "$HOME/mcp-zap-local"
   ```
 
   Never overwrite a directory, clone floating `main`, pull, reset or switch an
   existing checkout. This release uses the `v0.19.0` scanner checkout and
-  `dtkmn/mcp-zap-server:v0.19.0` image. After the first successful check, the
+  matching release image. After the first successful check, the
   checker saves the official tag's commit in the user's cache. Later checks
   verify the checkout and setup files against that commit locally and check the
   selected Compose image and container, including a stopped container.
@@ -105,11 +115,13 @@ that client's passive-status call; setup prerequisites must not block it.
   mismatch blocks this setup workflow. Report the reason and preserve the
   checkout, `.env`, selected image, keys, workspaces and client settings. Do not
   repair the mismatch, override `IMAGE_TAG` to make it pass, or automatically
-  upgrade/downgrade an existing scanner; use its own deployment procedure after
-  a separate explicit decision. Pure
-  native status calls through an existing connection still bypass setup checks.
-- Use the documented published release image. Do not build from source, switch
-  to `latest`, add an installer or create a second Compose configuration.
+  upgrade or downgrade an existing scanner. For a release mismatch, offer a
+  separate installation in an unused directory such as `~/mcp-zap-local`.
+  Once the user chooses that option, check the new checkout independently.
+  Pure native status calls through an existing connection still bypass setup checks.
+- Use only the verified bootstrap to select images. Never edit registry
+  settings, retag images, change the MCP release tag or ZAP digest, build
+  from source, use `latest` or add another installer or Compose file.
   Preserve existing `.env`, API keys, workspace files and target restrictions.
   Never print credentials or put them in command arguments, prompts or reports.
 - The packaged local client uses the `*` grant for the standard scanner tools.
@@ -121,15 +133,21 @@ that client's passive-status call; setup prerequisites must not block it.
   preserve existing keys and client/workspace identity.
 - Before startup, check the effective Compose project and the working-directory
   and configuration labels of any containers already belonging to that project.
-  Different checkouts can share a project name. If another installation owns it,
-  stop and identify that conflict; do not recreate its containers from this copy.
+  Preserve the installation's project name and data volume. Without a saved
+  `COMPOSE_PROJECT_NAME`, directories with the same final name can select the
+  same project. Stop on an ownership conflict, including a pre-existing volume
+  for a fresh install. Never copy another installation's `.env` or adopt its data.
 - Check whether inherited environment settings override this checkout's image or
   authentication configuration. Conflicting API keys or authentication modes
   require the user to choose the intended configuration before startup. Stop
   and explain the conflict without printing values. Do not automatically unset,
   replace or ignore inherited credentials, or configure a client from `.env`
   when the containers use a different credential.
-- Before running bootstrap, check the host ports published by the Compose file.
+- Before running bootstrap, check only the host ports of services that the
+  verified checkout starts. The published `v0.19.0` setup includes both demos.
+  If the checkout puts Juice Shop and Petstore behind the `demos` profile,
+  leave it disabled during setup and ignore their ports. Never require the
+  demo containers for MCP readiness.
   Listeners belonging to this installation are expected on a restart. If any
   other application occupies a required port, stop before bootstrap or client
   configuration; identify the conflict and preserve that application.
@@ -151,13 +169,22 @@ that request. Installing this plugin alone does not authorize execution.
    endpoint and effective credential has already been proved during this setup.
    Historical success or container health alone is insufficient.
 
-   For first setup or a requested restart, require the compatibility check above
-   immediately before running `./bin/bootstrap-local.sh --start`
-   from the checkout. It prepares private
-   settings, starts the versioned release containers, waits for health and runs
-   the authenticated MCP doctor. After success, do not repeat doctor checks.
-   Continue to client configuration only after successful authenticated readiness.
+   For first setup or a requested restart, run `./bin/bootstrap-local.sh --start`
+   from the same checkout. Require the compatibility check above immediately
+   before each attempt. If the user requests GitHub Container Registry (GHCR),
+   include `--ghcr` on the first attempt. Only use this flag if the verified
+   `./bin/bootstrap-local.sh --help` lists it. The published `v0.19.0` installer
+   lacks it. Report an unsupported request instead of changing registries.
 
+   If the user has no registry preference, retry **once** with
+   `./bin/bootstrap-local.sh --start --ghcr` only when the flag is supported
+   and an MCP or ZAP pull from Docker Hub clearly hit a rate limit (HTTP 429)
+   or timed out at Docker Hub. This selects GHCR for both images for this run
+   only. Never switch for authentication failures, health or readiness
+   timeouts, or an unclear error. Stop if the retry fails.
+
+   Bootstrap runs the authenticated MCP doctor. Continue to client configuration
+   only after it succeeds. Do not repeat doctor checks after success.
    On failure, leave client settings unchanged. Make one focused diagnostic pass
    using the reported error, container state and private logs. Report setup
    incomplete with the cause and next step. Empty logs or an unexplained exit do
@@ -177,7 +204,9 @@ that request. Installing this plugin alone does not authorize execution.
    If a configured deployment differs from the documented API-key setup, use its
    existing authentication instructions rather than silently changing them.
 3. Merge the entry into the requested client's private user configuration, preserving
-   unrelated settings and formatting. Reuse the alias of an existing scanner
+   unrelated settings and formatting. If a separate installation would replace
+   another scanner's credentials, ask before switching, even at the same URL.
+   Reuse the alias of an existing scanner
    connection to the same endpoint, including `localhost`/`127.0.0.1`
    equivalents. Keep its enabled state and tool restrictions. Update only the
    transport, URL and authentication fields. If a scanner entry uses a different
@@ -232,11 +261,17 @@ that request. Installing this plugin alone does not authorize execution.
    restarting the user's app.
    In Codex, look for `zap_passive_scan_status` on the scanner connection
    you just registered. If it is available, call it as described in step 5.
-   If it is missing in the **Codex CLI**, ask the user to exit Codex, run
-   `codex resume` in the same directory, select this setup conversation, and
-   type `continue`. Wait for that reply without creating or running a proxy
-   helper. In the resumed chat, retry `zap_passive_scan_status` once through
-   the connection just registered.
+   If it is missing in the **Codex CLI**, check the startup error first.
+   On HTTP 401, stop and report the authentication failure. Preserve the keys.
+   Normally use `codex resume`. If a confirmed `MODERN` server (`2026-07-28`)
+   rejects the handshake with `Missing required header: Mcp-Method`, check
+   `codex features list`. If `mcp_2026_07_28` is available and disabled,
+   offer `codex resume --enable mcp_2026_07_28` for this session only.
+   If the flag is absent or already enabled, stop and report the handshake error.
+   Ask the user to exit Codex, run the chosen command in the same directory,
+   select this setup conversation and type `continue`. Wait for that reply
+   without creating or running a proxy helper. In the resumed chat, retry
+   `zap_passive_scan_status` once through the connection just registered.
    On **Codex desktop**, use the client's MCP refresh action if available.
    If the user needs to refresh, ask them to select **Restart** in
    **Settings → MCP servers** and reply `continue` in this chat. Then retry
@@ -309,8 +344,10 @@ directly without running setup or the scan preflight.
 ## Offer the first demo workflow
 
 After a setup request finishes with a verified client connection, offer one
-ready-to-copy prompt for the bundled local Juice Shop demo. Run it only after a
-separate user request. Omit this offer for status-only verification,
+ready-to-copy prompt for the local Juice Shop demo. If the demo is optional,
+link to [Optional Demo Applications](https://danieltse.org/mcp-zap-server/getting-started/self-serve-first-run/#optional-demo-applications).
+Do not download or start optional demos as part of setup. Run the workflow
+only after a separate user request. Omit this offer for status-only verification,
 troubleshooting or stop requests; leave it pending if client verification is
 incomplete.
 

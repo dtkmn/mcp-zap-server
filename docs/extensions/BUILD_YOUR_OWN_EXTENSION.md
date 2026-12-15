@@ -108,10 +108,11 @@ runtime if Spring has no registration metadata or import hook.
 An external extension should depend on the API artifact instead of depending on
 the full application.
 
-The example resolves extension API `0.19.0` from a locally staged Maven repository.
-The bundled sample shares the server's [Gradle version catalog](../../gradle/libs.versions.toml).
-For an independent project, the snippet below specifies the matching Spring Boot
-version directly.
+This example targets the v0.19.0 release and resolves its extension API from a
+locally staged Maven repository. For a different server build, use its extension
+API version and look up its Spring Boot version in the
+[Gradle version catalog](../../gradle/libs.versions.toml). The bundled sample
+reads the Spring Boot version from the catalog automatically.
 
 ```gradle
 plugins {

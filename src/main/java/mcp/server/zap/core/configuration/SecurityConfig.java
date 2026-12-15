@@ -181,7 +181,7 @@ public class SecurityConfig {
             }
 
             // Skip authentication for public endpoints
-            String path = exchange.getRequest().getPath().value();
+            String path = exchange.getRequest().getPath().pathWithinApplication().value();
             if (isPublicEndpoint(path)) {
                 return chain.filter(exchange);
             }
@@ -197,7 +197,7 @@ public class SecurityConfig {
 
     private WebFilter authEndpointRateLimitFilter() {
         return (exchange, chain) -> {
-            String path = exchange.getRequest().getPath().value();
+            String path = exchange.getRequest().getPath().pathWithinApplication().value();
             if (!isPublicAuthPath(path)) {
                 return chain.filter(exchange);
             }

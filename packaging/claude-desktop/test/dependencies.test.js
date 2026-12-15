@@ -9,7 +9,8 @@ import { spawnSync } from 'node:child_process';
 import { VERSIONED_MANIFEST_SCHEMAS } from '@anthropic-ai/mcpb';
 
 const require = createRequire(import.meta.url);
-const sdkRequire = createRequire(import.meta.resolve('@modelcontextprotocol/sdk/types.js'));
+const clientRequire = createRequire(import.meta.resolve('@modelcontextprotocol/client'));
+const serverRequire = createRequire(import.meta.resolve('@modelcontextprotocol/server'));
 const builderRequire = createRequire(import.meta.resolve('@anthropic-ai/mcpb'));
 const promptsRequire = createRequire(builderRequire.resolve('@inquirer/prompts'));
 const promptEditorRequire = createRequire(promptsRequire.resolve('@inquirer/editor'));
@@ -71,13 +72,13 @@ test('runtime and build consumers resolve the same patched Zod package', () => {
   const expected = require.resolve('zod/package.json');
   const version = require('zod/package.json').version;
   assert.equal(version, '4.6.7');
-  for (const consumer of [sdkRequire, builderRequire]) {
+  for (const consumer of [clientRequire, serverRequire, builderRequire]) {
     assert.equal(consumer.resolve('zod/package.json'), expected);
   }
 });
 
 for (const [name, z] of [
-  ['SDK runtime', sdkRequire('zod/v4').z],
+  ['SDK runtime', clientRequire('zod/v4').z],
   ['MCPB builder', builderRequire('zod').z],
 ]) {
   test(`${name} rejects oversized invalid arrays before collecting element errors`, () => {

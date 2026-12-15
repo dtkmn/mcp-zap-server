@@ -140,6 +140,7 @@ class ScannerReadinessTest(unittest.TestCase):
         return [json.loads(line) for line in self.calls_file.read_text().splitlines()] if self.calls_file.exists() else []
 
     def test_ready_authenticates_without_scanner_tool_or_mutation(self):
+        self.state["containers"][0]["image"] = "ghcr.io/dtkmn/mcp-zap-server:v0.16.0"
         self.run_preflight("READY")
         self.assertEqual(self.doctor_args.read_text().splitlines(),
                          ["--env-file", str(self.env_file), "--skip-docker", "--skip-tool-call"])
@@ -234,6 +235,7 @@ class ScannerReadinessTest(unittest.TestCase):
     def test_stopped_scanner_rejects_inherited_deployment_overrides(self):
         self.state["containers"][0]["running"] = False
         for key, value in [("COMPOSE_PROJECT_NAME", "other"), ("IMAGE_TAG", "v99.0.0"),
+                           ("MCP_IMAGE_REPOSITORY", "ghcr.io/other/mcp-zap-server"),
                            ("MCP_ZAP_BIND_ADDRESS", "0.0.0.0"), ("LOCAL_ZAP_WORKPLACE_FOLDER", "/other/workspace")]:
             with self.subTest(setting=key):
                 self.environment[key] = value

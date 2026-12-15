@@ -38,7 +38,7 @@ class ScanJobQueueRetainedHistoryTest {
              var sql = connection.createStatement();
              var safety = new ScanJobLaunchSafety(store)) {
             store.upsertAll(IntStream.range(0, 10_000).mapToObj(i -> {
-                ScanJob archived = job("archived-" + i, Map.of());
+                ScanJob archived = job("archived-" + i);
                 archived.markSucceeded(100);
                 return archived;
             }).toList());
@@ -49,7 +49,7 @@ class ScanJobQueueRetainedHistoryTest {
             var queue = queue(store, engine);
             try {
                 queue.configureLaunchSafety(safety);
-                ScanJob running = job("job-7", Map.of());
+                ScanJob running = job("job-7");
                 running.markRunning("7");
                 store.upsertAll(List.of(running));
 
@@ -75,22 +75,17 @@ class ScanJobQueueRetainedHistoryTest {
     }
 
     @Test
-    void statusFetchesOnlyTheRequestedRowAndItsVisibleUnresolvedCleanup() {
+    void statusFetchesOnlyTheRequestedRowAndEnforcesAccess() {
         ScanJobStore store = mock(ScanJobStore.class);
         ActiveScanService engine = mock(ActiveScanService.class);
         var queue = queue(store, engine);
-        var source = job("source", Map.of());
+        var source = job("source");
         source.markSucceeded(100);
-        var visible = job("visible-cleanup", Map.of(ScanJob.CLEANUP_OF_JOB_ID, "source"));
-        var hidden = job("hidden-cleanup", Map.of(ScanJob.CLEANUP_OF_JOB_ID, "source"));
         when(store.loadStrict("source")).thenReturn(Optional.of(source));
-        when(store.listUnresolvedCleanupJobs("source")).thenReturn(List.of(visible, hidden));
         try {
-            queue.setScanJobAccessBoundary(job -> !job.getId().equals(hidden.getId()));
-            assertThat(queue.getScanJobStatus("source")).contains("Status: SUCCEEDED",
-                    "Unresolved cleanup jobs: visible-cleanup").doesNotContain("hidden-cleanup");
+            queue.setScanJobAccessBoundary(job -> true);
+            assertThat(queue.getScanJobStatus("source")).contains("Job ID: source", "Status: SUCCEEDED");
             verify(store).loadStrict("source");
-            verify(store).listUnresolvedCleanupJobs("source");
             verifyNoMoreInteractions(store);
 
             clearInvocations(store);
@@ -105,8 +100,8 @@ class ScanJobQueueRetainedHistoryTest {
         }
     }
 
-    private static ScanJob job(String id, Map<String, String> parameters) {
-        return new ScanJob(id, ScanJobType.ACTIVE_SCAN, parameters, CREATED, 1);
+    private static ScanJob job(String id) {
+        return new ScanJob(id, ScanJobType.ACTIVE_SCAN, Map.of(), CREATED, 1);
     }
 
     private static ScanJobQueueService queue(ScanJobStore store, ActiveScanService engine) {

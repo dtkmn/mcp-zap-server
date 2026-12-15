@@ -68,12 +68,13 @@ Use the same version for the scanner image, repository checkout and client packa
 
 ### Manual Docker Compose setup
 
-To install v0.19.0, run these commands in a new directory.
+For a fresh v0.19.0 installation, use a separate directory such as
+`~/mcp-zap-local`. Keep the same directory and private `.env` on restart.
 
 ```bash
-git clone --branch v0.19.0 --single-branch https://github.com/dtkmn/mcp-zap-server.git
-cd mcp-zap-server
-./bin/bootstrap-local.sh --start
+git clone --branch v0.19.0 --single-branch https://github.com/dtkmn/mcp-zap-server.git "$HOME/mcp-zap-local" &&
+  cd "$HOME/mcp-zap-local" &&
+  ./bin/bootstrap-local.sh --start
 ```
 
 Bootstrap creates missing settings, preserves existing keys and workspace data,
@@ -94,8 +95,15 @@ Connect your MCP client:
 - Authentication: send `MCP_API_KEY` from `.env` in the `X-API-Key` header
 - [MCP client setup and authentication](./docs/src/content/docs/getting-started/mcp-client-authentication.md)
 
-The stack runs the MCP server, ZAP, and demo targets. Install and configure
-your preferred MCP client separately.
+MCP and ZAP are enough to verify the connection. The published v0.19.0
+installer also starts Juice Shop and Petstore. Checkouts with the `demos`
+profile leave both apps off by default and can retry rate-limited MCP and
+ZAP downloads on GitHub Container Registry.
+
+If Juice Shop is stopped or missing, run `docker compose up -d juice-shop`
+from your installation directory before the example below.
+See [optional demo applications](./docs/getting-started/SELF_SERVE_FIRST_RUN.md#optional-demo-applications)
+for Petstore and how to stop the demos.
 
 After connecting, try this first prompt:
 

@@ -11,12 +11,11 @@ import org.junit.jupiter.params.provider.EnumSource;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SqliteScanJobClaimTest {
@@ -24,39 +23,31 @@ class SqliteScanJobClaimTest {
 
     @ParameterizedTest
     @EnumSource(value = ScanJobType.class, names = {"ACTIVE_SCAN", "SPIDER_SCAN", "CLIENT_SPIDER"})
-    void cleanupBlocksSourceRetryAndUsesCapacityWithoutBlockingOtherScanFamilies(ScanJobType type) {
+    void unconfirmedCancellationHoldsOneSlotUntilTheScanStops(ScanJobType type) {
         Instant now = Instant.parse("2026-05-06T00:00:00Z");
-        ScanJob source = new ScanJob("source", type, Map.of(), now, 3);
-        ScanJob cleanup = new ScanJob("cleanup", type,
-                Map.of(ScanJob.CLEANUP_OF_JOB_ID, source.getId()), now, 1);
-        cleanup.markRunning("late-scan");
-        cleanup.requestCancellation(now, now.plusSeconds(30));
-        cleanup.recordCancellationFailure("Cancellation unconfirmed");
-        ScanJob queuedCleanup = new ScanJob("queued-cleanup", type,
-                Map.of(ScanJob.CLEANUP_OF_JOB_ID, "another-source"), now, 1);
-        ScanJob unrelated = new ScanJob("unrelated", type, Map.of(), now.plusSeconds(1), 3);
+        ScanJob running = new ScanJob("job-7", type, Map.of(), now, 3);
+        running.markRunning("7");
+        running.requestCancellation(now, now.plusSeconds(30));
+        running.recordCancellationFailure("Cancellation unconfirmed");
+        ScanJob next = new ScanJob("next", type, Map.of(), now.plusSeconds(1), 3);
         ScanJob overflow = new ScanJob("overflow", type, Map.of(), now.plusSeconds(2), 3);
         ScanJob otherFamily = new ScanJob("other-family",
                 type.isActiveFamily() ? ScanJobType.SPIDER_SCAN : ScanJobType.ACTIVE_SCAN,
                 Map.of(), now, 3);
-        store.upsertAll(List.of(source, cleanup, queuedCleanup, unrelated, overflow, otherFamily));
+        store.upsertAll(List.of(running, next, overflow, otherFamily));
 
-        Set<String> claimed = store.claimQueuedJobs("worker-1", now, now.plusSeconds(60), 2, 2)
-                .stream().map(ScanJob::getId).collect(Collectors.toSet());
+        List<String> claimed = store.claimQueuedJobs("worker-1", now, now.plusSeconds(60), 2, 2)
+                .stream().map(ScanJob::getId).toList();
 
-        assertEquals(Set.of(unrelated.getId(), otherFamily.getId()), claimed);
-        assertEquals(ScanJobStatus.QUEUED, store.load(source.getId()).orElseThrow().getStatus());
-        assertEquals(ScanJobStatus.QUEUED, store.load(queuedCleanup.getId()).orElseThrow().getStatus());
-        assertTrue(cleanup.isCleanupJob());
-        assertEquals(source.getId(), cleanup.getCleanupOfJobId());
+        assertEquals(List.of(otherFamily.getId(), next.getId()), claimed);
+        ScanJob waiting = store.load(overflow.getId()).orElseThrow();
+        assertEquals(ScanJobStatus.QUEUED, waiting.getStatus());
+        assertNull(waiting.getClaimOwnerId());
 
-        store.updateAndGet(jobs -> {
-            jobs.stream().filter(job -> cleanup.getId().equals(job.getId()))
-                    .findFirst().orElseThrow().markCancelled();
-            return jobs;
-        });
+        running.markCancelled();
+        store.upsertAll(List.of(running));
 
-        assertEquals(List.of(source.getId()), store
+        assertEquals(List.of(overflow.getId()), store
                 .claimQueuedJobs("worker-2", now.plusSeconds(1), now.plusSeconds(60), 2, 2)
                 .stream().map(ScanJob::getId).toList());
     }

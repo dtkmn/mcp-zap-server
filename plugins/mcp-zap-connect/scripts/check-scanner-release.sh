@@ -27,10 +27,12 @@ done
 canonical="$(cd "$DIRECTORY" && pwd -P)"
 [[ "$DIRECTORY" == "$canonical" ]] || block INVALID_DIRECTORY 'Use the real checkout path without linked components.'
 command -v git >/dev/null 2>&1 || block GIT_MISSING 'Git is required to verify the selected release.'
-for variable in GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_REPLACE_REF_BASE GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS; do
+for variable in GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_REPLACE_REF_BASE; do
   [[ -z "${!variable:-}" ]] || block ENVIRONMENT_CONFLICT 'A Git environment override changes the selected checkout. Review it without changing the installation.'
 done
-git_read=(git --no-optional-locks --no-replace-objects -C "$DIRECTORY")
+# Clients pass credentials and other settings through Git's per-command config.
+# Ignore both forms for local reads so they cannot redirect checkout verification.
+git_read=(env -u GIT_CONFIG_COUNT -u GIT_CONFIG_PARAMETERS git --no-optional-locks --no-replace-objects -C "$DIRECTORY")
 root="$("${git_read[@]}" rev-parse --show-toplevel 2>/dev/null)" || block RELEASE_MISMATCH 'The selected directory is not a Git checkout.'
 [[ "$root" == "$DIRECTORY" ]] || block RELEASE_MISMATCH 'Select the checkout root, not a subdirectory.'
 head="$("${git_read[@]}" rev-parse --verify HEAD 2>/dev/null)" || block RELEASE_MISMATCH 'The checkout has no verifiable commit.'
@@ -120,16 +122,13 @@ if grep -Eq '^[[:space:]]*(export[[:space:]]+)?(COMPOSE_FILE|COMPOSE_ENV_FILES|C
 fi
 command -v docker >/dev/null 2>&1 || block DOCKER_MISSING 'Docker Compose is required to resolve the selected image.'
 compose=(docker compose --project-directory "$DIRECTORY" --env-file "$env_file" -f "$DIRECTORY/docker-compose.yml")
-images="$("${compose[@]}" config --images mcp-server 2>/dev/null)" ||
+if ! images="$("${compose[@]}" config --images mcp-server 2>/dev/null)" ||
+   ! zap_image="$("${compose[@]}" config --images zap 2>/dev/null)"; then
   block CONFIGURATION_INVALID 'Compose could not resolve the scanner image. Inspect its diagnostics privately; no startup was attempted.'
-image=''; scanner_images=0
-while IFS= read -r candidate; do
-  case "$candidate" in
-    dtkmn/mcp-zap-server:*|dtkmn/mcp-zap-server@*)
-      image="$candidate"; scanner_images=$((scanner_images + 1)) ;;
-  esac
-done <<< "$images"
-[[ "$scanner_images" == 1 && "$image" == "$SCANNER_RELEASE_IMAGE" ]] ||
+fi
+# Compose may include the ZAP dependency, which cannot establish MCP's identity.
+image="$(awk -v zap="$zap_image" '$0 != zap' <<< "$images")"
+[[ "${image#ghcr.io/}" == "$SCANNER_RELEASE_IMAGE" ]] ||
   block IMAGE_MISMATCH 'The effective scanner image differs from the supported release. Preserve the selected version and review the mismatch.'
 # A user can change IMAGE_TAG while a container from an older release still
 # exists. Include stopped containers, which bootstrap could otherwise recreate.
@@ -152,7 +151,8 @@ if [[ -n "$scanner_id" ]]; then
     block OWNERSHIP_CONFLICT 'The selected directory has multiple or unidentifiable scanner containers. Review their ownership.'
   installed_image="$(docker inspect --type container --format '{{.Config.Image}}' "$scanner_id" 2>/dev/null)" ||
     block CHECK_FAILED 'The selected scanner container could not be inspected.'
-  [[ "$installed_image" == "$SCANNER_RELEASE_IMAGE" ]] ||
+  # Bootstrap may have used GHCR for this start while Compose still defaults to Hub.
+  [[ "$installed_image" == "$image" || "$installed_image" == "ghcr.io/$SCANNER_RELEASE_IMAGE" ]] ||
     block IMAGE_MISMATCH 'The existing scanner container uses another image. Preserve it and follow the scanner upgrade guide.'
 fi
 if [[ "$cache_miss" == true ]]; then

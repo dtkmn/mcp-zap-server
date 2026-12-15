@@ -22,7 +22,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -33,7 +32,6 @@ import java.sql.DriverManager;
 import java.sql.Statement;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CyclicBarrier;
@@ -47,7 +45,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.any;
@@ -122,12 +119,12 @@ class PostgresBackedScanJobQueueServiceTest {
 
     @Test
     void confirmingScan7ReleasesExactlyOneSlotAndSurvivesPostgresControllerRestart() throws Exception {
-        var queue = newNativeCleanupService("worker");
-        var sibling = newNativeCleanupService("other-worker");
+        var queue = newReplica("worker");
+        var sibling = newReplica("other-worker");
         ScanJobLaunchSafetyQueueIntegrationTest.assertConfirmingScan7ReleasesOneSlot(queue, sibling, newStore());
         queue.shutdownExecutor();
         sibling.shutdownExecutor();
-        var replacement = newNativeCleanupService("replacement");
+        var replacement = newReplica("replacement");
         assertTrue(replacement.getScanJobStatus("job-7").contains("Confirmed stopped by: operator"));
         org.mockito.Mockito.verifyNoInteractions(activeScanService, spiderScanService, ajaxSpiderService, clientSpiderService);
     }
@@ -589,54 +586,7 @@ class PostgresBackedScanJobQueueServiceTest {
         assertEquals(claimAt.plusSeconds(10), unchangedJob.getClaimExpiresAt());
     }
 
-    @ParameterizedTest
-    @EnumSource(value = ScanJobType.class, names = {
-            "ACTIVE_SCAN", "ACTIVE_SCAN_AS_USER", "SPIDER_SCAN", "SPIDER_SCAN_AS_USER", "CLIENT_SPIDER"
-    })
-    void nativeCleanupRequiresOwnershipAfterRestartAndNeverStopsTheSourcesNewerScan(ScanJobType type) {
-        Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
-        ScanJob source = queuedJob("source-job", type, "http://example.com/restarted-cleanup", "source-idem");
-        source.incrementAttempts();
-        source.markRunning("newer-scan");
-        source.claim("source-worker", now, now.plusSeconds(300));
-
-        Map<String, String> cleanupParameters = new HashMap<>(source.getParameters());
-        cleanupParameters.put(ScanJob.CLEANUP_OF_JOB_ID, source.getId());
-        ScanJob cleanup = new ScanJob("cleanup-job", type, cleanupParameters, now.minusSeconds(30),
-                1, source.getRequesterId(), null);
-
-        cleanup.markRunning("old-scan");
-        cleanup.requestCancellation(now.minusSeconds(20), now.plusSeconds(300));
-        cleanup.scheduleCancellationRetry(now.minusSeconds(1), "Stop temporarily unavailable");
-        cleanup.claim("departed-worker", now.minusSeconds(30), now.minusSeconds(1));
-        newStore().upsertAll(List.of(source, cleanup));
-
-        ScanJobQueueService restoredWorker = newNativeCleanupService("restored-cleanup-worker");
-        try {
-            restoredWorker.processQueueOnceForTesting();
-            ScanJob restoredCleanup = newStore().load(cleanup.getId()).orElseThrow();
-            assertEquals(ScanJobStatus.START_OUTCOME_UNKNOWN, restoredCleanup.getStatus());
-            assertEquals(type, restoredCleanup.getType());
-            assertEquals("old-scan", restoredCleanup.getZapScanId());
-            assertEquals(source.getId(), restoredCleanup.getCleanupOfJobId());
-            assertEquals(source.getRequesterId(), restoredCleanup.getRequesterId());
-            assertNull(restoredCleanup.getIdempotencyKey());
-            assertEquals(cleanup.getCancelRequestedAt(), restoredCleanup.getCancelRequestedAt());
-            assertEquals(cleanup.getCancelDeadlineAt(), restoredCleanup.getCancelDeadlineAt());
-            assertEquals(cleanup.getCancelNextAttemptAt(), restoredCleanup.getCancelNextAttemptAt());
-            assertEquals(1, restoredCleanup.getCancelAttemptCount());
-            org.mockito.Mockito.verifyNoInteractions(activeScanService, spiderScanService, ajaxSpiderService, clientSpiderService);
-
-            ScanJob unaffectedSource = newStore().load(source.getId()).orElseThrow();
-            assertEquals(ScanJobStatus.RUNNING, unaffectedSource.getStatus());
-            assertEquals("newer-scan", unaffectedSource.getZapScanId());
-            assertEquals("source-idem", unaffectedSource.getIdempotencyKey());
-        } finally {
-            restoredWorker.shutdownExecutor();
-        }
-    }
-
-    private ScanJobQueueService newNativeCleanupService(String workerId) {
+    private ScanJobQueueService newReplica(String workerId) {
         ScanJobQueueService.RetryPolicy retryPolicy = new ScanJobQueueService.RetryPolicy(3, 60_000, 60_000, 1);
         return launches.guarded(new ScanJobQueueService(activeScanService, spiderScanService, ajaxSpiderService, clientSpiderService,
                 urlValidationService, scanLimitProperties, retryPolicy, retryPolicy, false, newStore(),

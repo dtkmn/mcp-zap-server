@@ -29,7 +29,7 @@ public class ZapEngineApiImportAccess implements EngineApiImportAccess {
     @Override
     public ImportResult importOpenApiUrl(UrlImportRequest request) {
         try {
-            return new ImportResult(flattenResponseValues(zap.openapi.importUrl(request.url(), request.hostOverride())));
+            return openApiResult("importUrl", zap.openapi.importUrl(request.url(), request.hostOverride()));
         } catch (ClientApiException e) {
             log.error("Error importing OpenAPI spec URL {}: {}", request.url(), e.getMessage(), e);
             throw new ZapApiException("Error importing OpenAPI/Swagger spec URL", e);
@@ -39,7 +39,7 @@ public class ZapEngineApiImportAccess implements EngineApiImportAccess {
     @Override
     public ImportResult importOpenApiFile(FileImportRequest request) {
         try {
-            return new ImportResult(flattenResponseValues(zap.openapi.importFile(request.filePath(), request.hostOverride())));
+            return openApiResult("importFile", zap.openapi.importFile(request.filePath(), request.hostOverride()));
         } catch (ClientApiException e) {
             // Parser diagnostics can include submitted content and internal staging paths.
             log.error("Error importing OpenAPI spec file; inspect restricted ZAP diagnostics");
@@ -87,6 +87,15 @@ public class ZapEngineApiImportAccess implements EngineApiImportAccess {
             log.error("Error importing SOAP/WSDL file {}: {}", request.filePath(), e.getMessage(), e);
             throw new ZapApiException("Error importing SOAP/WSDL file", e);
         }
+    }
+
+    private ImportResult openApiResult(String action, ApiResponse response) {
+        // ZAP returns a synchronous list of warnings. Flattening alone would turn a
+        // missing response or an unrelated empty list into an apparent success.
+        boolean warningList = response instanceof ApiResponseList list && action.equals(list.getName())
+                && list.getItems().stream().allMatch(item -> item instanceof ApiResponseElement warning
+                        && "warning".equals(warning.getName()) && hasText(warning.getValue()));
+        return new ImportResult(flattenResponseValues(response), warningList);
     }
 
     private List<String> flattenResponseValues(ApiResponse response) {

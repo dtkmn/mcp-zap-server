@@ -54,14 +54,16 @@ assert args[3] == "--env-file" and args[5:7] == ["-f", str(root / "docker-compos
 if args[7:] == ["ps", "--all", "--quiet", "mcp-server"]:
     print(os.environ.get("CHECK_FIXTURE_PROJECT_IDS", os.environ.get("CHECK_FIXTURE_IDS", "")))
     sys.exit(0)
-assert args[7:] == ["config", "--images", "mcp-server"]
+assert args[7:] in (["config", "--images", "mcp-server"], ["config", "--images", "zap"])
 if os.environ.get("CHECK_FIXTURE_FAIL"):
     print("fixture-private-secret", file=sys.stderr)
     raise SystemExit(1)
 settings = dict(line.split("=", 1) for line in Path(args[4]).read_text().splitlines() if "=" in line)
 tag = os.environ.get("IMAGE_TAG", settings.get("IMAGE_TAG", "v0.19.0")) or "v0.19.0"
+zap = settings.get("ZAP_IMAGE", "zaproxy/zap-stable:2.17.0")
+repo = settings.get("MCP_IMAGE_REPOSITORY", "dtkmn/mcp-zap-server")
 # Compose includes dependencies even when a service name was supplied.
-print(os.environ.get("CHECK_FIXTURE_IMAGE", "zaproxy/zap-stable:2.17.0\\ndtkmn/mcp-zap-server:" + tag))
+print(zap if args[-1] == "zap" else os.environ.get("CHECK_FIXTURE_IMAGE", zap + "\\n" + repo + ":" + tag))
 '''
 
 
@@ -291,12 +293,33 @@ class PluginSetupReleaseTest(unittest.TestCase):
                 self.environment["CHECK_FIXTURE_COMMIT"] = value
                 self.check("RELEASE_UNAVAILABLE", docker=False)
 
-    def test_existing_container_must_run_the_selected_image(self):
-        self.environment["CHECK_FIXTURE_IDS"] = "a" * 64
-        self.environment["CHECK_FIXTURE_RUNNING_IMAGE"] = "dtkmn/mcp-zap-server:v0.19.0"
+    def test_existing_container_accepts_only_the_release_or_its_temporary_ghcr_fallback(self):
+        image = "dtkmn/mcp-zap-server:v0.19.0"
+        (self.checkout / ".env").write_text("IMAGE_TAG=v0.19.0\nMCP_API_KEY=" + SECRET + "\n")
+        self.environment.update(CHECK_FIXTURE_IDS="a" * 64, CHECK_FIXTURE_RUNNING_IMAGE=image)
         self.warm_then_disconnect()
-        self.environment["CHECK_FIXTURE_RUNNING_IMAGE"] = "dtkmn/mcp-zap-server:v0.17.1"
+        self.environment["CHECK_FIXTURE_RUNNING_IMAGE"] = "ghcr.io/" + image
+        self.check(lookups=0)
+        for invalid in ("dtkmn/mcp-zap-server:v0.17.1", "ghcr.io/dtkmn/mcp-zap-server:latest",
+                        "ghcr.io/ghcr.io/" + image, "other.invalid/" + image):
+            with self.subTest(installed_image=invalid):
+                self.environment["CHECK_FIXTURE_RUNNING_IMAGE"] = invalid
+                self.check("IMAGE_MISMATCH", lookups=0)
+
+    def test_explicit_ghcr_selection_requires_the_matching_repository_tag_and_container(self):
+        repo = "ghcr.io/dtkmn/mcp-zap-server"
+        (self.checkout / ".env").write_text(f"MCP_IMAGE_REPOSITORY={repo}\nZAP_IMAGE=ghcr.io/zaproxy/zaproxy:2.17.1\n")
+        self.environment.update(CHECK_FIXTURE_IDS="a" * 64, CHECK_FIXTURE_RUNNING_IMAGE=repo + ":v0.19.0")
+        self.warm_then_disconnect()
+        self.environment["CHECK_FIXTURE_RUNNING_IMAGE"] = "dtkmn/mcp-zap-server:v0.19.0"
         self.check("IMAGE_MISMATCH", lookups=0)
+        for invalid in ("ghcr.io/other/mcp-zap-server:v0.19.0", "ghcr.io/dtkmn/mcp-zap-server:latest"):
+            self.environment.update(CHECK_FIXTURE_RUNNING_IMAGE=invalid, CHECK_FIXTURE_IMAGE=invalid)
+            self.check("IMAGE_MISMATCH", lookups=0)
+
+    def test_zap_dependency_cannot_mask_an_unrelated_scanner_repository(self):
+        (self.checkout / ".env").write_text("MCP_IMAGE_REPOSITORY=other/image\nZAP_IMAGE=ghcr.io/dtkmn/mcp-zap-server:v0.19.0\n")
+        self.check("IMAGE_MISMATCH")
 
     def test_existing_project_and_selected_directory_must_identify_the_same_container(self):
         self.warm_then_disconnect()
@@ -368,8 +391,25 @@ class PluginSetupReleaseTest(unittest.TestCase):
                                 (self.checkout / "bin", "RELEASE_MISMATCH")):
             with self.subTest(directory=directory):
                 self.check(code, directory=directory, docker=False)
-        self.environment["GIT_DIR"] = str(self.checkout / ".git")
-        self.check("ENVIRONMENT_CONFLICT", docker=False)
+        for variable in ("GIT_DIR", "GIT_COMMON_DIR"):
+            with self.subTest(variable=variable):
+                self.environment[variable] = str(self.checkout / ".git")
+                self.check("ENVIRONMENT_CONFLICT", docker=False, lookups=0)
+                del self.environment[variable]
+
+    def test_inherited_git_config_is_isolated_during_release_checks(self):
+        self.environment["GIT_CONFIG_COUNT"] = "0"
+        self.warm_then_disconnect()
+        self.environment.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="credential.interactive",
+                                GIT_CONFIG_VALUE_0="false")
+        self.check(lookups=0)
+
+        # Either config channel alone would break an ordinary Git read of this checkout.
+        self.environment.update(GIT_CONFIG_KEY_0="core.bare", GIT_CONFIG_VALUE_0=SECRET,
+                                GIT_CONFIG_PARAMETERS=f"'core.bare={SECRET}'")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.git("rev-parse", "--show-toplevel")
+        self.check(lookups=0)
 
     def test_compose_failure_and_ambiguous_output_do_not_disclose_private_values(self):
         self.environment["CHECK_FIXTURE_FAIL"] = "1"

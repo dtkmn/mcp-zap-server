@@ -7,12 +7,13 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.actuate.audit.AuditEventRepository;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,8 +33,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @ActiveProfiles("test")
 class AuthEndpointRateLimitIntegrationTest {
 
-    @LocalServerPort
-    private int port;
+    @Value("http://localhost:${local.server.port}${spring.webflux.base-path:}")
+    private String baseUrl;
 
     @Autowired
     private MeterRegistry meterRegistry;
@@ -42,7 +43,7 @@ class AuthEndpointRateLimitIntegrationTest {
     private AuditEventRepository auditEventRepository;
 
     private WebTestClient webTestClient() {
-        return WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
+        return WebTestClient.bindToServer().baseUrl(baseUrl).build();
     }
 
     @Test
@@ -94,4 +95,8 @@ class AuthEndpointRateLimitIntegrationTest {
 
     private record AuthExchangeRequest(String path, Map<String, String> body) {
     }
+}
+
+@TestPropertySource(properties = "spring.webflux.base-path=/checks")
+class PrefixedAuthEndpointRateLimitIntegrationTest extends AuthEndpointRateLimitIntegrationTest {
 }

@@ -78,7 +78,7 @@ Claude uses these local tools during setup and verification.
 | --- | --- |
 | `scanner_check_prerequisites` | Check required software, Docker access and existing scanner ownership without changing the installation. |
 | `scanner_setup` | After your explicit setup request and approval, call with `{"confirm":true}` to reuse a healthy scanner or prepare and start the standard release stack. |
-| `scanner_check_readiness` | Run the existing authenticated doctor with its tool-call probe disabled. It does not start containers or call a scanner tool. |
+| `scanner_check_readiness` | Run the extension’s bundled doctor against the local installation. It does not start containers or call a scanner tool. |
 
 For a new installation, setup uses the private `~/.mcp-zap-server` directory. It
 copies the packaged Compose file, environment template and existing bootstrap
@@ -86,6 +86,11 @@ and doctor scripts there, then uses those scripts and the published release
 images. Keys and scanner workspace data belong to that installation rather than
 the extension's install directory. An existing healthy installation is reused;
 setup must not replace its settings or rotate its keys.
+
+The published `0.19.0` bundle starts both demo apps along with MCP and ZAP.
+In bundles that offer the `demos` Compose profile, fresh setup needs only port `7456` and
+[demo applications](https://danieltse.org/mcp-zap-server/getting-started/self-serve-first-run/#optional-demo-applications)
+start separately. Run any demo commands from the selected scanner directory.
 
 A fresh installation generates new scanner credentials. Preserving Codex/Cursor
 settings does not reconnect those clients if they still hold another
@@ -97,25 +102,21 @@ Docker and the required host utilities still need to be available. If Docker is
 missing, follow the [official Docker Desktop installation instructions](https://docs.docker.com/desktop/setup/install/mac-install/).
 This preview uses the local Docker CLI to establish installation ownership and
 read its effective key when connecting. The optional key field does not bypass
-that requirement. After connecting, tool calls reuse the established MCP session.
+that requirement. The connector negotiates the MCP protocol with the scanner automatically.
 Complete downloads, installation, license acceptance, sign-in and operating-system
 permission prompts yourself as required. The extension does not silently install
 software, approve OS prompts or bypass security controls. After resolving a
 prerequisite, ask Claude to check it again before continuing.
 
-Approved startup uses only the packaged scripts and Compose configuration.
-For a customized installation, the connector may return `START_MANUALLY` instead
-of changing or starting it. Follow that installation's own startup procedure,
-then ask Claude to check readiness and verify status. Conflicting ports,
-credentials or ownership require resolution; they do not authorize replacing an
-existing scanner.
+For a healthy scanner, the extension runs its bundled doctor against the
+verified installation. It leaves the installed scripts untouched, so you can
+check readiness even if those scripts are from an earlier release.
 
-Readiness checks and healthy reuse verify the doctor script they execute; an
-older unused bootstrap script does not prevent reuse. Startup still verifies
-both setup scripts and the Compose template. If an older or modified template
-returns `SCRIPT_MISMATCH` or `START_MANUALLY`, start that installation through
-its existing instructions, preserve its settings and keys, then check readiness
-again. The connector does not replace templates automatically.
+Before starting or resuming a scanner, the extension verifies both installed
+scripts and the Compose file against its packaged copies. If you see
+`SCRIPT_MISMATCH` or `START_MANUALLY`, review the differences and follow
+the installation's own startup instructions. Keep your settings and keys,
+then ask Claude to check readiness again.
 
 ## Readiness Before A Crawl Or Scan
 

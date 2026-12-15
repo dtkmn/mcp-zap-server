@@ -299,21 +299,17 @@ class PostgresScanJobStoreRaceHarnessTest {
     }
 
     @Test
-    void unfinishedTransactionsAndCleanupLookupLeaveTerminalHistoryAlone() throws Exception {
+    void unfinishedTransactionsLeaveTerminalHistoryAlone() throws Exception {
         var store = newStore();
         var archived = queuedJob("archive", "https://example.invalid/old");
         archived.markSucceeded(100);
         var held = queuedJob("held", "https://example.invalid/held");
         held.markRunning("7");
         held.markTrackingLost();
-        var linked = new ScanJob("linked", ScanJobType.ACTIVE_SCAN,
-                Map.of(ScanJob.CLEANUP_OF_JOB_ID, "archive"), BASE_TIME, 1);
-        var unrelated = new ScanJob("other", ScanJobType.ACTIVE_SCAN,
-                Map.of(ScanJob.CLEANUP_OF_JOB_ID, "other-source"), BASE_TIME, 1);
-        var closed = new ScanJob("closed", ScanJobType.ACTIVE_SCAN,
-                Map.of(ScanJob.CLEANUP_OF_JOB_ID, "archive"), BASE_TIME, 1);
+        var waiting = queuedJob("waiting", "https://example.invalid/waiting");
+        var closed = queuedJob("closed", "https://example.invalid/closed");
         closed.markCancelled();
-        store.upsertAll(List.of(archived, held, linked, unrelated, closed));
+        store.upsertAll(List.of(archived, held, waiting, closed));
 
         try (var connection = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
              var sql = connection.createStatement()) {
@@ -326,16 +322,14 @@ class PostgresScanJobStoreRaceHarnessTest {
                     """);
             sql.executeUpdate("UPDATE scan_jobs SET job_type = 'UNKNOWN_TO_THIS_VERSION' WHERE job_id = 'closed'");
         }
-        assertEquals(List.of("linked"), store.listUnresolvedCleanupJobs("archive").stream().map(ScanJob::getId).toList());
         var unfinished = store.updateUnfinished(jobs -> {
-            assertEquals(Set.of("held", "linked", "other"), ids(jobs));
-            jobs.stream().filter(job -> job.getId().equals("linked")).findFirst().orElseThrow().markCancelled();
+            assertEquals(Set.of("held", "waiting"), ids(jobs));
+            jobs.stream().filter(job -> job.getId().equals("waiting")).findFirst().orElseThrow().markCancelled();
             return jobs;
         });
-        assertEquals(Set.of("held", "other"), ids(unfinished));
-        assertEquals(Set.of("held", "other"), ids(store.listUnfinished()));
-        assertTrue(store.listUnresolvedCleanupJobs("archive").isEmpty());
-        assertEquals(ScanJobStatus.CANCELLED, store.load("linked").orElseThrow().getStatus());
+        assertEquals(Set.of("held"), ids(unfinished));
+        assertEquals(Set.of("held"), ids(store.listUnfinished()));
+        assertEquals(ScanJobStatus.CANCELLED, store.load("waiting").orElseThrow().getStatus());
         assertEquals(ScanJobStatus.SUCCEEDED, store.load("archive").orElseThrow().getStatus());
         assertEquals(10_000L, store.countByStatus(ScanJobStatus.SUCCEEDED));
     }
@@ -531,9 +525,18 @@ class PostgresScanJobStoreRaceHarnessTest {
         assertFalse(cancelled.isCancellationRequested());
         assertNull(cancelled.getLastError());
         assertNull(cancelled.getCancelNextAttemptAt());
-        assertEquals(List.of(nextJob.getId()), newStore()
-                .claimQueuedJobs("node-c", deadline, deadline.plusSeconds(30), 1, 3)
-                .stream().map(ScanJob::getId).toList());
+
+        var clientSpider = new ScanJob("client", ScanJobType.CLIENT_SPIDER, Map.of(), BASE_TIME, 2);
+        clientSpider.markRunning("7");
+        var spider = new ScanJob("spider", ScanJobType.SPIDER_SCAN, Map.of(), BASE_TIME, 2);
+        var active = queuedJob("active", "https://example.invalid/active");
+        newStore().upsertAll(List.of(clientSpider, spider, active));
+
+        assertEquals(Set.of(active.getId()), ids(newStore()
+                .claimQueuedJobs("node-c", deadline, deadline.plusSeconds(30), 1, 1)),
+                "Client Spider occupies the only shared Spider slot, leaving the active slot free");
+        assertEquals(Set.of(nextJob.getId(), spider.getId()), ids(newStore()
+                .claimQueuedJobs("node-c", deadline, deadline.plusSeconds(30), 1, 3)));
     }
 
     @Test
@@ -557,47 +560,30 @@ class PostgresScanJobStoreRaceHarnessTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ScanJobType.class, names = {"ACTIVE_SCAN", "SPIDER_SCAN", "CLIENT_SPIDER"})
-    void cleanupBlocksSourceRetryAcrossWorkersWhileOtherJobsUseRemainingCapacity(ScanJobType type) {
-        ScanJob source = new ScanJob("source", type, Map.of(), BASE_TIME, 3);
-        ScanJob cleanup = new ScanJob("cleanup", type,
-                Map.of(ScanJob.CLEANUP_OF_JOB_ID, source.getId()), BASE_TIME, 1);
-        cleanup.markRunning("late-scan");
+    @EnumSource(value = ScanJobStatus.class, names = {"RUNNING", "START_OUTCOME_UNKNOWN"})
+    void recoveryRefusesUnfinishedLegacyCleanupAndPreservesHistory(ScanJobStatus status) {
+        var store = newStore(false);
+        var source = queuedJob("source", "https://example.invalid/source");
+        var cleanup = new ScanJob("cleanup", ScanJobType.ACTIVE_SCAN,
+                Map.of("cleanupOfJobId", source.getId()), BASE_TIME, 1);
+        cleanup.markRunning("7");
         cleanup.requestCancellation(BASE_TIME, BASE_TIME.plusSeconds(30));
-        cleanup.deferCancellationAttempt(BASE_TIME.plusSeconds(5));
-        cleanup.recordCancellationFailure("Cancellation unconfirmed");
-        ScanJob queuedCleanup = new ScanJob("queued-cleanup", type,
-                Map.of(ScanJob.CLEANUP_OF_JOB_ID, "another-source"), BASE_TIME, 1);
-        ScanJob unrelated = new ScanJob("unrelated", type, Map.of(), BASE_TIME.plusSeconds(1), 3);
-        ScanJob overflow = new ScanJob("overflow", type, Map.of(), BASE_TIME.plusSeconds(2), 3);
-        ScanJob otherFamily = new ScanJob("other-family",
-                type.isActiveFamily() ? ScanJobType.SPIDER_SCAN : ScanJobType.ACTIVE_SCAN,
-                Map.of(), BASE_TIME, 3);
-        newStore().upsertAll(List.of(source, cleanup, queuedCleanup, unrelated, overflow, otherFamily));
+        if (status == ScanJobStatus.START_OUTCOME_UNKNOWN) {
+            cleanup.markLaunchUnknown("Previous controller lost ownership");
+        }
+        store.upsertAll(List.of(source, cleanup));
 
-        ScanJob restored = newStore().load(cleanup.getId()).orElseThrow();
-        assertTrue(restored.isCleanupJob());
-        assertEquals(source.getId(), restored.getCleanupOfJobId());
-        assertTrue(restored.isCancellationRequested());
-        assertFalse(restored.isCancellationPending());
-        assertEquals(0, restored.getCancelAttemptCount());
+        try (var safety = new ScanJobLaunchSafety(store)) {
+            var failure = assertThrows(IllegalStateException.class, safety::recover);
+            assertTrue(NestedExceptionUtils.getMostSpecificCause(failure).getMessage().contains("unfinished legacy cleanup"));
+            assertEquals(status, store.loadStrict("cleanup").orElseThrow().getStatus());
+            assertEquals(ScanJobStatus.QUEUED, store.loadStrict("source").orElseThrow().getStatus());
 
-        Set<String> claimed = newStore()
-                .claimQueuedJobs("worker-1", BASE_TIME, BASE_TIME.plusSeconds(60), 2, 2)
-                .stream().map(ScanJob::getId).collect(Collectors.toSet());
-
-        assertEquals(Set.of(unrelated.getId(), otherFamily.getId()), claimed);
-        assertEquals(ScanJobStatus.QUEUED, newStore().load(source.getId()).orElseThrow().getStatus());
-        assertEquals(ScanJobStatus.QUEUED, newStore().load(queuedCleanup.getId()).orElseThrow().getStatus());
-        newStore().updateAndGet(jobs -> {
-            jobs.stream().filter(job -> cleanup.getId().equals(job.getId()))
-                    .findFirst().orElseThrow().markCancelled();
-            return jobs;
-        });
-
-        assertEquals(List.of(source.getId()), newStore()
-                .claimQueuedJobs("worker-2", BASE_TIME.plusSeconds(1), BASE_TIME.plusSeconds(60), 2, 2)
-                .stream().map(ScanJob::getId).toList());
+            cleanup.markCancelled();
+            store.upsertAll(List.of(cleanup));
+            safety.recover();
+            assertEquals(ScanJobStatus.CANCELLED, store.loadStrict("cleanup").orElseThrow().getStatus());
+        }
     }
 
     @Test
@@ -795,7 +781,7 @@ class PostgresScanJobStoreRaceHarnessTest {
     }
 
     @Test
-    void concurrentCleanupInsertionPreservesTheFirstCompletedCleanupAndDeadline() throws Exception {
+    void concurrentQueueMutationSeesTheFirstCommittedInsert() throws Exception {
         ScanJob source = queuedJob("source-job", "http://example.com/late-start");
         newStore().upsertAll(List.of(source));
         CountDownLatch firstUpdateEntered = new CountDownLatch(1);
@@ -803,12 +789,7 @@ class PostgresScanJobStoreRaceHarnessTest {
         ExecutorService workers = Executors.newFixedThreadPool(2);
         try {
             Future<List<ScanJob>> firstUpdate = workers.submit(() -> newStore().updateAndGet(jobs -> {
-                ScanJob cleanup = new ScanJob("cleanup-job", ScanJobType.ACTIVE_SCAN,
-                        Map.of(ScanJob.CLEANUP_OF_JOB_ID, source.getId()), BASE_TIME, 0);
-                cleanup.markRunning("123");
-                cleanup.requestCancellation(BASE_TIME, BASE_TIME.plusSeconds(30));
-                cleanup.markCancelled();
-                jobs.add(cleanup);
+                jobs.add(queuedJob("second-job", "https://example.invalid/second"));
                 firstUpdateEntered.countDown();
                 try {
                     assertTrue(releaseFirstUpdate.await(CLAIM_TIMEOUT_SECONDS, TimeUnit.SECONDS));
@@ -819,14 +800,8 @@ class PostgresScanJobStoreRaceHarnessTest {
                 return jobs;
             }));
             assertTrue(firstUpdateEntered.await(CLAIM_TIMEOUT_SECONDS, TimeUnit.SECONDS));
-            Future<List<ScanJob>> duplicateUpdate = workers.submit(() -> newStore().updateAndGet(jobs -> {
-                if (jobs.stream().noneMatch(job -> "cleanup-job".equals(job.getId()))) {
-                    ScanJob cleanup = new ScanJob("cleanup-job", ScanJobType.ACTIVE_SCAN,
-                            Map.of(ScanJob.CLEANUP_OF_JOB_ID, source.getId()), BASE_TIME.plusSeconds(1), 0);
-                    cleanup.markRunning("123");
-                    cleanup.requestCancellation(BASE_TIME.plusSeconds(1), BASE_TIME.plusSeconds(31));
-                    jobs.add(cleanup);
-                }
+            Future<List<ScanJob>> nextUpdate = workers.submit(() -> newStore().updateUnfinished(jobs -> {
+                assertEquals(Set.of("source-job", "second-job"), ids(jobs));
                 return jobs;
             }));
 
@@ -835,13 +810,7 @@ class PostgresScanJobStoreRaceHarnessTest {
             assertTrue(awaitScanJobLockWait());
             releaseFirstUpdate.countDown();
             firstUpdate.get(CLAIM_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            duplicateUpdate.get(CLAIM_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-
-            ScanJob persisted = newStore().load("cleanup-job").orElseThrow();
-            assertEquals(ScanJobStatus.CANCELLED, persisted.getStatus());
-            assertEquals(BASE_TIME, persisted.getCancelRequestedAt());
-            assertEquals(BASE_TIME.plusSeconds(30), persisted.getCancelDeadlineAt());
-            assertFalse(persisted.isCancellationPending());
+            nextUpdate.get(CLAIM_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } finally {
             releaseFirstUpdate.countDown();
             workers.shutdownNow();

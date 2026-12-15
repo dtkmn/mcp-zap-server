@@ -50,10 +50,10 @@ The matching source companion includes the EPL components' source artifacts
 from the following version-specific locations. These source artifacts include
 the source-file copyright and attribution notices:
 
-- Logback 1.6.4:
-  [release source](https://github.com/qos-ch/logback/tree/v_1.6.4),
-  [logback-core sources](https://repo.maven.apache.org/maven2/ch/qos/logback/logback-core/1.6.4/logback-core-1.6.4-sources.jar),
-  [logback-classic sources](https://repo.maven.apache.org/maven2/ch/qos/logback/logback-classic/1.6.4/logback-classic-1.6.4-sources.jar).
+- Logback 1.6.6:
+  [release source](https://github.com/qos-ch/logback/tree/v_1.6.6),
+  [logback-core sources](https://repo.maven.apache.org/maven2/ch/qos/logback/logback-core/1.6.6/logback-core-1.6.6-sources.jar),
+  [logback-classic sources](https://repo.maven.apache.org/maven2/ch/qos/logback/logback-classic/1.6.6/logback-classic-1.6.6-sources.jar).
 - AspectJ Weaver 1.9.27:
   [matching sources](https://repo.maven.apache.org/maven2/org/aspectj/aspectjweaver/1.9.27/aspectjweaver-1.9.27-sources.jar).
 - Jakarta Annotations 3.0.0:
@@ -80,7 +80,7 @@ below rather than replacing it with the SBOM label.
 | Runtime JAR | Component coordinate | License | Source |
 | --- | --- | --- | --- |
 | `HdrHistogram-2.2.2.jar` | `org.hdrhistogram:HdrHistogram:2.2.2` | BSD-2-Clause (selected; public-domain/CC0 alternative) | [source](https://repo.maven.apache.org/maven2/org/hdrhistogram/HdrHistogram/2.2.2/HdrHistogram-2.2.2-sources.jar) |
-| `HikariCP-7.0.2.jar` | `com.zaxxer:HikariCP:7.0.2` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/zaxxer/HikariCP/7.0.2/HikariCP-7.0.2-sources.jar) |
+| `HikariCP-7.1.0.jar` | `com.zaxxer:HikariCP:7.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/zaxxer/HikariCP/7.1.0/HikariCP-7.1.0-sources.jar) |
 | `ST4-4.3.4.jar` | `org.antlr:ST4:4.3.4` | BSD three-clause text; see metadata note | [source](https://repo.maven.apache.org/maven2/org/antlr/ST4/4.3.4/ST4-4.3.4-sources.jar) |
 | `antlr-runtime-3.5.3.jar` | `org.antlr:antlr-runtime:3.5.3` | BSD three-clause text | [source](https://repo.maven.apache.org/maven2/org/antlr/antlr-runtime/3.5.3/antlr-runtime-3.5.3-sources.jar) |
 | `antlr4-runtime-4.13.1.jar` | `org.antlr:antlr4-runtime:4.13.1` | BSD-3-Clause | [source](https://repo.maven.apache.org/maven2/org/antlr/antlr4-runtime/4.13.1/antlr4-runtime-4.13.1-sources.jar) |
@@ -88,11 +88,11 @@ below rather than replacing it with the SBOM label.
 | `arconia-data-jdbc-sqlite-0.33.0.jar` | `io.arconia:arconia-data-jdbc-sqlite:0.33.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/arconia/arconia-data-jdbc-sqlite/0.33.0/arconia-data-jdbc-sqlite-0.33.0-sources.jar) |
 | `aspectjweaver-1.9.27.jar` | `org.aspectj:aspectjweaver:1.9.27` | EPL-2.0; included BSD-3-Clause / Apache-1.1 notices | [source](https://repo.maven.apache.org/maven2/org/aspectj/aspectjweaver/1.9.27/aspectjweaver-1.9.27-sources.jar) |
 | `checker-qual-3.55.1.jar` | `org.checkerframework:checker-qual:3.55.1` | MIT | [source](https://repo.maven.apache.org/maven2/org/checkerframework/checker-qual/3.55.1/checker-qual-3.55.1-sources.jar) |
-| `classmate-1.7.3.jar` | `com.fasterxml:classmate:1.7.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/fasterxml/classmate/1.7.3/classmate-1.7.3-sources.jar) |
-| `commons-logging-1.3.6.jar` | `commons-logging:commons-logging:1.3.6` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/commons-logging/commons-logging/1.3.6/commons-logging-1.3.6-sources.jar) |
+| `classmate-1.8.0.jar` | `com.fasterxml:classmate:1.8.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/fasterxml/classmate/1.8.0/classmate-1.8.0-sources.jar) |
+| `commons-logging-1.4.0.jar` | `commons-logging:commons-logging:1.4.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/commons-logging/commons-logging/1.4.0/commons-logging-1.4.0-sources.jar) |
 | `context-propagation-1.2.1.jar` | `io.micrometer:context-propagation:1.2.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/context-propagation/1.2.1/context-propagation-1.2.1-sources.jar) |
-| `flyway-core-12.4.0.jar` | `org.flywaydb:flyway-core:12.4.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/flywaydb/flyway-core/12.4.0/flyway-core-12.4.0-sources.jar) |
-| `flyway-database-postgresql-12.4.0.jar` | `org.flywaydb:flyway-database-postgresql:12.4.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/flywaydb/flyway-database-postgresql/12.4.0/flyway-database-postgresql-12.4.0-sources.jar) |
+| `flyway-core-12.11.0.jar` | `org.flywaydb:flyway-core:12.11.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/flywaydb/flyway-core/12.11.0/flyway-core-12.11.0-sources.jar) |
+| `flyway-database-postgresql-12.11.0.jar` | `org.flywaydb:flyway-database-postgresql:12.11.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/flywaydb/flyway-database-postgresql/12.11.0/flyway-database-postgresql-12.11.0-sources.jar) |
 | `hibernate-validator-9.1.6.Final.jar` | `org.hibernate.validator:hibernate-validator:9.1.6.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/hibernate/validator/hibernate-validator/9.1.6.Final/hibernate-validator-9.1.6.Final-sources.jar) |
 | `httpclient5-5.6.5.jar` | `org.apache.httpcomponents.client5:httpclient5:5.6.5` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/httpcomponents/client5/httpclient5/5.6.5/httpclient5-5.6.5-sources.jar) |
 | `httpcore5-5.4.4.jar` | `org.apache.httpcomponents.core5:httpcore5:5.4.4` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5/5.4.4/httpcore5-5.4.4-sources.jar) |
@@ -106,28 +106,28 @@ below rather than replacing it with the SBOM label.
 | `jakarta.validation-api-3.1.1.jar` | `jakarta.validation:jakarta.validation-api:3.1.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/jakarta/validation/jakarta.validation-api/3.1.1/jakarta.validation-api-3.1.1-sources.jar) |
 | `jboss-logging-3.6.3.Final.jar` | `org.jboss.logging:jboss-logging:3.6.3.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/jboss/logging/jboss-logging/3.6.3.Final/jboss-logging-3.6.3.Final-sources.jar) |
 | `jdom2-2.0.6.1.jar` | `org.jdom:jdom2:2.0.6.1` | JDOM license; full text below | [source](https://repo.maven.apache.org/maven2/org/jdom/jdom2/2.0.6.1/jdom2-2.0.6.1-sources.jar) |
-| `json-schema-validator-3.0.6.jar` | `com.networknt:json-schema-validator:3.0.6` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/networknt/json-schema-validator/3.0.6/json-schema-validator-3.0.6-sources.jar) |
+| `json-schema-validator-3.0.8.jar` | `com.networknt:json-schema-validator:3.0.8` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/networknt/json-schema-validator/3.0.8/json-schema-validator-3.0.8-sources.jar) |
 | `jsonschema-generator-5.0.0.jar` | `com.github.victools:jsonschema-generator:5.0.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/github/victools/jsonschema-generator/5.0.0/jsonschema-generator-5.0.0-sources.jar) |
 | `jsonschema-module-jackson-5.0.0.jar` | `com.github.victools:jsonschema-module-jackson:5.0.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/github/victools/jsonschema-module-jackson/5.0.0/jsonschema-module-jackson-5.0.0-sources.jar) |
 | `jsonschema-module-swagger-2-5.0.0.jar` | `com.github.victools:jsonschema-module-swagger-2:5.0.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/github/victools/jsonschema-module-swagger-2/5.0.0/jsonschema-module-swagger-2-5.0.0-sources.jar) |
 | `jspecify-1.0.1.jar` | `org.jspecify:jspecify:1.0.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1-sources.jar) |
 | `jtokkit-1.1.0.jar` | `com.knuddels:jtokkit:1.1.0` | MIT | [source](https://repo.maven.apache.org/maven2/com/knuddels/jtokkit/1.1.0/jtokkit-1.1.0-sources.jar) |
 | `jul-to-slf4j-2.0.20.jar` | `org.slf4j:jul-to-slf4j:2.0.20` | MIT | [source](https://repo.maven.apache.org/maven2/org/slf4j/jul-to-slf4j/2.0.20/jul-to-slf4j-2.0.20-sources.jar) |
-| `log4j-api-2.25.5.jar` | `org.apache.logging.log4j:log4j-api:2.25.5` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-api/2.25.5/log4j-api-2.25.5-sources.jar) |
-| `log4j-to-slf4j-2.25.5.jar` | `org.apache.logging.log4j:log4j-to-slf4j:2.25.5` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-to-slf4j/2.25.5/log4j-to-slf4j-2.25.5-sources.jar) |
-| `logback-classic-1.6.4.jar` | `ch.qos.logback:logback-classic:1.6.4` | EPL-2.0 (selected; LGPL-2.1 alternative) | [source](https://repo.maven.apache.org/maven2/ch/qos/logback/logback-classic/1.6.4/logback-classic-1.6.4-sources.jar) |
-| `logback-core-1.6.4.jar` | `ch.qos.logback:logback-core:1.6.4` | EPL-2.0 (selected; LGPL-2.1 alternative) | [source](https://repo.maven.apache.org/maven2/ch/qos/logback/logback-core/1.6.4/logback-core-1.6.4-sources.jar) |
-| `mcp-2.1.0.jar` | `io.modelcontextprotocol.sdk:mcp:2.1.0` | MIT | [source](https://github.com/modelcontextprotocol/java-sdk/tree/v2.1.0) |
-| `mcp-core-2.1.0.jar` | `io.modelcontextprotocol.sdk:mcp-core:2.1.0` | MIT | [source](https://repo.maven.apache.org/maven2/io/modelcontextprotocol/sdk/mcp-core/2.1.0/mcp-core-2.1.0-sources.jar) |
+| `log4j-api-2.26.1.jar` | `org.apache.logging.log4j:log4j-api:2.26.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-api/2.26.1/log4j-api-2.26.1-sources.jar) |
+| `log4j-to-slf4j-2.26.1.jar` | `org.apache.logging.log4j:log4j-to-slf4j:2.26.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/logging/log4j/log4j-to-slf4j/2.26.1/log4j-to-slf4j-2.26.1-sources.jar) |
+| `logback-classic-1.6.6.jar` | `ch.qos.logback:logback-classic:1.6.6` | EPL-2.0 (selected; LGPL-2.1 alternative) | [source](https://repo.maven.apache.org/maven2/ch/qos/logback/logback-classic/1.6.6/logback-classic-1.6.6-sources.jar) |
+| `logback-core-1.6.6.jar` | `ch.qos.logback:logback-core:1.6.6` | EPL-2.0 (selected; LGPL-2.1 alternative) | [source](https://repo.maven.apache.org/maven2/ch/qos/logback/logback-core/1.6.6/logback-core-1.6.6-sources.jar) |
+| `mcp-2.2.0.jar` | `io.modelcontextprotocol.sdk:mcp:2.2.0` | MIT | [source](https://github.com/modelcontextprotocol/java-sdk/tree/v2.2.0) |
+| `mcp-core-2.2.0.jar` | `io.modelcontextprotocol.sdk:mcp-core:2.2.0` | MIT | [source](https://repo.maven.apache.org/maven2/io/modelcontextprotocol/sdk/mcp-core/2.2.0/mcp-core-2.2.0-sources.jar) |
 | `mcp-gateway-core-0.11.1.jar` | `io.github.dtkmn:mcp-gateway-core:0.11.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/github/dtkmn/mcp-gateway-core/0.11.1/mcp-gateway-core-0.11.1-sources.jar) |
 | `mcp-gateway-spring-webflux-0.11.1.jar` | `io.github.dtkmn:mcp-gateway-spring-webflux:0.11.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/github/dtkmn/mcp-gateway-spring-webflux/0.11.1/mcp-gateway-spring-webflux-0.11.1-sources.jar) |
-| `mcp-json-jackson3-2.1.0.jar` | `io.modelcontextprotocol.sdk:mcp-json-jackson3:2.1.0` | MIT | [source](https://repo.maven.apache.org/maven2/io/modelcontextprotocol/sdk/mcp-json-jackson3/2.1.0/mcp-json-jackson3-2.1.0-sources.jar) |
-| `mcp-spring-webflux-2.0.3.jar` | `org.springframework.ai:mcp-spring-webflux:2.0.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/mcp-spring-webflux/2.0.3/mcp-spring-webflux-2.0.3-sources.jar) |
-| `micrometer-commons-1.17.3.jar` | `io.micrometer:micrometer-commons:1.17.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-commons/1.17.3/micrometer-commons-1.17.3-sources.jar) |
-| `micrometer-core-1.17.3.jar` | `io.micrometer:micrometer-core:1.17.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-core/1.17.3/micrometer-core-1.17.3-sources.jar) |
-| `micrometer-jakarta9-1.17.3.jar` | `io.micrometer:micrometer-jakarta9:1.17.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-jakarta9/1.17.3/micrometer-jakarta9-1.17.3-sources.jar) |
-| `micrometer-observation-1.17.3.jar` | `io.micrometer:micrometer-observation:1.17.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-observation/1.17.3/micrometer-observation-1.17.3-sources.jar) |
-| `micrometer-registry-prometheus-1.17.3.jar` | `io.micrometer:micrometer-registry-prometheus:1.17.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-registry-prometheus/1.17.3/micrometer-registry-prometheus-1.17.3-sources.jar) |
+| `mcp-json-jackson3-2.2.0.jar` | `io.modelcontextprotocol.sdk:mcp-json-jackson3:2.2.0` | MIT | [source](https://repo.maven.apache.org/maven2/io/modelcontextprotocol/sdk/mcp-json-jackson3/2.2.0/mcp-json-jackson3-2.2.0-sources.jar) |
+| `mcp-spring-webflux-2.1.0.jar` | `org.springframework.ai:mcp-spring-webflux:2.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/mcp-spring-webflux/2.1.0/mcp-spring-webflux-2.1.0-sources.jar) |
+| `micrometer-commons-1.18.0.jar` | `io.micrometer:micrometer-commons:1.18.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-commons/1.18.0/micrometer-commons-1.18.0-sources.jar) |
+| `micrometer-core-1.18.0.jar` | `io.micrometer:micrometer-core:1.18.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-core/1.18.0/micrometer-core-1.18.0-sources.jar) |
+| `micrometer-jakarta9-1.18.0.jar` | `io.micrometer:micrometer-jakarta9:1.18.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-jakarta9/1.18.0/micrometer-jakarta9-1.18.0-sources.jar) |
+| `micrometer-observation-1.18.0.jar` | `io.micrometer:micrometer-observation:1.18.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-observation/1.18.0/micrometer-observation-1.18.0-sources.jar) |
+| `micrometer-registry-prometheus-1.18.0.jar` | `io.micrometer:micrometer-registry-prometheus:1.18.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/micrometer/micrometer-registry-prometheus/1.18.0/micrometer-registry-prometheus-1.18.0-sources.jar) |
 | `netty-buffer-4.2.22.Final.jar` | `io.netty:netty-buffer:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-buffer/4.2.22.Final/netty-buffer-4.2.22.Final-sources.jar) |
 | `netty-codec-base-4.2.22.Final.jar` | `io.netty:netty-codec-base:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-base/4.2.22.Final/netty-codec-base-4.2.22.Final-sources.jar) |
 | `netty-codec-classes-quic-4.2.22.Final.jar` | `io.netty:netty-codec-classes-quic:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-codec-classes-quic/4.2.22.Final/netty-codec-classes-quic-4.2.22.Final-sources.jar) |
@@ -155,72 +155,72 @@ below rather than replacing it with the SBOM label.
 | `netty-transport-native-unix-common-4.2.22.Final.jar` | `io.netty:netty-transport-native-unix-common:4.2.22.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/netty/netty-transport-native-unix-common/4.2.22.Final/netty-transport-native-unix-common-4.2.22.Final-sources.jar) |
 | `nimbus-jose-jwt-10.9.1.jar` | `com.nimbusds:nimbus-jose-jwt:10.9.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/nimbusds/nimbus-jose-jwt/10.9.1/nimbus-jose-jwt-10.9.1-sources.jar) |
 | `postgresql-42.7.15.jar` | `org.postgresql:postgresql:42.7.15` | BSD-2-Clause | [source](https://repo.maven.apache.org/maven2/org/postgresql/postgresql/42.7.15/postgresql-42.7.15-sources.jar) |
-| `prometheus-metrics-config-1.7.0.jar` | `io.prometheus:prometheus-metrics-config:1.7.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/prometheus/prometheus-metrics-config/1.7.0/prometheus-metrics-config-1.7.0-sources.jar) |
-| `prometheus-metrics-core-1.7.0.jar` | `io.prometheus:prometheus-metrics-core:1.7.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/prometheus/prometheus-metrics-core/1.7.0/prometheus-metrics-core-1.7.0-sources.jar) |
-| `prometheus-metrics-exposition-formats-1.7.0.jar` | `io.prometheus:prometheus-metrics-exposition-formats:1.7.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/prometheus/prometheus-metrics-exposition-formats/1.7.0/prometheus-metrics-exposition-formats-1.7.0-sources.jar) |
-| `prometheus-metrics-exposition-textformats-1.7.0.jar` | `io.prometheus:prometheus-metrics-exposition-textformats:1.7.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/prometheus/prometheus-metrics-exposition-textformats/1.7.0/prometheus-metrics-exposition-textformats-1.7.0-sources.jar) |
-| `prometheus-metrics-model-1.7.0.jar` | `io.prometheus:prometheus-metrics-model:1.7.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/prometheus/prometheus-metrics-model/1.7.0/prometheus-metrics-model-1.7.0-sources.jar) |
-| `prometheus-metrics-tracer-common-1.7.0.jar` | `io.prometheus:prometheus-metrics-tracer-common:1.7.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/prometheus/prometheus-metrics-tracer-common/1.7.0/prometheus-metrics-tracer-common-1.7.0-sources.jar) |
+| `prometheus-metrics-config-1.10.0.jar` | `io.prometheus:prometheus-metrics-config:1.10.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/prometheus/prometheus-metrics-config/1.10.0/prometheus-metrics-config-1.10.0-sources.jar) |
+| `prometheus-metrics-core-1.10.0.jar` | `io.prometheus:prometheus-metrics-core:1.10.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/prometheus/prometheus-metrics-core/1.10.0/prometheus-metrics-core-1.10.0-sources.jar) |
+| `prometheus-metrics-exposition-formats-1.10.0.jar` | `io.prometheus:prometheus-metrics-exposition-formats:1.10.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/prometheus/prometheus-metrics-exposition-formats/1.10.0/prometheus-metrics-exposition-formats-1.10.0-sources.jar) |
+| `prometheus-metrics-exposition-textformats-1.10.0.jar` | `io.prometheus:prometheus-metrics-exposition-textformats:1.10.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/prometheus/prometheus-metrics-exposition-textformats/1.10.0/prometheus-metrics-exposition-textformats-1.10.0-sources.jar) |
+| `prometheus-metrics-model-1.10.0.jar` | `io.prometheus:prometheus-metrics-model:1.10.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/prometheus/prometheus-metrics-model/1.10.0/prometheus-metrics-model-1.10.0-sources.jar) |
+| `prometheus-metrics-tracer-common-1.10.0.jar` | `io.prometheus:prometheus-metrics-tracer-common:1.10.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/prometheus/prometheus-metrics-tracer-common/1.10.0/prometheus-metrics-tracer-common-1.10.0-sources.jar) |
 | `reactive-streams-1.0.4.jar` | `org.reactivestreams:reactive-streams:1.0.4` | MIT-0 | [source](https://repo.maven.apache.org/maven2/org/reactivestreams/reactive-streams/1.0.4/reactive-streams-1.0.4-sources.jar) |
-| `reactor-core-3.8.9.jar` | `io.projectreactor:reactor-core:3.8.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/projectreactor/reactor-core/3.8.9/reactor-core-3.8.9-sources.jar) |
-| `reactor-netty-core-1.3.9.jar` | `io.projectreactor.netty:reactor-netty-core:1.3.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/projectreactor/netty/reactor-netty-core/1.3.9/reactor-netty-core-1.3.9-sources.jar) |
-| `reactor-netty-http-1.3.9.jar` | `io.projectreactor.netty:reactor-netty-http:1.3.9` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/projectreactor/netty/reactor-netty-http/1.3.9/reactor-netty-http-1.3.9-sources.jar) |
+| `reactor-core-3.9.0.jar` | `io.projectreactor:reactor-core:3.9.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/projectreactor/reactor-core/3.9.0/reactor-core-3.9.0-sources.jar) |
+| `reactor-netty-core-1.4.0.jar` | `io.projectreactor.netty:reactor-netty-core:1.4.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/projectreactor/netty/reactor-netty-core/1.4.0/reactor-netty-core-1.4.0-sources.jar) |
+| `reactor-netty-http-1.4.0.jar` | `io.projectreactor.netty:reactor-netty-http:1.4.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/projectreactor/netty/reactor-netty-http/1.4.0/reactor-netty-http-1.4.0-sources.jar) |
 | `slf4j-api-2.0.20.jar` | `org.slf4j:slf4j-api:2.0.20` | MIT | [source](https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/2.0.20/slf4j-api-2.0.20-sources.jar) |
-| `snakeyaml-2.6.jar` | `org.yaml:snakeyaml:2.6` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/yaml/snakeyaml/2.6/snakeyaml-2.6-sources.jar) |
+| `snakeyaml-2.7.jar` | `org.yaml:snakeyaml:2.7` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/yaml/snakeyaml/2.7/snakeyaml-2.7-sources.jar) |
 | `snakeyaml-engine-3.0.1.jar` | `org.snakeyaml:snakeyaml-engine:3.0.1` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/snakeyaml/snakeyaml-engine/3.0.1/snakeyaml-engine-3.0.1-sources.jar) |
-| `spring-ai-autoconfigure-mcp-server-common-2.0.3.jar` | `org.springframework.ai:spring-ai-autoconfigure-mcp-server-common:2.0.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-autoconfigure-mcp-server-common/2.0.3/spring-ai-autoconfigure-mcp-server-common-2.0.3-sources.jar) |
-| `spring-ai-autoconfigure-mcp-server-webflux-2.0.3.jar` | `org.springframework.ai:spring-ai-autoconfigure-mcp-server-webflux:2.0.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-autoconfigure-mcp-server-webflux/2.0.3/spring-ai-autoconfigure-mcp-server-webflux-2.0.3-sources.jar) |
-| `spring-ai-commons-2.0.3.jar` | `org.springframework.ai:spring-ai-commons:2.0.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-commons/2.0.3/spring-ai-commons-2.0.3-sources.jar) |
-| `spring-ai-mcp-2.0.3.jar` | `org.springframework.ai:spring-ai-mcp:2.0.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-mcp/2.0.3/spring-ai-mcp-2.0.3-sources.jar) |
-| `spring-ai-mcp-annotations-2.0.3.jar` | `org.springframework.ai:spring-ai-mcp-annotations:2.0.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-mcp-annotations/2.0.3/spring-ai-mcp-annotations-2.0.3-sources.jar) |
-| `spring-ai-model-2.0.3.jar` | `org.springframework.ai:spring-ai-model:2.0.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-model/2.0.3/spring-ai-model-2.0.3-sources.jar) |
-| `spring-ai-starter-mcp-server-webflux-2.0.3.jar` | `org.springframework.ai:spring-ai-starter-mcp-server-webflux:2.0.3` | Apache-2.0 | [source](https://github.com/spring-projects/spring-ai/tree/v2.0.3/starters/spring-ai-starter-mcp-server-webflux) |
-| `spring-ai-template-st-2.0.3.jar` | `org.springframework.ai:spring-ai-template-st:2.0.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-template-st/2.0.3/spring-ai-template-st-2.0.3-sources.jar) |
-| `spring-aop-7.0.11.jar` | `org.springframework:spring-aop:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-aop/7.0.11/spring-aop-7.0.11-sources.jar) |
-| `spring-beans-7.0.11.jar` | `org.springframework:spring-beans:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-beans/7.0.11/spring-beans-7.0.11-sources.jar) |
-| `spring-boot-4.1.3.jar` | `org.springframework.boot:spring-boot:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot/4.1.3/spring-boot-4.1.3-sources.jar) |
-| `spring-boot-actuator-4.1.3.jar` | `org.springframework.boot:spring-boot-actuator:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-actuator/4.1.3/spring-boot-actuator-4.1.3-sources.jar) |
-| `spring-boot-actuator-autoconfigure-4.1.3.jar` | `org.springframework.boot:spring-boot-actuator-autoconfigure:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-actuator-autoconfigure/4.1.3/spring-boot-actuator-autoconfigure-4.1.3-sources.jar) |
-| `spring-boot-autoconfigure-4.1.3.jar` | `org.springframework.boot:spring-boot-autoconfigure:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-autoconfigure/4.1.3/spring-boot-autoconfigure-4.1.3-sources.jar) |
-| `spring-boot-data-commons-4.1.3.jar` | `org.springframework.boot:spring-boot-data-commons:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-data-commons/4.1.3/spring-boot-data-commons-4.1.3-sources.jar) |
-| `spring-boot-data-jdbc-4.1.3.jar` | `org.springframework.boot:spring-boot-data-jdbc:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-data-jdbc/4.1.3/spring-boot-data-jdbc-4.1.3-sources.jar) |
-| `spring-boot-flyway-4.1.3.jar` | `org.springframework.boot:spring-boot-flyway:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-flyway/4.1.3/spring-boot-flyway-4.1.3-sources.jar) |
-| `spring-boot-health-4.1.3.jar` | `org.springframework.boot:spring-boot-health:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-health/4.1.3/spring-boot-health-4.1.3-sources.jar) |
-| `spring-boot-http-codec-4.1.3.jar` | `org.springframework.boot:spring-boot-http-codec:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-http-codec/4.1.3/spring-boot-http-codec-4.1.3-sources.jar) |
-| `spring-boot-jackson-4.1.3.jar` | `org.springframework.boot:spring-boot-jackson:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-jackson/4.1.3/spring-boot-jackson-4.1.3-sources.jar) |
-| `spring-boot-jarmode-tools-4.1.3.jar` | `org.springframework.boot:spring-boot-jarmode-tools:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-jarmode-tools/4.1.3/spring-boot-jarmode-tools-4.1.3-sources.jar) |
-| `spring-boot-jdbc-4.1.3.jar` | `org.springframework.boot:spring-boot-jdbc:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-jdbc/4.1.3/spring-boot-jdbc-4.1.3-sources.jar) |
-| `spring-boot-micrometer-metrics-4.1.3.jar` | `org.springframework.boot:spring-boot-micrometer-metrics:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-micrometer-metrics/4.1.3/spring-boot-micrometer-metrics-4.1.3-sources.jar) |
-| `spring-boot-micrometer-observation-4.1.3.jar` | `org.springframework.boot:spring-boot-micrometer-observation:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-micrometer-observation/4.1.3/spring-boot-micrometer-observation-4.1.3-sources.jar) |
-| `spring-boot-netty-4.1.3.jar` | `org.springframework.boot:spring-boot-netty:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-netty/4.1.3/spring-boot-netty-4.1.3-sources.jar) |
-| `spring-boot-persistence-4.1.3.jar` | `org.springframework.boot:spring-boot-persistence:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-persistence/4.1.3/spring-boot-persistence-4.1.3-sources.jar) |
-| `spring-boot-reactor-4.1.3.jar` | `org.springframework.boot:spring-boot-reactor:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-reactor/4.1.3/spring-boot-reactor-4.1.3-sources.jar) |
-| `spring-boot-reactor-netty-4.1.3.jar` | `org.springframework.boot:spring-boot-reactor-netty:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-reactor-netty/4.1.3/spring-boot-reactor-netty-4.1.3-sources.jar) |
-| `spring-boot-security-4.1.3.jar` | `org.springframework.boot:spring-boot-security:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-security/4.1.3/spring-boot-security-4.1.3-sources.jar) |
-| `spring-boot-security-oauth2-resource-server-4.1.3.jar` | `org.springframework.boot:spring-boot-security-oauth2-resource-server:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-security-oauth2-resource-server/4.1.3/spring-boot-security-oauth2-resource-server-4.1.3-sources.jar) |
-| `spring-boot-sql-4.1.3.jar` | `org.springframework.boot:spring-boot-sql:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-sql/4.1.3/spring-boot-sql-4.1.3-sources.jar) |
-| `spring-boot-transaction-4.1.3.jar` | `org.springframework.boot:spring-boot-transaction:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-transaction/4.1.3/spring-boot-transaction-4.1.3-sources.jar) |
-| `spring-boot-validation-4.1.3.jar` | `org.springframework.boot:spring-boot-validation:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-validation/4.1.3/spring-boot-validation-4.1.3-sources.jar) |
-| `spring-boot-web-server-4.1.3.jar` | `org.springframework.boot:spring-boot-web-server:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-web-server/4.1.3/spring-boot-web-server-4.1.3-sources.jar) |
-| `spring-boot-webflux-4.1.3.jar` | `org.springframework.boot:spring-boot-webflux:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-webflux/4.1.3/spring-boot-webflux-4.1.3-sources.jar) |
-| `spring-context-7.0.11.jar` | `org.springframework:spring-context:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-context/7.0.11/spring-context-7.0.11-sources.jar) |
-| `spring-core-7.0.11.jar` | `org.springframework:spring-core:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-core/7.0.11/spring-core-7.0.11-sources.jar) |
-| `spring-data-commons-4.1.3.jar` | `org.springframework.data:spring-data-commons:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/data/spring-data-commons/4.1.3/spring-data-commons-4.1.3-sources.jar) |
-| `spring-data-jdbc-4.1.3.jar` | `org.springframework.data:spring-data-jdbc:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/data/spring-data-jdbc/4.1.3/spring-data-jdbc-4.1.3-sources.jar) |
-| `spring-data-relational-4.1.3.jar` | `org.springframework.data:spring-data-relational:4.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/data/spring-data-relational/4.1.3/spring-data-relational-4.1.3-sources.jar) |
-| `spring-expression-7.0.11.jar` | `org.springframework:spring-expression:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-expression/7.0.11/spring-expression-7.0.11-sources.jar) |
-| `spring-jdbc-7.0.11.jar` | `org.springframework:spring-jdbc:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-jdbc/7.0.11/spring-jdbc-7.0.11-sources.jar) |
-| `spring-messaging-7.0.11.jar` | `org.springframework:spring-messaging:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-messaging/7.0.11/spring-messaging-7.0.11-sources.jar) |
-| `spring-security-config-7.1.3.jar` | `org.springframework.security:spring-security-config:7.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-config/7.1.3/spring-security-config-7.1.3-sources.jar) |
-| `spring-security-core-7.1.3.jar` | `org.springframework.security:spring-security-core:7.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-core/7.1.3/spring-security-core-7.1.3-sources.jar) |
-| `spring-security-crypto-7.1.3.jar` | `org.springframework.security:spring-security-crypto:7.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-crypto/7.1.3/spring-security-crypto-7.1.3-sources.jar) |
-| `spring-security-oauth2-core-7.1.3.jar` | `org.springframework.security:spring-security-oauth2-core:7.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-oauth2-core/7.1.3/spring-security-oauth2-core-7.1.3-sources.jar) |
-| `spring-security-oauth2-jose-7.1.3.jar` | `org.springframework.security:spring-security-oauth2-jose:7.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-oauth2-jose/7.1.3/spring-security-oauth2-jose-7.1.3-sources.jar) |
-| `spring-security-oauth2-resource-server-7.1.3.jar` | `org.springframework.security:spring-security-oauth2-resource-server:7.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-oauth2-resource-server/7.1.3/spring-security-oauth2-resource-server-7.1.3-sources.jar) |
-| `spring-security-web-7.1.3.jar` | `org.springframework.security:spring-security-web:7.1.3` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-web/7.1.3/spring-security-web-7.1.3-sources.jar) |
-| `spring-tx-7.0.11.jar` | `org.springframework:spring-tx:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-tx/7.0.11/spring-tx-7.0.11-sources.jar) |
-| `spring-web-7.0.11.jar` | `org.springframework:spring-web:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-web/7.0.11/spring-web-7.0.11-sources.jar) |
-| `spring-webflux-7.0.11.jar` | `org.springframework:spring-webflux:7.0.11` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-webflux/7.0.11/spring-webflux-7.0.11-sources.jar) |
+| `spring-ai-autoconfigure-mcp-server-common-2.1.0.jar` | `org.springframework.ai:spring-ai-autoconfigure-mcp-server-common:2.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-autoconfigure-mcp-server-common/2.1.0/spring-ai-autoconfigure-mcp-server-common-2.1.0-sources.jar) |
+| `spring-ai-autoconfigure-mcp-server-webflux-2.1.0.jar` | `org.springframework.ai:spring-ai-autoconfigure-mcp-server-webflux:2.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-autoconfigure-mcp-server-webflux/2.1.0/spring-ai-autoconfigure-mcp-server-webflux-2.1.0-sources.jar) |
+| `spring-ai-commons-2.1.0.jar` | `org.springframework.ai:spring-ai-commons:2.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-commons/2.1.0/spring-ai-commons-2.1.0-sources.jar) |
+| `spring-ai-mcp-2.1.0.jar` | `org.springframework.ai:spring-ai-mcp:2.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-mcp/2.1.0/spring-ai-mcp-2.1.0-sources.jar) |
+| `spring-ai-mcp-annotations-2.1.0.jar` | `org.springframework.ai:spring-ai-mcp-annotations:2.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-mcp-annotations/2.1.0/spring-ai-mcp-annotations-2.1.0-sources.jar) |
+| `spring-ai-model-2.1.0.jar` | `org.springframework.ai:spring-ai-model:2.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-model/2.1.0/spring-ai-model-2.1.0-sources.jar) |
+| `spring-ai-starter-mcp-server-webflux-2.1.0.jar` | `org.springframework.ai:spring-ai-starter-mcp-server-webflux:2.1.0` | Apache-2.0 | [source](https://github.com/spring-projects/spring-ai/tree/v2.1.0/starters/spring-ai-starter-mcp-server-webflux) |
+| `spring-ai-template-st-2.1.0.jar` | `org.springframework.ai:spring-ai-template-st:2.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/ai/spring-ai-template-st/2.1.0/spring-ai-template-st-2.1.0-sources.jar) |
+| `spring-aop-7.1.0.jar` | `org.springframework:spring-aop:7.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-aop/7.1.0/spring-aop-7.1.0-sources.jar) |
+| `spring-beans-7.1.0.jar` | `org.springframework:spring-beans:7.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-beans/7.1.0/spring-beans-7.1.0-sources.jar) |
+| `spring-boot-4.2.0.jar` | `org.springframework.boot:spring-boot:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot/4.2.0/spring-boot-4.2.0-sources.jar) |
+| `spring-boot-actuator-4.2.0.jar` | `org.springframework.boot:spring-boot-actuator:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-actuator/4.2.0/spring-boot-actuator-4.2.0-sources.jar) |
+| `spring-boot-actuator-autoconfigure-4.2.0.jar` | `org.springframework.boot:spring-boot-actuator-autoconfigure:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-actuator-autoconfigure/4.2.0/spring-boot-actuator-autoconfigure-4.2.0-sources.jar) |
+| `spring-boot-autoconfigure-4.2.0.jar` | `org.springframework.boot:spring-boot-autoconfigure:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-autoconfigure/4.2.0/spring-boot-autoconfigure-4.2.0-sources.jar) |
+| `spring-boot-data-commons-4.2.0.jar` | `org.springframework.boot:spring-boot-data-commons:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-data-commons/4.2.0/spring-boot-data-commons-4.2.0-sources.jar) |
+| `spring-boot-data-jdbc-4.2.0.jar` | `org.springframework.boot:spring-boot-data-jdbc:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-data-jdbc/4.2.0/spring-boot-data-jdbc-4.2.0-sources.jar) |
+| `spring-boot-flyway-4.2.0.jar` | `org.springframework.boot:spring-boot-flyway:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-flyway/4.2.0/spring-boot-flyway-4.2.0-sources.jar) |
+| `spring-boot-health-4.2.0.jar` | `org.springframework.boot:spring-boot-health:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-health/4.2.0/spring-boot-health-4.2.0-sources.jar) |
+| `spring-boot-http-codec-4.2.0.jar` | `org.springframework.boot:spring-boot-http-codec:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-http-codec/4.2.0/spring-boot-http-codec-4.2.0-sources.jar) |
+| `spring-boot-jackson-4.2.0.jar` | `org.springframework.boot:spring-boot-jackson:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-jackson/4.2.0/spring-boot-jackson-4.2.0-sources.jar) |
+| `spring-boot-jarmode-tools-4.2.0.jar` | `org.springframework.boot:spring-boot-jarmode-tools:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-jarmode-tools/4.2.0/spring-boot-jarmode-tools-4.2.0-sources.jar) |
+| `spring-boot-jdbc-4.2.0.jar` | `org.springframework.boot:spring-boot-jdbc:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-jdbc/4.2.0/spring-boot-jdbc-4.2.0-sources.jar) |
+| `spring-boot-micrometer-metrics-4.2.0.jar` | `org.springframework.boot:spring-boot-micrometer-metrics:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-micrometer-metrics/4.2.0/spring-boot-micrometer-metrics-4.2.0-sources.jar) |
+| `spring-boot-micrometer-observation-4.2.0.jar` | `org.springframework.boot:spring-boot-micrometer-observation:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-micrometer-observation/4.2.0/spring-boot-micrometer-observation-4.2.0-sources.jar) |
+| `spring-boot-netty-4.2.0.jar` | `org.springframework.boot:spring-boot-netty:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-netty/4.2.0/spring-boot-netty-4.2.0-sources.jar) |
+| `spring-boot-persistence-4.2.0.jar` | `org.springframework.boot:spring-boot-persistence:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-persistence/4.2.0/spring-boot-persistence-4.2.0-sources.jar) |
+| `spring-boot-reactor-4.2.0.jar` | `org.springframework.boot:spring-boot-reactor:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-reactor/4.2.0/spring-boot-reactor-4.2.0-sources.jar) |
+| `spring-boot-reactor-netty-4.2.0.jar` | `org.springframework.boot:spring-boot-reactor-netty:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-reactor-netty/4.2.0/spring-boot-reactor-netty-4.2.0-sources.jar) |
+| `spring-boot-security-4.2.0.jar` | `org.springframework.boot:spring-boot-security:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-security/4.2.0/spring-boot-security-4.2.0-sources.jar) |
+| `spring-boot-security-oauth2-resource-server-4.2.0.jar` | `org.springframework.boot:spring-boot-security-oauth2-resource-server:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-security-oauth2-resource-server/4.2.0/spring-boot-security-oauth2-resource-server-4.2.0-sources.jar) |
+| `spring-boot-sql-4.2.0.jar` | `org.springframework.boot:spring-boot-sql:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-sql/4.2.0/spring-boot-sql-4.2.0-sources.jar) |
+| `spring-boot-transaction-4.2.0.jar` | `org.springframework.boot:spring-boot-transaction:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-transaction/4.2.0/spring-boot-transaction-4.2.0-sources.jar) |
+| `spring-boot-validation-4.2.0.jar` | `org.springframework.boot:spring-boot-validation:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-validation/4.2.0/spring-boot-validation-4.2.0-sources.jar) |
+| `spring-boot-web-server-4.2.0.jar` | `org.springframework.boot:spring-boot-web-server:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-web-server/4.2.0/spring-boot-web-server-4.2.0-sources.jar) |
+| `spring-boot-webflux-4.2.0.jar` | `org.springframework.boot:spring-boot-webflux:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/boot/spring-boot-webflux/4.2.0/spring-boot-webflux-4.2.0-sources.jar) |
+| `spring-context-7.1.0.jar` | `org.springframework:spring-context:7.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-context/7.1.0/spring-context-7.1.0-sources.jar) |
+| `spring-core-7.1.0.jar` | `org.springframework:spring-core:7.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-core/7.1.0/spring-core-7.1.0-sources.jar) |
+| `spring-data-commons-4.2.0.jar` | `org.springframework.data:spring-data-commons:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/data/spring-data-commons/4.2.0/spring-data-commons-4.2.0-sources.jar) |
+| `spring-data-jdbc-4.2.0.jar` | `org.springframework.data:spring-data-jdbc:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/data/spring-data-jdbc/4.2.0/spring-data-jdbc-4.2.0-sources.jar) |
+| `spring-data-relational-4.2.0.jar` | `org.springframework.data:spring-data-relational:4.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/data/spring-data-relational/4.2.0/spring-data-relational-4.2.0-sources.jar) |
+| `spring-expression-7.1.0.jar` | `org.springframework:spring-expression:7.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-expression/7.1.0/spring-expression-7.1.0-sources.jar) |
+| `spring-jdbc-7.1.0.jar` | `org.springframework:spring-jdbc:7.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-jdbc/7.1.0/spring-jdbc-7.1.0-sources.jar) |
+| `spring-messaging-7.1.0.jar` | `org.springframework:spring-messaging:7.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-messaging/7.1.0/spring-messaging-7.1.0-sources.jar) |
+| `spring-security-config-7.2.0.jar` | `org.springframework.security:spring-security-config:7.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-config/7.2.0/spring-security-config-7.2.0-sources.jar) |
+| `spring-security-core-7.2.0.jar` | `org.springframework.security:spring-security-core:7.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-core/7.2.0/spring-security-core-7.2.0-sources.jar) |
+| `spring-security-crypto-7.2.0.jar` | `org.springframework.security:spring-security-crypto:7.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-crypto/7.2.0/spring-security-crypto-7.2.0-sources.jar) |
+| `spring-security-oauth2-core-7.2.0.jar` | `org.springframework.security:spring-security-oauth2-core:7.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-oauth2-core/7.2.0/spring-security-oauth2-core-7.2.0-sources.jar) |
+| `spring-security-oauth2-jose-7.2.0.jar` | `org.springframework.security:spring-security-oauth2-jose:7.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-oauth2-jose/7.2.0/spring-security-oauth2-jose-7.2.0-sources.jar) |
+| `spring-security-oauth2-resource-server-7.2.0.jar` | `org.springframework.security:spring-security-oauth2-resource-server:7.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-oauth2-resource-server/7.2.0/spring-security-oauth2-resource-server-7.2.0-sources.jar) |
+| `spring-security-web-7.2.0.jar` | `org.springframework.security:spring-security-web:7.2.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/security/spring-security-web/7.2.0/spring-security-web-7.2.0-sources.jar) |
+| `spring-tx-7.1.0.jar` | `org.springframework:spring-tx:7.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-tx/7.1.0/spring-tx-7.1.0-sources.jar) |
+| `spring-web-7.1.0.jar` | `org.springframework:spring-web:7.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-web/7.1.0/spring-web-7.1.0-sources.jar) |
+| `spring-webflux-7.1.0.jar` | `org.springframework:spring-webflux:7.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-webflux/7.1.0/spring-webflux-7.1.0-sources.jar) |
 | `sqlite-jdbc-3.53.4.0.jar` | `org.xerial:sqlite-jdbc:3.53.4.0` | Apache-2.0 and BSD-2-Clause (Zentus code) | [source](https://repo.maven.apache.org/maven2/org/xerial/sqlite-jdbc/3.53.4.0/sqlite-jdbc-3.53.4.0-sources.jar) |
 | `swagger-annotations-jakarta-2.2.38.jar` | `io.swagger.core.v3:swagger-annotations-jakarta:2.2.38` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-annotations-jakarta/2.2.38/swagger-annotations-jakarta-2.2.38-sources.jar) |
 | `tomcat-embed-el-11.0.27.jar` | `org.apache.tomcat.embed:tomcat-embed-el:11.0.27` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/tomcat/embed/tomcat-embed-el/11.0.27/tomcat-embed-el-11.0.27-sources.jar) |
@@ -228,7 +228,7 @@ below rather than replacing it with the SBOM label.
 
 <!-- END SERVER_RUNTIME_JAR_INVENTORY -->
 
-Spring Boot 4.1.3 loader classes are also embedded directly in `app/server.jar`.
+Spring Boot 4.2.0 loader classes are also embedded directly in `app/server.jar`.
 The Spring Boot license and notice reproduced below apply to those classes as
 well as the Spring Boot dependency JARs.
 
@@ -253,12 +253,18 @@ Original locations:
 - `BOOT-INF/lib/jackson-annotations-2.22.jar!/META-INF/LICENSE`
 - `BOOT-INF/lib/tomcat-embed-el-11.0.27.jar!/META-INF/LICENSE`
 - `BOOT-INF/lib/hibernate-validator-9.1.6.Final.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/log4j-to-slf4j-2.25.5.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/log4j-api-2.25.5.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/log4j-to-slf4j-2.26.1.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/log4j-api-2.26.1.jar!/META-INF/LICENSE`
 - `BOOT-INF/lib/httpclient5-5.6.5.jar!/META-INF/LICENSE`
 - `BOOT-INF/lib/httpcore5-5.4.4.jar!/META-INF/LICENSE`
 - `BOOT-INF/lib/httpcore5-h2-5.4.4.jar!/META-INF/LICENSE`
 - `BOOT-INF/lib/sqlite-jdbc-3.53.4.0.jar!/META-INF/maven/org.xerial/sqlite-jdbc/LICENSE`
+- `BOOT-INF/lib/prometheus-metrics-config-1.10.0.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/prometheus-metrics-core-1.10.0.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/prometheus-metrics-exposition-formats-1.10.0.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/prometheus-metrics-exposition-textformats-1.10.0.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/prometheus-metrics-model-1.10.0.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/prometheus-metrics-tracer-common-1.10.0.jar!/META-INF/LICENSE`
 
 ````text
 Apache License
@@ -468,55 +474,55 @@ Apache License
 
 Original locations:
 
-- `BOOT-INF/lib/spring-boot-security-oauth2-resource-server-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-security-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-security-config-7.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-security-oauth2-resource-server-7.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-security-web-7.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-security-oauth2-jose-7.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-security-oauth2-core-7.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-security-core-7.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-health-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-validation-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-reactor-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-webflux-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-actuator-autoconfigure-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-autoconfigure-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-micrometer-metrics-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-actuator-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-jackson-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-reactor-netty-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-web-server-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-http-codec-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-micrometer-observation-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-netty-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/micrometer-registry-prometheus-1.17.3.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/micrometer-jakarta9-1.17.3.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/micrometer-core-1.17.3.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/micrometer-observation-1.17.3.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/reactor-netty-http-1.3.9.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/reactor-netty-core-1.3.9.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/reactor-core-3.8.9.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/micrometer-commons-1.17.3.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/spring-boot-security-oauth2-resource-server-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-security-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-security-config-7.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-security-oauth2-resource-server-7.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-security-web-7.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-security-oauth2-jose-7.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-security-oauth2-core-7.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-security-core-7.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-health-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-validation-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-reactor-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-webflux-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-actuator-autoconfigure-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-autoconfigure-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-micrometer-metrics-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-actuator-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-jackson-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-reactor-netty-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-web-server-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-http-codec-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-micrometer-observation-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-netty-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/micrometer-registry-prometheus-1.18.0.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/micrometer-jakarta9-1.18.0.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/micrometer-core-1.18.0.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/micrometer-observation-1.18.0.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/reactor-netty-http-1.4.0.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/reactor-netty-core-1.4.0.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/reactor-core-3.9.0.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/micrometer-commons-1.18.0.jar!/META-INF/LICENSE`
 - `BOOT-INF/lib/context-propagation-1.2.1.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/spring-security-crypto-7.1.3.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-security-crypto-7.2.0.jar!/META-INF/LICENSE.txt`
 - `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-x86_64.jar!/META-INF/license/LICENSE.hpack.txt`
 - `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-linux-aarch_64.jar!/META-INF/license/LICENSE.hpack.txt`
 - `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-x86_64.jar!/META-INF/license/LICENSE.hpack.txt`
 - `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-osx-aarch_64.jar!/META-INF/license/LICENSE.hpack.txt`
 - `BOOT-INF/lib/netty-codec-native-quic-4.2.22.Final-windows-x86_64.jar!/META-INF/license/LICENSE.hpack.txt`
-- `BOOT-INF/lib/spring-boot-jarmode-tools-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-data-commons-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-data-jdbc-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-flyway-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-jdbc-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-persistence-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-sql-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-boot-transaction-4.1.3.jar!/META-INF/LICENSE.txt`
-- `BOOT-INF/lib/spring-data-commons-4.1.3.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/spring-data-jdbc-4.1.3.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/spring-data-relational-4.1.3.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-boot-jarmode-tools-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-data-commons-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-data-jdbc-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-flyway-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-jdbc-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-persistence-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-sql-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-boot-transaction-4.2.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/spring-data-commons-4.2.0.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-data-jdbc-4.2.0.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-data-relational-4.2.0.jar!/META-INF/license.txt`
 
 ````text
 Apache License
@@ -1260,7 +1266,7 @@ Original locations:
 
 Original locations:
 
-- `BOOT-INF/lib/flyway-core-12.4.0.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/flyway-core-12.11.0.jar!/META-INF/LICENSE.txt`
 
 ````text
 Copyright (C) Red Gate Software Ltd 2010-2026
@@ -1344,11 +1350,11 @@ Original locations:
 
 Original locations:
 
-- `BOOT-INF/lib/micrometer-registry-prometheus-1.17.3.jar!/META-INF/NOTICE`
-- `BOOT-INF/lib/micrometer-jakarta9-1.17.3.jar!/META-INF/NOTICE`
-- `BOOT-INF/lib/micrometer-core-1.17.3.jar!/META-INF/NOTICE`
-- `BOOT-INF/lib/micrometer-observation-1.17.3.jar!/META-INF/NOTICE`
-- `BOOT-INF/lib/micrometer-commons-1.17.3.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/micrometer-registry-prometheus-1.18.0.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/micrometer-jakarta9-1.18.0.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/micrometer-core-1.18.0.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/micrometer-observation-1.18.0.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/micrometer-commons-1.18.0.jar!/META-INF/NOTICE`
 
 ````text
 Micrometer
@@ -2628,7 +2634,7 @@ The Apache Software Foundation (http://www.apache.org/).
 
 Original locations:
 
-- `BOOT-INF/lib/commons-logging-1.3.6.jar!/META-INF/LICENSE.txt`
+- `BOOT-INF/lib/commons-logging-1.4.0.jar!/META-INF/LICENSE.txt`
 
 ````text
 Apache License
@@ -2838,7 +2844,7 @@ Apache License
 
 Original locations:
 
-- `BOOT-INF/lib/commons-logging-1.3.6.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/commons-logging-1.4.0.jar!/META-INF/NOTICE.txt`
 
 ````text
 Apache Commons Logging
@@ -3125,7 +3131,7 @@ Copy of the Apache 2.0 license can be found in `LICENSE` file.
 
 Original locations:
 
-- `BOOT-INF/lib/log4j-to-slf4j-2.25.5.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/log4j-to-slf4j-2.26.1.jar!/META-INF/NOTICE`
 
 ````text
 Log4j API to SLF4J Adapter
@@ -3170,7 +3176,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 Original locations:
 
-- `BOOT-INF/lib/classmate-1.7.3.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/classmate-1.8.0.jar!/META-INF/LICENSE`
 
 ````text
 This copy of Java ClassMate library is licensed under Apache (Software) License,
@@ -3186,7 +3192,7 @@ http://www.apache.org/licenses/LICENSE-2.0
 
 Original locations:
 
-- `BOOT-INF/lib/classmate-1.7.3.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/classmate-1.8.0.jar!/META-INF/NOTICE`
 
 ````text
 Java ClassMate library was originally written by Tatu Saloranta (tatu.saloranta@iki.fi)
@@ -3204,7 +3210,7 @@ Copyright 2007-, Tatu Saloranta (tatu.saloranta@iki.fi)
 
 Original locations:
 
-- `BOOT-INF/lib/log4j-api-2.25.5.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/log4j-api-2.26.1.jar!/META-INF/NOTICE`
 
 ````text
 Apache Log4j API
@@ -4922,34 +4928,34 @@ THE SOFTWARE.
 
 Original locations:
 
-- `BOOT-INF/lib/spring-boot-data-commons-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-data-jdbc-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-flyway-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-jdbc-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-persistence-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-sql-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-transaction-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-actuator-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-actuator-autoconfigure-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-autoconfigure-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-health-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-http-codec-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-jackson-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-jarmode-tools-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-micrometer-metrics-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-micrometer-observation-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-netty-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-reactor-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-reactor-netty-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-security-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-security-oauth2-resource-server-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-validation-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-web-server-4.1.3.jar!/META-INF/NOTICE.txt`
-- `BOOT-INF/lib/spring-boot-webflux-4.1.3.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-data-commons-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-data-jdbc-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-flyway-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-jdbc-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-persistence-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-sql-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-transaction-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-actuator-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-actuator-autoconfigure-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-autoconfigure-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-health-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-http-codec-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-jackson-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-jarmode-tools-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-micrometer-metrics-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-micrometer-observation-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-netty-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-reactor-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-reactor-netty-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-security-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-security-oauth2-resource-server-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-validation-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-web-server-4.2.0.jar!/META-INF/NOTICE.txt`
+- `BOOT-INF/lib/spring-boot-webflux-4.2.0.jar!/META-INF/NOTICE.txt`
 
 ````text
-Spring Boot 4.1.3
+Spring Boot 4.2.0
 Copyright (c) 2012-2026 VMware, Inc.
 
 This product is licensed to you under the Apache License, Version 2.0
@@ -4961,10 +4967,10 @@ the License.
 
 Original locations:
 
-- `BOOT-INF/lib/spring-data-commons-4.1.3.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-data-commons-4.2.0.jar!/META-INF/notice.txt`
 
 ````text
-Spring Data Commons 4.1.3 (2026.0.3)
+Spring Data Commons 4.2.0 (2026.1.0)
 Copyright (c) [2010-2026] Pivotal Software, Inc.
 
 This product is licensed to you under the Apache License, Version 2.0 (the "License").
@@ -4980,11 +4986,11 @@ conditions of the subcomponent's license, as noted in the LICENSE file.
 
 Original locations:
 
-- `BOOT-INF/lib/spring-data-jdbc-4.1.3.jar!/META-INF/notice.txt`
-- `BOOT-INF/lib/spring-data-relational-4.1.3.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-data-jdbc-4.2.0.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-data-relational-4.2.0.jar!/META-INF/notice.txt`
 
 ````text
-Spring Data Relational 4.1.3 (2026.0.3)
+Spring Data Relational 4.2.0 (2026.1.0)
 Copyright (c) [2017-2026] Pivotal Software, Inc.
 
 This product is licensed to you under the Apache License, Version 2.0 (the "License").
@@ -5000,16 +5006,16 @@ conditions of the subcomponent's license, as noted in the LICENSE file.
 
 Original locations:
 
-- `BOOT-INF/lib/spring-jdbc-7.0.11.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/spring-tx-7.0.11.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/spring-aop-7.0.11.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/spring-beans-7.0.11.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/spring-context-7.0.11.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/spring-core-7.0.11.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/spring-expression-7.0.11.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/spring-messaging-7.0.11.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/spring-web-7.0.11.jar!/META-INF/license.txt`
-- `BOOT-INF/lib/spring-webflux-7.0.11.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-jdbc-7.1.0.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-tx-7.1.0.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-aop-7.1.0.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-beans-7.1.0.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-context-7.1.0.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-core-7.1.0.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-expression-7.1.0.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-messaging-7.1.0.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-web-7.1.0.jar!/META-INF/license.txt`
+- `BOOT-INF/lib/spring-webflux-7.1.0.jar!/META-INF/license.txt`
 
 ````text
 Apache License
@@ -5312,19 +5318,19 @@ may accompany the Software.
 
 Original locations:
 
-- `BOOT-INF/lib/spring-jdbc-7.0.11.jar!/META-INF/notice.txt`
-- `BOOT-INF/lib/spring-tx-7.0.11.jar!/META-INF/notice.txt`
-- `BOOT-INF/lib/spring-aop-7.0.11.jar!/META-INF/notice.txt`
-- `BOOT-INF/lib/spring-beans-7.0.11.jar!/META-INF/notice.txt`
-- `BOOT-INF/lib/spring-context-7.0.11.jar!/META-INF/notice.txt`
-- `BOOT-INF/lib/spring-core-7.0.11.jar!/META-INF/notice.txt`
-- `BOOT-INF/lib/spring-expression-7.0.11.jar!/META-INF/notice.txt`
-- `BOOT-INF/lib/spring-messaging-7.0.11.jar!/META-INF/notice.txt`
-- `BOOT-INF/lib/spring-web-7.0.11.jar!/META-INF/notice.txt`
-- `BOOT-INF/lib/spring-webflux-7.0.11.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-jdbc-7.1.0.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-tx-7.1.0.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-aop-7.1.0.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-beans-7.1.0.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-context-7.1.0.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-core-7.1.0.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-expression-7.1.0.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-messaging-7.1.0.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-web-7.1.0.jar!/META-INF/notice.txt`
+- `BOOT-INF/lib/spring-webflux-7.1.0.jar!/META-INF/notice.txt`
 
 ````text
-Spring Framework 7.0.11
+Spring Framework 7.1.0
 Copyright (c) 2002-2026 Broadcom Inc.
 
 This product is licensed to you under the Apache License, Version 2.0
@@ -5441,6 +5447,31 @@ OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 SUCH DAMAGE.
 ````
 
+### E072: NOTICE
+
+Original locations:
+
+- `BOOT-INF/lib/prometheus-metrics-config-1.10.0.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/prometheus-metrics-core-1.10.0.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/prometheus-metrics-exposition-formats-1.10.0.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/prometheus-metrics-exposition-textformats-1.10.0.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/prometheus-metrics-model-1.10.0.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/prometheus-metrics-tracer-common-1.10.0.jar!/META-INF/NOTICE`
+
+````text
+Prometheus instrumentation library for JVM applications
+Copyright 2012-2015 The Prometheus Authors
+
+This product includes software developed at
+Boxever Ltd. (http://www.boxever.com/).
+
+This product includes software developed at
+SoundCloud Ltd. (http://soundcloud.com/).
+
+This product includes software developed as part of the
+Ocelli project by Netflix Inc. (https://github.com/Netflix/ocelli/).
+````
+
 ## Supplemental upstream licenses and notices
 
 The standard Apache License, Version 2.0 is included in full in
@@ -5449,31 +5480,31 @@ release provides that same standard license without project-specific additions,
 the source link and component mapping are recorded below and that full text
 applies. Project-specific notices and other license texts are reproduced in full.
 
-### U001: Spring AI 2.0.3
+### U001: Spring AI 2.1.0
 
 Applies to:
 
-- `spring-ai-starter-mcp-server-webflux-2.0.3.jar`
-- `spring-ai-mcp-2.0.3.jar`
-- `spring-ai-mcp-annotations-2.0.3.jar`
-- `spring-ai-model-2.0.3.jar`
-- `spring-ai-template-st-2.0.3.jar`
-- `spring-ai-commons-2.0.3.jar`
-- `mcp-spring-webflux-2.0.3.jar`
-- `spring-ai-autoconfigure-mcp-server-webflux-2.0.3.jar`
-- `spring-ai-autoconfigure-mcp-server-common-2.0.3.jar`
+- `spring-ai-starter-mcp-server-webflux-2.1.0.jar`
+- `spring-ai-mcp-2.1.0.jar`
+- `spring-ai-mcp-annotations-2.1.0.jar`
+- `spring-ai-model-2.1.0.jar`
+- `spring-ai-template-st-2.1.0.jar`
+- `spring-ai-commons-2.1.0.jar`
+- `mcp-spring-webflux-2.1.0.jar`
+- `spring-ai-autoconfigure-mcp-server-webflux-2.1.0.jar`
+- `spring-ai-autoconfigure-mcp-server-common-2.1.0.jar`
 
-Upstream text: [spring-ai](https://raw.githubusercontent.com/spring-projects/spring-ai/v2.0.3/LICENSE.txt).
+Upstream text: [spring-ai](https://raw.githubusercontent.com/spring-projects/spring-ai/v2.1.0/LICENSE.txt).
 
 License: Apache-2.0; complete standard text in E001.
 
-### U002: Flyway PostgreSQL module 12.4.0
+### U002: Flyway PostgreSQL module 12.11.0
 
 Applies to:
 
-- `flyway-database-postgresql-12.4.0.jar`
+- `flyway-database-postgresql-12.11.0.jar`
 
-The module shares the Apache-2.0 license with `flyway-core` 12.4.0. The embedded Red Gate copyright/license statement is retained in the Flyway Core embedded section above. Upstream release: https://github.com/flyway/flyway/tree/flyway-12.4.0.
+The module shares the Apache-2.0 license with `flyway-core` 12.11.0. The embedded Red Gate copyright/license statement is retained in the Flyway Core embedded section above. Upstream release: https://github.com/flyway/flyway/tree/flyway-12.11.0.
 
 ### U003: ZAP Java Client API 1.17.0
 
@@ -5497,15 +5528,15 @@ Upstream text: [victools](https://raw.githubusercontent.com/victools/jsonschema-
 
 License: Apache-2.0; complete standard text in E001.
 
-### U005: Java MCP SDK 2.1.0
+### U005: Java MCP SDK 2.2.0
 
 Applies to:
 
-- `mcp-2.1.0.jar`
-- `mcp-json-jackson3-2.1.0.jar`
-- `mcp-core-2.1.0.jar`
+- `mcp-2.2.0.jar`
+- `mcp-json-jackson3-2.2.0.jar`
+- `mcp-core-2.2.0.jar`
 
-Upstream text: [mcp-sdk](https://raw.githubusercontent.com/modelcontextprotocol/java-sdk/v2.1.0/LICENSE).
+Upstream text: [mcp-sdk](https://raw.githubusercontent.com/modelcontextprotocol/java-sdk/v2.2.0/LICENSE).
 
 
 ````text
@@ -5532,18 +5563,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ````
 
-### U006: NetworkNT JSON Schema Validator 3.0.6
+### U006: NetworkNT JSON Schema Validator 3.0.8
 
 Applies to:
 
-- `json-schema-validator-3.0.6.jar`
+- `json-schema-validator-3.0.8.jar`
 
-Upstream text: [networknt-license](https://raw.githubusercontent.com/networknt/json-schema-validator/3.0.6/LICENSE).
+Upstream text: [networknt-license](https://raw.githubusercontent.com/networknt/json-schema-validator/3.0.8/LICENSE).
 
 License: Apache-2.0; complete standard text in E001.
 
 
-Upstream text: [networknt-notice](https://raw.githubusercontent.com/networknt/json-schema-validator/3.0.6/NOTICE).
+Upstream text: [networknt-notice](https://raw.githubusercontent.com/networknt/json-schema-validator/3.0.8/NOTICE).
 
 
 ````text
@@ -5572,46 +5603,13 @@ Upstream text: [jspecify](https://raw.githubusercontent.com/jspecify/jspecify/v1
 
 License: Apache-2.0; complete standard text in E001.
 
-### U008: Prometheus Java Metrics 1.7.0
+### U009: SnakeYAML 2.7
 
 Applies to:
 
-- `prometheus-metrics-core-1.7.0.jar`
-- `prometheus-metrics-tracer-common-1.7.0.jar`
-- `prometheus-metrics-exposition-formats-1.7.0.jar`
-- `prometheus-metrics-exposition-textformats-1.7.0.jar`
-- `prometheus-metrics-model-1.7.0.jar`
-- `prometheus-metrics-config-1.7.0.jar`
+- `snakeyaml-2.7.jar`
 
-Upstream text: [prometheus-license](https://raw.githubusercontent.com/prometheus/client_java/v1.7.0/LICENSE).
-
-License: Apache-2.0; complete standard text in E001.
-
-
-Upstream text: [prometheus-notice](https://raw.githubusercontent.com/prometheus/client_java/v1.7.0/NOTICE).
-
-
-````text
-Prometheus instrumentation library for JVM applications
-Copyright 2012-2015 The Prometheus Authors
-
-This product includes software developed at
-Boxever Ltd. (http://www.boxever.com/).
-
-This product includes software developed at
-SoundCloud Ltd. (http://soundcloud.com/).
-
-This product includes software developed as part of the
-Ocelli project by Netflix Inc. (https://github.com/Netflix/ocelli/).
-````
-
-### U009: SnakeYAML 2.6
-
-Applies to:
-
-- `snakeyaml-2.6.jar`
-
-Upstream text: [snakeyaml-license](https://bitbucket.org/snakeyaml/snakeyaml/raw/snakeyaml-2.6/LICENSE.txt).
+Upstream text: [snakeyaml-license](https://codeberg.org/snakeyaml/snakeyaml/raw/tag/snakeyaml-2.7/LICENSE.txt).
 
 License: Apache-2.0; complete standard text in E001.
 
@@ -5760,12 +5758,12 @@ Source files: `org/antlr/runtime/tree/PositionTrackingStream.java`.
  THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ````
 
-### U014: Logback 1.6.4
+### U014: Logback 1.6.6
 
 Applies to:
 
-- `logback-classic-1.6.4.jar`
-- `logback-core-1.6.4.jar`
+- `logback-classic-1.6.6.jar`
+- `logback-core-1.6.6.jar`
 
 This distribution uses EPL-2.0. The complete license is reproduced in [E008](#e008-license-epl-20txt).
 
@@ -5773,7 +5771,7 @@ This distribution uses EPL-2.0. The complete license is reproduced in [E008](#e0
 Additional copyright in the published runtime sources: `Copyright (C) 1999-2026, QOS.ch. All rights reserved.`
 
 
-Upstream text: [logback](https://raw.githubusercontent.com/qos-ch/logback/v_1.6.4/LICENSE.txt).
+Upstream text: [logback](https://raw.githubusercontent.com/qos-ch/logback/v_1.6.6/LICENSE.txt).
 
 
 ````text
@@ -5984,8 +5982,8 @@ License: Apache-2.0; complete standard text in E001.
 are licensed under Apache-2.0. See the [upstream license](https://github.com/arconia-io/arconia/blob/v0.33.0/LICENSE)
 and the full Apache License in [E001](#e001-license).
 
-### U022: HikariCP 7.0.2
+### U022: HikariCP 7.1.0
 
-`HikariCP-7.0.2.jar` is licensed under Apache-2.0. See the
-[upstream license](https://github.com/brettwooldridge/HikariCP/blob/HikariCP-7.0.2/LICENSE)
+`HikariCP-7.1.0.jar` is licensed under Apache-2.0. See the
+[upstream license](https://github.com/brettwooldridge/HikariCP/blob/HikariCP-7.1.0/LICENSE)
 and the full Apache License in [E001](#e001-license).

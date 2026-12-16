@@ -803,6 +803,7 @@ class SecurityMcpToolsServiceTest {
                 .filter(tool -> toolName.equals(tool.getToolDefinition().name()))
                 .findFirst()
                 .orElseThrow();
+        assertSharedSessionScope(callback.getToolDefinition().description());
         JsonNode schema = new ObjectMapper().readTree(callback.getToolDefinition().inputSchema());
         List<String> requiredProperties = new ArrayList<>();
         for (JsonNode property : schema.path("required")) {
@@ -823,6 +824,7 @@ class SecurityMcpToolsServiceTest {
     void retainedFindingsSnapshotSchemasRemainCompatible(String toolName, String requiredFields) throws Exception {
         ToolCallback callback = Arrays.stream(MethodToolCallbackProvider.builder().toolObjects(service).build().getToolCallbacks())
                 .filter(tool -> toolName.equals(tool.getToolDefinition().name())).findFirst().orElseThrow();
+        assertSharedSessionScope(callback.getToolDefinition().description());
         JsonNode schema = new ObjectMapper().readTree(callback.getToolDefinition().inputSchema());
         List<String> required = new ArrayList<>();
         for (JsonNode field : schema.path("required")) required.add(field.asString());
@@ -901,6 +903,7 @@ class SecurityMcpToolsServiceTest {
 
         String response = service.getFindingsSummary("https://example.com/admin");
 
+        assertSharedSessionScope(response);
         assertThat(response).contains("Findings summary.")
             .contains("Scope: https://example.com/admin")
             .contains("Use: first-pass triage")
@@ -925,6 +928,7 @@ class SecurityMcpToolsServiceTest {
                 5
         );
 
+        assertSharedSessionScope(response);
         assertThat(response).contains("Findings details.")
             .contains("Scope: https://example.com/admin")
             .contains("Mode: raw instances")
@@ -1095,13 +1099,21 @@ class SecurityMcpToolsServiceTest {
     @Test
     void findingsFollowupsOmitUnpermittedDrilldownReportsAndHistory() {
         useScopes("zap:report:read");
-        when(findingsService.getFindingsSummary("https://example.com")).thenReturn("Findings: 0");
-        when(findingsService.getAlertDetails("https://example.com", "", "")).thenReturn("Details: 0");
-        assertThat(service.getFindingsSummary("https://example.com"))
+        when(findingsService.getFindingsSummary("https://example.com")).thenReturn("No alerts are currently recorded for this target.");
+        when(findingsService.getAlertDetails("https://example.com", "", "")).thenReturn("No alerts matched the current filter.");
+        String summary = service.getFindingsSummary("https://example.com");
+        assertSharedSessionScope(summary);
+        assertThat(summary).contains("No alerts are currently recorded")
                 .doesNotContain("zap_findings_details", "zap_report_generate");
         useScopes("zap:alerts:read");
-        assertThat(service.getFindingsDetails("https://example.com", null, null, false, null))
+        String details = service.getFindingsDetails("https://example.com", null, null, false, null);
+        assertSharedSessionScope(details);
+        assertThat(details).contains("No alerts matched")
                 .doesNotContain("zap_report_generate", "zap_scan_history_release_evidence", "zap_scan_history_customer_handoff");
+    }
+
+    private static void assertSharedSessionScope(String text) {
+        assertThat(text).contains("shared ZAP session", "multiple scans of this target", "cannot isolate a single scan");
     }
 
     @Test

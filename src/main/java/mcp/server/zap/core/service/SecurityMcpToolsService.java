@@ -21,6 +21,8 @@ public class SecurityMcpToolsService {
     private static final String REPORT_FORMAT_HTML = "html";
     private static final String REPORT_FORMAT_JSON = "json";
     private static final String NEXT_ACTIONS_HEADER = "Next Actions:";
+    private static final String FINDINGS_SCOPE_NOTICE =
+            "The shared ZAP session may contain alerts from multiple scans of this target. This tool cannot isolate a single scan.";
 
     private final ScanWorkflowService scanWorkflowService;
     private final ActiveScanService activeScanService;
@@ -188,7 +190,8 @@ public class SecurityMcpToolsService {
 
     @Tool(
             name = "zap_findings_snapshot",
-            description = "Export a normalized findings snapshot with measured ZAP version and installed add-on inventory as JSON for a required target baseUrl covered by scan evidence visible to the caller, so CI or release workflows can save a baseline. Unavailable scanner identity is explicitly marked incomplete."
+            description = "Export a normalized findings snapshot with measured ZAP version and installed add-on inventory as JSON for a required target baseUrl covered by scan evidence visible to the caller, so CI or release workflows can save a baseline. Unavailable scanner identity is explicitly marked incomplete. "
+                    + FINDINGS_SCOPE_NOTICE
     )
     public String exportFindingsSnapshot(
             @ToolParam(description = "Required nonblank target base URL covered by scan evidence visible to the caller") String baseUrl
@@ -198,7 +201,8 @@ public class SecurityMcpToolsService {
 
     @Tool(
             name = "zap_findings_diff",
-            description = "Compare current findings for a required target baseUrl covered by scan evidence visible to the caller against a previously exported findings snapshot. New/resolved counts require matching complete scanner inventories; otherwise only informational observed changes are reported. Matching inventory does not prove application remediation or equal scan coverage."
+            description = "Compare current findings for a required target baseUrl covered by scan evidence visible to the caller against a previously exported findings snapshot. New/resolved counts require matching complete scanner inventories; otherwise only informational observed changes are reported. Matching inventory does not prove application remediation or equal scan coverage. "
+                    + FINDINGS_SCOPE_NOTICE
     )
     public String diffFindings(
             @ToolParam(description = "Required nonblank target base URL covered by scan evidence visible to the caller") String baseUrl,
@@ -210,7 +214,9 @@ public class SecurityMcpToolsService {
 
     @Tool(
             name = "zap_findings_summary",
-            description = "Read currently recorded alerts, including while scan work is in progress, as a concise grouped risk summary for fast triage. Alert counts do not establish scan completion, coverage, or safety. Requires a nonblank target baseUrl covered by scan evidence visible to the caller."
+            description = "Summarize recorded alerts by risk, including while a scan is in progress. "
+                    + FINDINGS_SCOPE_NOTICE
+                    + " Alert counts do not establish scan completion, coverage, or safety. Requires a nonblank target baseUrl covered by scan evidence visible to the caller."
     )
     public String getFindingsSummary(
             @ToolParam(description = "Required nonblank target base URL covered by scan evidence visible to the caller, for example https://app.example.com/admin") String baseUrl
@@ -224,7 +230,9 @@ public class SecurityMcpToolsService {
 
     @Tool(
             name = "zap_findings_details",
-            description = "Drill into findings after reading the summary. Requires a nonblank target baseUrl covered by scan evidence visible to the caller. By default this returns grouped details for matching alerts. Set includeInstances=true when you need bounded raw alert occurrences with concrete URLs, params, evidence, or attack samples."
+            description = "Drill into findings after reading the summary. "
+                    + FINDINGS_SCOPE_NOTICE
+                    + " Requires a nonblank target baseUrl covered by scan evidence visible to the caller. By default this returns grouped details for matching alerts. Set includeInstances=true when you need bounded raw alert occurrences with concrete URLs, params, evidence, or attack samples."
     )
     public String getFindingsDetails(
             @ToolParam(description = "Required nonblank target base URL covered by scan evidence visible to the caller") String baseUrl,
@@ -364,6 +372,7 @@ public class SecurityMcpToolsService {
         StringBuilder output = new StringBuilder()
                 .append("Findings summary.\n")
                 .append("Scope: ").append(hasText(baseUrl) ? baseUrl : "All targets").append('\n')
+                .append(FINDINGS_SCOPE_NOTICE).append('\n')
                 .append("Use: first-pass triage before drilldown or report generation.\n")
                 .append(NEXT_ACTIONS_HEADER).append('\n');
         appendAction(output, "zap_findings_details", "- Drill down: call zap_findings_details for one alert family or concrete instances when you need evidence.");
@@ -380,6 +389,7 @@ public class SecurityMcpToolsService {
         StringBuilder output = new StringBuilder()
                 .append("Findings details.\n")
                 .append("Scope: ").append(hasText(baseUrl) ? baseUrl : "All targets").append('\n')
+                .append(FINDINGS_SCOPE_NOTICE).append('\n')
                 .append("Mode: ").append(Boolean.TRUE.equals(includeInstances) ? "raw instances" : "grouped details").append('\n');
         if (hasText(pluginId)) {
             output.append("Plugin ID Filter: ").append(pluginId).append('\n');

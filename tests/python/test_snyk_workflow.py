@@ -22,6 +22,10 @@ SNYK = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(SNYK)
 WORKFLOW = yaml.load((ROOT / ".github/workflows/snyk.yml").read_text(), Loader=yaml.BaseLoader)
 GATEWAY_MODULES = ("mcp-gateway-core", "mcp-gateway-spring-webflux")
+ZAP_ADDON_PACKAGES = [
+    {"name": "org.zaproxy:zap", "version": "2.17.0"},
+    {"name": "org.zaproxy.addon:reports", "version": "0.46.0"},
+]
 PACKAGED_VERSION = "4.2.1"
 SCANNER_VERSION = "4.2.0"
 
@@ -120,6 +124,8 @@ class SnykReportingTest(unittest.TestCase):
         if "monitor" in command:
             return subprocess.CompletedProcess(command, self.overrides.get("monitor_exit", 0), "")
         target = next((arg.removeprefix("--file=") for arg in command if arg.startswith("--file=")), "iac")
+        if "--sub-project=zap-addon" in command:
+            target = "zap-addon/build.gradle"
         if command[1] == "container":
             data = graph_result("deb", "docker-image|mcp-zap-server")
             data["applications"] = [graph_result("maven", "mcp-zap-server:snyk-scan:/app"),
@@ -132,7 +138,8 @@ class SnykReportingTest(unittest.TestCase):
             runs = [sarif_run("Snyk IaC")]
         else:
             manager = next(manager for _, path, manager, _ in SNYK.SOURCE_TARGETS if path == target)
-            data = graph_result(manager)
+            packages = ZAP_ADDON_PACKAGES if target == "zap-addon/build.gradle" else None
+            data = graph_result(manager, packages=packages)
             runs = [sarif_run("Snyk Open Source", finding=target.startswith("docs/"))]
         override = self.overrides.get(target, {})
         data = copy.deepcopy(override.get("json", data))
@@ -164,27 +171,37 @@ class SnykReportingTest(unittest.TestCase):
         data["applications"] = [java, graph_result("gomodules", "github.com/dtkmn/mcp-zap-server/tools/healthcheck")]
         return data
 
-    def test_five_explicit_source_targets_preserve_default_and_compile_only_scope(self):
+    def test_explicit_source_targets_preserve_gradle_scopes_and_attribution(self):
         reports, result = self.execute()
         self.assertEqual(result, 0, reports.errors)
         commands = [call for call in self.calls if call[0] == "snyk"]
-        self.assertEqual(len(commands), 5)
-        self.assertNotIn("--configuration-matching=^runtimeClasspath$", commands[0])
-        self.assertIn("--configuration-matching=^compileClasspath$", commands[1])
+        scopes = [call[2:call.index("--org=fixture-org")] for call in commands]
+        self.assertEqual(len(reports.runs), len(scopes))
+        targets = {run["automationDetails"]["id"]: scope for run, scope in zip(reports.runs, scopes)}
+        self.assertEqual(len(targets), 6)
+        self.assertEqual(targets["snyk-open-source/build.gradle/"], ["--file=build.gradle"])
+        self.assertEqual(targets["snyk-open-source/zap-addon/build.gradle/"],
+                         ["--file=build.gradle", "--sub-project=zap-addon", "--configuration-matching=^zapDistribution$"])
+        self.assertIn("--configuration-matching=^compileClasspath$",
+                      targets["snyk-open-source/examples/extensions/standalone-policy-metadata-extension/build.gradle/"])
+        self.assertIn("--dev", targets["snyk-open-source/docs/package-lock.json/"])
+        self.assertIn("--dev", targets["snyk-open-source/packaging/claude-desktop/package-lock.json/"])
         for command in commands:
             self.assertIn("--print-deps", command)
             self.assertIn("--severity-threshold=high", command)
             self.assertNotIn("fixture-secret", " ".join(command))
-        self.assertIn("--dev", commands[2])
-        self.assertIn("--dev", commands[3])
-        self.assertEqual(len({run["automationDetails"]["id"] for run in reports.runs}), 5)
+        with patch.object(SNYK.subprocess, "run", side_effect=self.fake_run), \
+                patch.object(Path, "cwd", return_value=self.root), \
+                patch("sys.argv", ["snyk_report.py", "monitor-source"]):
+            self.assertEqual(SNYK.main(), 0)
+        self.assertEqual([call[2:-1] for call in self.calls if call[:2] == ["snyk", "monitor"]], scopes)
 
     def test_finding_exit_preserves_payload_and_fingerprints(self):
         original = sarif_run("Snyk Open Source", finding=True, index=42)
         self.overrides["docs/package-lock.json"] = {"exit": 1, "sarif": {"version": "2.1.0", "runs": [original]}}
         reports, result = self.execute()
         self.assertEqual(result, 0)
-        normalized = reports.runs[2]
+        normalized = next(run for run in reports.runs if run["results"])
         self.assertEqual(normalized["automationDetails"]["id"], "snyk-open-source/docs/package-lock.json/")
         expected = copy.deepcopy(original)
         expected["automationDetails"]["id"] = normalized["automationDetails"]["id"]
@@ -197,16 +214,16 @@ class SnykReportingTest(unittest.TestCase):
                 self.overrides["build.gradle"] = {"exit": code, "no_output": True}
                 reports, result = self.execute()
                 self.assertEqual(result, 1)
-                self.assertEqual(len([call for call in self.calls if call[0] == "snyk"]), 5)
+                self.assertEqual(len([call for call in self.calls if call[0] == "snyk"]), len(SNYK.SOURCE_TARGETS))
                 self.assertTrue(any(run["results"] for run in reports.runs))
-                self.assertEqual(len(reports.runs), 4)
+                self.assertEqual(len(reports.runs), len(SNYK.SOURCE_TARGETS) - 1)
 
     def test_new_manifest_is_visible_and_existing_findings_still_upload(self):
         self.extra_manifest = "new-module/build.gradle.kts"
         reports, result = self.execute()
         self.assertEqual(result, 1)
         self.assertTrue(any(self.extra_manifest in error for error in reports.errors))
-        self.assertEqual(len(reports.runs), 5)
+        self.assertEqual(len(reports.runs), len(SNYK.SOURCE_TARGETS))
 
     def test_missing_graph_or_unknown_source_package_fails(self):
         data = graph_result("gradle")
@@ -216,7 +233,7 @@ class SnykReportingTest(unittest.TestCase):
                 self.overrides["build.gradle"] = {"json": invalid}
                 reports, result = self.execute()
                 self.assertEqual(result, 1)
-                self.assertEqual(len(reports.runs), 5)
+                self.assertEqual(len(reports.runs), len(SNYK.SOURCE_TARGETS))
 
     def test_orphan_graph_packages_cannot_inflate_dependency_coverage(self):
         data = graph_result("gradle")
@@ -225,9 +242,17 @@ class SnykReportingTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "outside its dependency nodes"):
             SNYK.dependency_packages(data, "gradle")
 
-    def test_empty_compile_graph_fails_but_standard_library_only_go_is_explicit(self):
+    def test_missing_gradle_coverage_fails_but_standard_library_only_go_is_explicit(self):
         self.overrides["build.gradle"] = {"json": graph_result("gradle", packages=[])}
         self.assertEqual(self.execute()[1], 1)
+        self.overrides.clear()
+        for missing in ZAP_ADDON_PACKAGES:
+            with self.subTest(missing=missing["name"]):
+                packages = [p for p in ZAP_ADDON_PACKAGES if p != missing]
+                self.overrides["zap-addon/build.gradle"] = {"json": graph_result("gradle", packages=packages)}
+                reports, result = self.execute()
+                self.assertEqual(result, 1)
+                self.assertTrue(any(missing["name"] in error for error in reports.errors))
         self.overrides.clear()
         self.overrides["tools/healthcheck/go.mod"] = {"json": graph_result("gomodules", packages=[])}
         self.assertEqual(self.execute()[1], 0)
@@ -240,7 +265,7 @@ class SnykReportingTest(unittest.TestCase):
                 self.overrides["build.gradle"] = {"sarif": malformed}
                 reports, result = self.execute()
                 self.assertEqual(result, 1)
-                self.assertEqual(len(reports.runs), 4)
+                self.assertEqual(len(reports.runs), len(SNYK.SOURCE_TARGETS) - 1)
 
     def test_stale_files_are_removed_before_failed_scan(self):
         self.output.mkdir()
@@ -250,7 +275,7 @@ class SnykReportingTest(unittest.TestCase):
         reports, result = self.execute()
         self.assertEqual(result, 1)
         self.assertFalse((self.output / "gradle-main.sarif").exists())
-        self.assertEqual(len(json.loads((self.output / "report.sarif").read_text())["runs"]), 4)
+        self.assertEqual(len(json.loads((self.output / "report.sarif").read_text())["runs"]), len(SNYK.SOURCE_TARGETS) - 1)
 
     def test_missing_executable_is_captured_as_operational_failure(self):
         reports = SNYK.Reports(self.root, self.output)

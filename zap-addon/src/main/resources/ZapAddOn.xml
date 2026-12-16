@@ -1,0 +1,23 @@
+<zapaddon>
+    <name>MCP ZAP Reports</name>
+    <version>${version}</version>
+    <status>${channel}</status>
+    <description>Renders a JSON report for one retained scan using its recorded alert IDs.</description>
+    <author>MCP ZAP</author>
+    <dependencies>
+        <addons>
+            <addon>
+                <id>reports</id>
+                <version>&gt;=${reportsVersion} &amp; &lt;0.47.0</version>
+            </addon>
+        </addons>
+    </dependencies>
+    <extensions>
+        <extension>mcp.server.zap.addon.ExtensionMcpZap</extension>
+    </extensions>
+    <files>
+        <file>mcpzap/retained/template.yaml</file>
+        <file>mcpzap/retained/report.json</file>
+    </files>
+    <not-before-version>2.17.1</not-before-version>
+</zapaddon>

@@ -13,7 +13,13 @@ import unittest
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts/check-plugin-version.py"
 PLUGIN = Path("plugins/mcp-zap-connect")
 DESKTOP = Path("packaging/claude-desktop")
-MANIFESTS = ("plugin.json", ".claude-plugin/plugin.json", ".cursor-plugin/plugin.json")
+MANIFESTS = (
+    "plugin.json",
+    ".claude-plugin/plugin.json",
+    ".cursor-plugin/plugin.json",
+    ".antigravity-plugin/plugin.json",
+    "gemini-extension.json",
+)
 
 
 class PluginVersionTest(unittest.TestCase):
@@ -405,6 +411,16 @@ class PluginVersionTest(unittest.TestCase):
         self.git("tag", "incomplete-baseline")
         self.write_versions("0.18.0")
         self.assert_rejected("Missing baseline plugin manifest", "--base-ref", "incomplete-baseline")
+
+    def test_pre_google_baseline_without_new_manifests_allows_upgraded_five_manifest_release(self):
+        for name in (".antigravity-plugin/plugin.json", "gemini-extension.json"):
+            (self.repo / PLUGIN / name).unlink()
+        self.commit("Legacy three-manifest baseline")
+        self.git("tag", "legacy-baseline")
+        self.write_versions("0.18.0")
+        self.assert_passes("--base-ref", "legacy-baseline")
+        (self.repo / PLUGIN / "gemini-extension.json").unlink()
+        self.assert_rejected("Missing current plugin manifest: gemini-extension.json", "--base-ref", "legacy-baseline")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 ---
 name: setup-local-scanner
-description: Set up or reconnect local MCP ZAP Server in Codex, Cursor or Claude Code using the project's Docker Compose release setup. Use for local scanner installation, startup, connection troubleshooting, or stopping its containers. Help install missing prerequisites with approval, then recheck and continue setup.
+description: Set up or reconnect local MCP ZAP Server in Codex, Cursor, Claude Code, Gemini CLI or Antigravity using the project's Docker Compose release setup. Use for local scanner installation, startup, connection troubleshooting, or stopping its containers. Help install missing prerequisites with approval, then recheck and continue setup.
 ---
 
 # Set up the local scanner
@@ -248,6 +248,19 @@ that request. Installing this plugin alone does not authorize execution.
      scanner's `.env` is not loaded by an HTTP entry. When inheritance has not
      been established, store the header only in the private configuration.
      See [Claude Code MCP configuration](https://code.claude.com/docs/en/mcp).
+   - **Gemini CLI:** use its private user configuration (`~/.gemini/settings.json`),
+     with `mcpServers.<alias>.httpUrl` (not `url`, which selects SSE) set to the
+     endpoint above and `headers` containing `X-API-Key`. Inspect any active
+     project `.gemini/settings.json` for shadowing or duplicate entries; stop and
+     clarify before changing anything and never write literal keys into a shared
+     project file. Read and merge the key inside a local operation; do not pass
+     it in `gemini mcp add -H` arguments. Preserve unrelated servers, trust flags
+     and tool include/exclude lists.
+   - **Antigravity:** use its private global MCP configuration
+     (`~/.gemini/config/mcp_config.json`), with `mcpServers.<alias>.url` (legacy
+     `serverUrl` is also accepted) set to the endpoint above and `headers`
+     containing `X-API-Key`. Never hand-edit `~/.gemini/config/config.json`;
+     preserve unrelated servers, plugin enablement and user settings.
 
    Before changing an existing file, make a private backup. Reject linked
    configuration paths, restrict secret files to the current user, and validate
@@ -291,6 +304,13 @@ that request. Installing this plugin alone does not authorize execution.
    the selected connection and reconnect it if the panel offers that option.
    If needed, the user can exit and run
    `claude --continue` from the same directory to resume the conversation.
+   In Gemini CLI, look for `zap_passive_scan_status` on the scanner connection
+   just registered. If it is missing, ask the user to run `/mcp refresh` (or
+   inspect `/mcp`) in the same session and reply `continue`; if needed, they can
+   exit and run `gemini --resume` from the same directory.
+   In Antigravity, check **Additional Options (`...`) > MCP Servers** (or `/mcp`
+   in the `agy` CLI) to verify or refresh the registered server connection, then
+   retry `zap_passive_scan_status` once.
 5. Once tools are loaded, call `zap_passive_scan_status` through the scanner
    connection just configured, not another preexisting connection. The launcher's
    doctor proves server readiness, not this client's connection. Report setup
@@ -333,7 +353,8 @@ container restart policies do not establish current readiness. That skill checks
 the selected installation without changing it and verifies the selected client's
 connection before starting the requested workflow. In Codex select
 `scan-local-target` from `/skills`; in Cursor invoke `/scan-local-target`; in
-Claude Code invoke `/mcp-zap-connect:scan-local-target`.
+Claude Code invoke `/mcp-zap-connect:scan-local-target`; in Gemini CLI or
+Antigravity select `scan-local-target` from skills or ask to run it explicitly.
 
 A scan request does not authorize Docker startup, scanner recovery, credential
 replacement or client-setting changes. Explain and obtain approval for a required

@@ -1,6 +1,6 @@
 ---
 name: scan-local-target
-description: Check local MCP ZAP scanner readiness before a requested crawl or scan in Codex, Cursor or Claude Code. Use for scanning a local Docker scanner target, including requests to crawl a site and generate a report and recovery after Docker or scanner changes. Preserve the selected client settings and require approval for recovery actions.
+description: Check local MCP ZAP scanner readiness before a requested crawl or scan in Codex, Cursor, Claude Code, Gemini CLI or Antigravity. Use for scanning a local Docker scanner target, including requests to crawl a site and generate a report and recovery after Docker or scanner changes. Preserve the selected client settings and require approval for recovery actions.
 ---
 
 # Check readiness and run the requested local workflow
@@ -74,7 +74,10 @@ preflight commands, recovery or another client's status call to that request.
    settings and approvals. Codex may need a new session or app restart. In
    Cursor, use the selected server's Reload control under **Customize → MCPs**
    when available. In Claude Code inspect `/mcp` and use its reconnect action
-   when offered, otherwise request a new local session. Do not restart the
+   when offered, otherwise request a new local session. In Gemini CLI, run
+   `/mcp refresh` (or inspect `/mcp`) and retry once after reconnection. In
+   Antigravity, refresh the connection under **Additional Options (`...`) > MCP
+   Servers** (or `/mcp` in `agy`). Do not restart the
    user's app automatically. After the identified connection fix, recheck
    preflight and make one new native status call; do not retry in a loop.
 

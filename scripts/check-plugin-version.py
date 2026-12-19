@@ -16,6 +16,7 @@ PLUGIN_NAME = "mcp-zap-connect"
 PLUGIN_ROOT = f"plugins/{PLUGIN_NAME}"
 DESKTOP_ROOT = "packaging/claude-desktop"
 MANIFESTS = ("plugin.json", ".claude-plugin/plugin.json", ".cursor-plugin/plugin.json")
+ADDITIONAL_MANIFESTS = (".antigravity-plugin/plugin.json", "gemini-extension.json")
 
 
 class VersionCheckError(Exception):
@@ -134,7 +135,11 @@ def check_scanner_pins(files, release_tag):
 
 def read_plugin_version(payload, label):
     versions = []
-    for name in MANIFESTS:
+    manifests = MANIFESTS + tuple(
+        name for name in ADDITIONAL_MANIFESTS
+        if label != "baseline" or f"{PLUGIN_ROOT}/{name}" in payload
+    )
+    for name in manifests:
         path = f"{PLUGIN_ROOT}/{name}"
         if path not in payload:
             raise VersionCheckError(f"Missing {label} plugin manifest: {name}")
@@ -148,7 +153,7 @@ def read_plugin_version(payload, label):
         parse_version(version)
         versions.append(version)
     if len(set(versions)) != 1:
-        raise VersionCheckError(f"The three {label} plugin manifest versions must match.")
+        raise VersionCheckError(f"The {len(manifests)} {label} plugin manifest versions must match.")
     return versions[0]
 
 

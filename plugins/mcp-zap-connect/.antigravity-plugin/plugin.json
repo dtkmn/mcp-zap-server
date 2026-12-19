@@ -1,0 +1,18 @@
+{
+  "name": "mcp-zap-connect",
+  "displayName": "MCP ZAP Connect",
+  "version": "0.19.0",
+  "description": "Set up MCP ZAP locally with Codex, Cursor, Claude Code, Gemini CLI or Antigravity. Check readiness before scans and approve recovery steps when needed.",
+  "author": {
+    "name": "Daniel Tse",
+    "url": "https://github.com/dtkmn"
+  },
+  "homepage": "https://danieltse.org/mcp-zap-server/",
+  "repository": "https://github.com/dtkmn/mcp-zap-server",
+  "logo": "assets/icon.svg",
+  "suggestedPrompts": [
+    "Set up MCP ZAP locally and verify zap_passive_scan_status only. No scans.",
+    "Check scanner readiness before running an HTTP crawl on http://juice-shop:3000.",
+    "Summarize current findings for http://juice-shop:3000 and read the HTML report."
+  ]
+}

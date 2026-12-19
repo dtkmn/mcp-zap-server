@@ -12,32 +12,60 @@ import org.parosproxy.paros.control.Control;
 import org.parosproxy.paros.core.scanner.Alert;
 import org.parosproxy.paros.db.DatabaseException;
 import org.parosproxy.paros.extension.ExtensionAdaptor;
+import org.parosproxy.paros.extension.ExtensionHook;
 import org.zaproxy.addon.reports.ExtensionReports;
 import org.zaproxy.addon.reports.ReportData;
 import org.zaproxy.addon.reports.Template;
+import org.zaproxy.zap.ZAP;
 import org.zaproxy.zap.extension.alert.AlertNode;
+import org.zaproxy.zap.extension.ascan.ActiveScanEventPublisher;
+import org.zaproxy.zap.model.ScanEventPublisher;
 
 /** Renders stored findings using ZAP Reports without changing the session alert tree. */
 public final class ExtensionMcpZap extends ExtensionAdaptor {
+    private RetainedReportApi api;
+
     public ExtensionMcpZap() {
         super("ExtensionMcpZap");
     }
 
+    @Override
+    public void hook(ExtensionHook hook) {
+        super.hook(hook);
+        api = new RetainedReportApi(this);
+        hook.addSessionListener(api);
+        hook.addApiImplementor(api);
+        ZAP.getEventBus().registerConsumer(api, ActiveScanEventPublisher.getPublisher().getPublisherName(),
+                ScanEventPublisher.SCAN_STARTED_EVENT, ScanEventPublisher.SCAN_STOPPED_EVENT);
+    }
+
+    @Override
+    public void unload() {
+        if (api != null) {
+            ZAP.getEventBus().unregisterConsumer(api);
+        }
+        super.unload();
+    }
+
     /**
-     * The caller pairs a frozen session database with its trusted membership record.
-     * A numeric scan ID is meaningful only within that pair. This prototype does not
-     * authenticate the pair or infer membership from the session alert tree.
+     * The caller must bind these occurrence IDs to the session being rendered.
+     * The session-wide alert tree cannot establish membership.
      */
     public Path renderRetained(int scanId, Map<Integer, List<Integer>> membership)
             throws DatabaseException, IOException {
-        if (scanId < 0 || !membership.containsKey(scanId)) {
+        if (!membership.containsKey(scanId)) {
             throw new IllegalArgumentException("No retained membership for this scan");
         }
+        return renderRetained(scanId, List.copyOf(membership.get(scanId))).file();
+    }
+
+    RetainedReport renderRetained(int scanId, List<Integer> ids) throws DatabaseException, IOException {
+        if (scanId < 0) throw new IllegalArgumentException("Invalid scan ID");
         var table = getModel().getDb().getTableAlert();
         var root = new AlertNode(-1, "Retained findings");
-        var groups = new LinkedHashMap<Integer, AlertNode>();
+        var groups = new LinkedHashMap<FindingKey, AlertNode>();
         var seen = new HashSet<Integer>();
-        for (int id : List.copyOf(membership.get(scanId))) {
+        for (int id : ids) {
             if (id < 0 || !seen.add(id)) {
                 throw new IllegalArgumentException("Invalid or repeated occurrence");
             }
@@ -49,13 +77,12 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
             if (alert.getMessage() == null || alert.getUri().isBlank() || alert.getRisk() < 0) {
                 throw new IllegalStateException("Incomplete or excluded occurrence");
             }
-            // Names can coincide across different rules. Keep each saved occurrence.
-            AlertNode group = groups.get(alert.getPluginId());
-            if (group == null) {
-                group = node(alert);
-                root.add(group);
-                groups.put(alert.getPluginId(), group);
-            }
+            // One rule can emit distinct findings, and different rules can share a name.
+            var group = groups.computeIfAbsent(new FindingKey(alert), key -> {
+                var parent = node(alert);
+                root.add(parent);
+                return parent;
+            });
             group.add(node(alert));
         }
 
@@ -69,10 +96,16 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
         Path file = Files.createTempFile(home, "retained-", ".json");
         try {
             reports.generateReport(data, template, file.toString(), false);
-            return file;
+            return RetainedReport.validate(file, scanId, seen);
         } catch (IOException | RuntimeException failure) {
             Files.deleteIfExists(file);
             throw failure;
+        }
+    }
+
+    private record FindingKey(int ruleId, String alertRef, String name, int risk, int confidence) {
+        FindingKey(Alert alert) {
+            this(alert.getPluginId(), alert.getAlertRef(), alert.getName(), alert.getRisk(), alert.getConfidence());
         }
     }
 

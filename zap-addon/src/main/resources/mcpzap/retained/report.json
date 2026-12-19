@@ -3,7 +3,7 @@
   "findings": [
     [#th:block th:each="group, g: ${alertTree.children()}"][#th:block th:unless="${g.first}"],[/th:block]{
       "ruleId": [[${group.alert.pluginId}]],
-      "count": [[${alertCountsByRule.get(group.alert.pluginId)}]],
+      "count": [[${group.childCount}]],
       "instances": [
         [#th:block th:each="item, i: ${group.children()}" th:with="a=${item.alert}"][#th:block th:unless="${i.first}"],[/th:block]{
           "alertId": [[${a.alertId}]],

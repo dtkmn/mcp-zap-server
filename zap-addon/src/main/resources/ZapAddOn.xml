@@ -7,6 +7,10 @@
     <dependencies>
         <addons>
             <addon>
+                <id>commonlib</id>
+                <version>&gt;=1.44.0 &amp; &lt;2.0.0</version>
+            </addon>
+            <addon>
                 <id>reports</id>
                 <version>&gt;=${reportsVersion} &amp; &lt;0.47.0</version>
             </addon>

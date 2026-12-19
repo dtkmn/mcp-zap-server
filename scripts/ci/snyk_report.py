@@ -37,7 +37,9 @@ CONTAINER_PROJECTS = {
     "github.com/dtkmn/mcp-zap-server/tools/healthcheck": ("healthcheck-go", "gomodules"),
 }
 GATEWAY_MODULES = {"io.github.dtkmn:mcp-gateway-core", "io.github.dtkmn:mcp-gateway-spring-webflux"}
-ZAP_ADDON_MODULES = {"org.zaproxy:zap", "org.zaproxy.addon:reports"}
+ZAP_ADDON_MODULES = {
+    "org.zaproxy:zap", "org.zaproxy.addon:reports", "net.sf.json-lib:json-lib", "com.fasterxml.jackson.core:jackson-core"
+}
 MAX_GATEWAY_JAR_BYTES = 16 * 1024 * 1024
 
 

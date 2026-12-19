@@ -25,6 +25,8 @@ GATEWAY_MODULES = ("mcp-gateway-core", "mcp-gateway-spring-webflux")
 ZAP_ADDON_PACKAGES = [
     {"name": "org.zaproxy:zap", "version": "2.17.0"},
     {"name": "org.zaproxy.addon:reports", "version": "0.46.0"},
+    {"name": "net.sf.json-lib:json-lib", "version": "2.4"},
+    {"name": "com.fasterxml.jackson.core:jackson-core", "version": "2.22.4"},
 ]
 PACKAGED_VERSION = "4.2.1"
 SCANNER_VERSION = "4.2.0"

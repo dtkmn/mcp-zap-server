@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.nio.file.SecureDirectoryStream;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,14 +26,18 @@ import org.zaproxy.zap.extension.api.ApiException;
 import org.zaproxy.zap.extension.api.ApiImplementor;
 import org.zaproxy.zap.extension.api.ApiResponse;
 import org.zaproxy.zap.extension.api.ApiResponseElement;
+import org.zaproxy.zap.extension.api.ApiResponseSet;
 import org.zaproxy.zap.extension.ascan.ActiveScan;
 import org.zaproxy.zap.extension.ascan.ExtensionActiveScan;
 import org.zaproxy.zap.model.ScanEventPublisher;
 
 /** Exports existing completed records to an MCP-owned staging directory. */
 final class RetainedReportApi extends ApiImplementor implements SessionChangedListener, EventConsumer {
-    private static final String EXPORT_ACTION = "retainedReportV2";
+    static final String REPORT_CONTEXT_ACTION = "reportContext";
+    static final String EXPORT_ACTION = "retainedReportV2";
+    static final String EXPORT_WITH_INSTANCE_ACTION = "retainedReportV3";
     private final ExtensionMcpZap extension;
+    private final String instanceId;
     private volatile ReportSession current = new ReportSession();
 
     private static final class ReportSession {
@@ -56,10 +61,13 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
         }
     }
 
-    RetainedReportApi(ExtensionMcpZap extension) {
+    RetainedReportApi(ExtensionMcpZap extension, String instanceId) {
         this.extension = extension;
+        this.instanceId = instanceId;
         addApiAction(new ApiAction("reportSession"));
+        addApiAction(new ApiAction(REPORT_CONTEXT_ACTION));
         addApiAction(new ApiAction(EXPORT_ACTION, List.of("sessionId", "scanId", "requestId")));
+        addApiAction(new ApiAction(EXPORT_WITH_INSTANCE_ACTION, List.of("instanceId", "sessionId", "scanId", "requestId")));
     }
 
     @Override
@@ -104,7 +112,18 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
         ReportSession session = current;
         if (session == null) throw new ApiException(ApiException.Type.BAD_STATE);
         if ("reportSession".equals(name)) return new ApiResponseElement("sessionId", session.id);
-        if (!EXPORT_ACTION.equals(name)) throw new ApiException(ApiException.Type.BAD_ACTION);
+        if (REPORT_CONTEXT_ACTION.equals(name)) {
+            if (instanceId == null) throw new ApiException(ApiException.Type.BAD_STATE);
+            Map<String, String> values = new LinkedHashMap<>();
+            values.put("instanceId", instanceId);
+            values.put("sessionId", session.id);
+            return new ApiResponseSet<>(REPORT_CONTEXT_ACTION, values);
+        }
+        boolean requireInstance = EXPORT_WITH_INSTANCE_ACTION.equals(name);
+        if (!EXPORT_ACTION.equals(name) && !requireInstance) throw new ApiException(ApiException.Type.BAD_ACTION);
+        if (requireInstance && (instanceId == null || !instanceId.equals(params.optString("instanceId")))) {
+            throw new ApiException(ApiException.Type.BAD_STATE);
+        }
         if (!session.id.equals(params.optString("sessionId"))) throw new ApiException(ApiException.Type.BAD_STATE);
         String value = params.optString("scanId");
         String requestId = params.optString("requestId");

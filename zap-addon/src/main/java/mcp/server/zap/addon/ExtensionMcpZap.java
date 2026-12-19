@@ -7,6 +7,8 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.parosproxy.paros.Constant;
 import org.parosproxy.paros.control.Control;
 import org.parosproxy.paros.core.scanner.Alert;
@@ -23,6 +25,7 @@ import org.zaproxy.zap.model.ScanEventPublisher;
 
 /** Renders stored findings using ZAP Reports without changing the session alert tree. */
 public final class ExtensionMcpZap extends ExtensionAdaptor {
+    private static final Logger LOGGER = Logger.getLogger(ExtensionMcpZap.class.getName());
     private RetainedReportApi api;
 
     public ExtensionMcpZap() {
@@ -32,11 +35,22 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
     @Override
     public void hook(ExtensionHook hook) {
         super.hook(hook);
-        api = new RetainedReportApi(this);
+        String instanceId = loadInstanceId();
+        api = new RetainedReportApi(this, instanceId);
         hook.addSessionListener(api);
         hook.addApiImplementor(api);
         ZAP.getEventBus().registerConsumer(api, ActiveScanEventPublisher.getPublisher().getPublisherName(),
                 ScanEventPublisher.SCAN_STARTED_EVENT, ScanEventPublisher.SCAN_STOPPED_EVENT);
+    }
+
+    private String loadInstanceId() {
+        try {
+            return ZapInstanceIdentity.loadOrCreate(Path.of(Constant.getZapHome()));
+        } catch (IOException | RuntimeException failure) {
+            LOGGER.log(Level.WARNING, "Persistent ZAP instance identity unavailable; reportContext and retainedReportV3 disabled ({0})",
+                    failure.getClass().getSimpleName());
+            return null;
+        }
     }
 
     @Override

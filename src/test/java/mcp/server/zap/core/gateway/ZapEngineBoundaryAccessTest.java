@@ -17,7 +17,6 @@ import mcp.server.zap.core.gateway.EngineContextAccess.ContextMutationResult;
 import mcp.server.zap.core.gateway.EngineContextAccess.UserMutation;
 import mcp.server.zap.core.gateway.EngineContextAccess.UserMutationResult;
 import mcp.server.zap.core.gateway.EngineFindingAccess.AlertSnapshot;
-import mcp.server.zap.core.gateway.EngineReportAccess;
 import mcp.server.zap.core.gateway.EngineReportAccess.ReportGenerationRequest;
 import mcp.server.zap.core.gateway.EngineRuntimeAccess.AddOn;
 import mcp.server.zap.core.gateway.EngineRuntimeAccess.NetworkDefaults;
@@ -194,6 +193,31 @@ class ZapEngineBoundaryAccessTest {
         assertThatThrownBy(access::reportContext).isInstanceOf(ZapApiException.class);
         assertThat(access.exportRetainedReport(instance, session, "7", requestId)).isEqualTo("abc123");
         assertThat(access.exportRetainedReport(null, session, "7", requestId)).isEqualTo("def456");
+    }
+
+    @Test
+    void engineReportAccessDefaultsEnforceSessionAndInstanceBounds() {
+        UUID instance = UUID.randomUUID();
+        UUID session = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+        EngineReportAccess legacy = new EngineReportAccess() {
+            @Override public List<String> listReportTemplates() { return List.of(); }
+            @Override public UUID reportSession() { return session; }
+            @Override public String exportRetainedReport(UUID s, String scanId, UUID reqId) {
+                return s + ":" + scanId + ":" + reqId;
+            }
+            @Override public String generateReport(ReportGenerationRequest request) { return ""; }
+        };
+
+        assertThat(legacy.reportContext()).isEqualTo(new EngineReportAccess.ReportContext(null, session));
+        assertThat(legacy.exportRetainedReport(null, session, "7", requestId))
+                .isEqualTo(session + ":7:" + requestId);
+        assertThatThrownBy(() -> legacy.exportRetainedReport(instance, session, "7", requestId))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("not supported");
+        assertThatThrownBy(() -> new EngineReportAccess.ReportContext(instance, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("session ID");
     }
 
     @Test

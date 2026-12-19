@@ -156,17 +156,6 @@ public class ScanJobLaunchSafety implements AutoCloseable {
         return start;
     }
 
-    // Never hold the queue monitor or a database lock while asking the companion for its identity.
-    private EngineReportAccess.ReportContext reportContext(ScanJobStartTarget target) {
-        if (reports == null || !target.type().isActiveFamily()) return null;
-        try {
-            return reports.reportContext();
-        } catch (RuntimeException unavailable) {
-            log.warn("Report companion unavailable. Per-run reporting disabled for job {}", target.jobId());
-            return null;
-        }
-    }
-
     private synchronized void begin(StartAttempt start) {
         requireAdmissionSafe();
         ScanJob saved = store.updateClaimedJob(start.target.jobId(), start.target.claimToken(), Instant.now(), job -> {
@@ -277,8 +266,19 @@ public class ScanJobLaunchSafety implements AutoCloseable {
             this.attempt = attempt;
         }
 
+        // Never hold the queue monitor or a database lock while asking the companion for its identity.
+        private EngineReportAccess.ReportContext reportContext() {
+            if (reports == null || !target.type().isActiveFamily()) return null;
+            try {
+                return reports.reportContext();
+            } catch (RuntimeException _) {
+                log.warn("Report companion unavailable. Per-run reporting disabled for job {}", target.jobId());
+                return null;
+            }
+        }
+
         @Override public void beforeDispatch() {
-            context = reportContext(target);
+            context = reportContext();
             begin(this);
         }
         @Override public void accepted(String scanId) { persistCompletion(() -> accept(this, scanId)); }

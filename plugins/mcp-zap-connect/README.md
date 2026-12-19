@@ -1,7 +1,7 @@
 # MCP ZAP Connect
 
 A skills-only plugin by [Daniel Tse](https://github.com/dtkmn) that guides local
-MCP ZAP Server setup in Codex, Cursor, Claude Code, Gemini CLI or Antigravity using the project's Docker
+MCP ZAP Server setup in Codex, Cursor, Claude Code or Antigravity using the project's Docker
 Compose release images. It starts or reconnects the same scanner when requested,
 configures the selected client's private MCP connection and verifies status
 without starting a scan. Installing the plugin alone does not start Docker or
@@ -29,11 +29,11 @@ before changing an existing scanner.
 
 ## Requirements
 
-- A local Codex, Cursor, Claude Code, Gemini CLI or Antigravity session with permission to execute
+- A local Codex, Cursor, Claude Code or Antigravity session with permission to execute
   commands on the scanner's machine.
 - The selected client's installation tools. Codex commands below require the
   Codex CLI; its desktop app's bundled CLI can be used without another copy.
-  Claude Code commands require `claude`; Gemini CLI commands require `gemini`.
+  Claude Code commands require `claude`.
 - Docker with its engine running and Compose supporting `--wait` and
   `--wait-timeout`.
 - Bash and Git. The first verification of each scanner release also requires curl and HTTPS access to `api.github.com`.
@@ -212,7 +212,7 @@ for the first demo scan after setup.
 For each new scan workflow, select **scan-local-target** from Codex's `/skills`,
 invoke `/scan-local-target` in Cursor, invoke
 `/mcp-zap-connect:scan-local-target` in Claude Code, or select
-`scan-local-target` in Gemini CLI or Antigravity. Supply your authorized target
+`scan-local-target` in Antigravity. Supply your authorized target
 and intended workflow. For example:
 
 ```text
@@ -350,7 +350,7 @@ remove its installed plugins and saved plugin data.
    differs, report it and plan the scanner upgrade separately; do not change
    its image, checkout or credentials automatically.
 
-All five client manifests use the repository release version from
+All four client manifests use the repository release version from
 `build.gradle`, without the tag's leading `v`. Each repository release advances
 the plugin version too, including server-only releases. A plugin-only fix ships
 in a new repository release. Claude Code uses the manifest version for updates,
@@ -471,26 +471,6 @@ select **Reload** if reconnection is needed, then verify with the status call.
 Invoke `/scan-local-target` for each separately requested crawl or scan after
 setup succeeds, following the
 [first-report guide](https://danieltse.org/mcp-zap-server/getting-started/self-serve-first-run/#3-generate-your-first-report).
-
-## Gemini CLI Local Preview
-
-Gemini CLI uses `gemini-extension.json` in this plugin folder and automatically
-discovers the shared `skills/` directory. Because Gemini CLI expects
-`gemini-extension.json` at the root of a remote Git install source (it does not
-target a monorepo subdirectory directly), install or link from a local checkout
-of the matching release tag:
-
-```bash
-gemini extensions validate ./plugins/mcp-zap-connect
-gemini extensions install ./plugins/mcp-zap-connect
-# Or link during local development:
-gemini extensions link /absolute/path/to/mcp-zap-server/plugins/mcp-zap-connect
-```
-
-The setup skill configures `~/.gemini/settings.json` with
-`mcpServers.<alias>.httpUrl` (`url` selects SSE in Gemini CLI) and `headers`
-containing `X-API-Key`, without passing keys in `gemini mcp add -H` arguments.
-Use `/mcp refresh` if newly registered tools are not yet loaded.
 
 ## Antigravity Local Preview
 

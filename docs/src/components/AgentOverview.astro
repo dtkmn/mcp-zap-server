@@ -1,0 +1,130 @@
+---
+const media = import.meta.env.BASE_URL + 'media/agent-overview-v0.19.0';
+---
+
+<div class="overview not-content">
+	<a class="preview" href={media + '.mp4'} id="watch-overview">
+		<img src={media + '.webp'} width="1152" height="648" alt="" />
+		<span class="play">
+			<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+				<path d="M3 1 15 8 3 15Z" fill="currentColor" />
+			</svg>
+			Watch the 60-second overview
+		</span>
+	</a>
+	<dialog id="agent-overview" aria-labelledby="overview-title">
+		<form method="dialog">
+			<strong id="overview-title">MCP ZAP Server · 60s · Silent</strong>
+			<button type="submit" autofocus aria-label="Close video">✕</button>
+		</form>
+		<video controls playsinline preload="none" aria-label="Can my AI agent use ZAP?"
+			src={media + '.mp4'} poster={media + '.webp'}></video>
+		<a href={media + '.mp4'}>Open MP4 directly</a>
+	</dialog>
+</div>
+
+<script>
+	const link = document.querySelector<HTMLAnchorElement>('#watch-overview');
+	const dialog = document.querySelector<HTMLDialogElement>('#agent-overview');
+	const video = dialog?.querySelector('video');
+
+	if (link && dialog?.showModal && video) {
+		link.setAttribute('aria-haspopup', 'dialog');
+		link.addEventListener('click', (event) => {
+			if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+			event.preventDefault();
+			dialog.showModal();
+			// Keep native controls available when the browser requires another tap.
+			video.play().catch(() => {});
+		});
+		dialog.addEventListener('close', () => video.pause());
+	}
+</script>
+
+<style>
+	.overview {
+		min-width: 0;
+		margin: 0;
+	}
+
+	.preview {
+		display: block;
+		color: var(--sl-color-white);
+		text-decoration: none;
+		border: 1px solid rgb(255 127 114 / 35%);
+		background: #100d0d;
+	}
+
+	.preview:hover,
+	.preview:focus-visible {
+		border-color: var(--sl-color-accent-high);
+	}
+
+	.play {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.65rem;
+		padding: 0.8rem 0.4rem;
+		border-top: 1px solid var(--sl-color-hairline-light);
+		background: #201211;
+		font-weight: 500;
+		font-size: clamp(0.8rem, 1.2vw, 0.95rem);
+	}
+
+	.play svg {
+		flex-shrink: 0;
+		color: var(--sl-color-accent-high);
+	}
+
+	img, video {
+		display: block;
+		width: 100%;
+		height: auto;
+		margin: 0;
+		aspect-ratio: 16 / 9;
+	}
+
+	dialog {
+		width: min(94vw, 75rem, calc((100dvh - 8rem) * 16 / 9));
+		max-width: none;
+		margin: auto;
+		padding: 0;
+		border: 1px solid var(--sl-color-gray-4);
+		background: #0d0b0c;
+		color: var(--sl-color-white);
+		font-size: 0.875rem;
+	}
+
+	dialog::backdrop {
+		background: rgb(0 0 0 / 88%);
+	}
+
+	form {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding-left: 1rem;
+	}
+
+	button {
+		min-width: 3rem;
+		min-height: 3rem;
+		font-size: 1.15rem;
+		background: transparent;
+		border: none;
+		color: inherit;
+		cursor: pointer;
+	}
+
+	.preview:focus-visible, button:focus-visible {
+		outline: 2px solid var(--sl-color-accent-high);
+		outline-offset: -3px;
+	}
+
+	dialog a {
+		display: inline-block;
+		padding: 0.55rem 1rem;
+		color: var(--sl-color-text-accent);
+	}
+</style>

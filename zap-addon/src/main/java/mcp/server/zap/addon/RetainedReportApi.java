@@ -14,8 +14,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import net.sf.json.JSONObject;
 import org.parosproxy.paros.control.Control;
+import org.parosproxy.paros.core.scanner.HostProcess;
 import org.parosproxy.paros.db.DatabaseException;
 import org.parosproxy.paros.extension.SessionChangedListener;
 import org.parosproxy.paros.model.Session;
@@ -33,20 +35,29 @@ import org.zaproxy.zap.model.ScanEventPublisher;
 
 /** Exports existing completed records to an MCP-owned staging directory. */
 final class RetainedReportApi extends ApiImplementor implements SessionChangedListener, EventConsumer {
+    static final String REPORT_SESSION_ACTION = "reportSession";
     static final String REPORT_CONTEXT_ACTION = "reportContext";
     static final String EXPORT_ACTION = "retainedReportV2";
     static final String EXPORT_WITH_INSTANCE_ACTION = "retainedReportV3";
+    private static final String PARAM_INSTANCE_ID = "instanceId";
+    private static final String PARAM_SESSION_ID = "sessionId";
+    private static final String PARAM_SCAN_ID = "scanId";
+    private static final String PARAM_REQUEST_ID = "requestId";
     private final ExtensionMcpZap extension;
     private final String instanceId;
-    private volatile ReportSession current = new ReportSession();
+    private final AtomicReference<ReportSession> current = new AtomicReference<>(new ReportSession());
 
-    private static final class ReportSession {
+    static final class ReportSession {
         final String id = UUID.randomUUID().toString();
         private final Map<ActiveScan, Boolean> uninterrupted = new WeakHashMap<>();
         private int lastId = -1;
+        private boolean active = true;
 
         // ZAP assigns increasing IDs within a session. A repeated ID cannot establish ownership.
         synchronized void observe(ActiveScan scan, boolean started) {
+            if (!active) {
+                return;
+            }
             if (started && scan.getScanId() > lastId) {
                 lastId = scan.getScanId();
                 uninterrupted.putIfAbsent(scan, true);
@@ -57,17 +68,25 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
 
         // Normal completion also sets isStopped(). Only the explicit stop event disqualifies a run.
         synchronized boolean eligible(ActiveScan scan) {
-            return Boolean.TRUE.equals(uninterrupted.get(scan));
+            return active && Boolean.TRUE.equals(uninterrupted.get(scan));
+        }
+
+        synchronized void invalidate() {
+            active = false;
+            uninterrupted.clear();
         }
     }
+
+    record ExportRequest(int scanId, String requestId) {}
 
     RetainedReportApi(ExtensionMcpZap extension, String instanceId) {
         this.extension = extension;
         this.instanceId = instanceId;
-        addApiAction(new ApiAction("reportSession"));
+        addApiAction(new ApiAction(REPORT_SESSION_ACTION));
         addApiAction(new ApiAction(REPORT_CONTEXT_ACTION));
-        addApiAction(new ApiAction(EXPORT_ACTION, List.of("sessionId", "scanId", "requestId")));
-        addApiAction(new ApiAction(EXPORT_WITH_INSTANCE_ACTION, List.of("instanceId", "sessionId", "scanId", "requestId")));
+        addApiAction(new ApiAction(EXPORT_ACTION, List.of(PARAM_SESSION_ID, PARAM_SCAN_ID, PARAM_REQUEST_ID)));
+        addApiAction(new ApiAction(EXPORT_WITH_INSTANCE_ACTION,
+                List.of(PARAM_INSTANCE_ID, PARAM_SESSION_ID, PARAM_SCAN_ID, PARAM_REQUEST_ID)));
     }
 
     @Override
@@ -77,22 +96,40 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
 
     @Override
     public void sessionAboutToChange(Session session) {
-        current = null;
+        ReportSession previous = current.getAndSet(null);
+        if (previous != null) {
+            previous.invalidate();
+        }
     }
 
     @Override
     public void sessionChanged(Session session) {
-        current = new ReportSession();
+        ReportSession previous = current.getAndSet(new ReportSession());
+        if (previous != null) {
+            previous.invalidate();
+        }
     }
 
-    @Override public void sessionScopeChanged(Session session) {}
-    @Override public void sessionModeChanged(Control.Mode mode) {}
+    @Override
+    public void sessionScopeChanged(Session session) {
+        // Scope updates do not rotate the ZAP session or active scan IDs.
+    }
+
+    @Override
+    public void sessionModeChanged(Control.Mode mode) {
+        // Mode updates do not rotate the ZAP session or active scan IDs.
+    }
 
     @Override
     public void eventReceived(Event event) {
-        ReportSession session = current;
+        ReportSession session = current.get();
         if (session == null) return;
-        int id = Integer.parseInt(event.getParameters().get(ScanEventPublisher.SCAN_ID));
+        int id;
+        try {
+            id = Integer.parseInt(event.getParameters().get(ScanEventPublisher.SCAN_ID));
+        } catch (NumberFormatException ignored) {
+            return;
+        }
         ActiveScan scan = lookup(id);
         if (scan != null && scan.getScanId() == id) {
             session.observe(scan, ScanEventPublisher.SCAN_STARTED_EVENT.equals(event.getEventType()));
@@ -109,38 +146,50 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
         if (extension.getModel().getOptionsParam().getApiParam().isDisableKey()) {
             throw new ApiException(ApiException.Type.NO_ACCESS);
         }
-        ReportSession session = current;
+        ReportSession session = current.get();
         if (session == null) throw new ApiException(ApiException.Type.BAD_STATE);
-        if ("reportSession".equals(name)) return new ApiResponseElement("sessionId", session.id);
-        if (REPORT_CONTEXT_ACTION.equals(name)) {
-            if (instanceId == null) throw new ApiException(ApiException.Type.BAD_STATE);
-            Map<String, String> values = new LinkedHashMap<>();
-            values.put("instanceId", instanceId);
-            values.put("sessionId", session.id);
-            return new ApiResponseSet<>(REPORT_CONTEXT_ACTION, values);
-        }
+        if (REPORT_SESSION_ACTION.equals(name)) return new ApiResponseElement(PARAM_SESSION_ID, session.id);
+        if (REPORT_CONTEXT_ACTION.equals(name)) return buildReportContext(session);
         boolean requireInstance = EXPORT_WITH_INSTANCE_ACTION.equals(name);
         if (!EXPORT_ACTION.equals(name) && !requireInstance) throw new ApiException(ApiException.Type.BAD_ACTION);
-        if (requireInstance && (instanceId == null || !instanceId.equals(params.optString("instanceId")))) {
-            throw new ApiException(ApiException.Type.BAD_STATE);
-        }
-        if (!session.id.equals(params.optString("sessionId"))) throw new ApiException(ApiException.Type.BAD_STATE);
-        String value = params.optString("scanId");
-        String requestId = params.optString("requestId");
-        int id;
+        verifyIdentity(session, params, requireInstance);
+        ExportRequest request = parseExportRequest(params);
         try {
-            id = Integer.parseInt(value);
-            if (id < 0 || !Integer.toString(id).equals(value) || !UUID.fromString(requestId).toString().equals(requestId)) {
-                throw new ApiException(ApiException.Type.ILLEGAL_PARAMETER);
-            }
-        } catch (IllegalArgumentException invalid) {
-            throw new ApiException(ApiException.Type.ILLEGAL_PARAMETER);
-        }
-        try {
-            return export(session, id, requestId);
+            return export(session, request.scanId(), request.requestId());
         } catch (IOException | DatabaseException | RuntimeException failure) {
             // Do not return private paths, session contents or database exceptions to API clients.
             throw new ApiException(ApiException.Type.BAD_STATE);
+        }
+    }
+
+    private ApiResponse buildReportContext(ReportSession session) throws ApiException {
+        if (instanceId == null) throw new ApiException(ApiException.Type.BAD_STATE);
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put(PARAM_INSTANCE_ID, instanceId);
+        values.put(PARAM_SESSION_ID, session.id);
+        return new ApiResponseSet<>(REPORT_CONTEXT_ACTION, values);
+    }
+
+    private void verifyIdentity(ReportSession session, JSONObject params, boolean requireInstance) throws ApiException {
+        if (requireInstance && (instanceId == null || !instanceId.equals(params.optString(PARAM_INSTANCE_ID)))) {
+            throw new ApiException(ApiException.Type.BAD_STATE);
+        }
+        if (!session.id.equals(params.optString(PARAM_SESSION_ID))) {
+            throw new ApiException(ApiException.Type.BAD_STATE);
+        }
+    }
+
+    static ExportRequest parseExportRequest(JSONObject params) throws ApiException {
+        String value = params.optString(PARAM_SCAN_ID);
+        String requestId = params.optString(PARAM_REQUEST_ID);
+        try {
+            int id = Integer.parseInt(value);
+            if (id < 0 || !Integer.toString(id).equals(value) || !UUID.fromString(requestId).toString().equals(requestId)) {
+                throw new ApiException(ApiException.Type.ILLEGAL_PARAMETER);
+            }
+            return new ExportRequest(id, requestId);
+        } catch (IllegalArgumentException invalid) {
+            throw new ApiException(ApiException.Type.ILLEGAL_PARAMETER);
         }
     }
 
@@ -154,14 +203,15 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
         List<Integer> ids = List.copyOf(scan.getAlertsIds());
         // ZAP skips unpersisted alerts in getAlertsIds(). A missing record must not look like a clean run.
         var hosts = scan.getHostProcesses();
-        if (hosts.isEmpty() || hosts.stream().mapToLong(host -> host.getAlertCount()).sum() != ids.size()) {
+        if (hosts.isEmpty() || hosts.stream().mapToLong(HostProcess::getAlertCount).sum() != ids.size()) {
             throw new ApiException(ApiException.Type.BAD_STATE);
         }
         RetainedReport rendered = extension.renderRetained(id, ids);
         try {
-            if (current != session) throw new ApiException(ApiException.Type.BAD_STATE);
+            if (current.get() != session) throw new ApiException(ApiException.Type.BAD_STATE);
             stage(rendered.file(), requestId);
-            if (lookup(id) != scan || !ids.equals(scan.getAlertsIds()) || !session.eligible(scan) || current != session) {
+            if (lookup(id) != scan || !ids.equals(scan.getAlertsIds()) || !session.eligible(scan)
+                    || current.get() != session) {
                 throw new ApiException(ApiException.Type.BAD_STATE);
             }
             return new ApiResponseElement("sha256", rendered.sha256());

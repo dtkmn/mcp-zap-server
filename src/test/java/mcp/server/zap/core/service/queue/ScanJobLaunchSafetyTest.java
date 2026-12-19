@@ -2,6 +2,10 @@ package mcp.server.zap.core.service.queue;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.nio.file.Path;
 import java.time.Instant;
@@ -9,12 +13,14 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import mcp.server.zap.core.gateway.EngineBusyException;
+import mcp.server.zap.core.gateway.EngineReportAccess;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
 import mcp.server.zap.core.gateway.ScanTrackingLostException;
 import mcp.server.zap.core.model.ScanJob;
@@ -22,11 +28,37 @@ import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
+import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class ScanJobLaunchSafetyTest {
     @TempDir Path temporary;
+
+    @ParameterizedTest
+    @CsvSource({"false,false", "true,false", "true,true"})
+    void bindsTheOriginalSessionOnlyWhenEnabledAndAvailable(boolean enabled, boolean available) {
+        var reports = mock(EngineReportAccess.class);
+        var workspaces = mock(ClientWorkspaceResolver.class);
+        UUID session = UUID.randomUUID();
+        when(workspaces.resolveWorkspaceId("requester")).thenReturn("original");
+        if (available) when(reports.reportSession()).thenReturn(session);
+        else when(reports.reportSession()).thenThrow(new IllegalStateException());
+        try (var store = SqliteScanJobStore.inMemory(); var safety = safety(store, "worker")) {
+            safety.configureReports(reports, workspaces, enabled);
+            var attempt = safety.newAttempt(claim(store, "job", "worker"));
+            attempt.beforeDispatch();
+            attempt.accepted("7");
+            attempt.finished();
+            var row = store.loadStrict("job").orElseThrow();
+            assertThat(row.getStatus()).isEqualTo(ScanJobStatus.RUNNING);
+            assertThat(row.getLaunchAttempt().report()).isEqualTo(available
+                    ? new ScanJob.ReportBinding(session, "original") : null);
+            verify(reports, times(enabled ? 1 : 0)).reportSession();
+        }
+    }
 
     @Test
     void legacyJsonIgnoresOnlyUnusedLabelAndRetainsOwnershipValidation() throws Exception {

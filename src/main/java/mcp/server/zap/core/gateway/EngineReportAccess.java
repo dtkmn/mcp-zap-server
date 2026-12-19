@@ -1,6 +1,7 @@
 package mcp.server.zap.core.gateway;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Gateway-facing access contract for engine generated reports.
@@ -8,6 +9,12 @@ import java.util.List;
 public interface EngineReportAccess {
 
     List<String> listReportTemplates();
+
+    /** Opaque identity for this engine session, unavailable on a stock installation. */
+    UUID reportSession();
+
+    /** Verify the completed run's alert IDs, stage the report and return its file SHA-256. */
+    String exportRetainedReport(UUID sessionId, String scanId, UUID requestId);
 
     String generateReport(ReportGenerationRequest request);
 

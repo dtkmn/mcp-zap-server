@@ -131,6 +131,31 @@ public class ScanHistoryLedgerService {
                                      String reportTemplate,
                                      String sites,
                                      Map<String, String> metadata) {
+        recordReportArtifact(newLedgerId(), Instant.now(), artifactLocation, reportTemplate, sites, metadata);
+    }
+
+    /** The job digest may have committed just before a history write failed. A retry repairs that same entry. */
+    public void ensureRetainedReport(ScanJob job, String path, String sha256, Instant publishedAt) {
+        Instant cutoff = retentionCutoff();
+        if (cutoff != null && publishedAt.isBefore(cutoff)) {
+            return;
+        }
+        String id = "hist_" + UUID.fromString(job.getLaunchAttempt().id());
+        var saved = historyStore.load(id);
+        if (saved.isPresent()) {
+            var entry = saved.get();
+            if (!currentWorkspaceId().equals(entry.workspaceId()) || !path.equals(entry.artifactLocation())
+                    || !job.getId().equals(entry.metadata().get("jobId")) || !sha256.equals(entry.metadata().get("sha256"))) {
+                throw new IllegalStateException("Stored report history does not match this operation");
+            }
+            return;
+        }
+        recordReportArtifact(id, publishedAt, path, "retained-json", job.getParameters().get("targetUrl"),
+                Map.of("jobId", job.getId(), "sha256", sha256, "template", "retained-json"));
+    }
+
+    private void recordReportArtifact(String id, Instant publishedAt, String artifactLocation, String reportTemplate,
+                                      String sites, Map<String, String> metadata) {
         if (!hasText(artifactLocation)) {
             return;
         }
@@ -144,10 +169,14 @@ public class ScanHistoryLedgerService {
                 mediaType,
                 target
         );
-        recordReportArtifact(artifact, metadata);
+        recordReportArtifact(id, publishedAt, artifact, metadata);
     }
 
     public void recordReportArtifact(ArtifactRecord artifact, Map<String, String> metadata) {
+        recordReportArtifact(newLedgerId(), Instant.now(), artifact, metadata);
+    }
+
+    private void recordReportArtifact(String id, Instant publishedAt, ArtifactRecord artifact, Map<String, String> metadata) {
         if (artifact == null || !hasText(artifact.location())) {
             return;
         }
@@ -156,8 +185,8 @@ public class ScanHistoryLedgerService {
         String artifactType = normalize(artifact.artifactType(), "report");
         String mediaType = normalize(artifact.mediaType(), "application/octet-stream");
         append(new ScanHistoryEntry(
-                newLedgerId(),
-                Instant.now(),
+                id,
+                publishedAt,
                 TYPE_REPORT_ARTIFACT,
                 operation,
                 status,
@@ -1226,12 +1255,16 @@ public class ScanHistoryLedgerService {
         return job.getCreatedAt();
     }
 
+    private Instant retentionCutoff() {
+        int days = retentionDays();
+        return days == 0 ? null : Instant.now().minusSeconds(days * 24L * 60L * 60L);
+    }
+
     private void pruneExpired() {
-        int retentionDays = retentionDays();
-        if (retentionDays <= 0) {
-            return;
+        Instant cutoff = retentionCutoff();
+        if (cutoff != null) {
+            historyStore.deleteBefore(cutoff);
         }
-        historyStore.deleteBefore(Instant.now().minusSeconds(retentionDays * 24L * 60L * 60L));
     }
 
     private int boundedLimit(Integer requestedLimit, int configuredMax) {

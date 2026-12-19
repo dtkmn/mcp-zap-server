@@ -557,21 +557,47 @@ public class ScanJobQueueService {
         return responseFormatter.formatJobDetail(job, job.getQueuePosition(), Instant.now());
     }
 
+    ScanJob completedReportJob(String jobId) {
+        String id = requireText(jobId, "jobId");
+        ScanJob job = requireWorkspaceAccess(id, scanJobStore.loadStrict(id)
+                .filter(stored -> Objects.equals(stored.getRequesterId(), resolveRequesterId()))
+                .orElse(null));
+        if (!job.getType().isActiveFamily() || job.getStatus() != ScanJobStatus.SUCCEEDED
+                || job.getCompletedAt() == null || job.getCancelRequestedAt() != null || job.trackingWasLost()) {
+            throw new IllegalStateException("A retained report requires a successfully completed active scan");
+        }
+        ScanJob.LaunchAttempt attempt = job.getLaunchAttempt();
+        if (attempt == null || "legacy-unverified".equals(attempt.controllerId())
+                || !isCanonicalScanId(job.getZapScanId())) {
+            throw new IllegalStateException("Retained report unavailable for this operation: missing verified launch receipt");
+        }
+        return job;
+    }
+
+    private static boolean isCanonicalScanId(String value) {
+        try {
+            int id = Integer.parseInt(value);
+            return id >= 0 && Integer.toString(id).equals(value);
+        } catch (NumberFormatException invalid) {
+            return false;
+        }
+    }
+
     /** Record an authorized operator's confirmation locally. The next queue cycle observes the released slot. */
     public String confirmTrackingLostStopped(String jobId, String launchAttemptId, long expectedResolutionVersion,
                                              String operatorId, String reason) {
         String id = requireText(jobId, "jobId");
         String attempt = requireText(launchAttemptId, "launchAttemptId");
-        ScanJob visible = requireReconciliationAccess(id, scanJobStore.loadStrict(id).orElse(null));
+        ScanJob visible = requireWorkspaceAccess(id, scanJobStore.loadStrict(id).orElse(null));
         if (visible.getStatus() != ScanJobStatus.TRACKING_LOST) {
             throw new IllegalStateException("Only a TRACKING_LOST job can be confirmed stopped");
         }
         ScanJob resolved = requireLaunchSafety().confirmTrackingLostStopped(id, attempt, expectedResolutionVersion,
-                new ScanJob.StopConfirmation(operatorId, reason), job -> requireReconciliationAccess(id, job));
+                new ScanJob.StopConfirmation(operatorId, reason), job -> requireWorkspaceAccess(id, job));
         return responseFormatter.formatJobDetail(resolved, resolved.getQueuePosition(), Instant.now());
     }
 
-    private ScanJob requireReconciliationAccess(String id, ScanJob job) {
+    private ScanJob requireWorkspaceAccess(String id, ScanJob job) {
         if (job == null || !inCurrentWorkspace(job)
                 || (scanJobAccessBoundary != null && !scanJobAccessBoundary.canCurrentRequesterAccess(job))) {
             throw new IllegalArgumentException("No scan job found for ID: " + id);

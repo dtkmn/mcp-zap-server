@@ -4,9 +4,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import mcp.server.zap.core.configuration.ApiKeyProperties;
 import mcp.server.zap.core.configuration.ScanHistoryLedgerProperties;
 import mcp.server.zap.core.gateway.GatewayRecordFactory;
@@ -374,6 +376,27 @@ class ScanHistoryLedgerServiceTest {
         ledgerProperties.setRetentionDays(0);
         assertThat(service.listHistory(null, null, "api.example.com", 10))
                 .contains("Report metadata and legacy scan records: pruning disabled");
+    }
+
+    @Test
+    void repairingAReportPreservesItsPublicationTimeAndCannotReviveExpiredHistory() {
+        Instant published = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+        String attempt = UUID.randomUUID().toString();
+        var job = new ScanJob("job-7", ScanJobType.ACTIVE_SCAN, Map.of(), published, 1, "client-a", null);
+        job.beginLaunch(new ScanJob.LaunchAttempt(attempt, "controller", published, 0));
+        job.markRunning("7");
+        job.markSucceeded(100);
+        String id = "hist_" + attempt;
+        String path = "/zap/wrk/report-7.json";
+        String hash = "a".repeat(64);
+
+        service.ensureRetainedReport(job, path, hash, published);
+        assertThat(historyStore.load(id).orElseThrow().recordedAt()).isEqualTo(published);
+        ledgerProperties.setRetentionDays(1);
+        service.listHistory("report_artifact", null, null, 10);
+        assertThat(historyStore.load(id)).isEmpty();
+        service.ensureRetainedReport(job, path, hash, published);
+        assertThat(historyStore.load(id)).isEmpty();
     }
 
     @Test

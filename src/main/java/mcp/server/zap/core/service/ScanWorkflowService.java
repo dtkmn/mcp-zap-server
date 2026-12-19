@@ -11,6 +11,7 @@ import javax.crypto.spec.SecretKeySpec;
 import mcp.server.zap.core.gateway.EngineAdapter;
 import mcp.server.zap.core.gateway.EngineCapability;
 import mcp.server.zap.core.gateway.GatewayRecordFactory;
+import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.service.auth.bootstrap.AuthBootstrapKind;
 import mcp.server.zap.core.service.auth.bootstrap.AuthSessionService;
 import mcp.server.zap.core.service.auth.bootstrap.PreparedAuthSession;
@@ -117,6 +118,14 @@ public class ScanWorkflowService {
 
     public String getAttackStatus(String operationId) {
         return formatStatusMessage(operationId, OperationKind.ATTACK);
+    }
+
+    ScanJob completedReportJob(String operationId) {
+        ScanOperation operation = decodeOperation(operationId, OperationKind.ATTACK);
+        if (operation.executionMode() != ScanExecutionMode.QUEUE) {
+            throw new IllegalArgumentException("A retained report requires a queued active scan operation");
+        }
+        return scanJobQueueService.completedReportJob(operation.backendId());
     }
 
     public String stopAttack(String operationId) {

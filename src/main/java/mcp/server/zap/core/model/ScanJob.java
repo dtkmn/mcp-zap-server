@@ -1,6 +1,7 @@
 package mcp.server.zap.core.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -56,7 +57,17 @@ public class ScanJob {
     /** A receipt fence for one native start, independent of the renewable worker lease. */
     @JsonIgnoreProperties("engineIncarnation")
     public record LaunchAttempt(String id, String controllerId, Instant dispatchedAt, long resolutionVersion,
-                                StopConfirmation stopConfirmation) {
+                                StopConfirmation stopConfirmation,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) ReportBinding report) {
+        public LaunchAttempt(String id, String controllerId, Instant dispatchedAt, long resolutionVersion,
+                             StopConfirmation stopConfirmation) {
+            this(id, controllerId, dispatchedAt, resolutionVersion, stopConfirmation, null);
+        }
+
+        public LaunchAttempt withReport(ReportBinding binding) {
+            return new LaunchAttempt(id, controllerId, dispatchedAt, resolutionVersion, stopConfirmation, binding);
+        }
+
         public LaunchAttempt(String id, String controllerId, Instant dispatchedAt, long resolutionVersion) {
             this(id, controllerId, dispatchedAt, resolutionVersion, null);
         }
@@ -65,6 +76,21 @@ public class ScanJob {
             if (id == null || id.isBlank() || controllerId == null || controllerId.isBlank()
                     || dispatchedAt == null || resolutionVersion < 0) {
                 throw new IllegalArgumentException("A launch attempt requires its immutable identity and dispatch time");
+            }
+        }
+    }
+
+    /** Null on older receipts. Pin the content hash once, on the first successful export. */
+    public record ReportBinding(UUID sessionId, String workspaceId, String sha256, Instant publishedAt) {
+        public ReportBinding(UUID sessionId, String workspaceId) {
+            this(sessionId, workspaceId, null, null);
+        }
+
+        public ReportBinding {
+            if (sessionId == null || workspaceId == null || workspaceId.isBlank()
+                    || (sha256 == null) != (publishedAt == null)
+                    || (sha256 != null && !sha256.matches("[0-9a-f]{64}"))) {
+                throw new IllegalArgumentException("Invalid retained report binding");
             }
         }
     }

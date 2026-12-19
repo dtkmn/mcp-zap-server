@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -139,6 +140,18 @@ class ZapEngineBoundaryAccessTest {
         assertThat(alerts.getFirst().pluginId()).isEqualTo("40018");
         assertThat(alerts.getFirst().name()).isEqualTo("SQL Injection");
         assertThat(alerts.getFirst().risk()).isEqualTo("High");
+    }
+
+    @Test
+    void companionReportSessionRequiresTheMatchingActionEvenForAValidUuid() throws Exception {
+        var client = mock(ClientApi.class);
+        UUID session = UUID.randomUUID();
+        when(client.callApi("POST", "mcpzap", "action", "reportSession", Map.of()))
+                .thenReturn(element("reportSession", session.toString()), element("retainedReport", session.toString()));
+
+        var access = new ZapEngineReportAccess(client);
+        assertThat(access.reportSession()).isEqualTo(session);
+        assertThatThrownBy(access::reportSession).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

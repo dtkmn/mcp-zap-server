@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +27,30 @@ public class ZapEngineReportAccess implements EngineReportAccess {
 
     public ZapEngineReportAccess(ClientApi zap) {
         this.zap = zap;
+    }
+
+    @Override
+    public UUID reportSession() {
+        return UUID.fromString(companion("reportSession", Map.of()));
+    }
+
+    @Override
+    public String exportRetainedReport(UUID sessionId, String scanId, UUID requestId) {
+        return companion("retainedReportV2", Map.of("sessionId", sessionId.toString(),
+                "scanId", scanId, "requestId", requestId.toString()));
+    }
+
+    private String companion(String action, Map<String, String> arguments) {
+        try {
+            ApiResponse response = zap.callApi("POST", "mcpzap", "action", action, arguments);
+            // ZAP names the XML response root after the requested action.
+            if (response instanceof ApiResponseElement element && action.equals(element.getName())) {
+                return element.getValue();
+            }
+            throw new IllegalStateException("Invalid response from the report companion");
+        } catch (ClientApiException failure) {
+            throw new ZapApiException("Retained report unavailable for this ZAP session", failure);
+        }
     }
 
     @Override

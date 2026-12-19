@@ -13,6 +13,7 @@ import mcp.server.zap.core.gateway.GatewayRecordFactory;
 import mcp.server.zap.core.gateway.TargetDescriptor;
 import mcp.server.zap.core.gateway.UnsupportedEngineCapabilityException;
 import mcp.server.zap.core.gateway.ZapEngineAdapter;
+import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.service.auth.bootstrap.AuthBootstrapKind;
 import mcp.server.zap.core.service.auth.bootstrap.AuthSessionService;
 import mcp.server.zap.core.service.auth.bootstrap.HttpOrigin;
@@ -327,6 +328,9 @@ class SecurityMcpToolsServiceTest {
 
         String operationId = extractOperationId(service.startCrawl("https://spa.example.com", "browser", null, null));
         String statusResponse = service.getCrawlStatus(operationId);
+        assertThatThrownBy(() -> scanWorkflowService.completedReportJob(operationId))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("different scan operation");
+        verify(scanJobQueueService, never()).completedReportJob(anyString());
 
         assertThat(statusResponse)
                 .contains("successful completion is unconfirmed")
@@ -347,6 +351,9 @@ class SecurityMcpToolsServiceTest {
 
         String operationId = legacyHandle("attack", "active", "active-100");
         String statusResponse = service.getAttackStatus(operationId);
+        assertThatThrownBy(() -> scanWorkflowService.completedReportJob(operationId))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("queued active scan");
+        verifyNoInteractions(scanJobQueueService);
 
         assertThat(statusResponse).contains("Active scan status.")
             .contains("Next Actions:")
@@ -751,11 +758,32 @@ class SecurityMcpToolsServiceTest {
     }
 
     @Test
+    void operationReportsDoNotFallBackToASessionOrTarget() {
+        when(scanJobQueueService.queueActiveScan("https://example.com", "true", "Baseline", null))
+                .thenReturn("Job ID: report-job");
+        String id = extractOperationId(service.startAttack("https://example.com", "true", "Baseline", null, null));
+        ScanJob completed = mock(ScanJob.class);
+        when(completed.getId()).thenReturn("report-job");
+        when(scanJobQueueService.completedReportJob("report-job")).thenReturn(completed);
+        when(reportService.retainedReport(completed)).thenReturn("/reports/retained.json");
+        assertThatThrownBy(() -> service.generateReport(null, null, null, " ")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.generateReport(null, "html", null, id)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.generateReport("https://example.com", null, null, id))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(reportService);
+        assertThat(service.generateReport(null, null, null, id))
+                .contains("Scope: Job report-job", "Path: /reports/retained.json", "zap_report_read")
+                .doesNotContain("All targets", "target filter");
+        verify(reportService).retainedReport(completed);
+        verifyNoMoreInteractions(reportService);
+    }
+
+    @Test
     void generateReportIncludesScopeInResponse() {
         when(reportService.generateReport("traditional-html-plus", "light", "https://example.com/admin"))
                 .thenReturn("/tmp/report.html");
 
-        String response = service.generateReport("https://example.com/admin", "html", "light");
+        String response = service.generateReport("https://example.com/admin", "html", "light", null);
 
         assertThat(response).contains("Report generated.")
             .contains("Scope: https://example.com/admin")
@@ -988,7 +1016,7 @@ class SecurityMcpToolsServiceTest {
         EngineAdapter unsupportedEngineAdapter = unsupportedEngineAdapter();
         SecurityMcpToolsService localService = serviceWithEngine(unsupportedEngineAdapter);
 
-        assertThatThrownBy(() -> localService.generateReport("https://example.com", "html", "light"))
+        assertThatThrownBy(() -> localService.generateReport("https://example.com", "html", "light", null))
                 .isInstanceOfSatisfying(UnsupportedEngineCapabilityException.class, exception -> {
                     assertThat(exception).hasMessage("Engine 'Metadata Only Engine' does not support report generation.");
                     assertThat(exception.capability()).isEqualTo(EngineCapability.REPORT_GENERATE);
@@ -1123,18 +1151,18 @@ class SecurityMcpToolsServiceTest {
         when(reportService.readReport("/tmp/report.html", 1000)).thenReturn("Report content");
 
         useScopes("zap:report:generate");
-        assertThat(service.generateReport("https://example.com", "html", "light"))
+        assertThat(service.generateReport("https://example.com", "html", "light", null))
                 .doesNotContain("zap_report_read", "zap_report_read_chunk", "zap_scan_history_release_evidence",
                         "zap_scan_history_customer_handoff");
         useScopes("zap:report:generate", "zap:report:read");
-        assertThat(service.generateReport("https://example.com", "html", "light"))
+        assertThat(service.generateReport("https://example.com", "html", "light", null))
                 .contains("zap_report_read", "zap_report_read_chunk")
                 .doesNotContain("zap_scan_history_release_evidence", "zap_scan_history_customer_handoff");
         assertThat(service.readReport("/tmp/report.html", 1000))
                 .contains("zap_report_read_chunk", "Report content")
                 .doesNotContain("zap_scan_history_release_evidence", "zap_scan_history_customer_handoff");
         useScopes("zap:scan:read");
-        assertThat(service.generateReport("https://example.com", "html", "light"))
+        assertThat(service.generateReport("https://example.com", "html", "light", null))
                 .contains("zap_scan_history_release_evidence", "zap_scan_history_customer_handoff")
                 .doesNotContain("zap_report_read", "zap_report_read_chunk");
     }

@@ -9,6 +9,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Consumer;
+import lombok.extern.slf4j.Slf4j;
+import mcp.server.zap.core.gateway.EngineReportAccess;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
 import mcp.server.zap.core.gateway.ScanTrackingLostException;
 import mcp.server.zap.core.model.ScanJob;
@@ -17,12 +19,28 @@ import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
+import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /** Write-ahead launch ownership. A renewable claim never substitutes for an external-effect receipt. */
 @Service
+@Slf4j
 public class ScanJobLaunchSafety implements AutoCloseable {
     private final ScanJobStore store;
+    private EngineReportAccess reports;
+    private ClientWorkspaceResolver workspaces;
+
+    @Autowired(required = false)
+    void configureReports(EngineReportAccess reports, ClientWorkspaceResolver workspaces,
+                          @Value("${zap.report.retained-enabled:false}") boolean enabled) {
+        if (enabled) {
+            this.reports = reports;
+            this.workspaces = workspaces;
+        }
+    }
+
     private final boolean singleController;
     private final Set<String> recoveredHolds = new HashSet<>();
     private boolean closed;
@@ -138,6 +156,17 @@ public class ScanJobLaunchSafety implements AutoCloseable {
         return start;
     }
 
+    // Never hold the queue monitor or a database lock while asking the companion for its identity.
+    private UUID reportSession(ScanJobStartTarget target) {
+        if (reports == null || !target.type().isActiveFamily()) return null;
+        try {
+            return reports.reportSession();
+        } catch (RuntimeException unavailable) {
+            log.warn("Report companion unavailable. Per-run reporting disabled for job {}", target.jobId());
+            return null;
+        }
+    }
+
     private synchronized void begin(StartAttempt start) {
         requireAdmissionSafe();
         ScanJob saved = store.updateClaimedJob(start.target.jobId(), start.target.claimToken(), Instant.now(), job -> {
@@ -161,6 +190,11 @@ public class ScanJobLaunchSafety implements AutoCloseable {
             }
             if (job.getZapScanId() != null && !scanId.equals(job.getZapScanId())) {
                 throw new IllegalStateException("Launch already has a different native receipt");
+            }
+            if (start.session != null) {
+                var workspace = workspaces.resolveWorkspaceId(job.getRequesterId());
+                job.restoreLaunchAttempt(job.getLaunchAttempt().withReport(
+                        new ScanJob.ReportBinding(start.session, workspace)));
             }
             job.markRunning(scanId);
             Instant now = Instant.now();
@@ -235,6 +269,7 @@ public class ScanJobLaunchSafety implements AutoCloseable {
     public final class StartAttempt implements NativeScanLaunch {
         private final ScanJobStartTarget target;
         private final ScanJob.LaunchAttempt attempt;
+        private UUID session;
         private boolean dispatched;
 
         private StartAttempt(ScanJobStartTarget target, ScanJob.LaunchAttempt attempt) {
@@ -242,7 +277,10 @@ public class ScanJobLaunchSafety implements AutoCloseable {
             this.attempt = attempt;
         }
 
-        @Override public void beforeDispatch() { begin(this); }
+        @Override public void beforeDispatch() {
+            session = reportSession(target);
+            begin(this);
+        }
         @Override public void accepted(String scanId) { persistCompletion(() -> accept(this, scanId)); }
         public void rejected() { persistCompletion(() -> ScanJobLaunchSafety.this.rejected(this)); }
         public void failed() { persistCompletion(() -> unknown(this, "Native start outcome is unknown; automatic relaunch is disabled")); }

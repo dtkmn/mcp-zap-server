@@ -5,11 +5,13 @@ WORKDIR /usr/src/app
 ENV GRADLE_USER_HOME=/tmp/gradle-home
 COPY build.gradle settings.gradle gradle.properties ./
 COPY gradle ./gradle
+# Gradle configures the add-on too. Only the server is built into this image.
+COPY zap-addon/build.gradle ./zap-addon/
 # Generate the embedded dependency inventory and cache its JARs before source changes invalidate compilation.
-RUN gradle --no-daemon cyclonedxBom
+RUN gradle --no-daemon :cyclonedxBom
 
 COPY src/main ./src/main
-RUN --network=none gradle --no-daemon --offline bootJar -x test && \
+RUN --network=none gradle --no-daemon --offline :bootJar -x test && \
     boot_jars="$(find build/libs -maxdepth 1 -type f -name '*.jar' \
       ! -name '*-plain.jar' \
       ! -name '*-enterprise-extension.jar' \

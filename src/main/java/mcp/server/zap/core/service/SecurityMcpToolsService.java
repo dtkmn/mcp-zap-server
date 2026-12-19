@@ -21,6 +21,8 @@ public class SecurityMcpToolsService {
     private static final String REPORT_FORMAT_HTML = "html";
     private static final String REPORT_FORMAT_JSON = "json";
     private static final String NEXT_ACTIONS_HEADER = "Next Actions:";
+    private static final String FINDINGS_SCOPE_NOTICE =
+            "The shared ZAP session may contain alerts from multiple scans of this target. This tool cannot isolate a single scan.";
 
     private final ScanWorkflowService scanWorkflowService;
     private final ActiveScanService activeScanService;
@@ -188,7 +190,8 @@ public class SecurityMcpToolsService {
 
     @Tool(
             name = "zap_findings_snapshot",
-            description = "Export a normalized findings snapshot with measured ZAP version and installed add-on inventory as JSON for a required target baseUrl covered by scan evidence visible to the caller, so CI or release workflows can save a baseline. Unavailable scanner identity is explicitly marked incomplete."
+            description = "Export a normalized findings snapshot with measured ZAP version and installed add-on inventory as JSON for a required target baseUrl covered by scan evidence visible to the caller, so CI or release workflows can save a baseline. Unavailable scanner identity is explicitly marked incomplete. "
+                    + FINDINGS_SCOPE_NOTICE
     )
     public String exportFindingsSnapshot(
             @ToolParam(description = "Required nonblank target base URL covered by scan evidence visible to the caller") String baseUrl
@@ -198,7 +201,8 @@ public class SecurityMcpToolsService {
 
     @Tool(
             name = "zap_findings_diff",
-            description = "Compare current findings for a required target baseUrl covered by scan evidence visible to the caller against a previously exported findings snapshot. New/resolved counts require matching complete scanner inventories; otherwise only informational observed changes are reported. Matching inventory does not prove application remediation or equal scan coverage."
+            description = "Compare current findings for a required target baseUrl covered by scan evidence visible to the caller against a previously exported findings snapshot. New/resolved counts require matching complete scanner inventories; otherwise only informational observed changes are reported. Matching inventory does not prove application remediation or equal scan coverage. "
+                    + FINDINGS_SCOPE_NOTICE
     )
     public String diffFindings(
             @ToolParam(description = "Required nonblank target base URL covered by scan evidence visible to the caller") String baseUrl,
@@ -210,7 +214,9 @@ public class SecurityMcpToolsService {
 
     @Tool(
             name = "zap_findings_summary",
-            description = "Read currently recorded alerts, including while scan work is in progress, as a concise grouped risk summary for fast triage. Alert counts do not establish scan completion, coverage, or safety. Requires a nonblank target baseUrl covered by scan evidence visible to the caller."
+            description = "Summarize recorded alerts by risk, including while a scan is in progress. "
+                    + FINDINGS_SCOPE_NOTICE
+                    + " Alert counts do not establish scan completion, coverage, or safety. Requires a nonblank target baseUrl covered by scan evidence visible to the caller."
     )
     public String getFindingsSummary(
             @ToolParam(description = "Required nonblank target base URL covered by scan evidence visible to the caller, for example https://app.example.com/admin") String baseUrl
@@ -224,7 +230,9 @@ public class SecurityMcpToolsService {
 
     @Tool(
             name = "zap_findings_details",
-            description = "Drill into findings after reading the summary. Requires a nonblank target baseUrl covered by scan evidence visible to the caller. By default this returns grouped details for matching alerts. Set includeInstances=true when you need bounded raw alert occurrences with concrete URLs, params, evidence, or attack samples."
+            description = "Drill into findings after reading the summary. "
+                    + FINDINGS_SCOPE_NOTICE
+                    + " Requires a nonblank target baseUrl covered by scan evidence visible to the caller. By default this returns grouped details for matching alerts. Set includeInstances=true when you need bounded raw alert occurrences with concrete URLs, params, evidence, or attack samples."
     )
     public String getFindingsDetails(
             @ToolParam(description = "Required nonblank target base URL covered by scan evidence visible to the caller") String baseUrl,
@@ -253,14 +261,26 @@ public class SecurityMcpToolsService {
 
     @Tool(
             name = "zap_report_generate",
-            description = "Generate an HTML (default) or JSON report once the passive scan queue is empty. To explore findings interactively, use zap_findings_summary or zap_findings_details."
+            description = "Generate a target or full-session report after passive analysis drains. For one completed run, supply only its operationId to retrieve its retained JSON report. Unverified runs are unavailable."
     )
     public String generateReport(
-            @ToolParam(required = false, description = "Optional absolute HTTP(S) origin or path prefix. Supplying it publishes a target-scoped report; omission explicitly includes the full ZAP session.") String baseUrl,
+            @ToolParam(required = false, description = "Optional absolute HTTP(S) origin or path prefix. Omit both baseUrl and operationId for the full session.") String baseUrl,
             @ToolParam(required = false, description = "Optional report format: html for human reading or json for machine processing") String format,
-            @ToolParam(required = false, description = "Optional light/dark theme for full-session HTML. Target-scoped HTML uses the standard template's default appearance; JSON has no theme.") String theme
+            @ToolParam(required = false, description = "Optional light/dark theme for full-session HTML. Target-scoped HTML uses the standard template's default appearance; JSON has no theme.") String theme,
+            @ToolParam(required = false, description = "Signed operation ID for one completed active scan. Requires the report companion or previously retained evidence. Omit baseUrl and theme.") String operationId
     ) {
         gatewayRecordFactory.requireCapability(engineAdapter, EngineCapability.REPORT_GENERATE, "report generation");
+        if (operationId != null) {
+            if (baseUrl != null || theme != null || (format != null && !"json".equalsIgnoreCase(format.trim()))) {
+                throw new IllegalArgumentException("An operation report requires JSON without baseUrl or theme");
+            }
+            var job = scanWorkflowService.completedReportJob(requireText(operationId, "operationId"));
+            String path = reportService.retainedReport(job);
+            StringBuilder output = new StringBuilder("Retained report.\nRecorded occurrences only. An empty report does not prove full coverage.\nFormat: json\nScope: Job ")
+                    .append(job.getId()).append("\nPath: ").append(path).append('\n').append(NEXT_ACTIONS_HEADER).append('\n');
+            appendReadActions(output);
+            return output.toString().trim();
+        }
         String normalizedFormat = normalizeReportFormat(format);
         String normalizedTheme = hasText(theme) ? theme.trim() : "light";
         String normalizedBaseUrl = trimToEmpty(baseUrl);
@@ -364,6 +384,7 @@ public class SecurityMcpToolsService {
         StringBuilder output = new StringBuilder()
                 .append("Findings summary.\n")
                 .append("Scope: ").append(hasText(baseUrl) ? baseUrl : "All targets").append('\n')
+                .append(FINDINGS_SCOPE_NOTICE).append('\n')
                 .append("Use: first-pass triage before drilldown or report generation.\n")
                 .append(NEXT_ACTIONS_HEADER).append('\n');
         appendAction(output, "zap_findings_details", "- Drill down: call zap_findings_details for one alert family or concrete instances when you need evidence.");
@@ -380,6 +401,7 @@ public class SecurityMcpToolsService {
         StringBuilder output = new StringBuilder()
                 .append("Findings details.\n")
                 .append("Scope: ").append(hasText(baseUrl) ? baseUrl : "All targets").append('\n')
+                .append(FINDINGS_SCOPE_NOTICE).append('\n')
                 .append("Mode: ").append(Boolean.TRUE.equals(includeInstances) ? "raw instances" : "grouped details").append('\n');
         if (hasText(pluginId)) {
             output.append("Plugin ID Filter: ").append(pluginId).append('\n');
@@ -404,13 +426,17 @@ public class SecurityMcpToolsService {
         return output.toString();
     }
 
+    private void appendReadActions(StringBuilder output) {
+        appendAction(output, "zap_report_read", "- Report readback: call zap_report_read with the Path above before creating evidence or sharing the artifact.");
+        appendAction(output, "zap_report_read_chunk", "- Large report: use zap_report_read_chunk when the preview is truncated; follow nextOffset with the first artifactSha256.");
+    }
+
     private String reportNextActions(String scope) {
         String targetAdvice = hasText(scope) && !"All targets".equals(scope)
                 ? " with target filter " + scope
                 : " with a target filter when you need scoped evidence";
         StringBuilder output = new StringBuilder(NEXT_ACTIONS_HEADER).append('\n');
-        appendAction(output, "zap_report_read", "- Report readback: call zap_report_read with the Path above before creating evidence or sharing the artifact.");
-        appendAction(output, "zap_report_read_chunk", "- Large report: use zap_report_read_chunk when the preview is truncated; follow nextOffset with the first artifactSha256.");
+        appendReadActions(output);
         appendAction(output, "zap_scan_history_release_evidence", "- Internal evidence: call zap_scan_history_release_evidence" + targetAdvice + ".");
         appendAction(output, "zap_scan_history_customer_handoff", "- Customer summary: call zap_scan_history_customer_handoff after reviewing release-evidence warnings.");
         return output.toString().trim();

@@ -16,13 +16,20 @@ import tempfile
 import zipfile
 
 
+def source_target(name, path, manager, *options, build_file=None):
+    """Keep each manifest's SARIF identity even when Gradle runs from the root build."""
+    return name, path, manager, (f"--file={build_file or path}", *options)
+
+
 SOURCE_TARGETS = (
-    ("gradle-main", "build.gradle", "gradle", ()),
-    ("gradle-extension", "examples/extensions/standalone-policy-metadata-extension/build.gradle",
-     "gradle", ("--configuration-matching=^compileClasspath$",)),
-    ("npm-docs", "docs/package-lock.json", "npm", ("--dev",)),
-    ("npm-desktop", "packaging/claude-desktop/package-lock.json", "npm", ("--dev",)),
-    ("go-healthcheck", "tools/healthcheck/go.mod", "gomodules", ()),
+    source_target("gradle-main", "build.gradle", "gradle"),
+    source_target("gradle-extension", "examples/extensions/standalone-policy-metadata-extension/build.gradle",
+                  "gradle", "--configuration-matching=^compileClasspath$"),
+    source_target("gradle-zap-addon", "zap-addon/build.gradle", "gradle", "--sub-project=zap-addon",
+                  "--configuration-matching=^zapDistribution$", build_file="build.gradle"),
+    source_target("npm-docs", "docs/package-lock.json", "npm", "--dev"),
+    source_target("npm-desktop", "packaging/claude-desktop/package-lock.json", "npm", "--dev"),
+    source_target("go-healthcheck", "tools/healthcheck/go.mod", "gomodules"),
 )
 CONTAINER_PROJECTS = {
     "docker-image|mcp-zap-server": ("os", "deb"),
@@ -30,6 +37,9 @@ CONTAINER_PROJECTS = {
     "github.com/dtkmn/mcp-zap-server/tools/healthcheck": ("healthcheck-go", "gomodules"),
 }
 GATEWAY_MODULES = {"io.github.dtkmn:mcp-gateway-core", "io.github.dtkmn:mcp-gateway-spring-webflux"}
+ZAP_ADDON_MODULES = {
+    "org.zaproxy:zap", "org.zaproxy.addon:reports", "net.sf.json-lib:json-lib", "com.fasterxml.jackson.core:jackson-core"
+}
 MAX_GATEWAY_JAR_BYTES = 16 * 1024 * 1024
 
 
@@ -367,7 +377,7 @@ def source_reports(reports):
     if gaps:
         reports.error("Source manifests require an explicit scan mapping: " + ", ".join(gaps))
     for name, path, manager, options in SOURCE_TARGETS:
-        data, runs = reports.scan(name, ["snyk", "test", f"--file={path}", *options])
+        data, runs = reports.scan(name, ["snyk", "test", *options])
         if len(runs) != 1:
             reports.error(f"{name}: expected one source SARIF run")
         else:
@@ -380,6 +390,10 @@ def source_reports(reports):
             if any(not package.get("name") or not package.get("version") or package["version"] == "unknown"
                    for package in packages):
                 raise ValueError("one or more source dependency identities are unknown")
+            if name == "gradle-zap-addon":
+                missing = ZAP_ADDON_MODULES - {package["name"] for package in packages}
+                if missing:
+                    raise ValueError("missing add-on dependencies: " + ", ".join(sorted(missing)))
             if not packages:
                 if manager != "gomodules" or re.search(r"^\s*require\b", (reports.root / path).read_text(), re.M):
                     raise ValueError("expected dependencies were not returned")
@@ -497,8 +511,8 @@ def main():
     root = Path.cwd()
     reports = Reports(root, root / "build" / "snyk-reports" / args.kind)
     if args.kind == "monitor-source":
-        for name, path, _, options in SOURCE_TARGETS:
-            result = reports.command(["snyk", "monitor", f"--file={path}", *options,
+        for name, _, _, options in SOURCE_TARGETS:
+            result = reports.command(["snyk", "monitor", *options,
                                       f"--org={os.environ['SNYK_ORG']}"], name)
             if result.returncode:
                 reports.error(f"{name}: Snyk monitor failed with exit {result.returncode}")

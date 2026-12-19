@@ -1,0 +1,27 @@
+<zapaddon>
+    <name>MCP ZAP Companion</name>
+    <version>${version}</version>
+    <status>${channel}</status>
+    <description>Provides MCP ZAP companion endpoints, including retained JSON report rendering using recorded alert IDs.</description>
+    <author>MCP ZAP</author>
+    <dependencies>
+        <addons>
+            <addon>
+                <id>commonlib</id>
+                <version>&gt;=1.44.0 &amp; &lt;2.0.0</version>
+            </addon>
+            <addon>
+                <id>reports</id>
+                <version>&gt;=${reportsVersion} &amp; &lt;0.47.0</version>
+            </addon>
+        </addons>
+    </dependencies>
+    <extensions>
+        <extension>mcp.server.zap.addon.ExtensionMcpZap</extension>
+    </extensions>
+    <files>
+        <file>mcpzap/retained/template.yaml</file>
+        <file>mcpzap/retained/report.json</file>
+    </files>
+    <not-before-version>2.17.1</not-before-version>
+</zapaddon>

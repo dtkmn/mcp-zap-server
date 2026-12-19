@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Component;
 import org.zaproxy.clientapi.core.ApiResponse;
 import org.zaproxy.clientapi.core.ApiResponseElement;
 import org.zaproxy.clientapi.core.ApiResponseList;
+import org.zaproxy.clientapi.core.ApiResponseSet;
 import org.zaproxy.clientapi.core.ClientApi;
 import org.zaproxy.clientapi.core.ClientApiException;
 
@@ -22,10 +24,79 @@ import org.zaproxy.clientapi.core.ClientApiException;
 @Component
 public class ZapEngineReportAccess implements EngineReportAccess {
 
+    private static final String PARAM_SESSION_ID = "sessionId";
+
     private final ClientApi zap;
 
     public ZapEngineReportAccess(ClientApi zap) {
         this.zap = zap;
+    }
+
+    @Override
+    public UUID reportSession() {
+        return UUID.fromString(companion("reportSession", Map.of()));
+    }
+
+    @Override
+    public ReportContext reportContext() {
+        try {
+            ApiResponse response = zap.callApi("POST", "mcpzap", "action", "reportContext", Map.of());
+            if (response instanceof ApiResponseSet set && "reportContext".equals(set.getName())) {
+                String rawInstance = set.getStringValue("instanceId");
+                String rawSession = set.getStringValue(PARAM_SESSION_ID);
+                if (rawInstance == null || rawSession == null) {
+                    throw new IllegalStateException("Incomplete response from the report companion");
+                }
+                return new ReportContext(parseCanonicalUuid(rawInstance), parseCanonicalUuid(rawSession));
+            }
+            throw new IllegalStateException("Invalid response from the report companion");
+        } catch (ClientApiException failure) {
+            // Only fall back when talking to an older 0.2.0 companion that lacks reportContext.
+            if (isBadAction(failure)) {
+                return new ReportContext(null, reportSession());
+            }
+            throw new ZapApiException("Retained report unavailable for this ZAP session", failure);
+        }
+    }
+
+    @Override
+    public String exportRetainedReport(UUID sessionId, String scanId, UUID requestId) {
+        return companion("retainedReportV2", Map.of(PARAM_SESSION_ID, sessionId.toString(),
+                "scanId", scanId, "requestId", requestId.toString()));
+    }
+
+    @Override
+    public String exportRetainedReport(UUID instanceId, UUID sessionId, String scanId, UUID requestId) {
+        if (instanceId == null) {
+            return exportRetainedReport(sessionId, scanId, requestId);
+        }
+        return companion("retainedReportV3", Map.of("instanceId", instanceId.toString(),
+                PARAM_SESSION_ID, sessionId.toString(), "scanId", scanId, "requestId", requestId.toString()));
+    }
+
+    private static UUID parseCanonicalUuid(String value) {
+        UUID parsed = UUID.fromString(value);
+        if (!parsed.toString().equals(value)) {
+            throw new IllegalArgumentException("Companion returned a non-canonical UUID");
+        }
+        return parsed;
+    }
+
+    private static boolean isBadAction(ClientApiException failure) {
+        return "bad_action".equalsIgnoreCase(failure.getCode());
+    }
+
+    private String companion(String action, Map<String, String> arguments) {
+        try {
+            ApiResponse response = zap.callApi("POST", "mcpzap", "action", action, arguments);
+            // ZAP names the XML response root after the requested action.
+            if (response instanceof ApiResponseElement element && action.equals(element.getName())) {
+                return element.getValue();
+            }
+            throw new IllegalStateException("Invalid response from the report companion");
+        } catch (ClientApiException failure) {
+            throw new ZapApiException("Retained report unavailable for this ZAP session", failure);
+        }
     }
 
     @Override

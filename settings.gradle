@@ -1,1 +1,3 @@
 rootProject.name = 'mcp-zap-server'
+
+include 'zap-addon'

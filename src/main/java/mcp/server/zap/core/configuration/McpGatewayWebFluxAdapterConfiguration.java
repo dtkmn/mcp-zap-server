@@ -1,5 +1,6 @@
 package mcp.server.zap.core.configuration;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.Arrays;
 import java.util.Optional;
 import mcp.gateway.core.audit.GatewayAuditSink;
@@ -15,6 +16,7 @@ import mcp.server.zap.core.service.authz.ToolAuthorizationService;
 import mcp.server.zap.core.service.authz.ToolScopeRegistry;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import mcp.server.zap.core.service.protection.McpAbuseProtectionService;
+import org.springframework.ai.mcp.server.common.autoconfigure.McpServerJsonMapperAutoConfiguration;
 import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerModernProperties;
 import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerStreamableHttpProperties;
 import org.springframework.ai.tool.ToolCallbackProvider;
@@ -30,6 +32,15 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Configuration
 public class McpGatewayWebFluxAdapterConfiguration {
+
+    // Keep explicit null arguments until MCP schema validation. Dropping operationId=null
+    // would turn a request for one run into a request for the entire session.
+    @Bean(defaultCandidate = false)
+    JsonMapper mcpServerJsonMapper() {
+        return new McpServerJsonMapperAutoConfiguration().mcpServerJsonMapper().rebuild()
+                .changeDefaultPropertyInclusion(inclusion -> inclusion.withContentInclusion(JsonInclude.Include.ALWAYS))
+                .build();
+    }
 
     @Bean
     McpToolRegistry mcpActiveToolRegistry(ToolCallbackProvider toolCallbackProvider,

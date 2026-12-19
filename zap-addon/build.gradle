@@ -1,0 +1,151 @@
+import groovy.xml.XmlSlurper
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
+plugins {
+    id 'java'
+    id 'jacoco'
+}
+
+version = '0.3.0'
+def channel = 'alpha'
+def reportsVersion = '0.46.0'
+
+repositories {
+    mavenCentral {
+        content {
+            includeModule 'org.zaproxy', 'zap'
+            includeModule 'net.sf.json-lib', 'json-lib'
+            includeModule 'com.fasterxml.jackson.core', 'jackson-core'
+            includeGroupByRegex 'org[.]junit([.].*)?'
+            includeGroup 'org.opentest4j'
+            includeGroup 'org.apiguardian'
+            includeGroup 'org.jspecify'
+            includeGroup 'org.jacoco'
+            includeGroup 'org.ow2.asm'
+            includeGroup 'org.ow2'
+        }
+    }
+    ivy {
+        url = uri('https://github.com/zaproxy/zap-extensions/releases/download/')
+        patternLayout { artifact '[module]-v[revision]/[module]-release-[revision].[ext]' }
+        metadataSources { artifact() }
+        content { includeModule 'org.zaproxy.addon', 'reports' }
+    }
+}
+
+configurations {
+    zapDistribution {
+        canBeConsumed = false
+        transitive = false
+    }
+}
+
+def host = configurations.zapDistribution
+def verifyZapApi = tasks.register('verifyZapApi') {
+    def pinsFile = rootProject.file('gradle.properties')
+    def artifacts = host.incoming.artifacts.resolvedArtifacts
+    inputs.file(pinsFile)
+    inputs.files(host)
+    doLast {
+        // Read the repository file directly so user properties and -P cannot override the checksums.
+        def pins = new Properties()
+        pinsFile.withInputStream { pins.load(it) }
+        def expected = [
+            zap:     pins.getProperty('zapApiSha256'),
+            reports: pins.getProperty('zapReportsSha256'),
+            'json-lib': pins.getProperty('zapJsonLibSha256'),
+            'jackson-core': pins.getProperty('zapJacksonCoreSha256')
+        ]
+        artifacts.get().each { artifact ->
+            def sha = MessageDigest.getInstance('SHA-256')
+            artifact.file.withInputStream { new DigestInputStream(it, sha).transferTo(OutputStream.nullOutputStream()) }
+            if (sha.digest().encodeHex().toString() != expected[artifact.id.componentIdentifier.module]) {
+                throw new GradleException("Unexpected checksum for ${artifact.file.name}")
+            }
+        }
+    }
+}
+
+dependencies {
+    // Match upstream Reports' compile API. ZapAddOn.xml still requires ZAP 2.17.1 at runtime.
+    zapDistribution 'org.zaproxy:zap:2.17.0@jar'
+    zapDistribution "org.zaproxy.addon:reports:${reportsVersion}@zap"
+    // JSONObject is part of the ZAP API method signatures. The host supplies it.
+    zapDistribution 'net.sf.json-lib:json-lib:2.4:jdk15@jar'
+    // ZAP's Common Library add-on provides the streaming parser at runtime.
+    zapDistribution 'com.fasterxml.jackson.core:jackson-core:2.22.4@jar'
+    compileOnly files(host).builtBy(verifyZapApi)
+    testRuntimeOnly files(host).builtBy(verifyZapApi)
+    constraints {
+        testImplementation 'org.jspecify:jspecify:1.0.1'
+    }
+}
+
+testing.suites.test.useJUnitJupiter('6.1.3')
+
+jacoco {
+    toolVersion = '0.8.15'
+}
+
+tasks.named('jacocoTestReport') {
+    dependsOn tasks.named('test')
+    reports {
+        xml.required = true
+        html.required = true
+        csv.required = false
+    }
+}
+
+sonar {
+    properties {
+        property 'sonar.coverage.jacoco.xmlReportPaths',
+                layout.buildDirectory.file('reports/jacoco/test/jacocoTestReport.xml').get().asFile.absolutePath
+        // ExtensionMcpZap and RetainedReportApi run inside ZAP's JVM against host-provided runtime jars
+        // (zapDistribution is intentionally transitive = false) and are verified live against ZAP.
+        property 'sonar.coverage.exclusions',
+                '**/mcp/server/zap/addon/ExtensionMcpZap.java,**/mcp/server/zap/addon/RetainedReportApi.java'
+    }
+}
+
+tasks.named('compileJava') {
+    options.release = 17
+}
+
+tasks.named('processResources') {
+    def properties = [version: project.version, channel: channel, reportsVersion: reportsVersion]
+    inputs.properties(properties)
+    filesMatching('ZapAddOn.xml') { expand(properties) }
+}
+
+tasks.named('jar') {
+    archiveBaseName = 'mcpzap'
+    archiveAppendix = channel
+    archiveExtension = 'zap'
+}
+
+// javac cannot detect a stale extension name or a missing template in the packaged add-on.
+def verifyAddon = tasks.register('verifyZapAddon') {
+    def archive = tasks.named('jar', Jar).flatMap { it.archiveFile }
+    inputs.file(archive)
+    doLast {
+        new ZipFile(archive.get().asFile).withCloseable { zip ->
+            def descriptor = new XmlSlurper().parse(zip.getInputStream(zip.getEntry('ZapAddOn.xml')))
+            def extension = descriptor.extensions.extension.text().replace('.', '/') + '.class'
+            def entries = [extension] + descriptor.files.file*.text()
+            entries.each { name ->
+                if (!zip.getEntry(name)) throw new GradleException("Missing add-on entry: $name")
+            }
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn verifyAddon
+}
+
+// Spring Boot embeds the aggregate BOM. This add-on runs in ZAP and ships no libraries.
+tasks.named('cyclonedxDirectBom') {
+    enabled = false
+}

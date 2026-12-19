@@ -1,0 +1,4 @@
+name: MCP ZAP retained findings
+format: JSON
+mode: TEXT
+extension: json

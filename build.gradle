@@ -269,6 +269,7 @@ sonar {
 
 tasks.named('sonar') {
     dependsOn tasks.named('jacocoTestReport')
+    dependsOn ':zap-addon:jacocoTestReport'
     dependsOn tasks.named('sampleExtensionClasses')
     dependsOn tasks.named('standalonePolicyMetadataExtensionJar')
 }

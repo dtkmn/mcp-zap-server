@@ -633,19 +633,44 @@ site-search dialog {
 }
 
 .mission-entry {
-	margin-bottom: 1.5rem;
+	display: grid;
+	grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+	gap: clamp(1.5rem, 3vw, 3rem);
+	align-items: center;
 }
 
-.mission-entry p {
-	margin: 0 0 1rem;
-	max-width: 60ch;
+.mission-entry .mission-lead {
+	margin: 1.25rem 0 1.5rem;
+}
+
+.mission-video-links {
+	display: flex;
+	align-items: baseline;
+	justify-content: flex-end;
+	flex-wrap: wrap;
+	gap: 0.5rem 1.5rem;
+	font-size: 0.9rem;
+}
+
+.mission-video-links details {
+	margin: 0;
+}
+
+.mission-video-links summary {
+	color: var(--sl-color-text-accent);
+	cursor: pointer;
+}
+
+.mission-video-links details[open] {
+	flex-basis: 100%;
 }
 
 .mission-actions {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 0.75rem 1.5rem;
+	gap: 0.75rem 1.25rem;
+	font-size: 0.94rem;
 }
 
 .mission-cta {
@@ -732,29 +757,24 @@ site-search dialog {
 .mission-brand {
 	display: flex;
 	align-items: center;
-	gap: clamp(0.8rem, 2vw, 1.5rem);
-	margin-bottom: 1.5rem;
+	gap: 1rem;
+	font: 700 clamp(1.5rem, 2.5vw, 2.25rem) / 1.1 'Rajdhani', var(--sl-font-mono);
+	letter-spacing: 0.065em;
+	text-transform: uppercase;
+	color: var(--sl-color-white);
 }
 
 .mission-brand img {
 	margin: 0;
-	width: clamp(3rem, 9vw, 5.5rem);
+	width: clamp(2.7rem, 5vw, 4rem);
 	height: auto;
 }
 
-.mission-brand .sl-heading-wrapper {
-	display: flex;
-	align-items: center;
+.mission-brand > div {
 	margin: 0;
-	font-size: clamp(1.2rem, 5vw, 3rem);
 }
 
-.mission-brand h1 {
-	font-size: inherit;
-	line-height: 1.1;
-}
-
-.mission-brand h1 span {
+.mission-brand span {
 	display: block;
 	margin-top: 0.35rem;
 	font: 500 0.875rem var(--sl-font-mono);
@@ -762,9 +782,10 @@ site-search dialog {
 	text-transform: none;
 }
 
-.mission-lead {
-	font-size: 1.05rem;
-	max-width: 60ch;
+@media (max-width: 54rem) {
+	.mission-entry {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 
 .telemetry-strip {
@@ -775,6 +796,7 @@ site-search dialog {
 }
 
 .telemetry-chip {
+	margin: 0;
 	padding: 0.75rem 0.85rem;
 	border: 1px solid rgba(214, 45, 32, 0.13);
 	background: rgba(12, 10, 10, 0.8);
@@ -1093,6 +1115,36 @@ site-search dialog {
 @media (max-width: 50rem) {
 	:root:not([data-has-sidebar]) .ops-glitch-title {
 		font-size: clamp(1.5rem, 8vw, 2rem);
+	}
+
+	:root:has(.mission-terminal) .ops-glitch-title {
+		font-size: clamp(1.25rem, 6.2vw, 1.75rem);
+		line-height: 1.25;
+		text-wrap: balance;
+	}
+
+	:root:has(.mission-terminal) .ops-page-title {
+		margin-top: 0;
+	}
+
+	.mission-entry .mission-lead {
+		margin-block: 0.9rem;
+	}
+
+	.mission-actions {
+		gap: 0.6rem 1rem;
+		font-size: 0.85rem;
+	}
+
+	.mission-cta {
+		padding: 0.55rem 0.7rem;
+		gap: 0.45rem;
+	}
+
+	.mission-video-links {
+		justify-content: space-between;
+		gap: 0.5rem;
+		font-size: 0.84rem;
 	}
 
 	.mission-terminal {

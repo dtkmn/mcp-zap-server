@@ -127,6 +127,10 @@ spec:
         - name: ZAP_OPENAPI_CONTENT_ZAP_DIRECTORY
           value: {{ .Values.zap.persistence.contentImport.mountPath | quote }}
         {{- end }}
+        {{- if .Values.mcp.reports.retainedEnabled }}
+        - name: ZAP_REPORT_RETAINED_ENABLED
+          value: "true"
+        {{- end }}
         - name: MCP_SECURITY_MODE
           value: "{{ .Values.mcp.security.mode }}"
         - name: MCP_SECURITY_ENABLED

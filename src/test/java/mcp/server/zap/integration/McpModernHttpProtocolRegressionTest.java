@@ -2,6 +2,7 @@ package mcp.server.zap.integration;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
         "mcp.server.auth.apiKeys[0].key=modern-test-key",
         "mcp.server.auth.apiKeys[0].scopes[0]=mcp:tools:list",
         "mcp.server.auth.apiKeys[0].scopes[1]=zap:scan:read",
+        "mcp.server.auth.apiKeys[0].scopes[2]=zap:report:generate",
         "mcp.server.auth.apiKeys[1].clientId=list-only",
         "mcp.server.auth.apiKeys[1].key=list-only-key",
         "mcp.server.auth.apiKeys[1].scopes[0]=mcp:tools:list",
@@ -107,6 +109,15 @@ class McpModernHttpProtocolRegressionTest {
     }
 
     @Test
+    void explicitNullOperationCannotBecomeAFullSessionReport() {
+        request("tools/call", "zap_report_generate", Collections.singletonMap("operationId", null))
+                .header("X-API-Key", "modern-test-key").exchange().expectStatus().isOk()
+                .expectBody().jsonPath("$.result.isError").isEqualTo(true)
+                .jsonPath("$.result.content[0].text").value(String.class,
+                        message -> assertThat(message).contains("Invalid arguments", "operationId"));
+    }
+
+    @Test
     void missingCredentialsAndInsufficientScopeAreRejectedBeforeDispatch() {
         request("tools/call").exchange().expectStatus().isUnauthorized();
         request("tools/call").header("X-API-Key", "list-only-key").exchange().expectStatus().isForbidden();
@@ -130,6 +141,10 @@ class McpModernHttpProtocolRegressionTest {
     }
 
     private WebTestClient.RequestHeadersSpec<?> request(String method) {
+        return request(method, STATUS, Map.of());
+    }
+
+    private WebTestClient.RequestHeadersSpec<?> request(String method, String tool, Map<String, Object> arguments) {
         var request = client.post().uri(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
                 .header("Mcp-Method", method)
@@ -138,9 +153,9 @@ class McpModernHttpProtocolRegressionTest {
         params.put("_meta", Map.of("io.modelcontextprotocol/protocolVersion", VERSION,
                 "io.modelcontextprotocol/clientCapabilities", Map.of()));
         if ("tools/call".equals(method)) {
-            request.header("Mcp-Name", STATUS);
-            params.put("name", STATUS);
-            params.put("arguments", Map.of());
+            request.header("Mcp-Name", tool);
+            params.put("name", tool);
+            params.put("arguments", arguments);
         }
         return request.bodyValue(Map.of("jsonrpc", "2.0", "id", 1, "method", method, "params", params));
     }

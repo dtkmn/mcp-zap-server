@@ -12,6 +12,7 @@ import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
+import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import mcp.server.zap.core.service.queue.ScanJobLaunchSafety;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -50,11 +51,14 @@ class ScanJobQueueRetainedHistoryTest {
             try {
                 queue.configureLaunchSafety(safety);
                 ScanJob running = job("job-7");
+                running.beginLaunch(new ScanJob.LaunchAttempt("attempt-7", "controller", CREATED, 0));
                 running.markRunning("7");
                 store.upsertAll(List.of(running));
 
                 queue.processQueueOnceForTesting();
                 assertThat(queue.getScanJobStatus("job-7")).contains("Status: RUNNING", "Progress: 41%");
+                assertThatThrownBy(() -> queue.completedReportJob("job-7"))
+                        .isInstanceOf(IllegalStateException.class).hasMessageContaining("successfully completed");
                 assertThat(queue.getScanJobStatus("archived-9999")).contains("Status: SUCCEEDED");
                 assertThat(queue.cancelScanJob("archived-9999")).contains("already terminal with status SUCCEEDED");
                 verify(engine).getActiveScanProgressPercent("7");
@@ -63,6 +67,7 @@ class ScanJobQueueRetainedHistoryTest {
                 queue.processQueueOnceForTesting(); // The idle path must also leave archived records alone.
                 assertThat(store.listUnfinished()).isEmpty();
                 assertThat(queue.getScanJobStatus("job-7")).contains("Status: SUCCEEDED");
+                assertThat(queue.completedReportJob("job-7").getLaunchAttempt()).isEqualTo(running.getLaunchAttempt());
                 verify(engine, times(2)).getActiveScanProgressPercent("7");
                 try (var result = sql.executeQuery("SELECT count(*) FROM scan_jobs WHERE status = 'SUCCEEDED'")) {
                     assertThat(result.next()).isTrue();
@@ -75,26 +80,76 @@ class ScanJobQueueRetainedHistoryTest {
     }
 
     @Test
-    void statusFetchesOnlyTheRequestedRowAndEnforcesAccess() {
+    void statusAndReportFetchOnlyTheRequestedRowAndEnforceAccess() {
         ScanJobStore store = mock(ScanJobStore.class);
         ActiveScanService engine = mock(ActiveScanService.class);
         var queue = queue(store, engine);
         var source = job("source");
+        source.beginLaunch(new ScanJob.LaunchAttempt("attempt", "controller", CREATED, 0));
+        source.markRunning("0");
         source.markSucceeded(100);
         when(store.loadStrict("source")).thenReturn(Optional.of(source));
         try {
             queue.setScanJobAccessBoundary(job -> true);
             assertThat(queue.getScanJobStatus("source")).contains("Job ID: source", "Status: SUCCEEDED");
-            verify(store).loadStrict("source");
+            assertThat(queue.completedReportJob("source")).isSameAs(source);
+            verify(store, times(2)).loadStrict("source");
             verifyNoMoreInteractions(store);
 
             clearInvocations(store);
             queue.setScanJobAccessBoundary(job -> false);
             assertThatThrownBy(() -> queue.getScanJobStatus("source"))
                     .isInstanceOf(IllegalArgumentException.class).hasMessage("No scan job found for ID: source");
-            verify(store).loadStrict("source");
+            assertReportHidden(queue);
+            verify(store, times(2)).loadStrict("source");
             verifyNoMoreInteractions(store);
+
+            // Even a permissive extension cannot let a different client or workspace claim the report.
+            queue.setScanJobAccessBoundary(job -> true);
+            var resolver = mock(ClientWorkspaceResolver.class);
+            queue.setClientWorkspaceResolver(resolver);
+            when(resolver.resolveWorkspaceId(source.getRequesterId())).thenReturn("shared");
+            when(resolver.resolveCurrentWorkspaceId()).thenReturn("shared");
+            when(resolver.resolveCurrentClientId()).thenReturn("another-client");
+            assertReportHidden(queue);
+            when(resolver.resolveCurrentClientId()).thenReturn(source.getRequesterId());
+            when(resolver.resolveCurrentWorkspaceId()).thenReturn("elsewhere");
+            assertReportHidden(queue);
             verifyNoInteractions(engine);
+        } finally {
+            queue.shutdownExecutor();
+        }
+    }
+
+    private static void assertReportHidden(ScanJobQueueService queue) {
+        assertThatThrownBy(() -> queue.completedReportJob("source"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("No scan job found for ID: source");
+    }
+
+    @Test
+    void successfulStatusAloneCannotEstablishReportOwnership() {
+        ScanJobStore store = mock(ScanJobStore.class);
+        var queue = queue(store, mock(ActiveScanService.class));
+        var job = new ScanJob("job", ScanJobType.ACTIVE_SCAN_AS_USER, Map.of(), CREATED, 1);
+        when(store.loadStrict("job")).thenReturn(Optional.of(job));
+        try {
+            job.markRunning("7");
+            job.markSucceeded(100);
+            assertThatThrownBy(() -> queue.completedReportJob("job")).hasMessageContaining("launch receipt");
+            job.restoreLaunchAttempt(new ScanJob.LaunchAttempt("attempt", "legacy-unverified", CREATED, 0));
+            assertThatThrownBy(() -> queue.completedReportJob("job")).hasMessageContaining("launch receipt");
+
+            job.restoreLaunchAttempt(new ScanJob.LaunchAttempt("attempt", "controller", CREATED, 0));
+            assertThat(queue.completedReportJob("job")).isSameAs(job);
+            for (String id : List.of("07", "-1", "2147483648")) {
+                job.markRunning(id);
+                job.markSucceeded(100);
+                assertThatThrownBy(() -> queue.completedReportJob("job")).hasMessageContaining("launch receipt");
+            }
+            job.markRunning("7");
+            job.requestCancellation(CREATED, CREATED.plusSeconds(5));
+            job.markSucceeded(100);
+            assertThatThrownBy(() -> queue.completedReportJob("job")).hasMessageContaining("successfully completed");
         } finally {
             queue.shutdownExecutor();
         }

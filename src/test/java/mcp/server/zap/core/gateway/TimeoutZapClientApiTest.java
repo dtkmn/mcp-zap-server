@@ -328,9 +328,11 @@ class TimeoutZapClientApiTest {
     void postRequestsKeepFormBodyAndXmlErrorCodes() throws Exception {
         AtomicReference<String> body = new AtomicReference<>();
         AtomicReference<String> method = new AtomicReference<>();
+        AtomicReference<String> contentType = new AtomicReference<>();
         server.createContext("/", exchange -> {
             body.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             method.set(exchange.getRequestMethod());
+            contentType.set(exchange.getRequestHeaders().getFirst("Content-Type"));
             respond(exchange, 400, "<Result type=\"exception\" code=\"scan_in_progress\" detail=\"busy\">Scan running</Result>");
         });
         Map<String, String> params = new LinkedHashMap<>();
@@ -341,10 +343,36 @@ class TimeoutZapClientApiTest {
                 () -> client.callApi("POST", "automation", "action", "runPlan", params));
 
         assertEquals("POST", method.get());
+        assertEquals("application/x-www-form-urlencoded", contentType.get());
         assertEquals(Map.of("contents", params.get("contents"), "optional", ""), decode(body.get()));
         assertEquals("scan_in_progress", error.getCode());
         assertEquals("busy", error.getDetail());
         assertEquals("Scan running", error.getMessage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void emptyPostRequestsSendFormContentTypeAndZeroContentLength(boolean nullParameters) throws Exception {
+        AtomicReference<Map<String, String>> received = new AtomicReference<>();
+        AtomicReference<String> body = new AtomicReference<>();
+        server.createContext("/xml/mcpzap/action/reportSession/", exchange -> {
+            received.set(Map.of(
+                    "method", exchange.getRequestMethod(),
+                    "contentType", String.valueOf(exchange.getRequestHeaders().getFirst("Content-Type")),
+                    "contentLength", String.valueOf(exchange.getRequestHeaders().getFirst("Content-Length"))));
+            body.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            respond(exchange, 200, "<reportSession>session-123</reportSession>");
+        });
+
+        ApiResponseElement result = (ApiResponseElement) client.callApi(
+                "POST", "mcpzap", "action", "reportSession", nullParameters ? null : Map.of());
+
+        assertEquals("reportSession", result.getName());
+        assertEquals("session-123", result.getValue());
+        assertEquals("POST", received.get().get("method"));
+        assertEquals("application/x-www-form-urlencoded", received.get().get("contentType"));
+        assertEquals("0", received.get().get("contentLength"));
+        assertEquals("", body.get());
     }
 
     @Test

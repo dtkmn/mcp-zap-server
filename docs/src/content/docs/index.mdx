@@ -1,40 +1,51 @@
 ---
-title: Setup and upgrade guide for v0.19.0
-description: Connect your AI client to a self-hosted ZAP scanner, get your first report or upgrade from v0.18.0.
+title: Bring ZAP to your AI engineering team
+description: See how MCP ZAP Server connects AI agents to your self-hosted ZAP scanner. Watch the one-minute overview, get started or upgrade to v0.19.0.
 template: splash
 editUrl: false
 ---
 
+import AgentOverview from '../../components/AgentOverview.astro';
 import brand from '../../../../images/brand.svg?url';
 
 <div class="mission-terminal">
-  <div class="mission-brand" id="welcome-friend">
-    <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset={import.meta.env.BASE_URL + 'favicon.svg'} />
-      <img src={brand} alt="" width="88" height="88" />
-    </picture>
-
-    # MCP ZAP Server <span>v0.19.0</span>
-
-  </div>
-
-  <p class="mission-lead">Connect your AI client to a self-hosted ZAP scanner. Keep jobs and report history
-    in a local SQLite database or share PostgreSQL across MCP workers.</p>
-
   <section class="mission-entry" aria-label="Start here">
+    <div>
+      <div class="mission-brand" id="welcome-friend">
+        <picture>
+          <source media="(prefers-reduced-motion: reduce)" srcset={import.meta.env.BASE_URL + 'favicon.svg'} />
+          <img src={brand} alt="" width="64" height="64" />
+        </picture>
+        <div id="mcp-zap-server-v0190">MCP ZAP Server <span>v0.19.0</span></div>
+      </div>
 
-    Use matching versions of the scanner image and client package.
-    [Get the latest release](https://github.com/dtkmn/mcp-zap-server/releases/latest).
+      <p class="mission-lead">Connect your AI agents to self-hosted ZAP. You choose which tools they can use.</p>
 
-    <div class="mission-actions">
-      <a class="mission-cta" href="./getting-started/self-serve-first-run/">
-        <span class="mission-cta-prompt" aria-hidden="true">&gt;</span>
-        <span>Get your first report</span>
-      </a>
-      <a href="./releases/0.19.0/">Upgrade from v0.18.0</a>
-      <a href="./demo.html">Watch the demo</a>
+      <div class="mission-actions">
+        <a class="mission-cta" href="./getting-started/self-serve-first-run/">
+          <span class="mission-cta-prompt" aria-hidden="true">&gt;</span>
+          <span>Get started</span>
+        </a>
+        <a href="./releases/0.19.0/">Upgrade from v0.18.0</a>
+      </div>
     </div>
+    <AgentOverview />
   </section>
+
+  <div class="mission-video-links">
+    <details>
+      <summary>Video transcript</summary>
+
+      **Can my AI agent use ZAP?** The opening shows two kinds of scanning. With passive scanning, ZAP reviews existing traffic. With active scanning, ZAP generates its own test traffic.
+
+      **How it connects.** A diagram shows MCP ZAP Server between your AI agent and ZAP. You control which ZAP tools your agent can use.
+
+      **A passive check in Codex.** A static demo page shows a screenshot of Juice Shop. Two lines from Codex read “Connection confirmed.” and “Passive processing finished.” The example shows passive scanning only.
+
+      **Where does ZAP fit on your AI team?** An illustration pairs coding, testing, review and security agents with an editor, a browser, Git and MCP ZAP Server. Your platform coordinates the agents. You choose their tools. One agent can also use ZAP alongside Git and your testing tools.
+    </details>
+    <a href="./demo.html">Earlier demo</a>
+  </div>
 
   <div class="telemetry-strip">
     <div class="telemetry-chip">
@@ -50,6 +61,9 @@ import brand from '../../../../images/brand.svg?url';
       <strong>Pagefind Online</strong>
     </div>
   </div>
+
+  <p>Use matching versions of the scanner image and client package.
+    <a href="https://github.com/dtkmn/mcp-zap-server/releases/latest">Get the latest release</a>.</p>
 
   <p><strong>Already running a scanner?</strong> The old in-memory queue does not transfer to SQLite.
     PostgreSQL deployments need the <code>postgres</code> profile and migrations through V11.

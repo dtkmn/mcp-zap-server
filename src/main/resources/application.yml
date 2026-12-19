@@ -201,6 +201,7 @@ zap:
   
   report:
     directory: ${ZAP_REPORT_DIRECTORY:/zap/wrk}
+    retained-enabled: ${ZAP_REPORT_RETAINED_ENABLED:false}
 
   automation:
     local-directory: ${ZAP_AUTOMATION_LOCAL_DIRECTORY:/zap/wrk/automation}

@@ -13,8 +13,29 @@ public interface EngineReportAccess {
     /** Opaque identity for this engine session, unavailable on a stock installation. */
     UUID reportSession();
 
+    /** Atomic snapshot of persistent instance identity (when supported) and current report session. */
+    default ReportContext reportContext() {
+        return new ReportContext(null, reportSession());
+    }
+
     /** Verify the completed run's alert IDs, stage the report and return its file SHA-256. */
     String exportRetainedReport(UUID sessionId, String scanId, UUID requestId);
+
+    /** Verify instance and session identity (when instanceId was recorded), stage the report and return its SHA-256. */
+    default String exportRetainedReport(UUID instanceId, UUID sessionId, String scanId, UUID requestId) {
+        if (instanceId != null) {
+            throw new IllegalStateException("Instance-verified retained report export is not supported");
+        }
+        return exportRetainedReport(sessionId, scanId, requestId);
+    }
+
+    record ReportContext(UUID instanceId, UUID sessionId) {
+        public ReportContext {
+            if (sessionId == null) {
+                throw new IllegalArgumentException("Report context requires a session ID");
+            }
+        }
+    }
 
     String generateReport(ReportGenerationRequest request);
 

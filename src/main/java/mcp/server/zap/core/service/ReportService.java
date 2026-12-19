@@ -195,8 +195,8 @@ public class ReportService {
             Path staging = Files.createDirectory(stagingPath(root),
                     PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
             try {
-                String hash = engineReportAccess.exportRetainedReport(binding.sessionId(), job.getZapScanId(),
-                        UUID.fromString(staging.getFileName().toString()));
+                String hash = engineReportAccess.exportRetainedReport(binding.instanceId(), binding.sessionId(),
+                        job.getZapScanId(), UUID.fromString(staging.getFileName().toString()));
                 Path raw = staging.resolve("report.json");
                 validateRetainedReport(root, raw, job.getZapScanId(), hash, true);
                 Instant publishedAt = Instant.now();
@@ -268,9 +268,17 @@ public class ReportService {
             }
             metadata.put("mcpController", controller);
             Map<String, Object> instance = new LinkedHashMap<>();
-            instance.put("id", null);
-            instance.put("status", "unverified");
-            instance.put("reason", "No ZAP instance identity was recorded for this job.");
+            UUID instanceId = attempt.report().instanceId();
+            if (instanceId != null) {
+                instance.put("id", instanceId.toString());
+                instance.put("status", "recorded");
+                instance.put("scope", "zap-home-lifetime");
+                instance.put("source", "mcpzap.instanceId");
+            } else {
+                instance.put("id", null);
+                instance.put("status", "unverified");
+                instance.put("reason", "No ZAP instance identity was recorded for this job.");
+            }
             metadata.put("zapInstance", instance);
             metadata.put("zapReportSessionId", attempt.report().sessionId().toString());
             metadata.put("publishedAt", publishedAt.toString());
@@ -320,7 +328,8 @@ public class ReportService {
     private void publishRetained(ScanJob job, Path raw, Path published, String hash, Instant publishedAt) {
         var attempt = job.getLaunchAttempt();
         var binding = attempt.report();
-        var pinned = new ScanJob.ReportBinding(binding.sessionId(), binding.workspaceId(), hash, publishedAt);
+        var pinned = new ScanJob.ReportBinding(binding.sessionId(), binding.workspaceId(),
+                hash, publishedAt, binding.instanceId());
         // Recheck the receipt under lock. All engine calls and hashing happen before this transaction.
         scanJobStore.updateLaunchAttempt(job.getId(), attempt.id(), attempt.resolutionVersion(), current -> {
             if (current.getStatus() != ScanJobStatus.SUCCEEDED || !attempt.equals(current.getLaunchAttempt())

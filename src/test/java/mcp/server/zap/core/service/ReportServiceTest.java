@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -267,6 +268,39 @@ public class ReportServiceTest {
         assertEquals(json, service.readReportChunk(file.toString(), 0L, json.length(), hash).content());
         verify(ledger).ensureRetainedReport(original, file.toString(), hash, publishedAt);
         verifyNoInteractions(reportAccess, store);
+    }
+
+    @Test
+    void recordedZapInstanceUsesV3ExportPinsInstanceIdAndProtectsMetadataHash() throws Exception {
+        Path db = testDirectory.toRealPath().resolve("state/jobs.sqlite");
+        UUID instance = UUID.randomUUID();
+        UUID session = UUID.randomUUID();
+        String sourceJson = "{\"scanId\":7,\"findings\":[{\"count\":1,\"instances\":[{\"alertId\":3}]}]}";
+        var client = stubCompanionExport(session, sourceJson, "retainedReportV3");
+        try (var store = new SqliteScanJobStore(db, JsonMapper.builder().build())) {
+            service.setScanJobStore(store);
+            var job = completed(session, "default-workspace");
+            job.restoreLaunchAttempt(job.getLaunchAttempt()
+                    .withReport(new ScanJob.ReportBinding(session, "default-workspace", instance)));
+            store.upsertAll(List.of(job));
+            Path report = Path.of(service.retainedReport(store.loadStrict("job").orElseThrow()));
+            verify(client).callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("retainedReportV3"),
+                    argThat(params -> instance.toString().equals(params.get("instanceId"))
+                            && session.toString().equals(params.get("sessionId"))));
+            String published = Files.readString(report);
+            var metadata = JsonMapper.builder().build().readTree(published).get("metadata");
+            assertEquals(instance.toString(), metadata.get("zapInstance").get("id").asText());
+            assertEquals("recorded", metadata.get("zapInstance").get("status").asText());
+            assertEquals("zap-home-lifetime", metadata.get("zapInstance").get("scope").asText());
+            assertEquals("mcpzap.instanceId", metadata.get("zapInstance").get("source").asText());
+            assertEquals(session.toString(), metadata.get("zapReportSessionId").asText());
+
+            var saved = store.loadStrict("job").orElseThrow();
+            assertEquals(instance, saved.getLaunchAttempt().report().instanceId());
+            assertEquals(report.toString(), service.retainedReport(saved));
+            Files.writeString(report, published.replace(instance.toString(), UUID.randomUUID().toString()));
+            assertThatThrownBy(() -> service.retainedReport(saved)).hasMessageContaining("content has changed");
+        }
     }
 
     @ParameterizedTest

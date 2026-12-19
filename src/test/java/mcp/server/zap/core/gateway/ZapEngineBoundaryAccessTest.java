@@ -17,6 +17,7 @@ import mcp.server.zap.core.gateway.EngineContextAccess.ContextMutationResult;
 import mcp.server.zap.core.gateway.EngineContextAccess.UserMutation;
 import mcp.server.zap.core.gateway.EngineContextAccess.UserMutationResult;
 import mcp.server.zap.core.gateway.EngineFindingAccess.AlertSnapshot;
+import mcp.server.zap.core.gateway.EngineReportAccess;
 import mcp.server.zap.core.gateway.EngineReportAccess.ReportGenerationRequest;
 import mcp.server.zap.core.gateway.EngineRuntimeAccess.AddOn;
 import mcp.server.zap.core.gateway.EngineRuntimeAccess.NetworkDefaults;
@@ -152,6 +153,47 @@ class ZapEngineBoundaryAccessTest {
         var access = new ZapEngineReportAccess(client);
         assertThat(access.reportSession()).isEqualTo(session);
         assertThatThrownBy(access::reportSession).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void companionReportContextParsesSetAndFallsBackOnlyOnBadAction() throws Exception {
+        var client = mock(ClientApi.class);
+        UUID instance = UUID.randomUUID();
+        UUID session = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+        var document = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument();
+        var setRoot = document.createElement("reportContext");
+        setRoot.setAttribute("type", "set");
+        var instNode = document.createElement("instanceId");
+        instNode.setTextContent(instance.toString());
+        var sessNode = document.createElement("sessionId");
+        sessNode.setTextContent(session.toString());
+        setRoot.appendChild(instNode);
+        setRoot.appendChild(sessNode);
+        var badAction = new org.zaproxy.clientapi.core.ClientApiException("Bad Action", "bad_action", null);
+        var badState = new org.zaproxy.clientapi.core.ClientApiException("Bad State", "bad_state", null);
+        when(client.callApi("POST", "mcpzap", "action", "reportContext", Map.of()))
+                .thenReturn(org.zaproxy.clientapi.core.ApiResponseFactory.getResponse(setRoot))
+                .thenReturn(element("reportContext", session.toString()))
+                .thenThrow(badAction)
+                .thenThrow(badState);
+        when(client.callApi("POST", "mcpzap", "action", "reportSession", Map.of()))
+                .thenReturn(element("reportSession", session.toString()));
+        when(client.callApi("POST", "mcpzap", "action", "retainedReportV3", Map.of(
+                "instanceId", instance.toString(), "sessionId", session.toString(),
+                "scanId", "7", "requestId", requestId.toString())))
+                .thenReturn(element("retainedReportV3", "abc123"));
+        when(client.callApi("POST", "mcpzap", "action", "retainedReportV2", Map.of(
+                "sessionId", session.toString(), "scanId", "7", "requestId", requestId.toString())))
+                .thenReturn(element("retainedReportV2", "def456"));
+
+        var access = new ZapEngineReportAccess(client);
+        assertThat(access.reportContext()).isEqualTo(new EngineReportAccess.ReportContext(instance, session));
+        assertThatThrownBy(access::reportContext).isInstanceOf(IllegalStateException.class);
+        assertThat(access.reportContext()).isEqualTo(new EngineReportAccess.ReportContext(null, session));
+        assertThatThrownBy(access::reportContext).isInstanceOf(ZapApiException.class);
+        assertThat(access.exportRetainedReport(instance, session, "7", requestId)).isEqualTo("abc123");
+        assertThat(access.exportRetainedReport(null, session, "7", requestId)).isEqualTo("def456");
     }
 
     @Test

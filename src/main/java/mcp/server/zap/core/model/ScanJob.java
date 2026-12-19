@@ -81,9 +81,18 @@ public class ScanJob {
     }
 
     /** Null on older receipts. Pin the content hash once, on the first successful export. */
-    public record ReportBinding(UUID sessionId, String workspaceId, String sha256, Instant publishedAt) {
+    public record ReportBinding(UUID sessionId, String workspaceId, String sha256, Instant publishedAt,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) UUID instanceId) {
         public ReportBinding(UUID sessionId, String workspaceId) {
-            this(sessionId, workspaceId, null, null);
+            this(sessionId, workspaceId, null, null, null);
+        }
+
+        public ReportBinding(UUID sessionId, String workspaceId, UUID instanceId) {
+            this(sessionId, workspaceId, null, null, instanceId);
+        }
+
+        public ReportBinding(UUID sessionId, String workspaceId, String sha256, Instant publishedAt) {
+            this(sessionId, workspaceId, sha256, publishedAt, null);
         }
 
         public ReportBinding {

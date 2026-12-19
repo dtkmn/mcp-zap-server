@@ -157,10 +157,10 @@ public class ScanJobLaunchSafety implements AutoCloseable {
     }
 
     // Never hold the queue monitor or a database lock while asking the companion for its identity.
-    private UUID reportSession(ScanJobStartTarget target) {
+    private EngineReportAccess.ReportContext reportContext(ScanJobStartTarget target) {
         if (reports == null || !target.type().isActiveFamily()) return null;
         try {
-            return reports.reportSession();
+            return reports.reportContext();
         } catch (RuntimeException unavailable) {
             log.warn("Report companion unavailable. Per-run reporting disabled for job {}", target.jobId());
             return null;
@@ -191,10 +191,10 @@ public class ScanJobLaunchSafety implements AutoCloseable {
             if (job.getZapScanId() != null && !scanId.equals(job.getZapScanId())) {
                 throw new IllegalStateException("Launch already has a different native receipt");
             }
-            if (start.session != null) {
+            if (start.context != null) {
                 var workspace = workspaces.resolveWorkspaceId(job.getRequesterId());
                 job.restoreLaunchAttempt(job.getLaunchAttempt().withReport(
-                        new ScanJob.ReportBinding(start.session, workspace)));
+                        new ScanJob.ReportBinding(start.context.sessionId(), workspace, start.context.instanceId())));
             }
             job.markRunning(scanId);
             Instant now = Instant.now();
@@ -269,7 +269,7 @@ public class ScanJobLaunchSafety implements AutoCloseable {
     public final class StartAttempt implements NativeScanLaunch {
         private final ScanJobStartTarget target;
         private final ScanJob.LaunchAttempt attempt;
-        private UUID session;
+        private EngineReportAccess.ReportContext context;
         private boolean dispatched;
 
         private StartAttempt(ScanJobStartTarget target, ScanJob.LaunchAttempt attempt) {
@@ -278,7 +278,7 @@ public class ScanJobLaunchSafety implements AutoCloseable {
         }
 
         @Override public void beforeDispatch() {
-            session = reportSession(target);
+            context = reportContext(target);
             begin(this);
         }
         @Override public void accepted(String scanId) { persistCompletion(() -> accept(this, scanId)); }

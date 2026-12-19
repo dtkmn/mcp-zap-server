@@ -1,8 +1,8 @@
 <zapaddon>
-    <name>MCP ZAP Reports</name>
+    <name>MCP ZAP Companion</name>
     <version>${version}</version>
     <status>${channel}</status>
-    <description>Renders a JSON report for one retained scan using its recorded alert IDs.</description>
+    <description>Provides MCP ZAP companion endpoints, including retained JSON report rendering using recorded alert IDs.</description>
     <author>MCP ZAP</author>
     <dependencies>
         <addons>

@@ -16,7 +16,7 @@ PLUGIN_NAME = "mcp-zap-connect"
 PLUGIN_ROOT = f"plugins/{PLUGIN_NAME}"
 DESKTOP_ROOT = "packaging/claude-desktop"
 MANIFESTS = ("plugin.json", ".claude-plugin/plugin.json", ".cursor-plugin/plugin.json")
-ADDITIONAL_MANIFESTS = (".antigravity-plugin/plugin.json", "gemini-extension.json")
+ADDITIONAL_MANIFESTS = (".antigravity-plugin/plugin.json",)
 
 
 class VersionCheckError(Exception):

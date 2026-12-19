@@ -18,7 +18,6 @@ MANIFESTS = (
     ".claude-plugin/plugin.json",
     ".cursor-plugin/plugin.json",
     ".antigravity-plugin/plugin.json",
-    "gemini-extension.json",
 )
 
 
@@ -412,15 +411,18 @@ class PluginVersionTest(unittest.TestCase):
         self.write_versions("0.18.0")
         self.assert_rejected("Missing baseline plugin manifest", "--base-ref", "incomplete-baseline")
 
-    def test_pre_google_baseline_without_new_manifests_allows_upgraded_five_manifest_release(self):
-        for name in (".antigravity-plugin/plugin.json", "gemini-extension.json"):
-            (self.repo / PLUGIN / name).unlink()
+    def test_pre_antigravity_baseline_without_new_manifest_allows_upgraded_four_manifest_release(self):
+        (self.repo / PLUGIN / ".antigravity-plugin/plugin.json").unlink()
         self.commit("Legacy three-manifest baseline")
         self.git("tag", "legacy-baseline")
         self.write_versions("0.18.0")
         self.assert_passes("--base-ref", "legacy-baseline")
-        (self.repo / PLUGIN / "gemini-extension.json").unlink()
-        self.assert_rejected("Missing current plugin manifest: gemini-extension.json", "--base-ref", "legacy-baseline")
+        (self.repo / PLUGIN / ".antigravity-plugin/plugin.json").unlink()
+        self.assert_rejected(
+            "Missing current plugin manifest: .antigravity-plugin/plugin.json",
+            "--base-ref",
+            "legacy-baseline",
+        )
 
 
 if __name__ == "__main__":

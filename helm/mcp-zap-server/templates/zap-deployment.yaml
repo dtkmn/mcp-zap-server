@@ -72,6 +72,10 @@ spec:
         env:
         - name: ZAP_PORT
           value: "{{ .Values.zap.service.targetPort }}"
+        {{- if $sharedWorkspace }}
+        - name: ZAP_REPORT_DIRECTORY
+          value: {{ .Values.zap.persistence.mountPath | quote }}
+        {{- end }}
         - name: ZAP_API_KEY
           {{- if .Values.zap.config.existingSecret.name }}
           valueFrom:
@@ -103,8 +107,9 @@ spec:
         {{- end }}
         resources:
           {{- toYaml .Values.zap.resources | nindent 12 }}
-        {{- if .Values.zap.persistence.enabled }}
+        {{- if or .Values.zap.persistence.enabled .Values.zap.persistence.home.enabled .Values.zap.extraVolumeMounts }}
         volumeMounts:
+        {{- if .Values.zap.persistence.enabled }}
         - name: zap-data
           mountPath: {{ .Values.zap.persistence.mountPath | quote }}
           {{- with .Values.zap.persistence.workspaceSubPath }}
@@ -117,11 +122,29 @@ spec:
           readOnly: true
         {{- end }}
         {{- end }}
-      {{- if .Values.zap.persistence.enabled }}
+        {{- if .Values.zap.persistence.home.enabled }}
+        - name: zap-home
+          mountPath: {{ .Values.zap.persistence.home.mountPath | quote }}
+        {{- end }}
+        {{- with .Values.zap.extraVolumeMounts }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- end }}
+      {{- if or .Values.zap.persistence.enabled .Values.zap.persistence.home.enabled .Values.zap.extraVolumes }}
       volumes:
+      {{- if .Values.zap.persistence.enabled }}
       - name: zap-data
         persistentVolumeClaim:
           claimName: {{ default (printf "%s-zap-pvc" (include "mcp-zap-server.fullname" .)) .Values.zap.persistence.existingClaim | quote }}
+      {{- end }}
+      {{- if .Values.zap.persistence.home.enabled }}
+      - name: zap-home
+        persistentVolumeClaim:
+          claimName: {{ default (printf "%s-zap-home-pvc" (include "mcp-zap-server.fullname" .)) .Values.zap.persistence.home.existingClaim | quote }}
+      {{- end }}
+      {{- with .Values.zap.extraVolumes }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
       {{- end }}
       {{- with .Values.zap.nodeSelector }}
       nodeSelector:

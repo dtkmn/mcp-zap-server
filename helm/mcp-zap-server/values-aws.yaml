@@ -12,6 +12,10 @@
 # verify node-service protection separately. See README's EKS/network guidance.
 # OpenAPI content import also needs the README's sibling-storage/Recreate block
 # and MCP v0.15.0 or later.
+# For retained per-run reports with persistent ZAP instance identity, enable
+# zap.persistence.home.enabled=true (private RWO EBS PVC for /home/zap/.ZAP),
+# mount the matching MCP ZAP Companion .zap via zap.extraVolumes/extraVolumeMounts,
+# and set mcp.reports.retainedEnabled=true.
 
 global:
   environment: prod

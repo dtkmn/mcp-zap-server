@@ -321,9 +321,37 @@ Validate security-sensitive Helm values before rendering resources.
 {{- $revocationBackend := lower (trim $revocation.backend) -}}
 {{- $sharedWorkspace := and .Values.zap.persistence.enabled .Values.zap.persistence.shareWithMcp -}}
 {{- $contentImport := .Values.zap.persistence.contentImport -}}
+{{- $zapHome := .Values.zap.persistence.home -}}
+{{- $retainedReports := .Values.mcp.reports.retainedEnabled -}}
 {{- $workspaceSubPath := .Values.zap.persistence.workspaceSubPath -}}
 {{- if not (kindIs "bool" $contentImport.enabled) -}}
 {{- fail "zap.persistence.contentImport.enabled must be a boolean" -}}
+{{- end -}}
+{{- if not (kindIs "bool" $zapHome.enabled) -}}
+{{- fail "zap.persistence.home.enabled must be a boolean" -}}
+{{- end -}}
+{{- if not (kindIs "bool" $retainedReports) -}}
+{{- fail "mcp.reports.retainedEnabled must be a boolean" -}}
+{{- end -}}
+{{- if $zapHome.enabled -}}
+{{- if not .Values.zap.enabled -}}
+{{- fail "zap.persistence.home.enabled requires zap.enabled=true" -}}
+{{- end -}}
+{{- if not (has $zapHome.accessMode (list "ReadWriteOnce" "ReadWriteOncePod")) -}}
+{{- fail "zap.persistence.home must be private to one ZAP instance; use ReadWriteOnce or ReadWriteOncePod" -}}
+{{- end -}}
+{{- if or (not (kindIs "string" $zapHome.mountPath)) (not (regexMatch "^/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$" $zapHome.mountPath)) (regexMatch "(^|/)[.][.]?(/|$)" $zapHome.mountPath) -}}
+{{- fail "zap.persistence.home.mountPath must be an absolute non-root portable directory without dot segments" -}}
+{{- end -}}
+{{- if and .Values.zap.persistence.enabled (include "mcp-zap-server.mountsOverlap" (list $zapHome.mountPath .Values.zap.persistence.mountPath)) -}}
+{{- fail "zap.persistence.home.mountPath must not overlap zap.persistence.mountPath" -}}
+{{- end -}}
+{{- if and $contentImport.enabled (include "mcp-zap-server.mountsOverlap" (list $zapHome.mountPath $contentImport.mountPath)) -}}
+{{- fail "zap.persistence.home.mountPath must not overlap zap.persistence.contentImport.mountPath" -}}
+{{- end -}}
+{{- end -}}
+{{- if and $retainedReports (not (and .Values.mcp.enabled .Values.zap.enabled $sharedWorkspace)) -}}
+{{- fail "mcp.reports.retainedEnabled requires chart-managed MCP and ZAP with zap.persistence.enabled=true and shareWithMcp=true" -}}
 {{- end -}}
 {{- if hasKey .Values.podLabels "mcp-zap-server.io/workspace" -}}
 {{- fail "podLabels must not override the chart-owned mcp-zap-server.io/workspace label" -}}

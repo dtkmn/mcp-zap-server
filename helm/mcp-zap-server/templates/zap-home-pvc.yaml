@@ -1,0 +1,22 @@
+{{- if and .Values.zap.enabled .Values.zap.persistence.home.enabled (not .Values.zap.persistence.home.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "mcp-zap-server.fullname" . }}-zap-home-pvc
+  {{- if .Values.zap.persistence.home.retainOnDelete }}
+  annotations:
+    helm.sh/resource-policy: keep
+  {{- end }}
+  labels:
+    {{- include "mcp-zap-server.labels" . | nindent 4 }}
+    app.kubernetes.io/component: zap-home
+spec:
+  accessModes:
+    - {{ .Values.zap.persistence.home.accessMode }}
+  resources:
+    requests:
+      storage: {{ .Values.zap.persistence.home.size }}
+  {{- if .Values.zap.persistence.home.storageClass }}
+  storageClassName: {{ .Values.zap.persistence.home.storageClass }}
+  {{- end }}
+{{- end }}

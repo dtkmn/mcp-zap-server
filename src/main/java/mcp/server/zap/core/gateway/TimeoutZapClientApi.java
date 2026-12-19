@@ -128,8 +128,9 @@ public final class TimeoutZapClientApi extends ClientApi {
             if (apiKey != null && !apiKey.isEmpty()) {
                 connection.setRequestProperty("X-ZAP-API-Key", apiKey);
             }
-            if (!get && encoded.length() > 0) {
+            if (!get) {
                 byte[] body = encoded.toString().getBytes(StandardCharsets.UTF_8);
+                connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
                 connection.setDoOutput(true);
                 connection.setFixedLengthStreamingMode(body.length);
                 try (var output = connection.getOutputStream()) {

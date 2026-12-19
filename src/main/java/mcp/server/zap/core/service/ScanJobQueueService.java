@@ -578,7 +578,7 @@ public class ScanJobQueueService {
         try {
             int id = Integer.parseInt(value);
             return id >= 0 && Integer.toString(id).equals(value);
-        } catch (NumberFormatException invalid) {
+        } catch (NumberFormatException _) {
             return false;
         }
     }

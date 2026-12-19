@@ -76,6 +76,12 @@ public class ReportService {
     private static final Pattern RETAINED_FILE = Pattern.compile("zap-run-[0-9a-f-]{36}-([0-9a-f]{64})[.]json");
     private static final String REPORT_STAGING_DIRECTORY = ".report-staging";
     private static final String TARGET_REPORT_SECTIONS = "alertcount|instancecount|alertdetails";
+    private static final String HTTPS_SCHEME = "https";
+    private static final String META_STATUS = "status";
+    private static final String META_SOURCE = "source";
+    private static final String META_REASON = "reason";
+    private static final String STATUS_RECORDED = "recorded";
+    private static final String STATUS_UNVERIFIED = "unverified";
     private static final Set<String> REPORT_IDENTITY_FIELDS = Set.of("@programName", "@version", "@generated", "created");
     private static final Set<String> SITE_IDENTITY_FIELDS = Set.of("@name", "@host", "@port", "@ssl");
     private static final JsonMapper REPORT_JSON = JsonMapper.builder(JsonFactory.builder()
@@ -260,24 +266,24 @@ public class ReportService {
             Map<String, Object> controller = new LinkedHashMap<>();
             boolean knownController = !"legacy-unverified".equals(attempt.controllerId());
             controller.put("id", knownController ? attempt.controllerId() : null);
-            controller.put("status", knownController ? "recorded" : "unverified");
+            controller.put(META_STATUS, knownController ? STATUS_RECORDED : STATUS_UNVERIFIED);
             controller.put("scope", "launch-controller-lifetime");
-            controller.put("source", "launchAttempt.controllerId");
+            controller.put(META_SOURCE, "launchAttempt.controllerId");
             if (!knownController) {
-                controller.put("reason", "The legacy receipt does not identify its launch controller.");
+                controller.put(META_REASON, "The legacy receipt does not identify its launch controller.");
             }
             metadata.put("mcpController", controller);
             Map<String, Object> instance = new LinkedHashMap<>();
             UUID instanceId = attempt.report().instanceId();
             if (instanceId != null) {
                 instance.put("id", instanceId.toString());
-                instance.put("status", "recorded");
+                instance.put(META_STATUS, STATUS_RECORDED);
                 instance.put("scope", "zap-home-lifetime");
-                instance.put("source", "mcpzap.instanceId");
+                instance.put(META_SOURCE, "mcpzap.instanceId");
             } else {
                 instance.put("id", null);
-                instance.put("status", "unverified");
-                instance.put("reason", "No ZAP instance identity was recorded for this job.");
+                instance.put(META_STATUS, STATUS_UNVERIFIED);
+                instance.put(META_REASON, "No ZAP instance identity was recorded for this job.");
             }
             metadata.put("zapInstance", instance);
             metadata.put("zapReportSessionId", attempt.report().sessionId().toString());
@@ -295,15 +301,15 @@ public class ReportService {
     private Map<String, Object> retainedTarget(String value) {
         Map<String, Object> target = new LinkedHashMap<>();
         target.put("url", null);
-        target.put("status", "unverified");
-        target.put("source", "job.parameters.targetUrl");
-        target.put("reason", "No valid HTTP(S) target was recorded.");
+        target.put(META_STATUS, STATUS_UNVERIFIED);
+        target.put(META_SOURCE, "job.parameters.targetUrl");
+        target.put(META_REASON, "No valid HTTP(S) target was recorded.");
         if (value == null || value.isBlank()) {
             return target;
         }
         try {
             URI uri = URI.create(value);
-            if ((!"http".equalsIgnoreCase(uri.getScheme()) && !"https".equalsIgnoreCase(uri.getScheme()))
+            if ((!"http".equalsIgnoreCase(uri.getScheme()) && !HTTPS_SCHEME.equalsIgnoreCase(uri.getScheme()))
                     || uri.getHost() == null || uri.getPort() > 65535 || uri.getPort() == 0) {
                 return target;
             }
@@ -314,12 +320,12 @@ public class ReportService {
             if (uri.getRawQuery() != null) redacted.add("query");
             if (uri.getRawFragment() != null) redacted.add("fragment");
             target.put("url", safeUrl);
-            target.put("status", redacted.isEmpty() ? "recorded" : "recorded_redacted");
-            target.remove("reason");
+            target.put(META_STATUS, redacted.isEmpty() ? STATUS_RECORDED : "recorded_redacted");
+            target.remove(META_REASON);
             if (!redacted.isEmpty()) {
                 target.put("redactedComponents", redacted);
             }
-        } catch (IllegalArgumentException invalid) {
+        } catch (IllegalArgumentException _) {
             // Invalid input must never be copied into report metadata as a fallback.
         }
         return target;
@@ -498,7 +504,7 @@ public class ReportService {
             host = "[" + host + "]";
         }
         int port = uri.getPort();
-        String explicitPort = port == -1 || port == (scheme.equals("https") ? 443 : 80) ? "" : ":" + port;
+        String explicitPort = port == -1 || port == (scheme.equals(HTTPS_SCHEME) ? 443 : 80) ? "" : ":" + port;
         String path = uri.getRawPath().isEmpty() ? "/" : uri.getRawPath();
         return URI.create(scheme + "://" + host + explicitPort + path);
     }
@@ -510,7 +516,7 @@ public class ReportService {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("Reports require an absolute HTTP(S) URL", e);
         }
-        if (!("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
+        if (!("http".equalsIgnoreCase(uri.getScheme()) || HTTPS_SCHEME.equalsIgnoreCase(uri.getScheme()))
                 || uri.getHost() == null || uri.getRawUserInfo() != null
                 || uri.getPort() == 0 || uri.getPort() < -1 || uri.getPort() > 65535) {
             throw new IllegalArgumentException("Reports require an absolute HTTP(S) URL without user information");
@@ -525,7 +531,7 @@ public class ReportService {
     }
 
     private int effectivePort(URI uri) {
-        return uri.getPort() == -1 ? ("https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80) : uri.getPort();
+        return uri.getPort() == -1 ? (HTTPS_SCHEME.equalsIgnoreCase(uri.getScheme()) ? 443 : 80) : uri.getPort();
     }
 
     private boolean withinReportScope(URI uri, List<URI> scopes, boolean exactPrefix) {
@@ -615,7 +621,7 @@ public class ReportService {
             output.writeStringProperty("@name", site.toString());
             output.writeStringProperty("@host", site.getHost());
             output.writeStringProperty("@port", Integer.toString(effectivePort(site)));
-            output.writeStringProperty("@ssl", Boolean.toString("https".equalsIgnoreCase(site.getScheme())));
+            output.writeStringProperty("@ssl", Boolean.toString(HTTPS_SCHEME.equalsIgnoreCase(site.getScheme())));
             output.writeEndObject();
         }
         if (!sites.equals(Set.copyOf(scopes))) {

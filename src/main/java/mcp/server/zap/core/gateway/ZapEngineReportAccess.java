@@ -24,6 +24,8 @@ import org.zaproxy.clientapi.core.ClientApiException;
 @Component
 public class ZapEngineReportAccess implements EngineReportAccess {
 
+    private static final String PARAM_SESSION_ID = "sessionId";
+
     private final ClientApi zap;
 
     public ZapEngineReportAccess(ClientApi zap) {
@@ -41,7 +43,7 @@ public class ZapEngineReportAccess implements EngineReportAccess {
             ApiResponse response = zap.callApi("POST", "mcpzap", "action", "reportContext", Map.of());
             if (response instanceof ApiResponseSet set && "reportContext".equals(set.getName())) {
                 String rawInstance = set.getStringValue("instanceId");
-                String rawSession = set.getStringValue("sessionId");
+                String rawSession = set.getStringValue(PARAM_SESSION_ID);
                 if (rawInstance == null || rawSession == null) {
                     throw new IllegalStateException("Incomplete response from the report companion");
                 }
@@ -59,7 +61,7 @@ public class ZapEngineReportAccess implements EngineReportAccess {
 
     @Override
     public String exportRetainedReport(UUID sessionId, String scanId, UUID requestId) {
-        return companion("retainedReportV2", Map.of("sessionId", sessionId.toString(),
+        return companion("retainedReportV2", Map.of(PARAM_SESSION_ID, sessionId.toString(),
                 "scanId", scanId, "requestId", requestId.toString()));
     }
 
@@ -69,7 +71,7 @@ public class ZapEngineReportAccess implements EngineReportAccess {
             return exportRetainedReport(sessionId, scanId, requestId);
         }
         return companion("retainedReportV3", Map.of("instanceId", instanceId.toString(),
-                "sessionId", sessionId.toString(), "scanId", scanId, "requestId", requestId.toString()));
+                PARAM_SESSION_ID, sessionId.toString(), "scanId", scanId, "requestId", requestId.toString()));
     }
 
     private static UUID parseCanonicalUuid(String value) {

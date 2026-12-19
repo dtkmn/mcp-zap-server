@@ -228,20 +228,20 @@ public class ReportServiceTest {
         var attempt = saved.getLaunchAttempt();
         assertEquals(8, metadata.size());
         assertEquals(1, metadata.get("schemaVersion").asInt());
-        assertEquals(saved.getId(), metadata.get("jobId").asText());
-        assertEquals(attempt.id(), metadata.get("launchAttemptId").asText());
-        assertEquals("https://example.invalid", metadata.get("target").get("url").asText());
-        assertEquals("recorded", metadata.get("target").get("status").asText());
-        assertEquals("job.parameters.targetUrl", metadata.get("target").get("source").asText());
-        assertEquals(attempt.controllerId(), metadata.get("mcpController").get("id").asText());
-        assertEquals("recorded", metadata.get("mcpController").get("status").asText());
-        assertEquals("launch-controller-lifetime", metadata.get("mcpController").get("scope").asText());
-        assertEquals("launchAttempt.controllerId", metadata.get("mcpController").get("source").asText());
+        assertEquals(saved.getId(), metadata.get("jobId").asString());
+        assertEquals(attempt.id(), metadata.get("launchAttemptId").asString());
+        assertEquals("https://example.invalid", metadata.get("target").get("url").asString());
+        assertEquals("recorded", metadata.get("target").get("status").asString());
+        assertEquals("job.parameters.targetUrl", metadata.get("target").get("source").asString());
+        assertEquals(attempt.controllerId(), metadata.get("mcpController").get("id").asString());
+        assertEquals("recorded", metadata.get("mcpController").get("status").asString());
+        assertEquals("launch-controller-lifetime", metadata.get("mcpController").get("scope").asString());
+        assertEquals("launchAttempt.controllerId", metadata.get("mcpController").get("source").asString());
         assertTrue(metadata.get("zapInstance").get("id").isNull());
-        assertEquals("unverified", metadata.get("zapInstance").get("status").asText());
-        assertTrue(metadata.get("zapInstance").get("reason").asText().contains("No ZAP instance identity"));
-        assertEquals(attempt.report().sessionId().toString(), metadata.get("zapReportSessionId").asText());
-        assertEquals(attempt.report().publishedAt(), Instant.parse(metadata.get("publishedAt").asText()));
+        assertEquals("unverified", metadata.get("zapInstance").get("status").asString());
+        assertTrue(metadata.get("zapInstance").get("reason").asString().contains("No ZAP instance identity"));
+        assertEquals(attempt.report().sessionId().toString(), metadata.get("zapReportSessionId").asString());
+        assertEquals(attempt.report().publishedAt(), Instant.parse(metadata.get("publishedAt").asString()));
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path)));
         assertEquals(attempt.report().sha256(), digest);
         assertTrue(path.getFileName().toString().contains(digest));
@@ -289,11 +289,11 @@ public class ReportServiceTest {
                             && session.toString().equals(params.get("sessionId"))));
             String published = Files.readString(report);
             var metadata = JsonMapper.builder().build().readTree(published).get("metadata");
-            assertEquals(instance.toString(), metadata.get("zapInstance").get("id").asText());
-            assertEquals("recorded", metadata.get("zapInstance").get("status").asText());
-            assertEquals("zap-home-lifetime", metadata.get("zapInstance").get("scope").asText());
-            assertEquals("mcpzap.instanceId", metadata.get("zapInstance").get("source").asText());
-            assertEquals(session.toString(), metadata.get("zapReportSessionId").asText());
+            assertEquals(instance.toString(), metadata.get("zapInstance").get("id").asString());
+            assertEquals("recorded", metadata.get("zapInstance").get("status").asString());
+            assertEquals("zap-home-lifetime", metadata.get("zapInstance").get("scope").asString());
+            assertEquals("mcpzap.instanceId", metadata.get("zapInstance").get("source").asString());
+            assertEquals(session.toString(), metadata.get("zapReportSessionId").asString());
 
             var saved = store.loadStrict("job").orElseThrow();
             assertEquals(instance, saved.getLaunchAttempt().report().instanceId());
@@ -331,16 +331,16 @@ public class ReportServiceTest {
             String text = Files.readString(file);
             var metadata = JsonMapper.builder().build().readTree(text).get("metadata");
             var actual = metadata.get("target");
-            assertEquals(status, actual.get("status").asText());
+            assertEquals(status, actual.get("status").asString());
             if (expectedUrl == null) {
                 assertTrue(actual.get("url").isNull());
-                assertTrue(actual.get("reason").asText().contains("No valid HTTP(S) target"));
+                assertTrue(actual.get("reason").asString().contains("No valid HTTP(S) target"));
             } else {
-                assertEquals(expectedUrl, actual.get("url").asText());
+                assertEquals(expectedUrl, actual.get("url").asString());
             }
             assertEquals(redactedCount, actual.has("redactedComponents") ? actual.get("redactedComponents").size() : 0);
-            if (redactedCount == 1) assertEquals("query", actual.get("redactedComponents").get(0).asText());
-            assertEquals("origin-controller", metadata.get("mcpController").get("id").asText());
+            if (redactedCount == 1) assertEquals("query", actual.get("redactedComponents").get(0).asString());
+            assertEquals("origin-controller", metadata.get("mcpController").get("id").asString());
             assertTrue(!text.contains("password") && !text.contains("token") && !text.contains("secret")
                     && !text.contains("must-not-be-copied") && !text.contains("other-worker"));
         }
@@ -357,8 +357,8 @@ public class ReportServiceTest {
             var report = JsonMapper.builder().build().readTree(Files.readString(Path.of(service.retainedReport(job))));
             var controller = report.get("metadata").get("mcpController");
             assertTrue(controller.get("id").isNull());
-            assertEquals("unverified", controller.get("status").asText());
-            assertTrue(controller.get("reason").asText().contains("legacy receipt"));
+            assertEquals("unverified", controller.get("status").asString());
+            assertTrue(controller.get("reason").asString().contains("legacy receipt"));
         }
     }
 

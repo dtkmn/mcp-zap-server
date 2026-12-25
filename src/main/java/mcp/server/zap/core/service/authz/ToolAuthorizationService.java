@@ -9,6 +9,8 @@ import mcp.gateway.core.authz.ToolAuthorizationRequest;
 import mcp.gateway.core.context.GatewayToolExecutionContext;
 import mcp.server.zap.core.configuration.ToolAuthorizationProperties;
 import org.springframework.stereotype.Service;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 
 /**
  * Evaluates per-tool authorization decisions from the caller's granted scopes.
@@ -31,6 +33,15 @@ public class ToolAuthorizationService {
 
     public ToolAuthorizationDecision authorizeToolCall(Collection<String> grantedScopes, String toolName) {
         return authorizer.authorizeToolCall(toolName, grantedScopes, allowWildcard(), !isDisabled());
+    }
+
+    public boolean callerHasScopes(Authentication caller, String toolName) {
+        List<String> scopes = caller == null ? List.of() : caller.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .filter(authority -> authority != null && authority.startsWith("SCOPE_"))
+                .map(authority -> authority.substring("SCOPE_".length()))
+                .toList();
+        return authorizeToolCall(scopes, toolName).allowed();
     }
 
     public ToolAuthorizationDecision authorizeToolsList(Collection<String> grantedScopes) {

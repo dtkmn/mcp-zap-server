@@ -1,9 +1,7 @@
 package mcp.server.zap.core.service.authz;
 
-import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
@@ -13,8 +11,6 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class ToolActionAvailability {
-    private static final String SCOPE_PREFIX = "SCOPE_";
-
     private final ToolAuthorizationService authorizationService;
     private final boolean securityEnabled;
     private final String securityMode;
@@ -33,11 +29,6 @@ public class ToolActionAvailability {
             return true;
         }
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        List<String> scopes = authentication == null ? List.of() : authentication.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .filter(authority -> authority.startsWith(SCOPE_PREFIX))
-                .map(authority -> authority.substring(SCOPE_PREFIX.length()))
-                .toList();
-        return authorizationService.authorizeToolCall(scopes, toolName).allowed();
+        return authorizationService.callerHasScopes(authentication, toolName);
     }
 }

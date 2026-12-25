@@ -6,6 +6,7 @@ import mcp.server.zap.core.service.SecurityMcpToolsService;
 import mcp.server.zap.core.service.AuthSessionMcpToolsService;
 import mcp.server.zap.core.service.PassiveScanMcpToolsService;
 import mcp.server.zap.core.service.ScanHistoryMcpToolsService;
+import mcp.server.zap.core.service.RecordedRunMcpToolsService;
 import mcp.server.zap.core.service.ScanJobReconciliationMcpToolsService;
 import mcp.server.zap.core.service.AddonMaintenanceMcpToolsService;
 import org.springframework.ai.tool.ToolCallbackProvider;
@@ -28,11 +29,15 @@ public class McpServerApplication {
                                                      PassiveScanMcpToolsService passiveScanMcpToolsService,
                                                      ScanHistoryMcpToolsService scanHistoryMcpToolsService,
                                                      AddonMaintenanceMcpToolsService addonMaintenanceMcpToolsService,
-                                                     ScanJobReconciliationMcpToolsService reconciliation) {
+                                                     ScanJobReconciliationMcpToolsService reconciliation,
+                                                     RecordedRunMcpToolsService recordedRuns) {
         List<Object> tools = new ArrayList<>(List.of(securityMcpToolsService, authSessionMcpToolsService,
                 passiveScanMcpToolsService, scanHistoryMcpToolsService, addonMaintenanceMcpToolsService));
         if (reconciliation.isEnabled()) {
             tools.add(reconciliation);
+        }
+        if (recordedRuns.isEnabled()) {
+            tools.add(recordedRuns);
         }
         return MethodToolCallbackProvider.builder()
                 .toolObjects(tools.toArray())

@@ -75,14 +75,15 @@ zap:
       subPath: content-imports
       mountPath: /zap/imports
     # Private per-instance ZAP home (/home/zap/.ZAP) for persistent MCP ZAP Companion
-    # instance identity across pod restarts. Never share across ZAP instances.
+    # instance identity across pod restarts. Use a dedicated claim separate from
+    # the workspace, SQLite data, and any other ZAP instance.
     home:
       enabled: false
       existingClaim: ""
       storageClass: ""  # Empty uses the cluster default.
       accessMode: ReadWriteOnce
       size: 1Gi
-      mountPath: /home/zap/.ZAP
+      mountPath: /home/zap/.ZAP  # Also sets the ZAP home directory (-dir).
       retainOnDelete: true
   
   # Optional extra volumes and mounts for the ZAP container (for example, mounting
@@ -90,11 +91,6 @@ zap:
   extraVolumes: []
   extraVolumeMounts: []
   
-  # Per-run retained reports via MCP ZAP Companion (requires shared workspace and
-  # mounting/installing the matching companion archive in ZAP).
-  reports:
-    retainedEnabled: false
-
   # Liveness and readiness probes
   livenessProbe:
     enabled: true
@@ -276,6 +272,11 @@ mcp:
   # mounting/installing the matching companion archive in ZAP).
   reports:
     retainedEnabled: false
+
+  # Optional dedicated PVC containing operator-published records. Mounted
+  # read-only by MCP only. It must support all MCP readers across nodes.
+  recordedRuns:
+    existingClaim: ""
 
   # Liveness and readiness probes
   livenessProbe:

@@ -125,13 +125,13 @@ Common scopes:
 | `zap:engine:addons:read` | Inspect engine add-ons, Marketplace candidates and passive-rule readiness |
 | `zap:engine:addons:update` | Request an operator-enabled update of an approved installed add-on; exact grant required |
 | `zap:alerts:read` | Read grouped findings, raw instances, snapshots, and diffs |
-| `zap:report:read` | Read summaries and generated report artifacts |
+| `zap:report:read` | Read summaries, generated report artifacts and the caller's attached recorded-run reports |
 | `zap:report:generate` | Generate reports |
 | `zap:api:import` | Import OpenAPI, GraphQL, and SOAP/WSDL definitions |
 | `zap:scan:crawl:run` | Start a crawl |
 | `zap:scan:attack:run` | Start an active scan |
 | `zap:scan:policy:read` | List configured ZAP active-scan policies and inspect their current rule settings; does not start scans or change rules |
-| `zap:scan:read` | Read scan status, passive backlog, queue job state, scan history evidence, and evidence handoff summaries |
+| `zap:scan:read` | Read scan status, passive backlog, queue job state, scan history evidence, evidence handoff summaries and the caller's published run status |
 | `zap:scan:stop` | Stop or cancel a scan operation |
 | `zap:scan:queue:reconcile` | Confirm a tracking-lost scan has stopped and release its slot (approved operator, exact grant) |
 | `zap:auth:session:write` | Prepare authentication sessions |

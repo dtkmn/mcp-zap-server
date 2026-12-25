@@ -1,4 +1,5 @@
 {{- if .Values.zap.enabled }}
+{{- $zapHome := include "mcp-zap-server.zapHome" . | fromYaml }}
 {{- $sharedWorkspace := and .Values.zap.persistence.enabled .Values.zap.persistence.shareWithMcp }}
 {{- $affinity := include "mcp-zap-server.workspaceAffinity" (dict "root" . "affinity" .Values.zap.affinity) | fromYaml }}
 apiVersion: apps/v1
@@ -57,6 +58,9 @@ spec:
             "-config" (printf "api.addrs.addr.name=%s" (default $defaultAllowedAddrRegex .Values.zap.config.api.allowedAddrRegex))
             "-config" "api.addrs.addr.regex=true"
         }}
+        {{- if $zapHome.enabled }}
+        {{- $zapArgs = concat $zapArgs (list "-dir" $zapHome.mountPath) }}
+        {{- end }}
         {{- range .Values.zap.config.extraArgs }}
         {{- $zapArgs = append $zapArgs . }}
         {{- end }}
@@ -107,7 +111,7 @@ spec:
         {{- end }}
         resources:
           {{- toYaml .Values.zap.resources | nindent 12 }}
-        {{- if or .Values.zap.persistence.enabled .Values.zap.persistence.home.enabled .Values.zap.extraVolumeMounts }}
+        {{- if or .Values.zap.persistence.enabled $zapHome.enabled .Values.zap.extraVolumeMounts }}
         volumeMounts:
         {{- if .Values.zap.persistence.enabled }}
         - name: zap-data
@@ -122,25 +126,25 @@ spec:
           readOnly: true
         {{- end }}
         {{- end }}
-        {{- if .Values.zap.persistence.home.enabled }}
+        {{- if $zapHome.enabled }}
         - name: zap-home
-          mountPath: {{ .Values.zap.persistence.home.mountPath | quote }}
+          mountPath: {{ $zapHome.mountPath | quote }}
         {{- end }}
         {{- with .Values.zap.extraVolumeMounts }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
         {{- end }}
-      {{- if or .Values.zap.persistence.enabled .Values.zap.persistence.home.enabled .Values.zap.extraVolumes }}
+      {{- if or .Values.zap.persistence.enabled $zapHome.enabled .Values.zap.extraVolumes }}
       volumes:
       {{- if .Values.zap.persistence.enabled }}
       - name: zap-data
         persistentVolumeClaim:
-          claimName: {{ default (printf "%s-zap-pvc" (include "mcp-zap-server.fullname" .)) .Values.zap.persistence.existingClaim | quote }}
+          claimName: {{ include "mcp-zap-server.workspaceClaim" . | quote }}
       {{- end }}
-      {{- if .Values.zap.persistence.home.enabled }}
+      {{- if $zapHome.enabled }}
       - name: zap-home
         persistentVolumeClaim:
-          claimName: {{ default (printf "%s-zap-home-pvc" (include "mcp-zap-server.fullname" .)) .Values.zap.persistence.home.existingClaim | quote }}
+          claimName: {{ include "mcp-zap-server.homeClaim" . | quote }}
       {{- end }}
       {{- with .Values.zap.extraVolumes }}
       {{- toYaml . | nindent 6 }}

@@ -351,7 +351,8 @@ public class ScanJobQueueServiceTest {
         service.processQueueOnceForTesting();
 
         assertEquals(ScanJobStatus.SUCCEEDED, service.getJobForTesting(jobId).getStatus());
-        assertThat(service.getScanJobStatus(jobId)).contains("ZAP reports stopped; crawl outcome unknown");
+        assertThat(service.getScanJobStatus(jobId))
+                .contains("Crawl Status: STOPPED", "Stop Reason: Unconfirmed", "Queue Status: SUCCEEDED");
         verify(clientSpiderService).startClientSpiderJob(eq("http://example.com/client"), eq(null), eq(null), eq(null), any(NativeScanLaunch.class));
         verify(clientSpiderService, never()).stopClientSpiderJob(anyString());
     }

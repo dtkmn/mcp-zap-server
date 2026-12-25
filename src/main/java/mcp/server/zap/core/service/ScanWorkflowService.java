@@ -37,6 +37,10 @@ public class ScanWorkflowService {
     private static final String JOB_ID_PREFIX = "Job ID: ";
     private static final String AUTO_QUEUE_HTTP_NOTE =
             "Auto strategy selects the queued HTTP spider without automatic fallback.";
+    private static final String BROWSER_DEPRECATION_NOTE =
+            "Deprecation warning: strategy=browser (AJAX Spider) is deprecated for new crawls. "
+                    + "Prefer explicit strategy=client (Client Spider) for future intentional crawls. "
+                    + "Retain this operation ID and do not replace accepted or held work.";
     private static final String NEXT_ACTIONS_HEADER = "Next Actions:";
     private static final String TRACKING_LOST_GUIDANCE = NEXT_ACTIONS_HEADER
             + "\n- Capacity remains reserved. Keep this operation ID for reference and report the unknown outcome to the requester.";
@@ -182,7 +186,13 @@ public class ScanWorkflowService {
                                    String effectiveStrategy,
                                    PreparedAuthSession preparedAuthSession) {
         if (preparedAuthSession == null) {
-            return STRATEGY_AUTO.equals(requestedStrategy) ? AUTO_QUEUE_HTTP_NOTE : null;
+            if (STRATEGY_AUTO.equals(requestedStrategy)) {
+                return AUTO_QUEUE_HTTP_NOTE;
+            }
+            if (STRATEGY_BROWSER.equals(effectiveStrategy)) {
+                return BROWSER_DEPRECATION_NOTE;
+            }
+            return null;
         }
         if (STRATEGY_CLIENT.equals(effectiveStrategy)) {
             return "Authenticated crawl applied the prepared browser session via ZAP context/user routing.";
@@ -268,7 +278,8 @@ public class ScanWorkflowService {
     private String formatStartedOperation(String targetUrl, StartedOperation started) {
         String operationId = encodeOperation(started.operation());
         StringBuilder output = new StringBuilder();
-        boolean nativeStartConfirmed = inferOperationState(started.delegateResponse()) == OperationState.RUNNING;
+        boolean nativeStartConfirmed = inferOperationState(started.delegateResponse()) == OperationState.RUNNING
+                && !hasHeldQueueControl(started.delegateResponse());
         output.append(started.operation().kind().displayName)
                 .append(nativeStartConfirmed ? " started.\n" : " accepted.\n")
                 .append("Operation ID: ").append(operationId).append('\n')
@@ -377,6 +388,22 @@ public class ScanWorkflowService {
         if (operation.executionMode() != ScanExecutionMode.QUEUE) return null;
         OperationState state = inferOperationState(delegateResponse);
         if (state == OperationState.TRACKING_LOST) return TRACKING_LOST_GUIDANCE;
+        boolean heldControl = hasHeldQueueControl(delegateResponse);
+        if (heldControl && (state == OperationState.RUNNING || state == OperationState.STOPPED
+                || state == OperationState.UNKNOWN)) {
+            StringBuilder output = new StringBuilder(NEXT_ACTIONS_HEADER).append('\n');
+            if (state == OperationState.RUNNING) {
+                output.append("- ZAP companion observations show this scan is currently RUNNING, while queue controller ownership remains unresolved (Queue Control State: START_OUTCOME_UNKNOWN).\n");
+            } else if (state == OperationState.STOPPED) {
+                output.append("- The ZAP companion reports that Client Spider stopped. The stop reason and successful completion remain unconfirmed.\n");
+            } else {
+                output.append("- Queue controller ownership remains unresolved (Queue Control State: START_OUTCOME_UNKNOWN).\n");
+            }
+            output.append("- Capacity remains held; this replica cannot adopt, cancel, or confirm completion of this scan. Do not submit a replacement or retry this operation while control remains held.\n");
+            String statusTool = statusToolFor(operation.kind());
+            appendAction(output, statusTool, "- Check this same operation: call " + statusTool + " with operation ID: " + operationId);
+            return finishNextActions(output);
+        }
         if (!requiresQueueOutcomeGuidance(state)) return null;
         StringBuilder output = new StringBuilder(NEXT_ACTIONS_HEADER).append('\n');
         if (state == OperationState.START_OUTCOME_UNKNOWN) {
@@ -472,35 +499,82 @@ public class ScanWorkflowService {
         return output.toString().trim();
     }
 
+    private String extractLineValue(String response, String prefixLower) {
+        if (!hasText(response)) {
+            return null;
+        }
+        for (String line : response.split("\\R")) {
+            String trimmed = line.trim();
+            if (trimmed.toLowerCase(Locale.ROOT).startsWith(prefixLower)) {
+                return trimmed.substring(prefixLower.length()).trim();
+            }
+        }
+        return null;
+    }
+
+    private boolean hasHeldQueueControl(String delegateResponse) {
+        String controlState = extractLineValue(delegateResponse, "queue control state:");
+        return controlState != null && controlState.toLowerCase(Locale.ROOT).startsWith("start_outcome_unknown");
+    }
+
     private OperationState inferOperationState(String delegateResponse) {
         if (!hasText(delegateResponse)) {
             return OperationState.UNKNOWN;
         }
+        // Parse anchored primary "Status:" first so secondary control lines or "Progress: 100%"
+        // can never override an explicit primary status.
+        String primaryStatus = extractLineValue(delegateResponse, "status:");
+        if (primaryStatus != null) {
+            String lowerStatus = primaryStatus.toLowerCase(Locale.ROOT);
+            if ("tracking_lost".equals(lowerStatus) || lowerStatus.startsWith("tracking_lost ")) {
+                return OperationState.TRACKING_LOST;
+            }
+            // A confirmation reason can quote an earlier state after the queue records cancellation.
+            if ("cancelled".equals(lowerStatus) || "canceled".equals(lowerStatus)
+                    || lowerStatus.startsWith("cancelled ") || lowerStatus.startsWith("canceled ")) {
+                return OperationState.CANCELLED;
+            }
+            if (lowerStatus.startsWith("start_outcome_unknown")) {
+                return OperationState.START_OUTCOME_UNKNOWN;
+            }
+            if (lowerStatus.equals("stopped")) {
+                return OperationState.STOPPED;
+            }
+            if (lowerStatus.contains("cancellation pending") || lowerStatus.contains("cancellation unconfirmed")) {
+                return OperationState.CANCELLATION_PENDING;
+            }
+            if (lowerStatus.startsWith("starting")) {
+                return OperationState.STARTING;
+            }
+            if (lowerStatus.startsWith("failed")) {
+                return OperationState.FAILED;
+            }
+            if (lowerStatus.startsWith("succeeded")) {
+                return OperationState.SUCCEEDED;
+            }
+            if (lowerStatus.startsWith("queued")) {
+                return OperationState.QUEUED;
+            }
+            if (lowerStatus.startsWith("running")) {
+                return OperationState.RUNNING;
+            }
+        }
+
+        // Fallback for direct-mode or compact status replies without an anchored "Status:" line.
         String normalized = delegateResponse.toLowerCase(Locale.ROOT);
-        if (normalized.lines().anyMatch("status: tracking_lost"::equals)) {
-            return OperationState.TRACKING_LOST;
-        }
-        // A confirmation reason can quote an earlier state after the queue records cancellation.
-        if (normalized.lines().anyMatch("status: cancelled"::equals)) {
-            return OperationState.CANCELLED;
-        }
-        if (normalized.contains("status: start_outcome_unknown") || normalized.contains("status=start_outcome_unknown")) {
+        if (normalized.contains("status=start_outcome_unknown")) {
             return OperationState.START_OUTCOME_UNKNOWN;
         }
         if (normalized.contains("cancellation pending") || normalized.contains("cancellation unconfirmed")) {
             return OperationState.CANCELLATION_PENDING;
         }
-        if (normalized.contains("status: starting") || normalized.contains("status=starting")) {
+        if (normalized.contains("status=starting")) {
             return OperationState.STARTING;
         }
-        if (normalized.contains("status: cancelled")
-                || normalized.contains("status: canceled")
-                || normalized.contains("status=cancelled")
-                || normalized.contains("status=canceled")) {
+        if (normalized.contains("status=cancelled") || normalized.contains("status=canceled")) {
             return OperationState.CANCELLED;
         }
-        if (normalized.contains("status: failed")
-                || normalized.contains("status=failed")
+        if (normalized.contains("status=failed")
                 || normalized.contains("dead letter: true")
                 || normalized.contains("dead-letter=true")) {
             return OperationState.FAILED;
@@ -508,18 +582,17 @@ public class ScanWorkflowService {
         if (normalized.contains("ajax spider status: stopped")) {
             return OperationState.STOPPED;
         }
-        if (normalized.contains("status: succeeded")
-                || normalized.contains("status=succeeded")
+        if (normalized.contains("status=succeeded")
                 || normalized.contains("completed: yes")
-                || normalized.contains("progress: 100%")
+                || (!hasHeldQueueControl(delegateResponse)
+                        && normalized.lines().map(String::trim).anyMatch("progress: 100%"::equals))
                 || normalized.contains("scan completed.")) {
             return OperationState.SUCCEEDED;
         }
-        if (normalized.contains("status: queued") || normalized.contains("status=queued")) {
+        if (normalized.contains("status=queued")) {
             return OperationState.QUEUED;
         }
-        if (normalized.contains("status: running")
-                || normalized.contains("status=running")
+        if (normalized.contains("status=running")
                 || normalized.contains("scan is in progress")
                 || normalized.contains("completed: no")) {
             return OperationState.RUNNING;

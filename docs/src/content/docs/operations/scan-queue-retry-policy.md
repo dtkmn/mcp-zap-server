@@ -50,18 +50,146 @@ The attempt remains associated with that job until its outcome is resolved.
 | --- | --- | --- |
 | `QUEUED` | Waiting for admission to the engine or a confirmed busy rejection | Subject to the ordinary queue rules |
 | `STARTING` | A recorded native start is in flight | Reserved |
-| `START_OUTCOME_UNKNOWN` | ZAP may have accepted the start, but its outcome is unconfirmed | Reserved |
-| `RUNNING` | The accepted native scan ID is recorded | Reserved until completion or cancellation is established |
+| `START_OUTCOME_UNKNOWN` | MCP cannot confirm launch or controller ownership. A matching companion observation can still show the crawl state. | Reserved |
+| `RUNNING` | MCP recorded a launch acknowledgement and a tracking ID | Reserved until completion or cancellation is established |
 | `TRACKING_LOST` (from v0.19.0) | ZAP no longer recognizes the saved HTTP Spider, Active Scan or Client Spider ID. The final scan result is unknown. | Reserved until an operator confirms the original scan has stopped |
 
-If your client receives `START_OUTCOME_UNKNOWN` or `TRACKING_LOST`, stop the
-workflow and report the Operation ID and returned status to the user. A
-replacement scan requires a new decision from the user.
+If your client receives `START_OUTCOME_UNKNOWN` (either as primary `Status` or
+as `Queue Control State` alongside an observed `Status: RUNNING` or `Status: STOPPED`) or
+`TRACKING_LOST`, stop new workflow actions and report the Operation ID and
+returned status to the user. Read-only `zap_crawl_status` checks with the same
+original Operation ID remain permitted; a replacement scan requires a new
+decision from the user.
 
 Checking an Operation ID returns the latest saved status for that job.
 The queue checks progress on a schedule with a
 five-second delay by default (`ZAP_SCAN_QUEUE_DISPATCH_INTERVAL_MS=5000`).
 Two requests between checks can return the same percentage.
+
+Use the original MCP Operation ID to look up the same job after reconnecting.
+Active scans, HTTP Spider and Client Spider return a ZAP scan ID. AJAX Spider
+acknowledges the start and MCP assigns a local tracking ID. A native scan
+number such as `7` can also occur on another ZAP instance.
+
+On builds supporting crawl acceptance metadata, the matching MCP ZAP add-on
+returns its instance and session identifiers with the successful crawl-start
+acknowledgement. MCP saves both on the job. HTTP Spider, Client Spider and AJAX
+crawl status then include `Accepted by ZAP instance` and `Accepted in ZAP session`.
+Use the original Operation ID to read those saved values from any MCP replica
+sharing the job database and signing key, with the same authenticated client
+and workspace. These values identify the accepting instance and add-on session
+at the time of the acknowledgement.
+
+An older or absent add-on uses the existing crawl response with unknown origin.
+A timeout or malformed acknowledgement leaves acceptance uncertain. MCP keeps
+the original job for reconciliation. It cannot fill in missing identities from
+a later response.
+
+### Companion Engine Progress Observations (Opt-In, PostgreSQL)
+
+When ZAP runs the matching companion add-on alongside a shared PostgreSQL store
+(migration V12), you can optionally let the add-on publish read-only crawl
+progress samples directly to the fixed `scan_engine_observations` table. This
+is disabled by default and does not apply to SQLite.
+
+Configure the ZAP container or process with:
+
+| Environment variable | Required | Default / bounds |
+| --- | --- | --- |
+| `MCPZAP_OBSERVATION_POSTGRES_URL` | Yes (to enable) | Disabled when unset; must start with `jdbc:postgresql:` |
+| `MCPZAP_OBSERVATION_POSTGRES_USERNAME` | Required (with authority binding) | Empty; use a dedicated non-superuser writer role per ZAP instance |
+| `MCPZAP_OBSERVATION_POSTGRES_PASSWORD` | Recommended | Empty |
+| `MCPZAP_OBSERVATION_POLL_INTERVAL_MS` | No | `2000` ms (clamped to `500`–`15000` ms) |
+
+Use separate non-superuser `NOBYPASSRLS` PostgreSQL logins (`SESSION_USER`) for
+migrations, MCP runtime, and each ZAP instance's companion add-on, and register
+explicit writer and reader authority in `scan_engine_observation_writers` and
+`scan_engine_observation_readers`:
+
+- **Migrator role** owns the schema, applies Flyway migrations through V12, and
+  manages `scan_engine_observation_writers` and `scan_engine_observation_readers`.
+- **Add-on writer role** (one dedicated non-superuser `NOBYPASSRLS` login per ZAP
+  instance, for example `mcp_zap_observer_<instance>`): receives only
+  `GRANT USAGE ON SCHEMA public` and
+  `GRANT SELECT, INSERT, UPDATE ON TABLE scan_engine_observations`, with no
+  access to `scan_jobs`, `scan_history_entries`, `jwt_token_revocation`,
+  `scan_engine_observation_writers`, or `scan_engine_observation_readers`.
+  Register its permitted ZAP instance UUID (`zap-home/mcpzap-state/instance-id`)
+  via `INSERT INTO scan_engine_observation_writers (writer_role, instance_id) VALUES (...)`.
+  PostgreSQL row-level security and triggers enforce fail-closed `SESSION_USER`
+  authority: each writer login can read and publish only for its registered
+  `instance_id`, cannot spoof `recorded_by_role` or `db_recorded_at`, and loses
+  both read and write access immediately if its binding row is deleted.
+- **MCP runtime role** receives `GRANT SELECT ON TABLE scan_engine_observations`
+  in addition to its existing queue and history privileges, cannot insert or
+  update observation rows, and must be explicitly registered in
+  `scan_engine_observation_readers` (`INSERT INTO scan_engine_observation_readers (reader_role) VALUES (...)`)
+  to read observations across authorized instances. Unregistered logins fail
+  closed with zero visible rows.
+
+Observations are read-only and strictly bound to the accepting `instance_id`,
+`session_id`, `observation_run_id`, component, and (for numeric crawlers)
+`native_scan_id`. Any MCP replica sharing the database and signing key displays
+matching `Engine Observation ...` fields on authorized `zap_crawl_status` reads
+for the original Operation ID, including while a job is held as
+`START_OUTCOME_UNKNOWN` after a worker stops. Freshness evaluates both the
+source sample timestamp (`Engine Observed At`) and the database arrival
+timestamp (`Engine Observation Recorded At`) so buffered samples flushed after a
+database outage are labeled stale rather than fresh, and samples with future
+source or database timestamps are labeled `invalid (future timestamp)`.
+
+When a non-cancelled job is held in `START_OUTCOME_UNKNOWN` and has a **fresh,
+non-future, exact-bound** `RUNNING` observation, `zap_crawl_status` presents
+that observed run state as the primary `Status: RUNNING` and current `Progress:`
+(numeric percentage for HTTP Spider and Client Spider, or `unavailable (ZAP does
+not report a percentage)` for AJAX Spider), while separately displaying
+`Queue Control State: START_OUTCOME_UNKNOWN`, `Controller Restrictions`, the
+claim state, when available, and the stored `Last Error`. Workflow guidance reflects the observed running state while stopping new
+workflow actions (no replacement scans, follow-on active testing, or normal stop
+actions on the non-owning replica) and permitting read-only `zap_crawl_status`
+checks with the same original Operation ID. Stale, future-dated, unavailable,
+removed/replaced (`MISSING`), mismatched, or terminal (`FINISHED` /
+`STOPPED_OUTCOME_UNKNOWN`) observations never assert a current `RUNNING` status
+or promote control-plane `SUCCEEDED`, and stored terminal job outcomes are never
+overwritten by late `RUNNING` samples. Start, stop, and reconciliation responses
+do not project observations and retain their existing queue semantics.
+
+For a held Client Spider job, a matching stop observation with valid timestamps
+sets the primary `Status` to `STOPPED` and `Progress` to the companion's reported
+value. `Stop Reason: Unconfirmed` leaves the cause open. The response shows
+`Queue Control State: START_OUTCOME_UNKNOWN` and the controller restrictions
+separately. This hold reflects unresolved ownership. The job keeps its slot,
+and any cancellation request remains separate from the stop reason.
+
+Engine observations never modify `scan_jobs`, release capacity holds, adopt or
+relaunch scans, cancel jobs, or enable per-crawl reports. Behavior by crawler:
+
+- **HTTP Spider (`spider`)**: binds the accepted native scan object and
+  controller instance at start, reporting `0`–`100%` and terminal `FINISHED` (or
+  `STOPPED` if stopped below `100%`). Removal, controller reload, or numeric ID
+  reuse becomes unavailable rather than reading recycled-ID progress.
+- **Client Spider (`clientSpider`)** binds the accepted native scan object and
+  controller instance at start. A terminal observation reports `STOPPED` with
+  [an unconfirmed stop reason](../../scanning/client-spider/#reading-a-stopped-crawl).
+  A removed or replaced object makes the observation unavailable.
+- **AJAX Spider (`ajaxSpider`)**: binds an `observationRunId` only when exact
+  per-run worker-thread and lifecycle-event provenance is established at start;
+  otherwise fails closed and omits `observationRunId`. It publishes truthful
+  lifecycle state (`RUNNING` to `STOPPED (ZAP reports stopped; crawl outcome unknown)`)
+  with both percentage and activity reported unavailable rather than reading
+  unbound global AJAX counters.
+
+Sampling runs independently of database I/O with bounded latest-only per-run
+state, bounded terminal retention, aggregate flush budgets, and shared
+exponential backoff. Database write failures never fail crawl acceptance and
+preserve original source timestamps on retry. Old receipts without
+`observationRunId` and deployments with observations disabled use only saved
+job data for the Client Spider summary.
+
+Retained active-scan reporting can also save instance/session context observed
+before dispatch. An older add-on may provide only a session. Status labels that
+earlier observation separately because its identity lookup and start are two
+requests.
 
 For a tracking-lost job, status labels the last recorded percentage as **last known**.
 If the queue never recorded progress above 0%, it reports that percentage as unknown.
@@ -98,10 +226,17 @@ queue, follow [Starting fresh with SQLite](#starting-fresh-with-sqlite).
 
 PostgreSQL stores launch attempts and accepted scan receipts with their job
 records. Preserve that database. Flyway runs at startup by default with the
-`postgres` profile. Apply all PostgreSQL migrations through V11 if you manage
-them separately. V9 adds receipt fields, V10 is SQLite-only and V11 adds
-history indexes. A missing URL or unavailable PostgreSQL store stops startup
+`postgres` profile. Apply all PostgreSQL migrations through V12 if you manage
+them separately. V9 adds receipt fields, V10 is SQLite-only, V11 adds
+history indexes, and V12 adds `scan_engine_observations` for opt-in companion
+progress observations. A missing URL or unavailable PostgreSQL store stops startup
 even when the legacy job-store `fail-fast` setting is false.
+
+Before upgrading to crawl acceptance metadata, drain outstanding work and stop
+older MCP workers sharing the database. Older binaries can reject or discard
+the new receipt field. Start all writers with the matching build before
+accepting new jobs. The upgraded build can read older jobs whose acceptance
+identity is unknown.
 
 SQLite is the default for a single MCP controller. Jobs, held launches and
 report history share `scan-jobs.sqlite`. Report files stay in the report workspace.

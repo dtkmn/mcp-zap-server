@@ -23,11 +23,11 @@ An optional `idempotencyKey` reuses an equivalent request from the same requeste
 | `http` | Traditional HTTP Spider |
 | `auto` or omitted | HTTP Spider, without automatic fallback |
 | `client` | Client Spider for browser-based discovery |
-| `browser` | AJAX Spider |
+| `browser` | AJAX Spider (deprecated for new crawls; remains AJAX without automatic remap) |
 
 For queued crawls, `auto` selects HTTP without checking JavaScript coverage or switching crawlers after a start failure. Select the crawler appropriate for the authorized target. A successful HTTP crawl does not prove JavaScript routes were explored.
 
-Client Spider jobs share the configured spider concurrency limit. AJAX Spider uses a server-generated tracking ID because its native status and stop APIs are global. See [Client Spider](../client-spider/) and [AJAX Spider](../ajax-spider/) for prerequisites, limits and outcome interpretation.
+Client Spider jobs share the configured spider concurrency limit. AJAX Spider is deprecated for new crawls (emitting an advisory warning on start and idempotent replay) and uses a server-generated tracking ID because its native status and stop APIs are global. Prefer explicit `strategy=client` for future intentional browser crawls while keeping existing Operation IDs. See [Client Spider](../client-spider/), [AJAX Spider](../ajax-spider/), and [Migrating from AJAX Spider to Client Spider](../ajax-to-client-spider-migration/) for prerequisites, limits and outcome interpretation.
 
 ## Ask for a Crawl
 

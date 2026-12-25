@@ -51,6 +51,8 @@ Finish or stop workflows that use retired tools before upgrading. The status and
 
 If an older client received a signed Operation ID for a direct start, it can still check or stop that scan while its signing key remains valid. Preserve the configured signing key when handles must remain valid across MCP replacement. These compatibility controls do not permit new direct starts.
 
+For callers still starting browser crawls with `strategy=browser` (AJAX Spider, deprecated for new crawls), see [Migrating from AJAX Spider to Client Spider](../../scanning/ajax-to-client-spider-migration/). Existing queued AJAX Operation IDs retain their current status and stop support, and this advisory deprecation does not change the existing rules or separately announced [retirement notice](https://github.com/dtkmn/mcp-zap-server/discussions/455) for legacy direct handles.
+
 ## Unresolved Launches and Reconciliation
 
 In v0.19.0, an approved operator can use `zap_scan_job_reconcile` after

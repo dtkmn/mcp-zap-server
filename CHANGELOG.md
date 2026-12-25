@@ -11,9 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The [setup doctor](docs/getting-started/SELF_SERVE_FIRST_RUN.md#source-development) can check a modern MCP server with `--protocol-version 2026-07-28`. The default remains `2025-11-25`.
 
+### Deprecated
+
+- `zap_crawl_start` with `strategy=browser` (AJAX Spider) is deprecated for new crawls. Start and idempotent replay replies for `strategy=browser` now include an advisory deprecation warning recommending explicit `strategy=client` ([Client Spider](docs/src/content/docs/scanning/client-spider.md)) for future intentional crawls while keeping the current Operation ID. `strategy=browser` remains AJAX Spider without automatic remapping, `auto`/omitted continues to select HTTP Spider, and existing queued AJAX Operation IDs (as well as currently supported legacy direct handles, without extending their separate retirement scope) retain their current `zap_crawl_status` and `zap_crawl_stop` behavior. See [Migrating from AJAX Spider to Client Spider](docs/src/content/docs/scanning/ajax-to-client-spider-migration.md).
+
 ### Fixed
 
 - With a custom WebFlux base path, the health endpoint remains public and authentication requests still count toward the rate limit.
+
+### Documentation
+
+- Add [Migrating from AJAX Spider to Client Spider](docs/src/content/docs/scanning/ajax-to-client-spider-migration.md) and update the [Client Spider guide](docs/src/content/docs/scanning/client-spider.md#tested-workaround-visit-the-home-page-before-login) to remove the direct-ZAP `core/accessUrl` workaround and clarify that MCP has no standalone previsit tool.
 
 ## [0.19.0]
 

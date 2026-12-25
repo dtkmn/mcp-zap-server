@@ -1,17 +1,25 @@
 ---
 title: "AJAX Spider"
 editUrl: false
-description: "Start, track, and stop a browser crawl with AJAX Spider."
+description: "Deprecated for new crawls: start, track, and stop an existing AJAX Spider workflow, or migrate to Client Spider."
 ---
-AJAX Spider uses a real browser to explore rendered pages and JavaScript navigation. For new JavaScript application workflows, prefer explicit [Client Spider](../client-spider/) with `strategy=client`, following [ZAP's recommendation](https://www.zaproxy.org/blog/2026-09-08-zap-updates-august-2026/). Existing AJAX workflows remain available with `strategy=browser`. Browser crawling does not guarantee that every route is discovered or that WAF and bot protections are bypassed.
+**Deprecated for new crawls:** `zap_crawl_start` with `strategy=browser` (AJAX Spider) is deprecated for new crawls and returns an advisory deprecation warning on start and idempotent replay. Prefer explicit [Client Spider](../client-spider/) with `strategy=client` for future intentional JavaScript crawls, following [ZAP's recommendation](https://www.zaproxy.org/blog/2026-09-08-zap-updates-august-2026/). `strategy=browser` remains AJAX Spider without automatic remapping, `auto`/omitted remains HTTP Spider, existing queued AJAX Operation IDs retain their current status and stop behavior, and currently supported legacy direct handles remain unchanged here (subject to the separately announced [direct Operation ID retirement notice](https://github.com/dtkmn/mcp-zap-server/discussions/455)). See [Migrating from AJAX Spider to Client Spider](../ajax-to-client-spider-migration/).
+
+AJAX Spider uses a real browser to explore rendered pages and JavaScript navigation. Browser crawling does not guarantee that every route is discovered or that WAF and bot protections are bypassed.
 
 <a id="guided-lifecycle"></a>
 
 ## Start, Track, or Stop an AJAX Crawl
 
-Use `zap_crawl_start` with `strategy=browser`, then pass its Operation ID to `zap_crawl_status` and `zap_crawl_stop`.
+Use `zap_crawl_start` with `strategy=browser`, then pass its Operation ID to `zap_crawl_status` and `zap_crawl_stop`. Starting or replaying a `strategy=browser` crawl includes an advisory deprecation warning note recommending explicit `strategy=client` for future intentional crawls while keeping the current Operation ID; `zap_crawl_status` and `zap_crawl_stop` do not emit that warning. Do not submit a replacement crawl while an accepted or held AJAX job is still outstanding.
 
 Client Spider supports browser authentication profiles. The AJAX API route selected by `strategy=browser` rejects `authSessionId`.
+
+## Resource Limits
+
+Each MCP-managed AJAX crawl uses one browser, overriding ZAP's native or custom browser-count setting. This bounds browser startup resource use; it can change throughput and the pages reached within a time limit compared with a multi-browser configuration.
+
+`ZAP_MAX_SPIDER_SCAN_DURATION` sets the AJAX crawl duration in minutes (default `15`; `0` means unlimited). ZAP enforces this limit cooperatively: browser initialization and shutdown can continue after the timer expires. Timer expiry alone does not establish that the crawler or all browser requests have stopped.
 
 ## When To Use It
 
@@ -19,7 +27,7 @@ Keep AJAX Spider for existing workflows that need its API or crawl behavior. Cho
 
 - `http`: queued traditional HTTP link discovery.
 - `client`: queued Client Spider.
-- `browser`: queue-managed AJAX Spider.
+- `browser`: queue-managed AJAX Spider (deprecated for new crawls; remains AJAX without automatic remap).
 - `auto` or omitted: queued HTTP Spider, with no automatic browser fallback after a failure.
 
 These strategies work with both SQLite and PostgreSQL storage.
@@ -45,6 +53,6 @@ Crawler selection and vulnerability-rule coverage are separate. Weekly/nightly d
 ## Best Practices
 
 - use HTTP Spider for simple server-rendered sites
-- prefer Client Spider for new JavaScript application workflows, and verify actual discovered traffic
-- use a stable `idempotencyKey` for client retries when queueing
+- prefer explicit `strategy=client` ([Client Spider](../client-spider/)) for new JavaScript application workflows, and follow the [AJAX-to-Client Spider migration guide](../ajax-to-client-spider-migration/) when moving existing callers (using a fresh `idempotencyKey`)
+- retain existing AJAX Operation IDs for status and stop; do not replace accepted or held work
 - watch memory usage because browser crawling is heavier than the HTTP spider

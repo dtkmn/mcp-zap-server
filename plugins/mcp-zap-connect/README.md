@@ -479,13 +479,15 @@ folder alongside the shared `skills/`, `scripts/`, and `assets/icon.svg`, keepin
 the root `plugin.json` strictly compliant with the Agent Plugins 1.0 schema used
 by Codex.
 
-Validate and install locally from a matching checkout:
+From the root of a matching checkout, choose a destination and copy the
+plugin files. Run the same commands to update an existing installation.
 
 ```bash
-# Global install (all workspaces):
-cp -R ./plugins/mcp-zap-connect ~/.gemini/config/plugins/mcp-zap-connect
-# Or workspace install:
-cp -R ./plugins/mcp-zap-connect .agents/plugins/mcp-zap-connect
+plugin_dir="$HOME/.gemini/config/plugins/mcp-zap-connect"
+# For a workspace install, set plugin_dir to that workspace's plugin directory instead:
+# plugin_dir="/path/to/your/workspace/.agents/plugins/mcp-zap-connect"
+
+mkdir -p "$plugin_dir" && cp -R ./plugins/mcp-zap-connect/. "$plugin_dir/"
 ```
 
 Where the `agy` CLI is installed, you can also validate with

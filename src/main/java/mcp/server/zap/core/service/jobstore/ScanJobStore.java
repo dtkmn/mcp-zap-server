@@ -1,6 +1,7 @@
 package mcp.server.zap.core.service.jobstore;
 
 import mcp.server.zap.core.history.ScanHistoryStore;
+import mcp.server.zap.core.model.ScanEngineObservation;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.service.queue.ScanJobClaimToken;
@@ -76,6 +77,11 @@ public interface ScanJobStore {
 
     /** A safety decision must never treat a failed read as an empty engine/job view. */
     default List<ScanJob> listStrict() { return list(); }
+
+    /** Read-only engine progress observation published independently by the companion add-on. */
+    default Optional<ScanEngineObservation> loadEngineObservation(ScanJob job) {
+        return Optional.empty();
+    }
 
     /**
      * Atomically update durable job state and return the committed rows.

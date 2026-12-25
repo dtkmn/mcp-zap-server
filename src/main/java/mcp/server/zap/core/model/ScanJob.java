@@ -58,14 +58,27 @@ public class ScanJob {
     @JsonIgnoreProperties("engineIncarnation")
     public record LaunchAttempt(String id, String controllerId, Instant dispatchedAt, long resolutionVersion,
                                 StopConfirmation stopConfirmation,
-                                @JsonInclude(JsonInclude.Include.NON_NULL) ReportBinding report) {
+                                @JsonInclude(JsonInclude.Include.NON_NULL) ReportBinding report,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) AcceptanceOrigin acceptanceOrigin) {
+        public LaunchAttempt(String id, String controllerId, Instant dispatchedAt, long resolutionVersion,
+                             StopConfirmation stopConfirmation, ReportBinding report) {
+            this(id, controllerId, dispatchedAt, resolutionVersion, stopConfirmation, report, null);
+        }
+
         public LaunchAttempt(String id, String controllerId, Instant dispatchedAt, long resolutionVersion,
                              StopConfirmation stopConfirmation) {
             this(id, controllerId, dispatchedAt, resolutionVersion, stopConfirmation, null);
         }
 
         public LaunchAttempt withReport(ReportBinding binding) {
-            return new LaunchAttempt(id, controllerId, dispatchedAt, resolutionVersion, stopConfirmation, binding);
+            return new LaunchAttempt(id, controllerId, dispatchedAt, resolutionVersion, stopConfirmation, binding, acceptanceOrigin);
+        }
+
+        public LaunchAttempt withAcceptanceOrigin(AcceptanceOrigin origin) {
+            if (acceptanceOrigin != null && !acceptanceOrigin.equals(origin)) {
+                throw new IllegalStateException("The accepting instance and session are immutable");
+            }
+            return new LaunchAttempt(id, controllerId, dispatchedAt, resolutionVersion, stopConfirmation, report, origin);
         }
 
         public LaunchAttempt(String id, String controllerId, Instant dispatchedAt, long resolutionVersion) {
@@ -77,6 +90,22 @@ public class ScanJob {
                     || dispatchedAt == null || resolutionVersion < 0) {
                 throw new IllegalArgumentException("A launch attempt requires its immutable identity and dispatch time");
             }
+        }
+    }
+
+    /** Source identifiers returned in the acknowledgement that accepted this crawl. */
+    public record AcceptanceOrigin(
+            UUID instanceId,
+            UUID sessionId,
+            @JsonInclude(JsonInclude.Include.NON_NULL) UUID observationRunId
+    ) {
+        public AcceptanceOrigin(UUID instanceId, UUID sessionId) {
+            this(instanceId, sessionId, null);
+        }
+
+        public AcceptanceOrigin {
+            java.util.Objects.requireNonNull(instanceId, "instanceId");
+            java.util.Objects.requireNonNull(sessionId, "sessionId");
         }
     }
 
@@ -199,7 +228,8 @@ public class ScanJob {
             throw new IllegalStateException("Only a TRACKING_LOST job with a saved launch attempt can be confirmed stopped");
         }
         launchAttempt = new LaunchAttempt(launchAttempt.id(), launchAttempt.controllerId(), launchAttempt.dispatchedAt(),
-                launchAttempt.resolutionVersion() + 1, java.util.Objects.requireNonNull(confirmation));
+                launchAttempt.resolutionVersion() + 1, java.util.Objects.requireNonNull(confirmation),
+                launchAttempt.report(), launchAttempt.acceptanceOrigin());
         markCancelled();
     }
 

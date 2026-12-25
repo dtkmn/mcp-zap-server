@@ -3,6 +3,7 @@ package mcp.server.zap.core.gateway;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
@@ -42,24 +43,26 @@ public class ZapEngineScanExecution implements EngineScanExecution {
             configureSpider(request.maxDepth(), request.threadCount(), request.maxDurationMinutes());
             accessTargetWithRetry(request.targetUrl());
 
-            ApiResponse response;
+            CrawlStartAcknowledgement acknowledgement;
             try {
-                launch.beforeDispatch();
-                response = zap.spider.scan(
+                acknowledgement = CrawlStartAcknowledgement.start(zap, "spider", "scan",
+                        Map.of("url", request.targetUrl(), "maxChildren", String.valueOf(request.maxChildren()),
+                                "recurse", "true", "contextName", "", "subtreeOnly", "false"), launch,
+                        () -> zap.spider.scan(
                         request.targetUrl(),
                         String.valueOf(request.maxChildren()),
                         "true",
                         "",
                         "false"
-                );
+                ));
             } catch (ClientApiException e) {
                 if ("scan_in_progress".equals(e.getCode())) {
                     throw new EngineBusyException("ZAP is busy with another Spider scan", e);
                 }
                 throw e;
             }
-            String scanId = responseValue(response, "spider.scan()");
-            launch.accepted(scanId);
+            String scanId = responseValue(acknowledgement.response(), "spider.scan()");
+            acknowledgement.accepted(launch, scanId);
             log.info("Spider scan started with ID: {} for URL: {}", scanId, request.targetUrl());
             return scanId;
         } catch (InterruptedException e) {
@@ -90,17 +93,24 @@ public class ZapEngineScanExecution implements EngineScanExecution {
         try {
             configureSpider(request.maxDepth(), request.threadCount(), request.maxDurationMinutes());
 
-            ApiResponse response;
+            Map<String, String> parameters = new LinkedHashMap<>();
+            parameters.put("contextId", request.contextId());
+            parameters.put("userId", request.userId());
+            parameters.put("url", request.targetUrl());
+            parameters.put("maxChildren", request.maxChildren());
+            parameters.put("recurse", request.recurse());
+            parameters.put("subtreeOnly", request.subtreeOnly());
+            CrawlStartAcknowledgement acknowledgement;
             try {
-                launch.beforeDispatch();
-                response = zap.spider.scanAsUser(
+                acknowledgement = CrawlStartAcknowledgement.start(zap, "spider", "scanAsUser", parameters, launch,
+                        () -> zap.spider.scanAsUser(
                         request.contextId(),
                         request.userId(),
                         request.targetUrl(),
                         request.maxChildren(),
                         request.recurse(),
                         request.subtreeOnly()
-                );
+                ));
             } catch (ClientApiException e) {
                 if ("scan_in_progress".equals(e.getCode())) {
                     throw new EngineBusyException("ZAP is busy with another Spider scan", e);
@@ -108,8 +118,8 @@ public class ZapEngineScanExecution implements EngineScanExecution {
                 throw e;
             }
 
-            String scanId = responseValue(response, "spider.scanAsUser()");
-            launch.accepted(scanId);
+            String scanId = responseValue(acknowledgement.response(), "spider.scanAsUser()");
+            acknowledgement.accepted(launch, scanId);
             log.info("Spider-as-user started with ID: {} for URL: {}, context: {}, user: {}",
                     scanId, request.targetUrl(), request.contextId(), request.userId());
             return scanId;
@@ -150,13 +160,13 @@ public class ZapEngineScanExecution implements EngineScanExecution {
     public String startClientSpiderScan(ClientSpiderScanRequest request, NativeScanLaunch launch) {
         try {
             configureClientSpiderDuration(request.maxDurationMinutes());
-            ApiResponse response = launchClientSpider(request, launch);
-            String scanId = responseValue(response, "clientSpider.scan()");
+            CrawlStartAcknowledgement acknowledgement = launchClientSpider(request, launch);
+            String scanId = responseValue(acknowledgement.response(), "clientSpider.scan()");
             if (!hasText(scanId)) {
                 throw new ZapApiException("Client Spider returned a blank scan ID",
                         new IllegalStateException("Blank ZAP scan ID"));
             }
-            launch.accepted(scanId);
+            acknowledgement.accepted(launch, scanId);
             log.info("Client Spider scan started with ID: {} for URL: {}", scanId, request.targetUrl());
             return scanId.trim();
         } catch (ClientApiException e) {
@@ -444,13 +454,21 @@ public class ZapEngineScanExecution implements EngineScanExecution {
         }
     }
 
-    private ApiResponse launchClientSpider(ClientSpiderScanRequest request, NativeScanLaunch launch) throws ClientApiException {
+    private CrawlStartAcknowledgement launchClientSpider(ClientSpiderScanRequest request, NativeScanLaunch launch)
+            throws ClientApiException {
         try {
             // Use one browser per crawl so ZAP's default cannot multiply the shared concurrency limit.
-            launch.beforeDispatch();
-            return zap.clientSpider.scan(
+            Map<String, String> parameters = new LinkedHashMap<>();
+            parameters.put("browser", "firefox-headless");
+            parameters.put("url", request.targetUrl());
+            parameters.put("contextName", request.contextName());
+            parameters.put("userName", request.userName());
+            parameters.put("maxCrawlDepth", String.valueOf(request.maxDepth()));
+            parameters.put("numberOfBrowsers", "1");
+            return CrawlStartAcknowledgement.start(zap, "clientSpider", "scan", parameters, launch,
+                    () -> zap.clientSpider.scan(
                     "firefox-headless", request.targetUrl(), request.contextName(), request.userName(), null,
-                    String.valueOf(request.maxDepth()), null, "1", null);
+                    String.valueOf(request.maxDepth()), null, "1", null));
         } catch (ClientApiException e) {
             if ("scan_in_progress".equals(e.getCode())) {
                 throw new EngineBusyException("ZAP is busy with another Client Spider scan", e);

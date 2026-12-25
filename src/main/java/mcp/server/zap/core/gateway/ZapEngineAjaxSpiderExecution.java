@@ -1,5 +1,6 @@
 package mcp.server.zap.core.gateway;
 
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.exception.ZapApiException;
 import org.springframework.stereotype.Component;
@@ -15,6 +16,7 @@ import org.zaproxy.clientapi.core.ClientApiException;
 @Component
 public class ZapEngineAjaxSpiderExecution implements EngineAjaxSpiderExecution {
     private static final String ZAP_QUEUE_SCAN_ID_PREFIX = "ajax-spider:";
+    private static final int AJAX_BROWSER_COUNT = 1;
 
     private final ClientApi zap;
 
@@ -31,15 +33,19 @@ public class ZapEngineAjaxSpiderExecution implements EngineAjaxSpiderExecution {
     public String startAjaxSpider(AjaxSpiderScanRequest request, NativeScanLaunch launch) {
         try {
             assertAjaxSpiderAvailable();
+            assertAjaxSpiderIdle();
+            configureAjaxSpiderBrowsers();
+            configureAjaxSpiderDuration(request.maxDurationMinutes());
             accessTarget(request.targetUrl());
-            launch.beforeDispatch();
-            ApiResponse acknowledgement = zap.ajaxSpider.scan(request.targetUrl(), "false", "", "");
-            if (!"OK".equalsIgnoreCase(responseValue(acknowledgement, "ajaxSpider.scan()"))) {
+            CrawlStartAcknowledgement acknowledgement = CrawlStartAcknowledgement.start(zap, "ajaxSpider", "scan",
+                    Map.of("url", request.targetUrl(), "inScope", "false", "contextName", "", "subtreeOnly", ""), launch,
+                    () -> zap.ajaxSpider.scan(request.targetUrl(), "false", "", ""));
+            if (!"OK".equalsIgnoreCase(responseValue(acknowledgement.response(), "ajaxSpider.scan()"))) {
                 throw new IllegalStateException("AJAX Spider did not return a supported positive launch acknowledgement");
             }
             log.info("AJAX Spider scan started for URL: {}", request.targetUrl());
             String id = ZAP_QUEUE_SCAN_ID_PREFIX + System.currentTimeMillis();
-            launch.accepted(id);
+            acknowledgement.accepted(launch, id);
             return id;
         } catch (ClientApiException e) {
             if ("scan_in_progress".equals(e.getCode())) {
@@ -99,6 +105,45 @@ public class ZapEngineAjaxSpiderExecution implements EngineAjaxSpiderExecution {
             log.error("AJAX Spider addon is not available in this ZAP installation: {}", e.getMessage());
             throw new ZapApiException(
                     "AJAX Spider is unavailable. Use a ZAP distribution that includes the AJAX Spider (spiderAjax) add-on.", e);
+        }
+    }
+
+    private void assertAjaxSpiderIdle() {
+        try {
+            String status = responseValue(zap.ajaxSpider.status(), "ajaxSpider.status()");
+            if ("running".equalsIgnoreCase(status)) {
+                throw new EngineBusyException("ZAP is busy with another AJAX Spider scan", null);
+            }
+            if (!"stopped".equalsIgnoreCase(status)) {
+                throw new IllegalStateException("AJAX Spider status is unknown; idle execution is not established");
+            }
+        } catch (ClientApiException e) {
+            throw new ZapApiException("Could not verify AJAX Spider is idle before configuring its duration", e);
+        }
+    }
+
+    private void configureAjaxSpiderBrowsers() {
+        try {
+            // Do not let a CPU-derived ZAP default multiply browser startup work per crawl.
+            ApiResponse response = zap.ajaxSpider.setOptionNumberOfBrowsers(AJAX_BROWSER_COUNT);
+            if (!"OK".equalsIgnoreCase(responseValue(response, "ajaxSpider.setOptionNumberOfBrowsers()"))) {
+                throw new IllegalStateException("AJAX Spider did not acknowledge its browser count setting");
+            }
+            log.info("AJAX Spider browser count configured: {}", AJAX_BROWSER_COUNT);
+        } catch (ClientApiException e) {
+            throw new ZapApiException("Could not configure AJAX Spider browser count", e);
+        }
+    }
+
+    private void configureAjaxSpiderDuration(int maxDurationMinutes) {
+        try {
+            ApiResponse response = zap.ajaxSpider.setOptionMaxDuration(maxDurationMinutes);
+            if (!"OK".equalsIgnoreCase(responseValue(response, "ajaxSpider.setOptionMaxDuration()"))) {
+                throw new IllegalStateException("AJAX Spider did not acknowledge its maximum duration setting");
+            }
+            log.info("AJAX Spider maximum duration configured: {} minutes (0 means unlimited)", maxDurationMinutes);
+        } catch (ClientApiException e) {
+            throw new ZapApiException("Could not configure AJAX Spider maximum duration", e);
         }
     }
 

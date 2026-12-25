@@ -23,6 +23,8 @@
 	--sl-color-bg-sidebar: #090807;
 	--sl-color-bg-inline-code: #12100f;
 	--sl-color-bg-accent: #d62d20;
+	--sl-color-banner-bg: var(--sl-color-accent-low);
+	--sl-color-banner-text: var(--sl-color-white);
 	--sl-color-hairline-light: #302a26;
 	--sl-color-hairline: #191614;
 	--sl-color-hairline-shade: #080707;
@@ -630,6 +632,10 @@ site-search dialog {
 .pagination-links a:hover,
 .pagination-links a:focus-visible {
 	border-color: var(--sl-color-accent);
+}
+
+.sl-banner a {
+	display: inline-block;
 }
 
 .mission-entry {

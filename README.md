@@ -31,6 +31,12 @@ longer identify.
 
 [Latest release and downloads](https://github.com/dtkmn/mcp-zap-server/releases/latest) · [Documentation](https://danieltse.org/mcp-zap-server/)
 
+> **[v0.20.0 advance notice](https://github.com/dtkmn/mcp-zap-server/discussions/455)**
+>
+> Direct Operation IDs issued before v0.18.0 will stop working when you upgrade
+> to v0.20.0 or later. Finish or stop any remaining direct operations and save
+> any final status you need before upgrading. Queued Operation IDs are unaffected.
+
 **Upgrading from v0.18.0?** Read the [v0.19.0 upgrade guide](./docs/releases/RELEASE_NOTES_0.19.0.md)
 before replacing the server. The old in-memory queue does not transfer to
 SQLite. PostgreSQL deployments must select the `postgres` profile and stop
@@ -249,6 +255,7 @@ Scanning:
 - [API Schema Imports](https://danieltse.org/mcp-zap-server/scanning/api-schema-imports/)
 - [AJAX Spider](https://danieltse.org/mcp-zap-server/scanning/ajax-spider/)
 - [Client Spider](https://danieltse.org/mcp-zap-server/scanning/client-spider/)
+- [Migrating from AJAX Spider to Client Spider](https://danieltse.org/mcp-zap-server/scanning/ajax-to-client-spider-migration/)
 - [Findings and Reports](https://danieltse.org/mcp-zap-server/scanning/findings-and-reports/)
 
 Operations:

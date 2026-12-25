@@ -1,5 +1,8 @@
 package mcp.server.zap;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -11,14 +14,18 @@ import mcp.server.zap.core.service.AuthSessionMcpToolsService;
 import mcp.server.zap.core.service.SecurityMcpToolsService;
 import mcp.server.zap.core.service.PassiveScanMcpToolsService;
 import mcp.server.zap.core.service.ScanHistoryMcpToolsService;
+import mcp.server.zap.core.service.RecordedRunMcpToolsService;
 import mcp.server.zap.core.service.ScanJobQueueService;
 import mcp.server.zap.core.service.ScanJobReconciliationMcpToolsService;
+import mcp.server.zap.core.service.authz.ToolAuthorizationService;
 import mcp.server.zap.core.service.authz.ToolScopeRegistry;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.mock.env.MockEnvironment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 class ToolSurfaceProviderTest {
@@ -54,30 +61,63 @@ class ToolSurfaceProviderTest {
     );
 
     @Test
-    void defaultToolSurfaceOmitsOptInReconciliation() {
-        Set<String> callbacks = names(provider());
+    void defaultToolSurfaceOmitsOptInTools() {
+        Set<String> callbacks = names(provider(recordedRuns("", true, "api-key", ToolAuthorizationProperties.Mode.ENFORCE)));
         ToolScopeRegistry registry = new ToolScopeRegistry();
         assertThat(callbacks).hasSize(28).containsExactlyInAnyOrderElementsOf(EXPECTED);
-        assertThat(registry.getToolRegistry().names()).hasSize(EXPECTED.size() + 1)
-                .containsAll(EXPECTED).contains("zap_scan_job_reconcile")
+        assertThat(registry.getToolRegistry().names()).hasSize(EXPECTED.size() + 3)
+                .containsAll(EXPECTED).contains("zap_scan_job_reconcile", "zap_recorded_run_status", "zap_recorded_run_report_chunk")
                 .doesNotContain("zap_scan_job_reconciliation_status");
         assertThat(registry.getToolRegistry().descriptorsForSurface(McpToolSurface.EXPERT)).isEmpty();
     }
 
     @Test
+    void advertisesRecordedReadsOnlyWithConfiguredStorageAndEnforcedAuthentication(@TempDir Path root) {
+        for (String mode : Set.of("api-key", "jwt")) {
+            var enabled = recordedRuns(root.toString(), true, mode, ToolAuthorizationProperties.Mode.ENFORCE);
+            assertThat(names(provider(enabled))).hasSize(30).contains("zap_recorded_run_status", "zap_recorded_run_report_chunk");
+        }
+        assertThat(recordedRuns(root.toString(), false, "api-key", ToolAuthorizationProperties.Mode.ENFORCE).isEnabled()).isFalse();
+        assertThat(recordedRuns(root.toString(), true, "none", ToolAuthorizationProperties.Mode.ENFORCE).isEnabled()).isFalse();
+        for (var mode : Set.of(ToolAuthorizationProperties.Mode.WARN, ToolAuthorizationProperties.Mode.OFF)) {
+            assertThat(recordedRuns(root.toString(), true, "jwt", mode).isEnabled()).isFalse();
+        }
+    }
+
+    @Test
     void retiredExpertAliasesAreNeitherRegisteredNorDescribed() {
         assertThat(RetiredExpertTools.NAMES).hasSize(53);
-        assertThat(names(provider())).doesNotContainAnyElementsOf(RetiredExpertTools.NAMES);
+        assertThat(names(provider(mock(RecordedRunMcpToolsService.class)))).doesNotContainAnyElementsOf(RetiredExpertTools.NAMES);
         assertThat(new ToolScopeRegistry().getToolRegistry().names()).doesNotContainAnyElementsOf(RetiredExpertTools.NAMES);
     }
 
-    private ToolCallbackProvider provider() {
+    private RecordedRunMcpToolsService recordedRuns(String directory, boolean secure, String mode,
+                                                   ToolAuthorizationProperties.Mode enforcement) {
+        var properties = new ToolAuthorizationProperties();
+        properties.setMode(enforcement);
+        var env = new MockEnvironment().withProperty("zap.observations.directory", directory)
+                .withProperty("mcp.server.security.enabled", Boolean.toString(secure))
+                .withProperty("mcp.server.security.mode", mode);
+        return new RecordedRunMcpToolsService(env, new ToolAuthorizationService(new ToolScopeRegistry(), properties));
+    }
+
+    @Test
+    void rejectsObservationDirectoryAccessibleThroughGenericReportReads(@TempDir Path root) throws IOException {
+        Path reports = Files.createDirectory(root.resolve("reports"));
+        Path alias = Files.createSymbolicLink(root.resolve("alias"), reports);
+        var env = new MockEnvironment().withProperty("zap.report.directory", reports.toString())
+                .withProperty("zap.observations.directory", alias.resolve("workspaces/shared").toString());
+        assertThatThrownBy(() -> new RecordedRunMcpToolsService(env, mock(ToolAuthorizationService.class)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("separate");
+    }
+
+    private ToolCallbackProvider provider(RecordedRunMcpToolsService recordedRuns) {
         var reconciliation = new ScanJobReconciliationMcpToolsService(mock(ScanJobQueueService.class),
                 new ScanLaunchSafetyProperties(), new ToolAuthorizationProperties(), new MockEnvironment());
         return new McpServerApplication().toolCallbackProvider(
                 mock(SecurityMcpToolsService.class), mock(AuthSessionMcpToolsService.class),
                 mock(PassiveScanMcpToolsService.class), mock(ScanHistoryMcpToolsService.class),
-                mock(AddonMaintenanceMcpToolsService.class), reconciliation);
+                mock(AddonMaintenanceMcpToolsService.class), reconciliation, recordedRuns);
     }
 
     private Set<String> names(ToolCallbackProvider provider) {

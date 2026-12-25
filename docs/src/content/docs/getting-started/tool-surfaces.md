@@ -31,6 +31,8 @@ Policy list and view tools inspect current ZAP configuration without starting a 
 
 Snapshots and diffs support target-authorized baseline comparisons. See [Findings and Reports](../../scanning/findings-and-reports/).
 
+Builds with shared recorded-run storage expose two additional read tools when the operator enables them. Use `zap_recorded_run_status` and `zap_recorded_run_report_chunk` with the UUID supplied by the publisher. See [reading a recorded run from any replica](../../operations/recorded-runs/).
+
 ## Operator Tools
 
 - `zap_addon_inspect`, `zap_addon_update`, `zap_addon_update_status`
@@ -63,5 +65,5 @@ Some ZAP inspection features have limited support in the MCP tools.
 | Capability | MCP tool support |
 | --- | --- |
 | Report-template discovery and arbitrary template selection | `zap_report_generate` supports `html` and `json` using predefined templates. It cannot list templates or accept an arbitrary template name. Light/dark themes apply to full-session HTML; target-scoped HTML uses the engine default appearance, and JSON has no theme. |
-| Complete AJAX Spider URL inventory | `zap_crawl_start` with `strategy=browser` provides status and stop controls through its Operation ID. No MCP tool returns the complete AJAX Spider discovered-URL inventory; findings and scan history are not that inventory. |
+| Complete AJAX Spider URL inventory | `zap_crawl_start` with `strategy=browser` (deprecated for new crawls; see [AJAX-to-Client Spider migration](../../scanning/ajax-to-client-spider-migration/)) provides status and stop controls through its Operation ID. No MCP tool returns the complete AJAX Spider discovered-URL inventory; findings and scan history are not that inventory. |
 | ZAP context and user inventories | `zap_auth_session_prepare` takes an operator-configured profile and target, and `zap_auth_session_validate` checks the prepared session. Neither tool lists all existing ZAP contexts or users. |

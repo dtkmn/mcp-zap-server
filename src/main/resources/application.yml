@@ -106,6 +106,8 @@ mcp:
 
 # ZAP Configuration
 zap:
+  observations:
+    directory: ${ZAP_OBSERVATIONS_DIRECTORY:}
   addons:
     updates-enabled: ${ZAP_ADDON_UPDATES_ENABLED:false}
     # Operator assertion: fresh dedicated engine, all activity through one controller.

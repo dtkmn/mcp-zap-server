@@ -223,6 +223,7 @@ helm install mcp-zap ./helm/mcp-zap-server \
 | Parameter | Description | Default |
 |-----------|-------------|---------|
 | `mcp.replicaCount` | Number of MCP server replicas | `1` |
+| `mcp.recordedRuns.existingClaim` | Dedicated shared PVC mounted read-only on MCP replicas for operator-published run status and reports | `""` |
 | `mcp.security.mode` | Authentication mode (none/api-key/jwt) | `api-key` |
 | `mcp.security.apiKey` | MCP API key when not using `mcp.security.existingSecret` | `""` |
 | `mcp.service.type` | Kubernetes service type | `ClusterIP` |

@@ -1,8 +1,12 @@
 import json
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
+import tempfile
 import unittest
+
+import yaml
 
 from test_helm_security import env_values, find_resource, parse_manifests
 
@@ -22,13 +26,13 @@ COMPONENTS = (("mcp-server", "mcp-server"), ("zap-proxy", "zap"))
 
 @unittest.skipUnless(HELM, "Helm is required for chart rendering tests")
 class HelmSharedWorkspaceTest(unittest.TestCase):
-    def render(self, *arguments, expected_error=None):
+    def render(self, *arguments, chart=CHART, expected_error=None):
         result = subprocess.run(
             [
                 HELM,
                 "template",
                 RELEASE,
-                str(CHART),
+                str(chart),
                 "--values",
                 str(CHART / "values-ci.yaml"),
                 *arguments,
@@ -219,6 +223,79 @@ class HelmSharedWorkspaceTest(unittest.TestCase):
         self.assertEqual(env_values(mcp_container)["ZAP_REPORT_RETAINED_ENABLED"], "true")
         self.assertFalse(any(m["name"] == "zap-home" for m in mcp_container.get("volumeMounts", [])))
 
+    def test_reused_values_without_home_and_reports_maps(self):
+        with tempfile.TemporaryDirectory() as directory:
+            chart = Path(directory) / "chart"
+            shutil.copytree(CHART, chart)
+            values_path = chart / "values.yaml"
+            values = yaml.safe_load(values_path.read_text(encoding="utf-8"))
+            del values["zap"]["persistence"]["home"]
+            del values["mcp"]["reports"]
+            values_path.write_text(yaml.safe_dump(values), encoding="utf-8")
+            for overrides in ([], ["--set", "zap.persistence.home.enabled=true",
+                                  "--set", "mcp.reports.retainedEnabled=true"]):
+                with self.subTest(overrides=overrides):
+                    # Match Helm --reuse-values: the release's old defaults replace the new defaults.
+                    upgraded = parse_manifests(self.render("--is-upgrade", *overrides, chart=chart))
+                    current = parse_manifests(self.render("--is-upgrade", *overrides))
+                    self.assertEqual(upgraded, current)
+                    home_claims = [pvc for pvc in upgraded if pvc["kind"] == "PersistentVolumeClaim"
+                                   and pvc["metadata"]["name"] == f"{WORKSPACE}-zap-home-pvc"]
+                    self.assertEqual(len(home_claims), int(bool(overrides)))
+
+    def test_legacy_reports_switch_on_upgrade(self):
+        self.render("--is-upgrade", "--set", "zap.reports.retainedEnabled=true",
+                    expected_error="Use mcp.reports.retainedEnabled")
+        resources = parse_manifests(self.render(
+            "--is-upgrade", "--set", "zap.reports.retainedEnabled=true,mcp.reports.retainedEnabled=true",
+        ))
+        mcp = find_resource(resources, "Deployment", component="mcp-server")
+        self.assertEqual(env_values(self.container(mcp, "mcp-server"))["ZAP_REPORT_RETAINED_ENABLED"], "true")
+
+    def test_custom_home_matches_zap_command_and_mount(self):
+        resources = parse_manifests(self.render(
+            "--set", "zap.persistence.home.enabled=true",
+            "--set", "zap.persistence.home.mountPath=/private/zap-home",
+            "--set", "zap.persistence.home.existingClaim=private-home",
+        ))
+        pod = find_resource(resources, "Deployment", component="zap-proxy")["spec"]["template"]["spec"]
+        zap = pod["containers"][0]
+        home = next(m for m in zap["volumeMounts"] if m["name"] == "zap-home")
+        self.assertEqual(home["mountPath"], "/private/zap-home")
+        self.assertEqual(zap["command"][:2], ["/bin/sh", "-ec"])
+        argv = shlex.split(zap["command"][2])
+        self.assertEqual(argv.count("-dir"), 1)
+        self.assertEqual(argv[argv.index("-dir") + 1], home["mountPath"])
+        volume = next(v for v in pod["volumes"] if v["name"] == home["name"])
+        self.assertEqual(volume["persistentVolumeClaim"]["claimName"], "private-home")
+
+    def test_private_home_rejects_existing_and_generated_claim_aliases(self):
+        for key, generated, detail in (
+            ("zap.persistence.existingClaim", f"{WORKSPACE}-zap-pvc", "workspace claim"),
+            ("mcp.launchSafety.persistence.existingClaim", f"{WORKSPACE}-mcp-data", "SQLite data claim"),
+        ):
+            for settings in (
+                [f"{key}=common", "zap.persistence.home.existingClaim=common"],
+                [f"zap.persistence.home.existingClaim={generated}"],
+                [f"{key}={WORKSPACE}-zap-home-pvc"],
+            ):
+                with self.subTest(settings=settings):
+                    self.render("--set", "zap.persistence.home.enabled=true",
+                                "--set", ",".join(settings), expected_error=detail)
+
+    def test_home_ignores_unused_claim_names(self):
+        # Neither the workspace nor the SQLite deployment uses its configured PVC here.
+        resources = parse_manifests(self.render(
+            "--set", "zap.persistence.home.enabled=true,zap.persistence.home.existingClaim=private-home",
+            "--set", "zap.persistence.enabled=false,zap.persistence.shareWithMcp=false",
+            "--set", "zap.persistence.existingClaim=private-home",
+            "--set", "mcp.profiles[0]=postgres,mcp.launchSafety.persistence.existingClaim=private-home",
+        ))
+        pod = find_resource(resources, "Deployment", component="zap-proxy")["spec"]["template"]["spec"]
+        self.assertEqual(pod["volumes"], [
+            {"name": "zap-home", "persistentVolumeClaim": {"claimName": "private-home"}},
+        ])
+
     def test_zap_home_and_retained_reports_reject_unsafe_configs(self):
         self.render(
             "--set", "zap.persistence.home.enabled=true",
@@ -229,6 +306,11 @@ class HelmSharedWorkspaceTest(unittest.TestCase):
             "--set", "zap.persistence.home.enabled=true",
             "--set", "zap.persistence.home.mountPath=/zap/wrk/home",
             expected_error="must not overlap zap.persistence.mountPath",
+        )
+        self.render(
+            "--set", "zap.persistence.home.enabled=true",
+            "--set-json", 'zap.config.extraArgs=["-dir","/elsewhere"]',
+            expected_error="Set the ZAP home directory with zap.persistence.home.mountPath",
         )
         self.render(
             "--set", "zap.persistence.shareWithMcp=false",

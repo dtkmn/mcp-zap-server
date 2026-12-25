@@ -10,8 +10,9 @@
 {{- fail "SQLite storage requires one MCP controller; use Postgres for multiple workers" }}
 {{- end }}
 {{- $sharedWorkspace := and .Values.zap.persistence.enabled .Values.zap.persistence.shareWithMcp }}
-{{- $workspaceClaim := default (printf "%s-zap-pvc" (include "mcp-zap-server.fullname" .)) .Values.zap.persistence.existingClaim }}
-{{- $dataClaim := default (printf "%s-mcp-data" (include "mcp-zap-server.fullname" .)) .Values.mcp.launchSafety.persistence.existingClaim }}
+{{- $workspaceClaim := include "mcp-zap-server.workspaceClaim" . }}
+{{- $dataClaim := include "mcp-zap-server.dataClaim" . }}
+{{- $recordedRunsClaim := include "mcp-zap-server.recordedRunsClaim" . }}
 {{- if and $localStore .Values.zap.persistence.enabled (eq $dataClaim $workspaceClaim) }}
 {{- fail "SQLite data requires an MCP-only claim separate from the ZAP/report workspace claim" }}
 {{- end }}
@@ -127,9 +128,13 @@ spec:
         - name: ZAP_OPENAPI_CONTENT_ZAP_DIRECTORY
           value: {{ .Values.zap.persistence.contentImport.mountPath | quote }}
         {{- end }}
-        {{- if .Values.mcp.reports.retainedEnabled }}
+        {{- if (.Values.mcp.reports | default dict).retainedEnabled }}
         - name: ZAP_REPORT_RETAINED_ENABLED
           value: "true"
+        {{- end }}
+        {{- if $recordedRunsClaim }}
+        - name: ZAP_OBSERVATIONS_DIRECTORY
+          value: {{ include "mcp-zap-server.recordedRunsMount" . | quote }}
         {{- end }}
         - name: MCP_SECURITY_MODE
           value: "{{ .Values.mcp.security.mode }}"
@@ -261,7 +266,7 @@ spec:
         {{- end }}
         resources:
           {{- toYaml .Values.mcp.resources | nindent 12 }}
-        {{- if or $sharedWorkspace $localStore }}
+        {{- if or $sharedWorkspace $localStore $recordedRunsClaim }}
         volumeMounts:
         {{- if $sharedWorkspace }}
         - name: zap-data
@@ -279,8 +284,13 @@ spec:
         - name: mcp-data
           mountPath: {{ include "mcp-zap-server.dataMount" . }}
         {{- end }}
+        {{- if $recordedRunsClaim }}
+        - name: mcp-recorded-runs
+          mountPath: {{ include "mcp-zap-server.recordedRunsMount" . | quote }}
+          readOnly: true
         {{- end }}
-      {{- if or $sharedWorkspace $localStore }}
+        {{- end }}
+      {{- if or $sharedWorkspace $localStore $recordedRunsClaim }}
       volumes:
       {{- if $sharedWorkspace }}
       - name: zap-data
@@ -291,6 +301,12 @@ spec:
       - name: mcp-data
         persistentVolumeClaim:
           claimName: {{ $dataClaim | quote }}
+      {{- end }}
+      {{- if $recordedRunsClaim }}
+      - name: mcp-recorded-runs
+        persistentVolumeClaim:
+          claimName: {{ $recordedRunsClaim | quote }}
+          readOnly: true
       {{- end }}
       {{- end }}
       {{- with .Values.mcp.nodeSelector }}

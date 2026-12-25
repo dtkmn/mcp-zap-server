@@ -19,6 +19,8 @@ import org.springframework.stereotype.Component;
 public class ToolScopeRegistry {
     public static final String TOOLS_LIST_ACTION = McpToolAuthorizer.TOOLS_LIST_ACTION;
     public static final String RECONCILE_SCOPE = "zap:scan:queue:reconcile";
+    public static final String RECORDED_STATUS = "zap_recorded_run_status";
+    public static final String RECORDED_REPORT = "zap_recorded_run_report_chunk";
     public static final McpToolCapability SCAN_ADMISSION_CAPABILITY = McpToolCapability.of("scan.guided");
 
     private static final McpToolSurface DEFAULT_SURFACE = McpToolSurface.of("default");
@@ -60,6 +62,8 @@ public class ToolScopeRegistry {
         register(rules, "zap_scan_job_reconcile", RECONCILE_SCOPE);
         register(rules, "zap_scan_history_list", "zap:scan:read");
         register(rules, "zap_scan_history_get", "zap:scan:read");
+        register(rules, RECORDED_STATUS, "zap:scan:read");
+        register(rules, RECORDED_REPORT, "zap:report:read");
         register(rules, "zap_scan_history_export", "zap:scan:read");
         register(rules, "zap_scan_history_release_evidence", "zap:scan:read");
         register(rules, "zap_scan_history_customer_handoff", "zap:scan:read");

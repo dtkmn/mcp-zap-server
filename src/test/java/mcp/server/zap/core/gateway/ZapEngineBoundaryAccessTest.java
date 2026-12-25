@@ -25,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -50,6 +51,7 @@ import org.zaproxy.clientapi.gen.Users;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -660,9 +662,9 @@ class ZapEngineBoundaryAccessTest {
 
     @Test
     void ajaxSpiderAdapterStartsAndReadsBrowserSpiderStatus() throws Exception {
-        when(ajaxSpider.optionMaxDuration()).thenReturn(element("optionMaxDuration", "5"));
+        stubIdleAjaxSpider();
         when(ajaxSpider.scan("http://target", "false", "", "")).thenReturn(element("Result", "OK"));
-        when(ajaxSpider.status()).thenReturn(element("status", "running"));
+        when(ajaxSpider.status()).thenReturn(element("status", "stopped"), element("status", "running"));
         when(ajaxSpider.numberOfResults()).thenReturn(element("numberOfResults", "12"));
 
         String scanId = ajaxSpiderExecution.startAjaxSpider(new EngineAjaxSpiderExecution.AjaxSpiderScanRequest("http://target"));
@@ -675,9 +677,88 @@ class ZapEngineBoundaryAccessTest {
         verify(ajaxSpider).scan("http://target", "false", "", "");
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {0, 2, 15})
+    void ajaxSpiderBoundsAreAcknowledgedAfterIdleCheckAndBeforeTargetAccessAndStart(int minutes) throws Exception {
+        stubIdleAjaxSpider();
+        when(ajaxSpider.scan("http://target", "false", "", "")).thenReturn(element("Result", "OK"));
+
+        ajaxSpiderExecution.startAjaxSpider(new EngineAjaxSpiderExecution.AjaxSpiderScanRequest("http://target", minutes));
+
+        var ordered = inOrder(ajaxSpider, core);
+        ordered.verify(ajaxSpider).optionMaxDuration();
+        ordered.verify(ajaxSpider).status();
+        ordered.verify(ajaxSpider).setOptionNumberOfBrowsers(1);
+        ordered.verify(ajaxSpider).setOptionMaxDuration(minutes);
+        ordered.verify(core).accessUrl("http://target", "true");
+        ordered.verify(ajaxSpider).scan("http://target", "false", "", "");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"running", "unknown", "", "stopping"})
+    void ajaxSpiderDoesNotChangeGlobalOptionsUnlessNativeStatusIsStopped(String status) throws Exception {
+        stubIdleAjaxSpider();
+        when(ajaxSpider.status()).thenReturn(element("status", status));
+        NativeScanLaunch launch = mock(NativeScanLaunch.class);
+
+        assertThatThrownBy(() -> ajaxSpiderExecution.startAjaxSpider(
+                new EngineAjaxSpiderExecution.AjaxSpiderScanRequest("http://target", 2), launch))
+                .isInstanceOf("running".equals(status) ? EngineBusyException.class : IllegalStateException.class);
+
+        verify(ajaxSpider).optionMaxDuration();
+        verify(ajaxSpider).status();
+        verifyNoMoreInteractions(ajaxSpider);
+        verifyNoInteractions(core, launch);
+    }
+
+    @Test
+    void ajaxSpiderStatusReadFailurePreventsOptionMutationAndLaunch() throws Exception {
+        stubIdleAjaxSpider();
+        ClientApiException failure = new ClientApiException("Lost status reply");
+        when(ajaxSpider.status()).thenThrow(failure);
+        NativeScanLaunch launch = mock(NativeScanLaunch.class);
+
+        assertThatThrownBy(() -> ajaxSpiderExecution.startAjaxSpider(
+                new EngineAjaxSpiderExecution.AjaxSpiderScanRequest("http://target", 2), launch))
+                .isExactlyInstanceOf(ZapApiException.class).hasCause(failure);
+
+        verify(ajaxSpider).optionMaxDuration();
+        verify(ajaxSpider).status();
+        verifyNoMoreInteractions(ajaxSpider);
+        verifyNoInteractions(core, launch);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"browsers,exception", "browsers,negativeAck", "browsers,missingAck", "browsers,malformedAck",
+            "duration,exception", "duration,negativeAck", "duration,missingAck", "duration,malformedAck"})
+    void ajaxSpiderConfigurationFailurePreventsTargetAccessLaunchIntentAndStart(String option, String failure) throws Exception {
+        stubIdleAjaxSpider();
+        var setter = "browsers".equals(option)
+                ? when(ajaxSpider.setOptionNumberOfBrowsers(1)) : when(ajaxSpider.setOptionMaxDuration(2));
+        switch (failure) {
+            case "exception" -> setter.thenThrow(new ClientApiException("Lost setter reply"));
+            case "negativeAck" -> setter.thenReturn(element("Result", "FAIL"));
+            case "missingAck" -> setter.thenReturn(null);
+            case "malformedAck" -> setter.thenReturn(new ApiResponseList("results"));
+            default -> throw new AssertionError(failure);
+        }
+        NativeScanLaunch launch = mock(NativeScanLaunch.class);
+
+        assertThatThrownBy(() -> ajaxSpiderExecution.startAjaxSpider(
+                new EngineAjaxSpiderExecution.AjaxSpiderScanRequest("http://target", 2), launch))
+                .isInstanceOf(RuntimeException.class);
+
+        verify(ajaxSpider).optionMaxDuration();
+        verify(ajaxSpider).status();
+        verify(ajaxSpider).setOptionNumberOfBrowsers(1);
+        if ("duration".equals(option)) verify(ajaxSpider).setOptionMaxDuration(2);
+        verifyNoMoreInteractions(ajaxSpider);
+        verifyNoInteractions(core, launch);
+    }
+
     @Test
     void ajaxSpiderAdapterMapsExplicitBusyLaunchRejections() throws Exception {
-        when(ajaxSpider.optionMaxDuration()).thenReturn(element("optionMaxDuration", "5"));
+        stubIdleAjaxSpider();
         ClientApiException failure = new ClientApiException("Scan In Progress", "scan_in_progress", null);
         when(ajaxSpider.scan("http://target", "false", "", "")).thenThrow(failure);
 
@@ -688,7 +769,7 @@ class ZapEngineBoundaryAccessTest {
 
     @Test
     void ajaxSpiderAdapterPreservesOtherLaunchFailuresEvenWithBusyMessage() throws Exception {
-        when(ajaxSpider.optionMaxDuration()).thenReturn(element("optionMaxDuration", "5"));
+        stubIdleAjaxSpider();
         ClientApiException internalError = new ClientApiException("Scan In Progress", "internal_error", null);
         ClientApiException messageOnly = new ClientApiException("scan_in_progress");
         when(ajaxSpider.scan("http://target", "false", "", "")).thenThrow(internalError, messageOnly);
@@ -904,6 +985,13 @@ class ZapEngineBoundaryAccessTest {
                 Map.entry("cweid", element("cweid", "89")),
                 Map.entry("wascid", element("wascid", "19"))
         ));
+    }
+
+    private void stubIdleAjaxSpider() throws ClientApiException {
+        when(ajaxSpider.optionMaxDuration()).thenReturn(element("optionMaxDuration", "5"));
+        when(ajaxSpider.status()).thenReturn(element("status", "stopped"));
+        when(ajaxSpider.setOptionNumberOfBrowsers(anyInt())).thenReturn(element("Result", "OK"));
+        when(ajaxSpider.setOptionMaxDuration(anyInt())).thenReturn(element("Result", "OK"));
     }
 
     private static ApiResponseElement element(String name, String value) {

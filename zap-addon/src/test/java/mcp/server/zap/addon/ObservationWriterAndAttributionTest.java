@@ -121,7 +121,15 @@ class ObservationWriterAndAttributionTest {
         assertThrows(IllegalArgumentException.class, () -> new ObservationSample(
                 INSTANCE_ID, SESSION_ID, runId, "spider", null, EngineState.RUNNING, 50, null, 1, now));
         assertThrows(IllegalArgumentException.class, () -> new ObservationSample(
-                INSTANCE_ID, SESSION_ID, runId, "ascan", "1", EngineState.RUNNING, 50, null, 1, now));
+                INSTANCE_ID, SESSION_ID, runId, "ascan", null, EngineState.RUNNING, 50, null, 1, now));
+        assertThrows(IllegalArgumentException.class, () -> new ObservationSample(
+                INSTANCE_ID, SESSION_ID, runId, "passiveScan", "1", EngineState.RUNNING, 50, null, 1, now));
+        assertThrows(IllegalArgumentException.class, () -> new ObservationSample(
+                INSTANCE_ID, SESSION_ID, runId, "ajaxSpider", null, EngineState.FINISHED, null, null, 1, now));
+        var activeSample = new ObservationSample(
+                INSTANCE_ID, SESSION_ID, runId, "ascan", "1", EngineState.FINISHED, 100, null, 1, now);
+        assertEquals("ascan", activeSample.component());
+        assertEquals(EngineState.FINISHED, activeSample.engineState());
         assertThrows(IllegalArgumentException.class, () -> new ObservationSample(
                 "not-a-uuid", SESSION_ID, runId, "spider", "1", EngineState.RUNNING, 50, null, 1, now));
         assertThrows(IllegalArgumentException.class, () -> new ObservationSample(
@@ -337,9 +345,14 @@ class ObservationWriterAndAttributionTest {
                 new AtomicReference<>(NumericScanHandle.Snapshot.active(false, 0));
         AtomicReference<NumericScanHandle.Snapshot> clientSnap =
                 new AtomicReference<>(NumericScanHandle.Snapshot.active(false, 0));
+        AtomicReference<NumericScanHandle.Snapshot> activeSnap =
+                new AtomicReference<>(NumericScanHandle.Snapshot.active(false, 0));
 
-        NumericScanHandle.Binder binder = (component, scanId) ->
-                "clientSpider".equals(component) ? clientSnap::get : spiderSnap::get;
+        NumericScanHandle.Binder binder = (component, scanId) -> switch (component) {
+            case "clientSpider" -> clientSnap::get;
+            case "ascan" -> activeSnap::get;
+            default -> spiderSnap::get;
+        };
         AjaxRunAttribution attribution = new AjaxRunAttribution(clock, Duration.ofSeconds(5));
         AtomicBoolean sessionActive = new AtomicBoolean(true);
 
@@ -356,7 +369,7 @@ class ObservationWriterAndAttributionTest {
             assertTrue(written.isEmpty());
 
             clock.advance(Duration.ofSeconds(1));
-            spiderSnap.set(NumericScanHandle.Snapshot.active(true, 100));
+            spiderSnap.set(NumericScanHandle.Snapshot.active(true, 100, true));
             tracker.tickSafe(); // Terminal captured at T+3s, skipped during shared backoff.
             assertTrue(written.isEmpty());
 
@@ -374,23 +387,58 @@ class ObservationWriterAndAttributionTest {
             assertEquals(terminalCapturedAt, flushedHttp.sourceObservedAt());
             assertEquals(0, tracker.trackedRunCount());
 
-            // 2) HTTP Spider stopped early (< 100%) reports STOPPED_OUTCOME_UNKNOWN, never FINISHED.
+            // 2) HTTP Spider stopped without completion proof (even at 100% or < 100%) reports STOPPED_OUTCOME_UNKNOWN.
             written.clear();
             spiderSnap.set(NumericScanHandle.Snapshot.active(false, 42));
             assertNotNull(tracker.registerNumericCrawl(SESSION_ID, sessionActive::get, "spider", "8"));
             clock.advance(Duration.ofSeconds(2));
-            spiderSnap.set(NumericScanHandle.Snapshot.active(true, 42));
+            spiderSnap.set(NumericScanHandle.Snapshot.active(true, 42, false));
             tracker.tickSafe();
             assertEquals(1, written.size());
             assertEquals(EngineState.STOPPED_OUTCOME_UNKNOWN, written.get(0).engineState());
             assertEquals(42, written.get(0).progressPercent());
 
-            // 3) Client Spider 100% stopped maps to STOPPED_OUTCOME_UNKNOWN.
+            written.clear();
+            spiderSnap.set(NumericScanHandle.Snapshot.active(false, 80));
+            assertNotNull(tracker.registerNumericCrawl(SESSION_ID, sessionActive::get, "spider", "9"));
+            clock.advance(Duration.ofSeconds(2));
+            spiderSnap.set(NumericScanHandle.Snapshot.active(true, 100, false));
+            tracker.tickSafe();
+            assertEquals(1, written.size());
+            assertEquals(EngineState.STOPPED_OUTCOME_UNKNOWN, written.get(0).engineState());
+            assertEquals(100, written.get(0).progressPercent());
+
+            // 2b) Active Scan lifecycle: confirmed uninterrupted completion -> FINISHED; interrupted -> STOPPED_OUTCOME_UNKNOWN.
+            written.clear();
+            activeSnap.set(NumericScanHandle.Snapshot.active(false, 15));
+            String activeRunId = tracker.registerNumericCrawl(SESSION_ID, sessionActive::get, "ascan", "11");
+            assertNotNull(activeRunId);
+            clock.advance(Duration.ofSeconds(2));
+            activeSnap.set(NumericScanHandle.Snapshot.active(true, 100, true));
+            tracker.tickSafe();
+            assertEquals(1, written.size());
+            assertEquals(activeRunId, written.get(0).observationRunId());
+            assertEquals("ascan", written.get(0).component());
+            assertEquals(EngineState.FINISHED, written.get(0).engineState());
+            assertEquals(100, written.get(0).progressPercent());
+
+            written.clear();
+            activeSnap.set(NumericScanHandle.Snapshot.active(false, 30));
+            assertNotNull(tracker.registerNumericCrawl(SESSION_ID, sessionActive::get, "ascan", "12"));
+            clock.advance(Duration.ofSeconds(2));
+            activeSnap.set(NumericScanHandle.Snapshot.active(true, 100, false));
+            tracker.tickSafe();
+            assertEquals(1, written.size());
+            assertEquals("ascan", written.get(0).component());
+            assertEquals(EngineState.STOPPED_OUTCOME_UNKNOWN, written.get(0).engineState());
+            assertEquals(100, written.get(0).progressPercent());
+
+            // 3) Client Spider 100% stopped ALWAYS maps to STOPPED_OUTCOME_UNKNOWN (even if confirmedCompleted=true).
             written.clear();
             clientSnap.set(NumericScanHandle.Snapshot.active(false, 25));
             assertNotNull(tracker.registerNumericCrawl(SESSION_ID, sessionActive::get, "clientSpider", "3"));
             clock.advance(Duration.ofSeconds(2));
-            clientSnap.set(NumericScanHandle.Snapshot.active(true, 100));
+            clientSnap.set(NumericScanHandle.Snapshot.active(true, 100, true));
             tracker.tickSafe();
             assertEquals(1, written.size());
             assertEquals(EngineState.STOPPED_OUTCOME_UNKNOWN, written.get(0).engineState());
@@ -888,5 +936,43 @@ class ObservationWriterAndAttributionTest {
             assertEquals("7", receipt.scanId());
             assertEquals(0, throwingPollTracker.trackedRunCount());
         }
+    }
+
+    @Test
+    void scanCompletionTrackerDistinguishesNaturalCompletionFromStopSafeModeAndRecycledIds() {
+        ScanCompletionTracker tracker = new ScanCompletionTracker();
+        Object natural = new Object();
+        Object stopped = new Object();
+        Object safeModeInterrupted = new Object();
+        Object recycled = new Object();
+
+        tracker.onStarted(natural, 1);
+        assertTrue(tracker.isUninterrupted(natural));
+        assertFalse(tracker.isCompletedUninterrupted(natural));
+        tracker.onCompleted(natural);
+        assertTrue(tracker.isCompletedUninterrupted(natural));
+
+        tracker.onStarted(stopped, 2);
+        tracker.onStopped(stopped);
+        tracker.onCompleted(stopped);
+        assertFalse(tracker.isUninterrupted(stopped));
+        assertFalse(tracker.isCompletedUninterrupted(stopped));
+
+        tracker.onStarted(safeModeInterrupted, 3);
+        tracker.onSafeMode(null);
+        tracker.onCompleted(safeModeInterrupted);
+        assertFalse(tracker.isUninterrupted(safeModeInterrupted));
+        assertFalse(tracker.isCompletedUninterrupted(safeModeInterrupted));
+        assertTrue(tracker.isCompletedUninterrupted(natural),
+                "Safe mode must not retroactively invalidate a scan that already completed");
+
+        tracker.onStarted(recycled, 3);
+        tracker.onCompleted(recycled);
+        assertFalse(tracker.isUninterrupted(recycled), "Non-increasing scan IDs must not qualify");
+        assertFalse(tracker.isCompletedUninterrupted(recycled));
+
+        tracker.invalidate();
+        assertFalse(tracker.isUninterrupted(natural));
+        assertFalse(tracker.isCompletedUninterrupted(natural));
     }
 }

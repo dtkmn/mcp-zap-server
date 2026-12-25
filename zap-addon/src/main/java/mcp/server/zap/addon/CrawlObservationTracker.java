@@ -502,7 +502,11 @@ final class CrawlObservationTracker implements AutoCloseable {
         if (snapshot.stopped()) {
             run.terminal = true;
             run.terminalSince = clock.instant();
-            EngineState terminalState = ("spider".equals(run.component) && bounded >= 100)
+            boolean canConfirmFinished = !"clientSpider".equals(run.component)
+                    && !"ajaxSpider".equals(run.component)
+                    && snapshot.confirmedCompleted()
+                    && bounded >= 100;
+            EngineState terminalState = canConfirmFinished
                     ? EngineState.FINISHED
                     : EngineState.STOPPED_OUTCOME_UNKNOWN;
             recordSampleLocked(run, terminalState, bounded);

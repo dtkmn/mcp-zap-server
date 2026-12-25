@@ -28,11 +28,19 @@ class CrawlStartReceiptTest {
         assertFalse(CrawlStartReceipt.supports("ascan", "scan"));
         assertFalse(CrawlStartReceipt.supports("spider", "stop"));
         assertFalse(CrawlStartReceipt.supports("ajaxSpider", "setOptionBrowserId"));
+
+        assertTrue(CrawlStartReceipt.supportsScan("ascan", "scan"));
+        assertTrue(CrawlStartReceipt.supportsScan("ascan", "scanAsUser"));
+        assertTrue(CrawlStartReceipt.supportsScan("spider", "scan"));
+        assertTrue(CrawlStartReceipt.supportsScan("clientSpider", "scan"));
+        assertTrue(CrawlStartReceipt.supportsScan("ajaxSpider", "scan"));
+        assertFalse(CrawlStartReceipt.supportsScan("ascan", "stop"));
+        assertFalse(CrawlStartReceipt.supportsScan("clientSpider", "scanAsUser"));
     }
 
     @Test
     void attachesNativeScanIdAndOriginAfterOneDelegation() throws Exception {
-        for (String component : List.of("spider", "clientSpider")) {
+        for (String component : List.of("spider", "clientSpider", "ascan")) {
             AtomicInteger calls = new AtomicInteger();
             CrawlStartReceipt receipt = CrawlStartReceipt.capture(
                     component, INSTANCE_ID, SESSION_ID, () -> true, () -> {

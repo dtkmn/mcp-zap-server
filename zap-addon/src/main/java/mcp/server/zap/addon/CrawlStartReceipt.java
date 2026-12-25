@@ -18,6 +18,13 @@ record CrawlStartReceipt(String instanceId, String sessionId, String result, Str
         };
     }
 
+    static boolean supportsScan(String component, String action) {
+        if ("ascan".equals(component)) {
+            return "scan".equals(action) || "scanAsUser".equals(action);
+        }
+        return supports(component, action);
+    }
+
     static <E extends Exception> CrawlStartReceipt capture(
             String component, String instanceId, String sessionId,
             BooleanSupplier sameSession, Start<E> start) throws E {

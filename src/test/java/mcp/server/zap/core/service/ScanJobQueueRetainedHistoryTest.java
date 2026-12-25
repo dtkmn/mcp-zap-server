@@ -6,8 +6,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.IntStream;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
+import mcp.server.zap.core.model.ScanEngineObservation;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
@@ -116,6 +118,44 @@ class ScanJobQueueRetainedHistoryTest {
             when(resolver.resolveCurrentWorkspaceId()).thenReturn("elsewhere");
             assertReportHidden(queue);
             verifyNoInteractions(engine);
+        } finally {
+            queue.shutdownExecutor();
+        }
+    }
+
+    @Test
+    void onlyVisibleClientReceiptsWithAnObservationIdReadCompanionEvidence() {
+        ScanJobStore store = mock(ScanJobStore.class);
+        var queue = queue(store, mock(ActiveScanService.class));
+        var instance = UUID.randomUUID();
+        var session = UUID.randomUUID();
+        var run = UUID.randomUUID();
+        var old = new ScanJob("old", ScanJobType.CLIENT_SPIDER, Map.of(), CREATED, 1);
+        var bound = new ScanJob("bound", ScanJobType.CLIENT_SPIDER, Map.of(), CREATED, 1);
+        for (var job : List.of(old, bound)) {
+            var origin = new ScanJob.AcceptanceOrigin(instance, session, job == bound ? run : null);
+            job.beginLaunch(new ScanJob.LaunchAttempt(job.getId(), "issuer", CREATED, 0).withAcceptanceOrigin(origin));
+            job.markRunning("7");
+            job.markSucceeded(100);
+            when(store.loadStrict(job.getId())).thenReturn(Optional.of(job));
+        }
+        when(store.loadEngineObservation(bound)).thenReturn(Optional.of(new ScanEngineObservation(
+                instance, session, run, "clientSpider", "7", ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN,
+                42, null, 1, CREATED, CREATED, "observer")));
+        try {
+            queue.setScanJobAccessBoundary(job -> true);
+            assertThat(queue.getScanJobStatus("old")).contains("Reported Progress: 100%").doesNotContain("Engine Observation");
+            assertThat(queue.getScanJobStatus("bound")).contains("Reported Progress: 42%", "Queue Status: SUCCEEDED");
+            verify(store).loadStrict("old");
+            verify(store).loadStrict("bound");
+            verify(store).loadEngineObservation(bound);
+            verifyNoMoreInteractions(store);
+
+            clearInvocations(store);
+            queue.setScanJobAccessBoundary(job -> false);
+            assertThatThrownBy(() -> queue.getScanJobStatus("bound")).isInstanceOf(IllegalArgumentException.class);
+            verify(store).loadStrict("bound");
+            verifyNoMoreInteractions(store);
         } finally {
             queue.shutdownExecutor();
         }

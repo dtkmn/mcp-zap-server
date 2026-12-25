@@ -3,6 +3,7 @@ package mcp.server.zap.core.service;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
+import mcp.server.zap.core.model.ScanEngineObservation;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
@@ -554,7 +555,14 @@ public class ScanJobQueueService {
             String jobId
     ) {
         ScanJob job = loadVisibleJob(requireText(jobId, "jobId"));
-        return responseFormatter.formatJobDetail(job, job.getQueuePosition(), Instant.now());
+        ScanJob.LaunchAttempt attempt = job.getLaunchAttempt();
+        ScanJob.AcceptanceOrigin origin = attempt == null ? null : attempt.acceptanceOrigin();
+        ScanEngineObservation observation = null;
+        if (origin != null && origin.observationRunId() != null
+                && ScanEngineObservation.expectedComponent(job.getType()) != null) {
+            observation = scanJobStore.loadEngineObservation(job).orElse(null);
+        }
+        return responseFormatter.formatJobDetail(job, job.getQueuePosition(), Instant.now(), observation);
     }
 
     ScanJob completedReportJob(String jobId) {

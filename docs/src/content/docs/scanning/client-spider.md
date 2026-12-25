@@ -15,14 +15,14 @@ Client Spider explores a website using headless Firefox and ZAP's Client Side In
 | --- | --- |
 | `http` | Traditional HTTP Spider job. |
 | `client` | Client Spider job. |
-| `browser` | Queue-managed AJAX Spider lifecycle. |
+| `browser` | Queue-managed AJAX Spider lifecycle (deprecated for new crawls; remains AJAX without automatic remap). |
 | `auto` or omitted | HTTP Spider job; no automatic browser fallback. |
 
 Use `http` for server-rendered links and explicit `client` for JavaScript applications, following [ZAP's recommended crawler](https://www.zaproxy.org/blog/2026-09-08-zap-updates-august-2026/). `auto` does not detect JavaScript coverage or select Client Spider. A successful HTTP crawl can still miss requests made only by JavaScript. Prepared form-login sessions use HTTP for both `http` and `auto`, without a browser fallback.
 
 For a thorough crawl using HTTP Spider followed by Client Spider, see [Ask for a Crawl](../scan-execution-modes/#ask-for-a-crawl).
 
-The strategy `browser` retains the AJAX Spider API route. The authentication profile kind `browser` is a separate setting and currently works only with `strategy: client`.
+The strategy `browser` retains the AJAX Spider API route and is deprecated for new crawls (emitting an advisory warning on `zap_crawl_start` and idempotent replay). See [Migrating from AJAX Spider to Client Spider](../ajax-to-client-spider-migration/) before moving existing workflows. The authentication profile kind `browser` is a separate setting and currently works only with `strategy: client`.
 
 ZAP describes Client Spider's direct access to page content in its [Client Spider documentation](https://www.zaproxy.org/docs/desktop/addons/client-side-integration/spider/). Coverage depends on the application, login state, and crawl limits. Do not assume it finds more issues than another crawler without comparing equivalent runs.
 
@@ -80,9 +80,36 @@ Use the returned Operation ID with `zap_crawl_status` and `zap_crawl_stop`. Clie
 
 Starts require `zap:scan:crawl:run`, status requires `zap:scan:read`, and stopping requires `zap:scan:stop`.
 
+### Reading a stopped crawl
+
+Use the original Operation ID with `zap_crawl_status`. A stopped Client Spider job can show these fields.
+
+```text
+Crawl Status: STOPPED
+Stop Reason: Unconfirmed
+Reported Progress: 100%
+Queue Status: SUCCEEDED
+```
+
+`STOPPED` means the crawler is no longer running. Client Spider can report 100%
+for several reasons. The percentage and elapsed time alone cannot distinguish
+natural completion, a timeout, cancellation or failure. Coverage remains unconfirmed.
+
+`Queue Status` describes the MCP job. A job can fail or be cancelled before the
+browser starts. When a matching companion observation reports a stop, its saved
+percentage takes precedence in `Reported Progress`. It can be lower than the
+queue's `Progress`. The original `Status` and `Progress` lines remain available
+for existing clients. Older direct operations have no queue status.
+
+If the MCP replica that started the crawl goes offline, another replica can
+show `Status: STOPPED` from a matching companion observation while
+`Queue Control State: START_OUTCOME_UNKNOWN` remains in effect. The queue
+still reserves the slot. While control remains held, use the original Operation ID
+for read-only status checks only. See the [controller restrictions](../../operations/scan-queue-retry-policy/#companion-engine-progress-observations-opt-in-postgresql).
+
 ## Findings and Reports
 
-After the crawl stops:
+Follow these steps after the crawl stops and any queue hold has been resolved.
 
 1. Check actual discovered traffic and authenticated responses. `100%` or a queue job marked `SUCCEEDED` does not prove complete coverage.
 2. Run `zap_passive_scan_wait` to let passive analysis finish.
@@ -103,29 +130,29 @@ These warnings can affect session-storage, local-storage and JWT-storage
 findings independently of authentication success.
 
 <a id="tested-workaround-visit-the-home-page-before-login"></a>
+<a id="visit-the-home-page-before-login"></a>
 
-### Visit the home page before login
+### Previsit limitation and MCP-only access
 
-The default Compose installation keeps ZAP’s API internal. MCP has no standalone
-tool for this previsit. If browser-storage findings are missing, review the
-warnings above when interpreting the report.
+MCP ZAP Server is the sole application client of the managed ZAP API, and the
+supplied deployments keep ZAP’s API internal. MCP has **no standalone previsit
+tool** to seed the ZAP session before browser login, and calling ZAP’s API
+directly is not a supported MCP workflow.
 
-This workaround requires a deployment with separately configured operator access
-to ZAP. Use a fresh session.
+If browser-storage findings are missing after login:
 
-1. Use the [`core/accessUrl` operation](https://www.zaproxy.org/docs/api/#coreactionaccessurl) in the same ZAP instance and session that will handle login. Check the returned page’s status and body to confirm the request reached the application.
-2. Prepare and validate the browser-authentication session as described above. Continue only after `Valid: true` and positive evidence of the expected user.
-3. Run the authenticated Client Spider, wait for passive scanning, and inspect the findings and ZAP logs.
+1. Review ZAP’s logs for missing-history-reference or unable-to-raise-alert warnings when interpreting the findings report.
+2. Prepare and validate the browser-authentication session through MCP (`zap_auth_session_prepare` and `zap_auth_session_validate`) as described above, continuing only after `Valid: true` and positive evidence of the expected user.
+3. Run the authenticated Client Spider via `zap_crawl_start` (`strategy: client`), wait for passive scanning (`zap_passive_scan_wait`), and inspect the MCP findings and ZAP logs together.
 
 <a id="evidence-and-scope"></a>
 
 ### Troubleshooting scope
 
-The previsit is a troubleshooting step, not a required authentication step or
+Reviewing ZAP logs alongside the findings report is a troubleshooting step, not
 a guarantee that every browser-storage finding will be recorded. ZAP's
 [general testing guide](https://www.zaproxy.org/docs/desktop/start/pentest/)
 recommends exploration before active scanning; its
 [Juice Shop authentication guide](https://www.zaproxy.org/docs/testapps/juiceshop/)
-describes the application's login setup. Review ZAP logs alongside the
-findings report. A finished crawl and an empty passive backlog do not prove
-that every browser-storage observation became a finding.
+describes the application's login setup. A finished crawl and an empty passive
+backlog do not prove that every browser-storage observation became a finding.

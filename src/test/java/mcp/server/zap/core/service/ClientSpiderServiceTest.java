@@ -145,7 +145,9 @@ class ClientSpiderServiceTest {
         assertThat(service.getClientSpiderStatus(" 7 ")).contains("Scan ID: 7", "Progress: 30%")
                 .doesNotContain("zap_client_spider_stop");
         assertThat(service.getClientSpiderStatus("7"))
-                .contains("Scan is no longer running", "stopped scans", "zap_passive_scan_wait");
+                .contains("Crawl Status: STOPPED\nStop Reason: Unconfirmed\nReported Progress: 100%",
+                        "\nProgress: 100%", "Scan is no longer running", "stopped scans", "zap_passive_scan_wait")
+                .doesNotContain("Queue Status:", "TIMED_OUT", "COMPLETED");
     }
 
     @Test

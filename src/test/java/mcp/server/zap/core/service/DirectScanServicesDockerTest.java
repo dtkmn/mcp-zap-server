@@ -231,7 +231,8 @@ class DirectScanServicesDockerTest {
             assertTrue(status.contains("Strategy: " + effectiveStrategy), status);
             if (jobId != null) {
                 assertTrue(status.contains("Job ID: " + jobId), status);
-                assertTrue(status.contains("ZAP Scan ID: " + scanId), status);
+                String label = "browser".equals(effectiveStrategy) ? "MCP-local AJAX tracking ID: " : "ZAP Scan ID: ";
+                assertTrue(status.contains(label + scanId), status);
             } else if (scanId != null) {
                 assertTrue(status.contains("Scan ID: " + scanId), status);
             } else {

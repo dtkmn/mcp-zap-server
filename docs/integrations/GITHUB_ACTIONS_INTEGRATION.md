@@ -230,7 +230,8 @@ services:
       - "80"
 ```
 
-That keeps the app, ZAP, and the MCP server on the same compose network, so ZAP can reach `http://app:80`.
+Keep application services on the default Compose network. The action reserves
+the separate `zap-control` network for MCP ZAP Server and the ZAP API listener.
 
 This repo's Juice Shop validation workflow uses the same pattern via [`.github/zap/docker-compose.juice-shop.yml`](../../.github/zap/docker-compose.juice-shop.yml).
 

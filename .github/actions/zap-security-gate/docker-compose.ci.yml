@@ -7,7 +7,7 @@ services:
       - -config
       - start.checkForUpdates=false
       - -host
-      - 0.0.0.0
+      - zap-control
       - -port
       - "8090"
       - -config
@@ -16,10 +16,18 @@ services:
       - api.addrs.addr.name=.*
       - -config
       - api.addrs.addr.regex=true
+    networks:
+      zap-control:
+        aliases: [zap-control]
+      default: {}
     environment:
       ZAP_API_KEY: ${ZAP_API_KEY}
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8090/"]
+      test:
+        - CMD-SHELL
+        - >-
+          printf 'X-ZAP-API-Key: %s\n' "$$ZAP_API_KEY" |
+          curl -fsS --header @- http://zap-control:8090/JSON/core/view/version/ >/dev/null
       interval: 15s
       timeout: 10s
       retries: 8
@@ -35,8 +43,11 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:7456:7456"
+    networks:
+      - default
+      - zap-control
     environment:
-      ZAP_API_URL: zap
+      ZAP_API_URL: zap-control
       ZAP_API_PORT: 8090
       ZAP_API_KEY: ${ZAP_API_KEY}
       MCP_API_KEY: ${MCP_API_KEY}
@@ -54,6 +65,13 @@ services:
     volumes:
       - ${LOCAL_ZAP_WORKSPACE_FOLDER}:/zap/wrk
       - mcp-data:/var/lib/mcp-zap
+
+networks:
+  zap-control:
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.inhibit_ipv4: "true"
 
 volumes:
   mcp-data:

@@ -141,9 +141,11 @@ Recommended parameters:
 - `authSessionId`: only when you prepared and validated a form-login or browser
   session; it must match the strategy above
 
-`strategy=browser` means AJAX Spider, not a browser authentication profile;
-it rejects `authSessionId`. See [Client Spider](../client-spider/) for
-JavaScript crawling without authentication and deployment prerequisites.
+`strategy=browser` means AJAX Spider (deprecated for new crawls), not a browser
+authentication profile; it rejects `authSessionId`. See
+[Client Spider](../client-spider/) for JavaScript crawling and prerequisites,
+and [Migrating from AJAX Spider to Client Spider](../ajax-to-client-spider-migration/)
+when moving existing browser crawls.
 
 Pass the returned `Operation ID` to `zap_crawl_status`. The ZAP scan ID is for engine diagnostics.
 
@@ -393,6 +395,7 @@ Not today:
 - [MCP Client Authentication](../../getting-started/mcp-client-authentication/)
 - [Form-Login Target Authentication](../../getting-started/form-login-target-authentication/)
 - [Client Spider](../client-spider/)
+- [Migrating from AJAX Spider to Client Spider](../ajax-to-client-spider-migration/)
 - [Authenticated Scanning Reference](../authenticated-scanning-best-practices/)
 - [Scan Execution](../scan-execution-modes/)
 - [Passive Scan](../passive-scan/)

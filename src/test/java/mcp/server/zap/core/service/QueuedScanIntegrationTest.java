@@ -97,14 +97,15 @@ class QueuedScanIntegrationTest {
     void operationIdTracksAndStopsTheSameGuardedScan(Kind kind) {
         String response = start(kind, "one");
         assertThat(response).contains("Execution Mode: queue");
+        assertBrowserDeprecationWarning(kind, response);
         ScanJob job = onlyJob();
         assertThat(job.getType()).isEqualTo(kind.type);
         assertThat(job.getStatus()).isEqualTo(ScanJobStatus.RUNNING);
         assertThat(job.getZapScanId()).isEqualTo("native-1");
         assertThat(job.getLaunchAttempt()).isNotNull();
         String operationId = operationId(response);
-        assertThat(status(kind, operationId)).contains("RUNNING");
-        stop(kind, operationId);
+        assertThat(status(kind, operationId)).contains("RUNNING").doesNotContainIgnoringCase("deprecated");
+        assertThat(stop(kind, operationId)).doesNotContainIgnoringCase("deprecated");
         queue.processQueueOnceForTesting();
         assertThat(store.load(job.getId()).orElseThrow().getStatus()).isEqualTo(ScanJobStatus.CANCELLED);
         assertThat(nativeStarts).hasValue(1);
@@ -116,16 +117,29 @@ class QueuedScanIntegrationTest {
     void lostReplyKeepsCapacityAndCannotLaunchAgainThroughStatusCancelOrAdmission(Kind kind) {
         lostReply.set(true);
         String response = start(kind, "uncertain");
+        assertBrowserDeprecationWarning(kind, response);
         ScanJob job = onlyJob();
         assertThat(job.getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
         assertThat(job.getZapScanId()).isNull();
         String attempt = job.getLaunchAttempt().id();
         String handle = operationId(response);
-        assertThat(status(kind, handle)).contains("START_OUTCOME_UNKNOWN");
-        stop(kind, handle);
-        start(kind, "uncertain");
+        assertThat(status(kind, handle)).contains("START_OUTCOME_UNKNOWN").doesNotContainIgnoringCase("deprecated");
+        String heldReplay = start(kind, "uncertain");
+        assertThat(heldReplay)
+                .contains("Admission: existing job returned for idempotent retry",
+                        "START_OUTCOME_UNKNOWN",
+                        "Do not submit a replacement or retry this operation while ownership is unresolved");
+        assertBrowserDeprecationWarning(kind, heldReplay);
+        assertThat(stop(kind, handle)).doesNotContainIgnoringCase("deprecated");
+        String replayedAfterStop = start(kind, "uncertain");
+        assertThat(replayedAfterStop)
+                .contains("Admission: existing job returned for idempotent retry",
+                        "Status: START_OUTCOME_UNKNOWN (cancellation pending)",
+                        "Do not submit a replacement or retry this operation while ownership is unresolved");
+        assertBrowserDeprecationWarning(kind, replayedAfterStop);
         String following = start(kind, "following");
         assertThat(following).contains("accepted.", "QUEUED");
+        assertBrowserDeprecationWarning(kind, following);
         for (int pass = 0; pass < 3; pass++) queue.processQueueOnceForTesting();
         ScanJob held = store.load(job.getId()).orElseThrow();
         assertThat(held.getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
@@ -137,6 +151,32 @@ class QueuedScanIntegrationTest {
         });
         assertThat(nativeStarts).hasValue(1);
         assertThat(nativeStops).hasValue(0);
+    }
+
+    @Test
+    void browserIdempotentReplayWarnsForSameJobAndRejectsStrategyChangeWithSameKey() {
+        String first = scanWorkflow.startCrawl(TARGET, "browser", "ajax-migrate-key", null);
+        String replayed = scanWorkflow.startCrawl(TARGET, " BROWSER ", "ajax-migrate-key", null);
+        assertBrowserDeprecationWarning(Kind.BROWSER, first);
+        assertBrowserDeprecationWarning(Kind.BROWSER, replayed);
+        assertThat(replayed).contains("Admission: existing job returned for idempotent retry");
+        ScanJob job = onlyJob();
+        assertThat(job.getType()).isEqualTo(ScanJobType.AJAX_SPIDER);
+        assertThat(status(Kind.BROWSER, operationId(first)))
+                .contains("Job ID: " + job.getId(), "RUNNING")
+                .doesNotContainIgnoringCase("deprecated");
+        assertThat(status(Kind.BROWSER, operationId(replayed)))
+                .contains("Job ID: " + job.getId(), "RUNNING")
+                .doesNotContainIgnoringCase("deprecated");
+        assertThatThrownBy(() -> scanWorkflow.startCrawl(TARGET, "client", "ajax-migrate-key", null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("different queued scan request");
+        String migrated = scanWorkflow.startCrawl(TARGET, "client", "client-fresh-key", null);
+        assertThat(migrated)
+                .contains("Execution Mode: queue", "Strategy: client")
+                .doesNotContainIgnoringCase("deprecated");
+        assertThat(store.list()).hasSize(2);
+        assertThat(nativeStarts).hasValue(1);
     }
 
     @Test
@@ -163,9 +203,19 @@ class QueuedScanIntegrationTest {
         return kind == Kind.ATTACK ? scanWorkflow.getAttackStatus(handle) : scanWorkflow.getCrawlStatus(handle);
     }
 
-    private void stop(Kind kind, String handle) {
-        if (kind == Kind.ATTACK) scanWorkflow.stopAttack(handle);
-        else scanWorkflow.stopCrawl(handle);
+    private String stop(Kind kind, String handle) {
+        return kind == Kind.ATTACK ? scanWorkflow.stopAttack(handle) : scanWorkflow.stopCrawl(handle);
+    }
+
+    private void assertBrowserDeprecationWarning(Kind kind, String response) {
+        if (kind == Kind.BROWSER) {
+            assertThat(response).contains(
+                    "Note: Deprecation warning: strategy=browser (AJAX Spider) is deprecated for new crawls. "
+                            + "Prefer explicit strategy=client (Client Spider) for future intentional crawls. "
+                            + "Retain this operation ID and do not replace accepted or held work.");
+        } else {
+            assertThat(response).doesNotContainIgnoringCase("deprecated");
+        }
     }
 
     private ScanJob onlyJob() {

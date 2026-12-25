@@ -98,11 +98,10 @@ Set the existing `ZAP_API_READ_TIMEOUT_MS=60000` for browser-auth deployments (`
 
 **Missing browser-storage findings:** If ZAP reports that a storage observation
 has no saved page record, follow the
-[browser-storage troubleshooting steps and native API example](../client-spider/#browser-storage-alerts-missing-during-login).
-You can ask the same ZAP session to visit the application's home page before
-browser login; a full spider run is not needed. The scanner does not visit that page
-automatically before login. It is a troubleshooting option, not an
-authentication prerequisite; still validate a fresh protected response below.
+[browser-storage troubleshooting steps](../client-spider/#browser-storage-alerts-missing-during-login).
+MCP has no standalone previsit tool and does not automatically visit the home page
+before login; do not call ZAP's API directly. Review ZAP's logs alongside the
+findings report and still validate a fresh protected response below.
 
 1. Call `zap_auth_session_prepare` with `profileId: shop-browser` and a protected target URL whose response matches the configured logged-in indicator.
 2. Call `zap_auth_session_validate` with the returned session ID and confirm `Valid: true`. This configures ZAP's native authentication polling against the prepared target and logs in. Success requires both a positive ZAP verdict and a match for the configured logged-in indicator in the fresh response headers or body. A missing verdict or positive indicator leaves the result `Valid: false`, `Outcome: authentication_unconfirmed`; an explicit negative verdict is `authentication_failed`.
@@ -502,7 +501,7 @@ authenticated scan.
 }
 ```
 
-`zap_crawl_start` accepts prepared form-login sessions with `strategy=http` or `auto`, and prepared browser sessions with `strategy=client`. AJAX crawl (`strategy=browser`) with `authSessionId` is not supported. A browser session cannot currently be used for active scanning.
+`zap_crawl_start` accepts prepared form-login sessions with `strategy=http` or `auto`, and prepared browser sessions with `strategy=client`. AJAX crawl (`strategy=browser`, deprecated for new crawls) with `authSessionId` is not supported; see [Migrating from AJAX Spider to Client Spider](../ajax-to-client-spider-migration/). A browser session cannot currently be used for active scanning.
 
 ### 4. Attack as the Prepared Session
 
@@ -562,7 +561,7 @@ Authentication profiles do not provide arbitrary script or custom login-step con
 - `Auth profile ... is invalid`: fix the operator configuration before retrying.
 - `likelyAuthenticated` is not `true`: indicators, field names, credentials, target behavior, or ZAP diagnostics are wrong or indeterminate.
 - Header session validates but crawl is still unauthenticated: the scanner does not automatically send bearer or API-key headers.
-- Crawl strategy `browser` rejects auth: this selects AJAX Spider, which does not support `authSessionId`. For Client Spider, use `strategy=client` with a `kind: browser` profile as described above.
+- Crawl strategy `browser` rejects auth: this selects AJAX Spider (deprecated for new crawls), which does not support `authSessionId`. For Client Spider, use `strategy=client` with a `kind: browser` profile as described above, or see [Migrating from AJAX Spider to Client Spider](../ajax-to-client-spider-migration/).
 
 If you are debugging an incident, use the
 [Auth Bootstrap Failure Runbook](https://github.com/dtkmn/mcp-zap-server/blob/main/docs/operator/runbooks/AUTH_BOOTSTRAP_FAILURE_RUNBOOK.md).

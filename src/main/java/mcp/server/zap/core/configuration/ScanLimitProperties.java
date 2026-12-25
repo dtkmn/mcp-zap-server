@@ -11,6 +11,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @ConfigurationProperties(prefix = "zap.scan.limits")
 public class ScanLimitProperties {
+    public static final int DEFAULT_MAX_SPIDER_SCAN_DURATION_IN_MINS = 15;
 
     /**
      * Maximum duration for active scans in minutes. 0 means no limit.
@@ -20,7 +21,7 @@ public class ScanLimitProperties {
     /**
      * Maximum duration for spider scans in minutes. 0 means no limit.
      */
-    private int maxSpiderScanDurationInMins = 15;
+    private int maxSpiderScanDurationInMins = DEFAULT_MAX_SPIDER_SCAN_DURATION_IN_MINS;
 
     /**
      * Maximum number of concurrent active scans allowed.

@@ -1,5 +1,6 @@
 package mcp.server.zap.core.service;
 
+import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.gateway.EngineAjaxSpiderExecution;
 import mcp.server.zap.core.gateway.EngineAjaxSpiderExecution.AjaxSpiderScanRequest;
 import mcp.server.zap.core.gateway.EngineAjaxSpiderExecution.AjaxSpiderStatus;
@@ -12,6 +13,8 @@ import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.queue.ScanJobClaimToken;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Instant;
 import java.util.List;
@@ -63,6 +66,47 @@ class AjaxSpiderServiceTest {
         verify(ajaxSpiderExecution).startAjaxSpider(new AjaxSpiderScanRequest("http://target"), launch);
         verify(launch).beforeDispatch();
         verify(launch).accepted("ajax-spider:1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 2, 15})
+    void configuredDurationReachesTheGatewayWhileLifecycleLockIsHeld(int minutes) {
+        ScanLimitProperties limits = new ScanLimitProperties();
+        limits.setMaxSpiderScanDurationInMins(minutes);
+        service = new AjaxSpiderService(ajaxSpiderExecution, urlValidationService, limits);
+        ScanJob job = claimedAjaxJob("duration", Instant.now());
+        AtomicBoolean lockHeld = new AtomicBoolean();
+        setLockedSnapshot(job, lockHeld);
+        when(ajaxSpiderExecution.startAjaxSpider(any(AjaxSpiderScanRequest.class))).thenAnswer(invocation -> {
+            assertThat(lockHeld).isTrue();
+            assertThat(invocation.<AjaxSpiderScanRequest>getArgument(0))
+                    .isEqualTo(new AjaxSpiderScanRequest("http://target", minutes));
+            return "ajax-spider:duration";
+        });
+
+        assertThat(service.startAjaxSpiderJobTracked("http://target", job.getId(), ScanJobClaimToken.from(job), launch))
+                .isEqualTo("ajax-spider:duration");
+        assertThat(lockHeld).isFalse();
+        verify(launch).accepted("ajax-spider:duration");
+    }
+
+    @Test
+    void compatibilityRequestUsesTheProductDefaultDuration() {
+        assertThat(new AjaxSpiderScanRequest("http://target").maxDurationMinutes())
+                .isEqualTo(new ScanLimitProperties().getMaxSpiderScanDurationInMins());
+    }
+
+    @Test
+    void negativeDurationIsRejectedBeforeAnyEngineEffect() {
+        ScanLimitProperties limits = new ScanLimitProperties();
+        limits.setMaxSpiderScanDurationInMins(-1);
+        service = new AjaxSpiderService(ajaxSpiderExecution, urlValidationService, limits);
+        ScanJob job = claimedAjaxJob("invalid-duration", Instant.now());
+        setStoredJobs(job);
+
+        assertThatThrownBy(() -> service.startAjaxSpiderJobTracked("http://target", job.getId(), ScanJobClaimToken.from(job), launch))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("zero (unlimited) or greater");
+        verifyNoInteractions(ajaxSpiderExecution, launch);
     }
 
     @Test

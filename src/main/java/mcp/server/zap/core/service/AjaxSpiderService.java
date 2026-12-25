@@ -1,6 +1,7 @@
 package mcp.server.zap.core.service;
 
 import mcp.server.zap.core.gateway.NativeScanLaunch;
+import mcp.server.zap.core.configuration.ScanLimitProperties;
 
 import mcp.server.zap.core.gateway.EngineAjaxSpiderExecution;
 import mcp.server.zap.core.gateway.EngineAjaxSpiderExecution.AjaxSpiderScanRequest;
@@ -32,15 +33,24 @@ import java.util.Objects;
 public class AjaxSpiderService {
     private final EngineAjaxSpiderExecution ajaxSpiderExecution;
     private final UrlValidationService urlValidationService;
+    private final ScanLimitProperties scanLimitProperties;
     private ScanJobStore scanJobStore;
 
     /**
      * Build-time dependency injection constructor.
      */
+    @Autowired
     public AjaxSpiderService(EngineAjaxSpiderExecution ajaxSpiderExecution,
-                            UrlValidationService urlValidationService) {
+                            UrlValidationService urlValidationService,
+                            ScanLimitProperties scanLimitProperties) {
         this.ajaxSpiderExecution = ajaxSpiderExecution;
         this.urlValidationService = urlValidationService;
+        this.scanLimitProperties = scanLimitProperties;
+    }
+
+    public AjaxSpiderService(EngineAjaxSpiderExecution ajaxSpiderExecution,
+                            UrlValidationService urlValidationService) {
+        this(ajaxSpiderExecution, urlValidationService, new ScanLimitProperties());
     }
 
     @Autowired(required = false)
@@ -49,7 +59,7 @@ public class AjaxSpiderService {
     }
 
     private String launchAjaxSpider(String targetUrl, NativeScanLaunch launch) {
-        AjaxSpiderScanRequest request = new AjaxSpiderScanRequest(targetUrl);
+        AjaxSpiderScanRequest request = new AjaxSpiderScanRequest(targetUrl, scanLimitProperties.getMaxSpiderScanDurationInMins());
         return launch == NativeScanLaunch.UNTRACKED ? ajaxSpiderExecution.startAjaxSpider(request)
                 : ajaxSpiderExecution.startAjaxSpider(request, launch);
     }

@@ -250,9 +250,9 @@ class SecurityMcpToolsServiceTest {
                     new ScanLimitProperties(), 1, false, store);
             try {
                 String response = workflowUsing(queue).getCrawlStatus(id);
-                assertThat(response).contains("Operation ID: " + id, "Crawl Status: STOPPED\nStop Reason: Unconfirmed",
-                                "Reported Progress: 100%\nQueue Status: SUCCEEDED", "successful completion is unconfirmed")
-                        .doesNotContain("Engine Observation", "TIMED_OUT", "COMPLETED", "zap_attack_start");
+                assertThat(response).contains("Operation ID: " + id, "Status: STOPPED\nOutcome: UNCONFIRMED",
+                                "Progress: 100%", "successful completion is unconfirmed")
+                        .doesNotContain("Engine Observation", "TIMED_OUT", "CONFIRMED_COMPLETE", "Status: SUCCEEDED", "zap_attack_start");
                 verifyNoInteractions(clientSpiderService, spiderScanService, ajaxSpiderService, activeScanService);
             } finally {
                 queue.shutdownExecutor();
@@ -826,11 +826,14 @@ class SecurityMcpToolsServiceTest {
     @ParameterizedTest
     @CsvSource({
             "http,SPIDER_SCAN,spider,7,FINISHED,100,false",
+            "http,SPIDER_SCAN,spider,7,STOPPED_OUTCOME_UNKNOWN,64,false",
             "client,CLIENT_SPIDER,clientSpider,2,STOPPED_OUTCOME_UNKNOWN,100,false",
             "client,CLIENT_SPIDER,clientSpider,2,STOPPED_OUTCOME_UNKNOWN,42,true",
-            "browser,AJAX_SPIDER,ajaxSpider,ajax-spider:99,STOPPED_OUTCOME_UNKNOWN,-1,false"
+            "browser,AJAX_SPIDER,ajaxSpider,ajax-spider:99,STOPPED_OUTCOME_UNKNOWN,-1,false",
+            "active,ACTIVE_SCAN,ascan,11,FINISHED,100,false",
+            "active,ACTIVE_SCAN,ascan,11,STOPPED_OUTCOME_UNKNOWN,55,false"
     })
-    void heldCrawlWithTerminalObservationKeepsHeldControlRestrictionsAndNeverInfersSuccessOrFollowOnActions(
+    void heldScanWithTerminalObservationKeepsHeldControlRestrictionsAndNeverInfersSuccessOrFollowOnActions(
             String strategy, String jobTypeName, String component, String scanId, String engineStateName, int pct,
             boolean cancellationPending) {
         Instant now = Instant.parse("2026-12-20T13:05:00Z");
@@ -861,38 +864,45 @@ class SecurityMcpToolsServiceTest {
         when(scanJobQueueService.queueSpiderScan("https://example.com", (String) null)).thenReturn(startSubmission);
         when(scanJobQueueService.queueClientSpiderScan("https://example.com", null, null)).thenReturn(startSubmission);
         when(scanJobQueueService.queueAjaxSpiderScan("https://example.com", (String) null)).thenReturn(startSubmission);
+        when(scanJobQueueService.queueActiveScan("https://example.com", "true", null, null)).thenReturn(startSubmission);
         when(scanJobQueueService.getScanJobStatus(heldJob.getId()))
                 .thenReturn(formatter.formatJobDetail(heldJob, 0, now, terminalObs));
 
-        String operationId = extractOperationId(service.startCrawl("https://example.com", strategy, null, null));
-        String statusResponse = service.getCrawlStatus(operationId);
+        boolean isAttack = jobType.isActiveFamily();
+        String operationId = extractOperationId(isAttack
+                ? service.startAttack("https://example.com", "true", null, null, null)
+                : service.startCrawl("https://example.com", strategy, null, null));
+        String statusResponse = isAttack
+                ? service.getAttackStatus(operationId)
+                : service.getCrawlStatus(operationId);
 
-        if (jobType == ScanJobType.CLIENT_SPIDER) {
-            assertThat(statusResponse).contains("Crawl Status: STOPPED\nStop Reason: Unconfirmed",
-                            "Reported Progress: " + pct + "%\nQueue Status: START_OUTCOME_UNKNOWN",
-                            "\nStatus: STOPPED\nQueue Control State: START_OUTCOME_UNKNOWN",
-                            "\nProgress: " + pct + "%\n", "\nController Restrictions:",
-                            "The ZAP companion reports that Client Spider stopped.",
-                            "Capacity remains held", "Do not submit a replacement or retry this operation")
-                    .doesNotContain("Native launch outcome is unknown", "Report the unknown outcome",
-                            "\nStatus: START_OUTCOME_UNKNOWN", "Continue: call zap_crawl_status", "Last Error: Launch owner");
-            if (cancellationPending) {
-                assertThat(statusResponse).contains("Queue Control State: START_OUTCOME_UNKNOWN (cancellation pending)",
-                        "Cancellation Requested:", "Cancellation Retry Deadline:").doesNotContain("Stop Reason: CANCELLED");
-            }
-        } else {
-            assertThat(statusResponse).contains("\nStatus: START_OUTCOME_UNKNOWN",
-                            "\nProgress: unknown (possible execution remains held)",
-                            "Native launch outcome is unknown",
-                            "Do not submit a replacement or retry this operation while ownership is unresolved")
-                    .doesNotContain("Queue Control State:");
+        boolean finished = "FINISHED".equals(engineStateName);
+        String expectedStatus = finished ? "FINISHED" : "STOPPED";
+        String expectedOutcome = finished ? "CONFIRMED_COMPLETE" : "UNCONFIRMED";
+        String expectedProgress = "ajaxSpider".equals(component)
+                ? "\nProgress: unavailable (ZAP does not report a percentage)\n"
+                : "\nProgress: " + pct + "%\n";
+        String expectedStatusTool = isAttack ? "zap_attack_status" : "zap_crawl_status";
+
+        assertThat(statusResponse).contains(
+                        "\nStatus: " + expectedStatus + "\nOutcome: " + expectedOutcome + "\nQueue Control State: START_OUTCOME_UNKNOWN",
+                        expectedProgress, "\nController Restrictions:",
+                        finished ? "ZAP companion observations show this scan FINISHED in ZAP"
+                                : "ZAP companion observations show this scan STOPPED in ZAP",
+                        "Capacity remains held", "Do not submit a replacement or retry this operation")
+                .doesNotContain("Native launch outcome is unknown", "Report the unknown outcome",
+                        "\nStatus: START_OUTCOME_UNKNOWN", "Continue: call " + expectedStatusTool, "Last Error: Launch owner");
+        if (cancellationPending) {
+            assertThat(statusResponse).contains("Queue Control State: START_OUTCOME_UNKNOWN (cancellation pending)",
+                    "Cancellation Requested:", "Cancellation Retry Deadline:").doesNotContain("Outcome: CANCELLED");
         }
         assertThat(statusResponse)
                 .contains("Operation ID: " + operationId, "Engine Observation Freshness: terminal",
-                        "Check this same operation: call zap_crawl_status with operation ID: " + operationId)
+                        "Check this same operation: call " + expectedStatusTool + " with operation ID: " + operationId)
                 .doesNotContain("\nStatus: RUNNING",
                         "\nStatus: SUCCEEDED",
                         "Stop if needed: call zap_crawl_stop",
+                        "Stop if needed: call zap_attack_stop",
                         "zap_attack_start",
                         "zap_passive_scan_wait",
                         "zap_findings_summary",

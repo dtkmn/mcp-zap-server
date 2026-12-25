@@ -194,7 +194,7 @@ public class ScanJobQueueServiceTest {
         when(clientSpiderService.getClientSpiderProgressPercent("client-1")).thenReturn(100);
         advanceQueueUntilRunning(spiderId);
 
-        assertEquals(ScanJobStatus.SUCCEEDED, service.getJobForTesting(firstId).getStatus());
+        assertEquals(ScanJobStatus.STOPPED, service.getJobForTesting(firstId).getStatus());
         assertEquals(ScanJobStatus.RUNNING, service.getJobForTesting(secondId).getStatus());
         verify(clientSpiderService, times(2)).startClientSpiderJob(eq("http://example.com/client"), eq(4), eq(null), eq(null), any(NativeScanLaunch.class));
         verify(spiderScanService).startSpiderScanJob(eq("http://example.com/http"), any(NativeScanLaunch.class));
@@ -350,9 +350,10 @@ public class ScanJobQueueServiceTest {
         assertEquals(45, service.getJobForTesting(jobId).getLastKnownProgress());
         service.processQueueOnceForTesting();
 
-        assertEquals(ScanJobStatus.SUCCEEDED, service.getJobForTesting(jobId).getStatus());
+        assertEquals(ScanJobStatus.STOPPED, service.getJobForTesting(jobId).getStatus());
         assertThat(service.getScanJobStatus(jobId))
-                .contains("Crawl Status: STOPPED", "Stop Reason: Unconfirmed", "Queue Status: SUCCEEDED");
+                .contains("Status: STOPPED\nOutcome: UNCONFIRMED", "Progress: 100%")
+                .doesNotContain("Status: SUCCEEDED", "Queue Status:");
         verify(clientSpiderService).startClientSpiderJob(eq("http://example.com/client"), eq(null), eq(null), eq(null), any(NativeScanLaunch.class));
         verify(clientSpiderService, never()).stopClientSpiderJob(anyString());
     }
@@ -860,7 +861,7 @@ public class ScanJobQueueServiceTest {
         assertEquals(ScanJobStatus.RUNNING, service.getJobForTesting(jobId).getStatus());
 
         service.processQueueOnceForTesting();
-        assertEquals(ScanJobStatus.SUCCEEDED, service.getJobForTesting(jobId).getStatus());
+        assertEquals(ScanJobStatus.STOPPED, service.getJobForTesting(jobId).getStatus());
         verify(ajaxSpiderService).startAjaxSpiderJobTracked(eq("http://example.com/spa"), anyString(), any(), any(NativeScanLaunch.class));
         verify(ajaxSpiderService, times(2)).isAjaxSpiderRunning();
     }
@@ -879,7 +880,7 @@ public class ScanJobQueueServiceTest {
         verify(ajaxSpiderService, times(1)).startAjaxSpiderJobTracked(anyString(), anyString(), any(), any(NativeScanLaunch.class));
 
         advanceQueueUntilRunning(secondJobId);
-        assertEquals(ScanJobStatus.SUCCEEDED, service.getJobForTesting(firstJobId).getStatus());
+        assertEquals(ScanJobStatus.STOPPED, service.getJobForTesting(firstJobId).getStatus());
         verify(ajaxSpiderService, times(2)).startAjaxSpiderJobTracked(anyString(), anyString(), any(), any(NativeScanLaunch.class));
     }
 

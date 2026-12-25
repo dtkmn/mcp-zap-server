@@ -1,5 +1,8 @@
 package mcp.server.zap.core.service.queue;
 
+import mcp.server.zap.core.model.ResolvedScanStatus;
+import mcp.server.zap.core.model.ResolvedScanStatus.DisplayStatus;
+import mcp.server.zap.core.model.ResolvedScanStatus.Outcome;
 import mcp.server.zap.core.model.ScanEngineObservation;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
@@ -10,16 +13,17 @@ import java.time.Instant;
 public class ScanJobResponseFormatter {
 
     public String formatSubmission(ScanJob job, boolean idempotentReplay, Instant now) {
+        ResolvedScanStatus resolved = ResolvedScanStatus.resolve(job, null, now);
         StringBuilder sb = new StringBuilder();
-        if (job.getStatus().isTerminal()) {
-            appendClientCrawlSummary(sb, job, null, now);
-        }
         sb.append("Scan job accepted")
                 .append('\n')
                 .append("Job ID: ").append(job.getId()).append('\n')
                 .append("Type: ").append(job.getType()).append('\n')
-                .append("Status: ").append(formatStatus(job)).append('\n')
-                .append("Attempts: ").append(job.getAttempts()).append('/').append(job.getMaxAttempts());
+                .append("Status: ").append(formatPrimaryStatus(job, resolved)).append('\n');
+        if (resolved.outcome() != Outcome.NONE) {
+            sb.append("Outcome: ").append(resolved.outcome().name()).append('\n');
+        }
+        sb.append("Attempts: ").append(job.getAttempts()).append('/').append(job.getMaxAttempts());
 
         if (job.getStatus() == ScanJobStatus.QUEUED && job.getQueuePosition() > 0) {
             sb.append('\n').append("Queue Position: ").append(job.getQueuePosition());
@@ -58,22 +62,24 @@ public class ScanJobResponseFormatter {
                     + "cancel, or confirm completion of this scan.";
 
     public String formatJobDetail(ScanJob job, int queuePosition, Instant now, ScanEngineObservation observation) {
-        boolean held = job.getStatus() == ScanJobStatus.START_OUTCOME_UNKNOWN;
-        boolean stoppedWhileHeld = held && hasObservedClientStop(job, observation, now);
-        boolean showObservedStatus = stoppedWhileHeld || (held && hasCurrentRunningObservation(job, observation, now));
+        ResolvedScanStatus resolved = ResolvedScanStatus.resolve(job, observation, now);
+        boolean terminalObservedWhileHeld = resolved.projectedFromObservation()
+                && (resolved.status() == DisplayStatus.FINISHED || resolved.status() == DisplayStatus.STOPPED);
         StringBuilder sb = new StringBuilder();
-        appendClientCrawlSummary(sb, job, observation, now);
         sb.append("Scan job details")
                 .append('\n')
                 .append("Job ID: ").append(job.getId()).append('\n')
                 .append("Type: ").append(job.getType()).append('\n')
-                .append("Status: ").append(showObservedStatus ? formatObservationState(observation) : formatStatus(job)).append('\n');
-        if (showObservedStatus) {
-            sb.append("Queue Control State: ").append(formatStatus(job)).append('\n')
+                .append("Status: ").append(formatPrimaryStatus(job, resolved)).append('\n');
+        if (resolved.outcome() != Outcome.NONE) {
+            sb.append("Outcome: ").append(resolved.outcome().name()).append('\n');
+        }
+        if (resolved.projectedFromObservation()) {
+            sb.append("Queue Control State: ").append(formatHeldControlState(job)).append('\n')
                     .append("Controller Restrictions: ").append(HELD_CONTROLLER_RESTRICTIONS).append('\n');
         }
         sb.append("Attempts: ").append(job.getAttempts()).append('/').append(job.getMaxAttempts()).append('\n')
-                .append(showObservedStatus ? "Progress: " + formatObservationProgress(observation) : formatProgress(job)).append('\n')
+                .append(formatProgress(resolved)).append('\n')
                 .append("Submitted: ").append(job.getCreatedAt());
 
         if (job.getStartedAt() != null) {
@@ -115,8 +121,8 @@ public class ScanJobResponseFormatter {
         if (hasText(job.getIdempotencyKey())) {
             sb.append('\n').append("Idempotency Key: ").append(job.getIdempotencyKey());
         }
-        // The stored launch diagnostic predates the observed stop. Keep the hold visible separately.
-        if (!stoppedWhileHeld && hasText(job.getLastError()) && !isWaitingForEngine(job)
+        // The stored launch diagnostic predates an observed terminal state. Keep the hold visible separately.
+        if (!terminalObservedWhileHeld && hasText(job.getLastError()) && !isWaitingForEngine(job)
                 && job.getStatus() != ScanJobStatus.TRACKING_LOST) {
             sb.append('\n').append("Last Error: ").append(job.getLastError());
         }
@@ -146,72 +152,39 @@ public class ScanJobResponseFormatter {
                 : "instance and session observed before dispatch";
     }
 
-    // Keep the anchored Status and Progress lines below the summary for existing queue clients.
-    private void appendClientCrawlSummary(StringBuilder output, ScanJob job, ScanEngineObservation observation,
-                                          Instant now) {
-        if (job.getType() != ScanJobType.CLIENT_SPIDER) {
-            return;
+    private String formatPrimaryStatus(ScanJob job, ResolvedScanStatus resolved) {
+        if (resolved.status() == DisplayStatus.TRACKING_LOST) {
+            return DisplayStatus.TRACKING_LOST.name() + "\n" + ScanJob.TRACKING_LOST_MESSAGE;
         }
-        ScanJobStatus status = job.getStatus();
-        boolean observedStop = hasObservedClientStop(job, observation, now);
-        // A queue poll can report 100 while the companion has a lower percentage for the same stop.
-        if (observedStop || status == ScanJobStatus.SUCCEEDED || job.stopConfirmation() != null) {
-            String progress = status == ScanJobStatus.SUCCEEDED ? job.getLastKnownProgress() + "%" : "unavailable";
-            output.append("Crawl Status: STOPPED\nStop Reason: Unconfirmed\nReported Progress: ")
-                    .append(observedStop ? formatObservationProgress(observation) : progress).append('\n');
-        } else if (status.isTerminal()) {
-            // A job can fail or be cancelled before the browser ever starts.
-            output.append("Crawl Status: ").append(hasText(job.getZapScanId()) ? "Unconfirmed" : "No recorded start").append('\n');
-        } else if ((status == ScanJobStatus.RUNNING || status == ScanJobStatus.START_OUTCOME_UNKNOWN)
-                && hasCurrentRunningObservation(job, observation, now)) {
-            output.append("Crawl Status: RUNNING\nReported Progress: ")
-                    .append(formatObservationProgress(observation)).append('\n');
-        } else {
-            return;
-        }
-        output.append("Queue Status: ").append(status).append("\n\n");
-    }
-
-    private String formatStatus(ScanJob job) {
-        if (job.getStatus() == ScanJobStatus.TRACKING_LOST) {
-            return job.getStatus().name() + "\n" + ScanJob.TRACKING_LOST_MESSAGE;
+        if (resolved.projectedFromObservation()) {
+            return resolved.status().name();
         }
         if (job.isCancellationRequested()) {
-            return job.getStatus().name() + (job.isCancellationPending()
+            return resolved.status().name() + (job.isCancellationPending()
                     ? " (cancellation pending)" : " (cancellation unconfirmed; automatic stop retries ended)");
         }
         if (isWaitingForEngine(job)) {
             return "QUEUED (waiting for engine)";
         }
-        if (job.getType() == ScanJobType.CLIENT_SPIDER && job.getStatus() == ScanJobStatus.SUCCEEDED) {
-            return "SUCCEEDED (queue only)";
-        }
-        if (job.getType() == ScanJobType.AJAX_SPIDER && job.getStatus() == ScanJobStatus.SUCCEEDED) {
-            return "SUCCEEDED (ZAP reports stopped; crawl outcome unknown)";
+        return resolved.status().name();
+    }
+
+    private String formatHeldControlState(ScanJob job) {
+        if (job.isCancellationRequested()) {
+            return job.getStatus().name() + (job.isCancellationPending()
+                    ? " (cancellation pending)" : " (cancellation unconfirmed; automatic stop retries ended)");
         }
         return job.getStatus().name();
     }
 
-    private boolean hasCurrentRunningObservation(ScanJob job, ScanEngineObservation observation, Instant now) {
-        return !job.isCancellationRequested()
-                && observation != null
-                && observation.isCurrentRunningFor(job, now, ScanEngineObservation.DEFAULT_STALE_AFTER);
-    }
-
-    private boolean hasObservedClientStop(ScanJob job, ScanEngineObservation observation, Instant now) {
-        return job.getType() == ScanJobType.CLIENT_SPIDER && observation != null
-                && observation.engineState() == ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN
-                && observation.matches(job) && !observation.hasFutureTimestamp(now);
-    }
-
-    private String formatProgress(ScanJob job) {
-        if (job.trackingWasLost()) {
-            return "Last known progress: " + (job.getLastKnownProgress() > 0 ? job.getLastKnownProgress() + "%" : "unknown");
-        }
-        if (job.hasUnresolvedLaunch()) return "Progress: unknown (possible execution remains held)";
-        return job.getType() == ScanJobType.AJAX_SPIDER
-                ? "Progress: unavailable (ZAP does not report a percentage)"
-                : "Progress: " + job.getLastKnownProgress() + "%";
+    private String formatProgress(ResolvedScanStatus resolved) {
+        return switch (resolved.progressMode()) {
+            case PERCENTAGE -> "Progress: " + resolved.progressPercent() + "%";
+            case UNAVAILABLE_AJAX -> "Progress: unavailable (ZAP does not report a percentage)";
+            case UNKNOWN_HELD -> "Progress: unknown (possible execution remains held)";
+            case LAST_KNOWN_OR_UNKNOWN -> "Last known progress: "
+                    + (resolved.progressPercent() != null ? resolved.progressPercent() + "%" : "unknown");
+        };
     }
 
     private boolean isWaitingForEngine(ScanJob job) {
@@ -269,8 +242,7 @@ public class ScanJobResponseFormatter {
         return switch (observation.engineState()) {
             case RUNNING -> "RUNNING";
             case FINISHED -> "FINISHED";
-            case STOPPED_OUTCOME_UNKNOWN -> "clientSpider".equals(observation.component())
-                    ? "STOPPED" : "STOPPED (ZAP reports stopped; crawl outcome unknown)";
+            case STOPPED_OUTCOME_UNKNOWN -> "STOPPED (outcome unconfirmed)";
             case MISSING -> "unavailable (native scan removed or replaced)";
         };
     }

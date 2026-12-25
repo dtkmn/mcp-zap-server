@@ -99,6 +99,7 @@ class ScanJobResponseFormatterTest {
                 Job ID: job-dead
                 Type: SPIDER_SCAN
                 Status: FAILED
+                Outcome: FAILED
                 Attempts: 2/2
                 Progress: 0%
                 Submitted: 2026-05-05T23:59:00Z
@@ -110,15 +111,18 @@ class ScanJobResponseFormatterTest {
     @Test
     void ajaxTerminalJobsDoNotExposeQueueLifecycleValuesAsCrawlPercentages() {
         Instant now = Instant.parse("2026-05-06T00:00:00Z");
-        ScanJob succeededJob = new ScanJob("ajax-ended", ScanJobType.AJAX_SPIDER, Map.of(), now, 3);
-        succeededJob.markRunning("ajax-spider:1");
-        succeededJob.markSucceeded(100);
+        ScanJob stoppedJob = new ScanJob("ajax-ended", ScanJobType.AJAX_SPIDER, Map.of(), now, 3);
+        stoppedJob.markRunning("ajax-spider:1");
+        stoppedJob.markStopped(100);
+        ScanJob legacySucceededJob = new ScanJob("ajax-legacy", ScanJobType.AJAX_SPIDER, Map.of(), now, 3);
+        legacySucceededJob.markRunning("ajax-spider:3");
+        legacySucceededJob.markSucceeded(100);
         ScanJob cancelledJob = new ScanJob("ajax-cancelled", ScanJobType.AJAX_SPIDER, Map.of(), now, 3);
         cancelledJob.markRunning("ajax-spider:2");
         cancelledJob.updateProgress(100);
         cancelledJob.markCancelled();
 
-        for (ScanJob job : List.of(succeededJob, cancelledJob)) {
+        for (ScanJob job : List.of(stoppedJob, legacySucceededJob, cancelledJob)) {
             assertThat(formatter.formatJobDetail(job, 0, now))
                     .contains("Progress: unavailable (ZAP does not report a percentage)", "Dispatch context: unknown",
                             "MCP-local AJAX tracking ID: " + job.getZapScanId())
@@ -128,12 +132,16 @@ class ScanJobResponseFormatterTest {
                     .doesNotContain("ZAP Scan ID:");
         }
         assertThat(formatter.formatJobDetail(cancelledJob, 0, now))
-                .contains("Status: CANCELLED")
+                .contains("Status: CANCELLED\nOutcome: CANCELLED")
                 .doesNotContain("SUCCEEDED");
-        assertThat(formatter.formatJobDetail(succeededJob, 0, now))
-                .contains("Status: SUCCEEDED (ZAP reports stopped; crawl outcome unknown)");
-        assertThat(formatter.formatSubmission(succeededJob, true, now))
-                .contains("Status: SUCCEEDED (ZAP reports stopped; crawl outcome unknown)");
+        for (ScanJob ended : List.of(stoppedJob, legacySucceededJob)) {
+            assertThat(formatter.formatJobDetail(ended, 0, now))
+                    .contains("Status: STOPPED\nOutcome: UNCONFIRMED")
+                    .doesNotContain("Status: SUCCEEDED");
+            assertThat(formatter.formatSubmission(ended, true, now))
+                    .contains("Status: STOPPED\nOutcome: UNCONFIRMED")
+                    .doesNotContain("Status: SUCCEEDED");
+        }
     }
 
     @ParameterizedTest
@@ -175,20 +183,22 @@ class ScanJobResponseFormatterTest {
     @Test
     void clientSpiderCompletionReportsItsProgressWithoutClaimingCrawlSuccess() {
         Instant now = Instant.parse("2026-05-06T00:00:00Z");
-        ScanJob job = new ScanJob("client-ended", ScanJobType.CLIENT_SPIDER, Map.of(), now, 3);
-        job.markRunning("client-1");
-        job.markSucceeded(100);
+        ScanJob stoppedJob = new ScanJob("client-ended", ScanJobType.CLIENT_SPIDER, Map.of(), now, 3);
+        stoppedJob.markRunning("client-1");
+        stoppedJob.markStopped(100);
 
-        for (String response : List.of(formatter.formatJobDetail(job, 0, now), formatter.formatSubmission(job, true, now))) {
-            assertThat(response).contains("""
-                    Crawl Status: STOPPED
-                    Stop Reason: Unconfirmed
-                    Reported Progress: 100%
-                    Queue Status: SUCCEEDED
-                    """, "\nStatus: SUCCEEDED (queue only)")
-                    .doesNotContain("Crawl Status: SUCCEEDED", "COMPLETED", "TIMED_OUT");
+        ScanJob legacySucceeded = new ScanJob("client-legacy", ScanJobType.CLIENT_SPIDER, Map.of(), now, 3);
+        legacySucceeded.markRunning("client-2");
+        legacySucceeded.markSucceeded(100);
+
+        for (ScanJob job : List.of(stoppedJob, legacySucceeded)) {
+            for (String response : List.of(formatter.formatJobDetail(job, 0, now), formatter.formatSubmission(job, true, now))) {
+                assertThat(response)
+                        .contains("\nStatus: STOPPED\nOutcome: UNCONFIRMED\n")
+                        .doesNotContain("Status: SUCCEEDED", "CONFIRMED_COMPLETE", "TIMED_OUT", "Crawl Status:", "Queue Status:");
+            }
+            assertThat(formatter.formatJobDetail(job, 0, now)).contains("\nProgress: 100%");
         }
-        assertThat(formatter.formatJobDetail(job, 0, now)).contains("\nProgress: 100%");
     }
 
     @Test
@@ -212,20 +222,19 @@ class ScanJobResponseFormatterTest {
                 formatter.formatJobDetail(job, 0, now.minusSeconds(1), stopped),
                 formatter.formatJobDetail(job, 0, now))) {
             assertThat(response).contains("\nStatus: START_OUTCOME_UNKNOWN", "Last Error: Native launch outcome is unknown")
-                    .doesNotContain("Crawl Status: STOPPED", "\nStatus: STOPPED", "Reported Progress: 42%", "Queue Control State:");
+                    .doesNotContain("\nStatus: STOPPED", "\nProgress: 42%", "Queue Control State:");
         }
         assertThat(formatter.formatJobDetail(job, 0, now, stopped))
-                .contains("Crawl Status: STOPPED\nStop Reason: Unconfirmed\nReported Progress: 42%",
-                        "Queue Status: START_OUTCOME_UNKNOWN", "\nStatus: STOPPED\nQueue Control State: START_OUTCOME_UNKNOWN",
+                .contains("\nStatus: STOPPED\nOutcome: UNCONFIRMED\nQueue Control State: START_OUTCOME_UNKNOWN",
                         "\nProgress: 42%\n", "Controller Restrictions: " + ScanJobResponseFormatter.HELD_CONTROLLER_RESTRICTIONS)
                 .doesNotContain("TIMED_OUT", "SUCCEEDED", "launch outcome is unknown", "\nStatus: START_OUTCOME_UNKNOWN");
         assertEquals(ScanJobStatus.START_OUTCOME_UNKNOWN, job.getStatus());
         assertEquals("Native launch outcome is unknown", job.getLastError());
 
-        job.markSucceeded(100);
+        job.markStopped(100);
         assertThat(formatter.formatJobDetail(job, 0, now, stopped))
-                .contains("Reported Progress: 42%\nQueue Status: SUCCEEDED", "\nProgress: 100%")
-                .doesNotContain("Reported Progress: 100%");
+                .contains("\nStatus: STOPPED\nOutcome: UNCONFIRMED\n", "\nProgress: 42%\n")
+                .doesNotContain("Queue Control State:", "Status: SUCCEEDED");
     }
 
     @Test
@@ -236,11 +245,11 @@ class ScanJobResponseFormatterTest {
         ScanJob cancelled = new ScanJob("cancel", ScanJobType.CLIENT_SPIDER, Map.of(), now, 1);
         cancelled.markCancelled();
         assertThat(formatter.formatJobDetail(failure, 0, now))
-                .contains("Crawl Status: No recorded start", "Queue Status: FAILED", "Last Error: Timed out waiting for capacity")
-                .doesNotContain("Crawl Status: STOPPED", "Stop Reason:", "TIMED_OUT", "Reported Progress: 0%");
+                .contains("\nStatus: FAILED\nOutcome: FAILED\n", "Last Error: Timed out waiting for capacity")
+                .doesNotContain("Status: STOPPED", "TIMED_OUT", "Crawl Status:");
         assertThat(formatter.formatJobDetail(cancelled, 0, now))
-                .contains("Crawl Status: No recorded start", "Queue Status: CANCELLED")
-                .doesNotContain("Crawl Status: STOPPED", "Stop Reason:", "Reported Progress: 0%");
+                .contains("\nStatus: CANCELLED\nOutcome: CANCELLED\n")
+                .doesNotContain("Status: STOPPED", "Crawl Status:");
     }
 
     @Test
@@ -253,17 +262,17 @@ class ScanJobResponseFormatterTest {
         job.markRunning("7");
         job.requestCancellation(now.minusSeconds(10), now.plusSeconds(20));
         assertThat(formatter.formatJobDetail(job, 0, now))
-                .contains("\nStatus: RUNNING (cancellation pending)").doesNotContain("Crawl Status: STOPPED", "Stop Reason:");
+                .contains("\nStatus: RUNNING (cancellation pending)").doesNotContain("Status: STOPPED", "Outcome:");
 
         job.markCancelled();
         assertThat(formatter.formatJobDetail(job, 0, now))
-                .contains("Crawl Status: Unconfirmed", "Queue Status: CANCELLED").doesNotContain("Stop Reason:");
+                .contains("\nStatus: CANCELLED\nOutcome: CANCELLED\n");
         var stopped = new ScanEngineObservation(origin.instanceId(), origin.sessionId(), origin.observationRunId(),
                 "clientSpider", "7", ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN,
                 30, null, 2, now.minusSeconds(2), now, "observer");
         assertThat(formatter.formatJobDetail(job, 0, now, stopped))
-                .contains("Crawl Status: STOPPED\nStop Reason: Unconfirmed\nReported Progress: 30%\nQueue Status: CANCELLED")
-                .doesNotContain("Stop Reason: CANCELLED");
+                .contains("\nStatus: CANCELLED\nOutcome: CANCELLED\n", "\nProgress: 30%\n",
+                        "Engine Observation State: STOPPED (outcome unconfirmed)");
     }
 
     @Test
@@ -362,15 +371,13 @@ class ScanJobResponseFormatterTest {
                 ScanEngineObservation.EngineState.RUNNING, 41, null, 5L,
                 now.minusSeconds(3), now.minusSeconds(1), "mcp_zap_observer");
         assertThat(formatter.formatJobDetail(clientHeld, 0, now, clientRunningObs))
-                .contains("Crawl Status: RUNNING", "Reported Progress: 41%", "Queue Status: START_OUTCOME_UNKNOWN",
-                        "\nStatus: RUNNING",
-                        "Queue Control State: START_OUTCOME_UNKNOWN",
+                .contains("\nStatus: RUNNING\nQueue Control State: START_OUTCOME_UNKNOWN",
                         "Controller Restrictions: " + ScanJobResponseFormatter.HELD_CONTROLLER_RESTRICTIONS,
                         "Progress: 41%",
                         "Engine Observation State: RUNNING",
                         "Engine Observation Progress: 41%",
                         "Engine Observation Freshness: fresh")
-                .doesNotContain("\nStatus: START_OUTCOME_UNKNOWN");
+                .doesNotContain("\nStatus: START_OUTCOME_UNKNOWN", "Crawl Status:");
 
         // 1c) AJAX Spider held as START_OUTCOME_UNKNOWN with fresh exact-bound RUNNING observation promotes primary RUNNING
         //     while keeping AJAX percentage and activity honestly unavailable.
@@ -395,31 +402,74 @@ class ScanJobResponseFormatterTest {
                         "Engine Observation Freshness: fresh")
                 .doesNotContain("Status: START_OUTCOME_UNKNOWN", "100%", "Engine Observation Activity Count:");
 
-        // 2) Client Spider terminal observation retains truthful stopped/outcome-unknown semantics and never asserts RUNNING/SUCCEEDED.
+        // 1d) Active Scan held as START_OUTCOME_UNKNOWN with fresh exact-bound RUNNING observation promotes primary RUNNING + %.
+        ScanJob activeHeld = new ScanJob("active-held", ScanJobType.ACTIVE_SCAN, Map.of(), now.minusSeconds(40), 2);
+        activeHeld.beginLaunch(new ScanJob.LaunchAttempt("attempt-as1", "mcp-a", now.minusSeconds(39), 0)
+                .withAcceptanceOrigin(new ScanJob.AcceptanceOrigin(instanceId, sessionId, runId)));
+        activeHeld.markRunning("11");
+        activeHeld.markLaunchUnknown("Launch owner is no longer live; ownership of its native scan ID is unknown");
+        ScanEngineObservation activeRunningObs = new ScanEngineObservation(
+                instanceId, sessionId, runId, "ascan", "11",
+                ScanEngineObservation.EngineState.RUNNING, 53, null, 8L,
+                now.minusSeconds(2), now.minusSeconds(1), "mcp_zap_observer");
+        assertThat(formatter.formatJobDetail(activeHeld, 0, now, activeRunningObs))
+                .contains("\nStatus: RUNNING\nQueue Control State: START_OUTCOME_UNKNOWN",
+                        "Controller Restrictions: " + ScanJobResponseFormatter.HELD_CONTROLLER_RESTRICTIONS,
+                        "Progress: 53%",
+                        "Engine Observation State: RUNNING",
+                        "Engine Observation Progress: 53%",
+                        "Engine Observation Freshness: fresh")
+                .doesNotContain("\nStatus: START_OUTCOME_UNKNOWN");
+
+        // 2) Client Spider terminal observation retains truthful STOPPED/UNCONFIRMED semantics and never asserts RUNNING/SUCCEEDED.
         ScanEngineObservation clientTerminalObs = new ScanEngineObservation(
                 instanceId, sessionId, runId, "clientSpider", "2",
                 ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN, 100, null, 6L,
                 now.minusSeconds(5), now.minusSeconds(4), "mcp_zap_observer");
         assertThat(formatter.formatJobDetail(clientHeld, 0, now, clientTerminalObs))
-                .contains("\nStatus: STOPPED\nQueue Control State: START_OUTCOME_UNKNOWN",
-                        "\nProgress: 100%\n", "Stop Reason: Unconfirmed",
-                        "Engine Observation State: STOPPED\n",
+                .contains("\nStatus: STOPPED\nOutcome: UNCONFIRMED\nQueue Control State: START_OUTCOME_UNKNOWN",
+                        "\nProgress: 100%\n",
+                        "Engine Observation State: STOPPED (outcome unconfirmed)\n",
                         "Engine Observation Progress: 100%",
                         "Engine Observation Freshness: terminal")
                 .doesNotContain("Status: RUNNING", "Status: SUCCEEDED", "\nStatus: START_OUTCOME_UNKNOWN");
 
-        // 2b) HTTP Spider terminal FINISHED observation does NOT assert control-plane SUCCEEDED or RUNNING on held job.
+        // 2b) HTTP Spider & Active Scan terminal FINISHED observations project FINISHED + CONFIRMED_COMPLETE while keeping control held (never SUCCEEDED).
         ScanEngineObservation httpFinishedObs = new ScanEngineObservation(
                 instanceId, sessionId, runId, "spider", "7",
                 ScanEngineObservation.EngineState.FINISHED, 100, null, 9L,
                 now.minusSeconds(2), now.minusSeconds(1), "mcp_zap_observer");
         assertThat(formatter.formatJobDetail(httpHeld, 0, now, httpFinishedObs))
-                .contains("Status: START_OUTCOME_UNKNOWN",
-                        "Progress: unknown (possible execution remains held)",
+                .contains("\nStatus: FINISHED\nOutcome: CONFIRMED_COMPLETE\nQueue Control State: START_OUTCOME_UNKNOWN",
+                        "Controller Restrictions: " + ScanJobResponseFormatter.HELD_CONTROLLER_RESTRICTIONS,
+                        "\nProgress: 100%\n",
                         "Engine Observation State: FINISHED",
                         "Engine Observation Progress: 100%",
                         "Engine Observation Freshness: terminal")
-                .doesNotContain("Status: RUNNING", "Status: SUCCEEDED", "Queue Control State:");
+                .doesNotContain("Status: RUNNING", "Status: SUCCEEDED", "\nStatus: START_OUTCOME_UNKNOWN");
+
+        ScanEngineObservation activeFinishedObs = new ScanEngineObservation(
+                instanceId, sessionId, runId, "ascan", "11",
+                ScanEngineObservation.EngineState.FINISHED, 100, null, 9L,
+                now.minusSeconds(2), now.minusSeconds(1), "mcp_zap_observer");
+        assertThat(formatter.formatJobDetail(activeHeld, 0, now, activeFinishedObs))
+                .contains("\nStatus: FINISHED\nOutcome: CONFIRMED_COMPLETE\nQueue Control State: START_OUTCOME_UNKNOWN",
+                        "Controller Restrictions: " + ScanJobResponseFormatter.HELD_CONTROLLER_RESTRICTIONS,
+                        "\nProgress: 100%\n",
+                        "Engine Observation State: FINISHED")
+                .doesNotContain("Status: RUNNING", "Status: SUCCEEDED", "\nStatus: START_OUTCOME_UNKNOWN");
+
+        // 2c) AJAX Spider terminal STOPPED_OUTCOME_UNKNOWN observation projects STOPPED + UNCONFIRMED uniformly while held.
+        ScanEngineObservation ajaxStoppedObs = new ScanEngineObservation(
+                instanceId, sessionId, runId, "ajaxSpider", null,
+                ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN, null, null, 9L,
+                now.minusSeconds(2), now.minusSeconds(1), "mcp_zap_observer");
+        assertThat(formatter.formatJobDetail(ajaxHeld, 0, now, ajaxStoppedObs))
+                .contains("\nStatus: STOPPED\nOutcome: UNCONFIRMED\nQueue Control State: START_OUTCOME_UNKNOWN",
+                        "Controller Restrictions: " + ScanJobResponseFormatter.HELD_CONTROLLER_RESTRICTIONS,
+                        "\nProgress: unavailable (ZAP does not report a percentage)\n",
+                        "Engine Observation State: STOPPED (outcome unconfirmed)")
+                .doesNotContain("Status: RUNNING", "Status: SUCCEEDED", "\nStatus: START_OUTCOME_UNKNOWN");
 
         // 3) Stale RUNNING sample must NEVER assert primary RUNNING on a held job (keeps START_OUTCOME_UNKNOWN).
         ScanEngineObservation staleAjaxObs = new ScanEngineObservation(

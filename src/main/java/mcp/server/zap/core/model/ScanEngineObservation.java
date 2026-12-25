@@ -56,6 +56,10 @@ public record ScanEngineObservation(
         if (activityCount != null && activityCount < 0) {
             throw new IllegalArgumentException("activityCount must not be negative");
         }
+        if (("clientSpider".equals(component) || "ajaxSpider".equals(component))
+                && engineState == EngineState.FINISHED) {
+            throw new IllegalArgumentException(component + " cannot assert confirmed FINISHED completion");
+        }
     }
 
     public static String expectedComponent(ScanJobType type) {
@@ -66,7 +70,7 @@ public record ScanEngineObservation(
             case SPIDER_SCAN, SPIDER_SCAN_AS_USER -> "spider";
             case CLIENT_SPIDER -> "clientSpider";
             case AJAX_SPIDER -> "ajaxSpider";
-            default -> null;
+            case ACTIVE_SCAN, ACTIVE_SCAN_AS_USER -> "ascan";
         };
     }
 

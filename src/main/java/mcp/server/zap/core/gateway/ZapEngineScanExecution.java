@@ -204,13 +204,13 @@ public class ZapEngineScanExecution implements EngineScanExecution {
     public String startActiveScan(ActiveScanRequest request, NativeScanLaunch launch) {
         try {
             configureActiveScan(request.maxDurationMinutes(), request.hostPerScan(), request.threadPerHost());
-            ApiResponseElement response = launchActiveScan(request, launch);
+            CrawlStartAcknowledgement acknowledgement = launchActiveScan(request, launch);
             String scanId = requireElementValue(
-                    response,
+                    (ApiResponseElement) acknowledgement.response(),
                     "ascan.scan()",
                     "Failed to start scan on " + request.targetUrl() + ": received null response"
             );
-            launch.accepted(scanId);
+            acknowledgement.accepted(launch, scanId);
             log.info("Started active scan with ID {} on {} with policy: {}, maxDuration: {} mins",
                     scanId, request.targetUrl(), request.policy(), request.maxDurationMinutes());
             return scanId;
@@ -230,18 +230,24 @@ public class ZapEngineScanExecution implements EngineScanExecution {
     public String startActiveScanAsUser(AuthenticatedActiveScanRequest request, NativeScanLaunch launch) {
         try {
             configureActiveScan(request.maxDurationMinutes(), request.hostPerScan(), request.threadPerHost());
-            ApiResponseElement response;
+            Map<String, String> parameters = new LinkedHashMap<>();
+            parameters.put("url", request.targetUrl());
+            parameters.put("contextId", request.contextId());
+            parameters.put("userId", request.userId());
+            parameters.put("recurse", request.recurse());
+            parameters.put("scanPolicyName", request.policy());
+            CrawlStartAcknowledgement acknowledgement;
             try {
-                launch.beforeDispatch();
-                response = (ApiResponseElement) zap.ascan.scanAsUser(
-                        request.targetUrl(),
-                        request.contextId(),
-                        request.userId(),
-                        request.recurse(),
-                        request.policy(),
-                        null,
-                        null
-                );
+                acknowledgement = CrawlStartAcknowledgement.start(zap, "ascan", "scanAsUser", parameters, launch,
+                        () -> zap.ascan.scanAsUser(
+                                request.targetUrl(),
+                                request.contextId(),
+                                request.userId(),
+                                request.recurse(),
+                                request.policy(),
+                                null,
+                                null
+                        ));
             } catch (ClientApiException e) {
                 if ("scan_in_progress".equals(e.getCode())) {
                     throw new EngineBusyException("ZAP is busy with another active scan", e);
@@ -249,11 +255,11 @@ public class ZapEngineScanExecution implements EngineScanExecution {
                 throw e;
             }
             String scanId = requireElementValue(
-                    response,
+                    (ApiResponseElement) acknowledgement.response(),
                     "ascan.scanAsUser()",
                     "Failed to start scan-as-user on " + request.targetUrl() + ": received null response"
             );
-            launch.accepted(scanId);
+            acknowledgement.accepted(launch, scanId);
             log.info("Started active scan-as-user with ID {} on {} for context {}, user {}",
                     scanId, request.targetUrl(), request.contextId(), request.userId());
             return scanId;
@@ -435,17 +441,23 @@ public class ZapEngineScanExecution implements EngineScanExecution {
         }
     }
 
-    private ApiResponseElement launchActiveScan(ActiveScanRequest request, NativeScanLaunch launch) throws ClientApiException {
+    private CrawlStartAcknowledgement launchActiveScan(ActiveScanRequest request, NativeScanLaunch launch)
+            throws ClientApiException {
         try {
-            launch.beforeDispatch();
-            return (ApiResponseElement) zap.ascan.scan(
-                    request.targetUrl(),
-                    request.recurse(),
-                    "false",
-                    request.policy(),
-                    null,
-                    null
-            );
+            Map<String, String> parameters = new LinkedHashMap<>();
+            parameters.put("url", request.targetUrl());
+            parameters.put("recurse", request.recurse());
+            parameters.put("inScopeOnly", "false");
+            parameters.put("scanPolicyName", request.policy());
+            return CrawlStartAcknowledgement.start(zap, "ascan", "scan", parameters, launch,
+                    () -> zap.ascan.scan(
+                            request.targetUrl(),
+                            request.recurse(),
+                            "false",
+                            request.policy(),
+                            null,
+                            null
+                    ));
         } catch (ClientApiException e) {
             if ("scan_in_progress".equals(e.getCode())) {
                 throw new EngineBusyException("ZAP is busy with another active scan", e);

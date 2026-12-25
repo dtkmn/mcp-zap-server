@@ -29,6 +29,8 @@ import org.zaproxy.clientapi.gen.Spider;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -47,8 +49,12 @@ class ZapEngineScanExecutionTest {
     private ZapEngineScanExecution execution;
 
     @BeforeEach
-    void setup() {
+    void setup() throws Exception {
         clientApi = mock(ClientApi.class);
+        when(clientApi.callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("scanStart"), anyMap()))
+                .thenThrow(new ClientApiException("Missing companion", "no_implementor", null));
+        when(clientApi.callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("crawlStart"), anyMap()))
+                .thenThrow(new ClientApiException("Missing companion", "no_implementor", null));
         core = mock(Core.class);
         spider = mock(Spider.class);
         ascan = mock(Ascan.class);

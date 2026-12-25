@@ -12,8 +12,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.zaproxy.clientapi.core.ApiResponse;
 import org.zaproxy.clientapi.core.ApiResponseElement;
 import org.zaproxy.clientapi.core.ClientApi;
+import org.zaproxy.clientapi.core.ClientApiException;
 import org.zaproxy.clientapi.gen.Ascan;
 import org.zaproxy.clientapi.gen.Core;
 import org.zaproxy.clientapi.gen.Network;
@@ -109,7 +111,16 @@ public abstract class AbstractMcpProtectionIntegrationTest {
         @Bean
         @Primary
         ClientApi mockZapClientApi(ZapInitializationProperties initializationProperties) throws Exception {
-            ClientApi clientApi = new ClientApi("localhost", 0);
+            ClientApi clientApi = new ClientApi("localhost", 0) {
+                @Override
+                public ApiResponse callApi(String requestMethod, String component, String type, String method,
+                                           Map<String, String> params) throws ClientApiException {
+                    if ("mcpzap".equals(component)) {
+                        throw new ClientApiException("Missing companion", "no_implementor", null);
+                    }
+                    return super.callApi(requestMethod, component, type, method, params);
+                }
+            };
 
             Core core = mock(Core.class);
             when(core.version()).thenReturn(new ApiResponseElement("version", "2.17.0"));

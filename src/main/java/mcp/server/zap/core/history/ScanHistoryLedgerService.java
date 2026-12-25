@@ -568,6 +568,7 @@ public class ScanHistoryLedgerService {
 
     private boolean isTerminalStatus(String status) {
         return "succeeded".equalsIgnoreCase(status)
+                || "stopped".equalsIgnoreCase(status)
                 || "failed".equalsIgnoreCase(status)
                 || "cancelled".equalsIgnoreCase(status);
     }
@@ -856,7 +857,7 @@ public class ScanHistoryLedgerService {
     private boolean isUnconfirmedBrowserCrawl(ScanHistoryEntry entry) {
         return TYPE_SCAN_JOB.equals(entry.evidenceType())
                 && ("ajax_spider".equals(entry.operationKind()) || "client_spider".equals(entry.operationKind()))
-                && "succeeded".equals(entry.status());
+                && ("stopped".equals(entry.status()) || "succeeded".equals(entry.status()));
     }
 
     private String formatOperation(String value) {
@@ -1117,8 +1118,9 @@ public class ScanHistoryLedgerService {
         } else if (!job.trackingWasLost() || job.getLastKnownProgress() > 0) {
             metadata.put("lastKnownProgress", Integer.toString(job.getLastKnownProgress()));
         }
-        if ((job.getType() == ScanJobType.AJAX_SPIDER || job.getType() == ScanJobType.CLIENT_SPIDER)
-                && job.getStatus() == ScanJobStatus.SUCCEEDED) {
+        boolean unconfirmedStopped = job.getStatus() == ScanJobStatus.STOPPED
+                || (job.getType().hasUnconfirmedNativeStop() && job.getStatus() == ScanJobStatus.SUCCEEDED);
+        if (unconfirmedStopped) {
             metadata.put("crawlOutcome", "unknown (ZAP reports stopped)");
         }
         if (job.getQueuePosition() > 0) {
@@ -1135,7 +1137,9 @@ public class ScanHistoryLedgerService {
             metadata.put("authenticated", "true");
         }
         String operation = job.getType().name().toLowerCase(Locale.ROOT);
-        String status = job.getStatus().name().toLowerCase(Locale.ROOT);
+        String status = unconfirmedStopped
+                ? ScanJobStatus.STOPPED.name().toLowerCase(Locale.ROOT)
+                : job.getStatus().name().toLowerCase(Locale.ROOT);
         return new ScanHistoryEntry(
                 "job:" + job.getId(),
                 effectiveRecordedAt(job),

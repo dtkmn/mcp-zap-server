@@ -797,6 +797,20 @@ public class ScanJob {
     }
 
     /**
+     * Transition to STOPPED when the native engine confirms the scan is no longer running
+     * without proving natural completion, timeout, or external cancellation.
+     */
+    public void markStopped(int progress) {
+        this.status = ScanJobStatus.STOPPED;
+        this.lastKnownProgress = Math.max(0, Math.min(progress, 100));
+        this.lastError = null;
+        this.completedAt = Instant.now();
+        this.nextAttemptAt = null;
+        this.queuePosition = 0;
+        clearClaim();
+    }
+
+    /**
      * Transition to FAILED and persist failure details.
      */
     public void markFailed(String errorMessage) {

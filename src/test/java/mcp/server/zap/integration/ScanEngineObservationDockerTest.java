@@ -331,6 +331,10 @@ class ScanEngineObservationDockerTest {
                     "spider", null, "RUNNING", 10, null, 1L, t1))
                     .isInstanceOf(SQLException.class)
                     .extracting(e -> ((SQLException) e).getSQLState()).isEqualTo("23514");
+            assertThatThrownBy(() -> upsert(observer, INSTANCE_A, sessionId, UUID.randomUUID(),
+                    "ascan", null, "RUNNING", 10, null, 1L, t1))
+                    .isInstanceOf(SQLException.class)
+                    .extracting(e -> ((SQLException) e).getSQLState()).isEqualTo("23514");
         }
 
         ScanJob job = job(ScanJobType.SPIDER_SCAN, "7", INSTANCE_A, sessionId, runId, t1);
@@ -343,22 +347,25 @@ class ScanEngineObservationDockerTest {
     }
 
     @Test
-    void loadsMatchingObservationsSeparatelyForHttpClientAjaxRejectsMismatchesAndFailsSoftOnPermissionLoss() throws Exception {
+    void loadsMatchingObservationsSeparatelyForHttpClientAjaxAndActiveScanRejectsMismatchesAndFailsSoftOnPermissionLoss() throws Exception {
         UUID sessionId = UUID.randomUUID();
         UUID httpRun = UUID.randomUUID();
         UUID clientRun = UUID.randomUUID();
         UUID ajaxRun = UUID.randomUUID();
+        UUID activeRun = UUID.randomUUID();
         Instant now = Instant.parse("2026-12-20T12:05:00Z");
 
         try (Connection observer = openRole(OBSERVER_A)) {
             upsert(observer, INSTANCE_A, sessionId, httpRun, "spider", "4", "RUNNING", 64, null, 4L, now);
             upsert(observer, INSTANCE_A, sessionId, clientRun, "clientSpider", "4", "STOPPED_OUTCOME_UNKNOWN", 100, null, 5L, now);
             upsert(observer, INSTANCE_A, sessionId, ajaxRun, "ajaxSpider", null, "RUNNING", null, null, 2L, now);
+            upsert(observer, INSTANCE_A, sessionId, activeRun, "ascan", "11", "FINISHED", 100, null, 6L, now);
         }
 
         ScanJob httpJob = job(ScanJobType.SPIDER_SCAN, "4", INSTANCE_A, sessionId, httpRun, now);
         ScanJob clientJob = job(ScanJobType.CLIENT_SPIDER, "4", INSTANCE_A, sessionId, clientRun, now);
         ScanJob ajaxJob = job(ScanJobType.AJAX_SPIDER, "ajax-spider:local", INSTANCE_A, sessionId, ajaxRun, now);
+        ScanJob activeJob = job(ScanJobType.ACTIVE_SCAN, "11", INSTANCE_A, sessionId, activeRun, now);
 
         assertThat(runtimeStore.loadEngineObservation(httpJob)).isPresent().get()
                 .satisfies(o -> {
@@ -377,6 +384,13 @@ class ScanEngineObservationDockerTest {
                     assertThat(o.nativeScanId()).isNull();
                     assertThat(o.progressPercent()).isNull();
                     assertThat(o.activityCount()).isNull();
+                });
+        assertThat(runtimeStore.loadEngineObservation(activeJob)).isPresent().get()
+                .satisfies(o -> {
+                    assertThat(o.component()).isEqualTo("ascan");
+                    assertThat(o.engineState()).isEqualTo(EngineState.FINISHED);
+                    assertThat(o.progressPercent()).isEqualTo(100);
+                    assertThat(o.recordedByRole()).isEqualTo(OBSERVER_A);
                 });
 
         assertThat(runtimeStore.loadEngineObservation(job(ScanJobType.SPIDER_SCAN, "4", INSTANCE_A, sessionId, clientRun, now))).isEmpty();

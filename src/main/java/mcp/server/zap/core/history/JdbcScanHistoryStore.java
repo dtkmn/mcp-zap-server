@@ -186,7 +186,19 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
 
     private Condition jobFilters(Condition scope, ScanHistoryQuery query, MapSqlParameterSource params) {
         if (query.status() != null) {
-            scope = scope.and(jobs.column(STATUS).isEqualTo(bind(params, STATUS, query.status().toUpperCase(Locale.ROOT))));
+            String normalizedStatus = query.status().toUpperCase(Locale.ROOT);
+            Condition browserTypes = jobs.column("job_type").in(
+                    SQL.literalOf("AJAX_SPIDER"), SQL.literalOf("CLIENT_SPIDER"));
+            if ("STOPPED".equals(normalizedStatus)) {
+                Condition stopped = jobs.column(STATUS).isEqualTo(bind(params, STATUS, "STOPPED"));
+                Condition legacyBrowserSucceeded = jobs.column(STATUS).isEqualTo(SQL.literalOf("SUCCEEDED")).and(browserTypes);
+                scope = scope.and(Conditions.nest(stopped.or(Conditions.nest(legacyBrowserSucceeded))));
+            } else if ("SUCCEEDED".equals(normalizedStatus)) {
+                scope = scope.and(jobs.column(STATUS).isEqualTo(bind(params, STATUS, "SUCCEEDED")))
+                        .and(browserTypes.not());
+            } else {
+                scope = scope.and(jobs.column(STATUS).isEqualTo(bind(params, STATUS, normalizedStatus)));
+            }
         }
         if (query.targetContains() == null) return scope;
         String needle = query.targetContains().toLowerCase(Locale.ROOT);

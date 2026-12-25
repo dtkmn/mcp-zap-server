@@ -94,8 +94,13 @@ public class ScanJobResultApplier {
 
             job.updateProgress(result.progress());
             if (result.progress() >= 100) {
-                job.markSucceeded(result.progress());
-                log.info("Scan job {} completed successfully", job.getId());
+                if (job.getType().hasUnconfirmedNativeStop()) {
+                    job.markStopped(result.progress());
+                    log.info("Scan job {} stopped in engine (completion outcome unconfirmed)", job.getId());
+                } else {
+                    job.markSucceeded(result.progress());
+                    log.info("Scan job {} completed successfully", job.getId());
+                }
             } else {
                 renewClaimWithoutShortening(job, appliedAt, claimUntil);
             }

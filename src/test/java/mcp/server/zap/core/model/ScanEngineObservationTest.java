@@ -49,6 +49,26 @@ class ScanEngineObservationTest {
                 EngineState.STOPPED_OUTCOME_UNKNOWN, 100, null, 5L, NOW, NOW, "mcp_zap_observer");
         assertThat(clientObs.matches(clientJob)).isTrue();
 
+        // Active Scan exact match (both standard and as-user).
+        ScanJob activeJob = jobWithOrigin(ScanJobType.ACTIVE_SCAN, "11", instanceId, sessionId, runId);
+        ScanJob activeUserJob = jobWithOrigin(ScanJobType.ACTIVE_SCAN_AS_USER, "11", instanceId, sessionId, runId);
+        ScanEngineObservation activeObs = new ScanEngineObservation(
+                instanceId, sessionId, runId, "ascan", "11",
+                EngineState.FINISHED, 100, null, 6L, NOW, NOW, "mcp_zap_observer");
+        assertThat(activeObs.matches(activeJob)).isTrue();
+        assertThat(activeObs.matches(activeUserJob)).isTrue();
+        assertThat(activeObs.matches(httpJob)).isFalse();
+
+        // Browser crawlers cannot construct confirmed FINISHED observations.
+        assertThatThrownBy(() -> new ScanEngineObservation(
+                instanceId, sessionId, runId, "clientSpider", "2",
+                EngineState.FINISHED, 100, null, 5L, NOW, NOW, "mcp_zap_observer"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ScanEngineObservation(
+                instanceId, sessionId, runId, "ajaxSpider", null,
+                EngineState.FINISHED, null, null, 5L, NOW, NOW, "mcp_zap_observer"))
+                .isInstanceOf(IllegalArgumentException.class);
+
         // AJAX Spider exact match requires null nativeScanId AND null progressPercent.
         ScanJob ajaxJob = jobWithOrigin(ScanJobType.AJAX_SPIDER, "ajax-spider:local", instanceId, sessionId, runId);
         ScanEngineObservation validAjax = new ScanEngineObservation(

@@ -389,13 +389,15 @@ public class ScanWorkflowService {
         OperationState state = inferOperationState(delegateResponse);
         if (state == OperationState.TRACKING_LOST) return TRACKING_LOST_GUIDANCE;
         boolean heldControl = hasHeldQueueControl(delegateResponse);
-        if (heldControl && (state == OperationState.RUNNING || state == OperationState.STOPPED
-                || state == OperationState.UNKNOWN)) {
+        if (heldControl && (state == OperationState.RUNNING || state == OperationState.FINISHED
+                || state == OperationState.STOPPED || state == OperationState.UNKNOWN)) {
             StringBuilder output = new StringBuilder(NEXT_ACTIONS_HEADER).append('\n');
             if (state == OperationState.RUNNING) {
                 output.append("- ZAP companion observations show this scan is currently RUNNING, while queue controller ownership remains unresolved (Queue Control State: START_OUTCOME_UNKNOWN).\n");
+            } else if (state == OperationState.FINISHED) {
+                output.append("- ZAP companion observations show this scan FINISHED in ZAP, while queue controller ownership remains unresolved (Queue Control State: START_OUTCOME_UNKNOWN).\n");
             } else if (state == OperationState.STOPPED) {
-                output.append("- The ZAP companion reports that Client Spider stopped. The stop reason and successful completion remain unconfirmed.\n");
+                output.append("- ZAP companion observations show this scan STOPPED in ZAP; the stop reason and successful completion remain unconfirmed (Queue Control State: START_OUTCOME_UNKNOWN).\n");
             } else {
                 output.append("- Queue controller ownership remains unresolved (Queue Control State: START_OUTCOME_UNKNOWN).\n");
             }
@@ -450,9 +452,15 @@ public class ScanWorkflowService {
                 yield finishNextActions(output);
             }
             case STOPPED -> {
-                output.append("- The browser crawl is no longer running; successful completion is unconfirmed.\n");
-                appendAction(output, "zap_passive_scan_wait", "- Call zap_passive_scan_wait before reviewing available findings; check crawl coverage before continuing security testing.");
+                String scope = operation.kind() == OperationKind.CRAWL ? "crawl coverage" : "scan coverage";
+                output.append("- The scan is no longer running; successful completion is unconfirmed.\n");
+                appendAction(output, "zap_passive_scan_wait", "- Call zap_passive_scan_wait before reviewing available findings; check " + scope + " before continuing security testing.");
                 appendEvidenceActions(output);
+                yield finishNextActions(output);
+            }
+            case FINISHED -> {
+                output.append("- ZAP reported the scan finished, but controller ownership remains unresolved.\n");
+                appendAction(output, statusTool, "- Check this same operation: call " + statusTool + " with operation ID: " + operationId);
                 yield finishNextActions(output);
             }
             case FAILED, CANCELLED -> {
@@ -537,8 +545,11 @@ public class ScanWorkflowService {
             if (lowerStatus.startsWith("start_outcome_unknown")) {
                 return OperationState.START_OUTCOME_UNKNOWN;
             }
-            if (lowerStatus.equals("stopped")) {
+            if (lowerStatus.equals("stopped") || lowerStatus.startsWith("stopped ")) {
                 return OperationState.STOPPED;
+            }
+            if (lowerStatus.equals("finished") || lowerStatus.startsWith("finished ")) {
+                return OperationState.FINISHED;
             }
             if (lowerStatus.contains("cancellation pending") || lowerStatus.contains("cancellation unconfirmed")) {
                 return OperationState.CANCELLATION_PENDING;
@@ -550,6 +561,10 @@ public class ScanWorkflowService {
                 return OperationState.FAILED;
             }
             if (lowerStatus.startsWith("succeeded")) {
+                String outcome = extractLineValue(delegateResponse, "outcome:");
+                if (outcome != null && "unconfirmed".equalsIgnoreCase(outcome)) {
+                    return OperationState.STOPPED;
+                }
                 return OperationState.SUCCEEDED;
             }
             if (lowerStatus.startsWith("queued")) {
@@ -905,6 +920,7 @@ public class ScanWorkflowService {
         CANCELLATION_PENDING,
         RUNNING,
         SUCCEEDED,
+        FINISHED,
         FAILED,
         CANCELLED,
         STOPPED,

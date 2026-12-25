@@ -51,11 +51,14 @@ public String startClientSpiderJob(String targetUrl, Integer maxDepth, String co
         return String.format(
                 "Direct Client Spider scan status:%n"
                         + "Scan ID: %s%n"
-                        + "Crawl Status: %s%n"
-                        + "Reported Progress: %d%%%n"
+                        + "Status: %s%n"
+                        + "%s"
                         + "Progress: %d%%%n"
                         + "%s",
-                normalizedScanId, stopped ? "STOPPED\nStop Reason: Unconfirmed" : "RUNNING", progress, progress,
+                normalizedScanId,
+                stopped ? "STOPPED" : "RUNNING",
+                stopped ? "Outcome: UNCONFIRMED\n" : "",
+                progress,
                 stopped
                         ? "Scan is no longer running. ZAP reports 100% for stopped scans as well. "
                                 + "Run 'zap_passive_scan_wait' before reading findings or generating reports."

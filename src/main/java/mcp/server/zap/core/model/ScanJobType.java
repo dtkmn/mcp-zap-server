@@ -21,4 +21,12 @@ public enum ScanJobType {
     public boolean isSpiderFamily() {
         return this == SPIDER_SCAN || this == SPIDER_SCAN_AS_USER || this == AJAX_SPIDER || this == CLIENT_SPIDER;
     }
+
+    /**
+     * Return true when ZAP reports only a stopped state without proving natural completion,
+     * timeout, or external cancellation (Client Spider and deprecated AJAX Spider).
+     */
+    public boolean hasUnconfirmedNativeStop() {
+        return this == CLIENT_SPIDER || this == AJAX_SPIDER;
+    }
 }

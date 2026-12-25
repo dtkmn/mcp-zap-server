@@ -198,7 +198,7 @@ public final class TimeoutZapClientApi extends ClientApi {
 
     private static boolean isScanStart(String component, String type, String method) {
         if (!"action".equals(type)) return false;
-        if ("mcpzap".equals(component)) return "crawlStart".equals(method);
+        if ("mcpzap".equals(component)) return "crawlStart".equals(method) || "scanStart".equals(method);
         if ("clientSpider".equals(component)) return "scan".equals(method);
         return ("scan".equals(method) || "scanAsUser".equals(method))
                 && ("ascan".equals(component) || "spider".equals(component) || "ajaxSpider".equals(component));

@@ -142,12 +142,12 @@ class ClientSpiderServiceTest {
     void statusTracksOnlyThisScanAndDoesNotClaimStoppedMeansSuccess() {
         when(engine.readClientSpiderProgressPercent("7")).thenReturn(30, 100);
 
-        assertThat(service.getClientSpiderStatus(" 7 ")).contains("Scan ID: 7", "Progress: 30%")
-                .doesNotContain("zap_client_spider_stop");
+        assertThat(service.getClientSpiderStatus(" 7 ")).contains("Scan ID: 7", "Status: RUNNING", "Progress: 30%")
+                .doesNotContain("zap_client_spider_stop", "Outcome:");
         assertThat(service.getClientSpiderStatus("7"))
-                .contains("Crawl Status: STOPPED\nStop Reason: Unconfirmed\nReported Progress: 100%",
-                        "\nProgress: 100%", "Scan is no longer running", "stopped scans", "zap_passive_scan_wait")
-                .doesNotContain("Queue Status:", "TIMED_OUT", "COMPLETED");
+                .contains("Status: STOPPED\nOutcome: UNCONFIRMED\nProgress: 100%",
+                        "Scan is no longer running", "stopped scans", "zap_passive_scan_wait")
+                .doesNotContain("Queue Status:", "TIMED_OUT", "COMPLETED", "SUCCEEDED");
     }
 
     @Test

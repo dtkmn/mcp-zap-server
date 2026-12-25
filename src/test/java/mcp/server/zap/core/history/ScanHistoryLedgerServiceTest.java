@@ -169,7 +169,7 @@ class ScanHistoryLedgerServiceTest {
 
     @Test
     void ajaxHistoryDoesNotPresentQueueLifecycleAsCrawlProgress() {
-        for (ScanJobStatus status : List.of(ScanJobStatus.SUCCEEDED, ScanJobStatus.CANCELLED)) {
+        for (ScanJobStatus status : List.of(ScanJobStatus.STOPPED, ScanJobStatus.SUCCEEDED, ScanJobStatus.CANCELLED)) {
             ScanJob job = new ScanJob(
                     "ajax-" + status,
                     ScanJobType.AJAX_SPIDER,
@@ -180,7 +180,9 @@ class ScanHistoryLedgerServiceTest {
                     null
             );
             job.markRunning("ajax-spider:1");
-            if (status == ScanJobStatus.SUCCEEDED) {
+            if (status == ScanJobStatus.STOPPED) {
+                job.markStopped(100);
+            } else if (status == ScanJobStatus.SUCCEEDED) {
                 job.markSucceeded(100);
             } else {
                 job.updateProgress(100);
@@ -195,10 +197,12 @@ class ScanHistoryLedgerServiceTest {
 
             assertThat(detail).contains("progress: unavailable").doesNotContain("lastKnownProgress");
             assertThat(handoff).contains("progress unavailable").doesNotContain("100%");
-            if (status == ScanJobStatus.SUCCEEDED) {
-                assertThat(detail).contains("crawlOutcome: unknown (ZAP reports stopped)");
-                assertThat(service.listHistory("scan_job", "succeeded", null, 10))
+            if (status == ScanJobStatus.STOPPED || status == ScanJobStatus.SUCCEEDED) {
+                assertThat(detail).contains("Status: stopped", "crawlOutcome: unknown (ZAP reports stopped)");
+                assertThat(service.listHistory("scan_job", "stopped", null, 10))
                         .contains("Crawl Outcome: unknown (ZAP reports stopped)");
+                assertThat(service.listHistory("scan_job", "succeeded", null, 10))
+                        .doesNotContain("job:ajax-" + status);
                 assertThat(handoff).contains("crawl outcome unknown (ZAP reports stopped)")
                         .contains("Browser crawl completion is unconfirmed")
                         .contains("Readiness: CAVEAT");
@@ -214,14 +218,15 @@ class ScanHistoryLedgerServiceTest {
         ScanJob job = new ScanJob("client-job", ScanJobType.CLIENT_SPIDER,
                 Map.of("targetUrl", "https://spa.example.com/client"), Instant.now(), 3, "client-a", null);
         job.markRunning("7");
-        job.markSucceeded(100);
+        job.markStopped(100);
         scanJobStore.upsertAll(List.of(job));
         service.recordReportArtifact("/zap/wrk/client.html", "traditional-html-plus",
                 job.getParameters().get("targetUrl"), Map.of());
 
         assertThat(service.getHistoryEntry("job:client-job"))
-                .contains("Backend Reference: 7", "lastKnownProgress: 100", "crawlOutcome: unknown (ZAP reports stopped)")
-                .doesNotContain("authenticated: true");
+                .contains("Status: stopped", "Backend Reference: 7", "lastKnownProgress: 100",
+                        "crawlOutcome: unknown (ZAP reports stopped)")
+                .doesNotContain("authenticated: true", "Status: succeeded");
         assertThat(service.exportCustomerHandoff("client-check", "/client", 10))
                 .contains("crawl outcome unknown (ZAP reports stopped)", "Browser crawl completion is unconfirmed", "Readiness: CAVEAT");
     }

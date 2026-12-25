@@ -131,6 +131,32 @@ class CrawlStartAcknowledgementTest {
         assertThat(withoutRunId.origin().sessionId()).isEqualTo(UUID.fromString(malformed.get("sessionId")));
     }
 
+    @Test
+    void activeScanUsesScanStartActionAndFallsBackCleanlyOnOlderCompanion() throws Exception {
+        UUID runId = UUID.randomUUID();
+        Map<String, String> values = valid("19");
+        values.put("observationRunId", runId.toString());
+        when(zap.callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("scanStart"), anyMap()))
+                .thenReturn(responseSet("scanStart", values));
+
+        var acknowledgement = start("ascan");
+        acknowledgement.accepted(launch, "19");
+        assertThat(acknowledgement.origin().observationRunId()).isEqualTo(runId);
+        verify(launch).accepted("19", new AcceptanceOrigin(
+                UUID.fromString(values.get("instanceId")), UUID.fromString(values.get("sessionId")), runId));
+        verifyNoInteractions(legacy);
+
+        when(zap.callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("scanStart"), anyMap()))
+                .thenThrow(new ClientApiException("Unknown action", "bad_action", null));
+        ApiResponseElement legacyResponse = new ApiResponseElement("scan", "20");
+        when(legacy.start()).thenReturn(legacyResponse);
+
+        var fallback = start("ascan");
+        assertThat(fallback.response()).isSameAs(legacyResponse);
+        assertThat(fallback.origin()).isNull();
+        verify(legacy).start();
+    }
+
     private CrawlStartAcknowledgement start(String component) throws ClientApiException {
         return CrawlStartAcknowledgement.start(zap, component, "scan", Map.of("url", "http://fixture.invalid"), launch, legacy);
     }

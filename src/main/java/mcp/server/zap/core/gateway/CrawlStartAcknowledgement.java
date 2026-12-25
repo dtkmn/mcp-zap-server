@@ -11,7 +11,7 @@ import org.zaproxy.clientapi.core.ApiResponseSet;
 import org.zaproxy.clientapi.core.ClientApi;
 import org.zaproxy.clientapi.core.ClientApiException;
 
-/** Receives identity from the same add-on response that acknowledged a requested crawl. */
+/** Receives identity from the same add-on response that acknowledged a requested scan or crawl. */
 @Slf4j
 record CrawlStartAcknowledgement(ApiResponse response, AcceptanceOrigin origin) {
     @FunctionalInterface
@@ -26,6 +26,7 @@ record CrawlStartAcknowledgement(ApiResponse response, AcceptanceOrigin origin) 
         if (launch == NativeScanLaunch.UNTRACKED) {
             return new CrawlStartAcknowledgement(legacy.start(), null);
         }
+        String companionAction = "ascan".equals(component) ? "scanStart" : "crawlStart";
         Map<String, String> request = new LinkedHashMap<>();
         request.put("component", component);
         request.put("action", action);
@@ -34,20 +35,20 @@ record CrawlStartAcknowledgement(ApiResponse response, AcceptanceOrigin origin) 
         });
         ApiResponse response;
         try {
-            response = zap.callApi("POST", "mcpzap", "action", "crawlStart", request);
+            response = zap.callApi("POST", "mcpzap", "action", companionAction, request);
         } catch (ClientApiException unsupported) {
-            // Only an absent outer action proves that no crawl was dispatched by the companion.
+            // Only an absent outer action proves that no scan was dispatched by the companion.
             if (!"bad_action".equals(unsupported.getCode()) && !"no_implementor".equals(unsupported.getCode())) {
                 throw unsupported;
             }
             return new CrawlStartAcknowledgement(legacy.start(), null);
         }
-        return parse(component, response);
+        return parse(component, companionAction, response);
     }
 
-    private static CrawlStartAcknowledgement parse(String component, ApiResponse response) {
-        if (!(response instanceof ApiResponseSet set) || !"crawlStart".equals(set.getName())) {
-            throw new IllegalStateException("Crawl acceptance response is missing or malformed");
+    private static CrawlStartAcknowledgement parse(String component, String expectedAction, ApiResponse response) {
+        if (!(response instanceof ApiResponseSet set) || !expectedAction.equals(set.getName())) {
+            throw new IllegalStateException("Scan acceptance response is missing or malformed");
         }
         UUID instance = canonicalUuid(set.getStringValue("instanceId"));
         UUID session = canonicalUuid(set.getStringValue("sessionId"));

@@ -144,8 +144,12 @@ class ScanJobQueueRetainedHistoryTest {
                 42, null, 1, CREATED, CREATED, "observer")));
         try {
             queue.setScanJobAccessBoundary(job -> true);
-            assertThat(queue.getScanJobStatus("old")).contains("Reported Progress: 100%").doesNotContain("Engine Observation");
-            assertThat(queue.getScanJobStatus("bound")).contains("Reported Progress: 42%", "Queue Status: SUCCEEDED");
+            assertThat(queue.getScanJobStatus("old"))
+                    .contains("Status: STOPPED\nOutcome: UNCONFIRMED", "Progress: 100%")
+                    .doesNotContain("Engine Observation", "Status: SUCCEEDED");
+            assertThat(queue.getScanJobStatus("bound"))
+                    .contains("Status: STOPPED\nOutcome: UNCONFIRMED", "Progress: 42%")
+                    .doesNotContain("Status: SUCCEEDED", "Queue Status:");
             verify(store).loadStrict("old");
             verify(store).loadStrict("bound");
             verify(store).loadEngineObservation(bound);

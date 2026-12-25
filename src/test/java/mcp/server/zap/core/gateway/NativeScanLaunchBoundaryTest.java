@@ -67,6 +67,8 @@ class NativeScanLaunchBoundaryTest {
         client = mock(ClientApi.class);
         when(client.callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("crawlStart"), any()))
                 .thenThrow(new ClientApiException("Missing companion", "no_implementor", null));
+        when(client.callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("scanStart"), any()))
+                .thenThrow(new ClientApiException("Missing companion", "no_implementor", null));
         client.core = mock(Core.class);
         client.spider = spider = mock(Spider.class);
         client.ascan = mock(Ascan.class);
@@ -96,28 +98,30 @@ class NativeScanLaunchBoundaryTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = Kind.class, names = {"HTTP", "HTTP_AS_USER", "CLIENT", "AJAX"})
-    void savesTheOriginFromTheSingleCrawlAcknowledgement(Kind kind) throws Exception {
+    @EnumSource(Kind.class)
+    void savesTheOriginFromTheSingleCompanionStartAcknowledgement(Kind kind) throws Exception {
         AcceptanceOrigin origin = new AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID());
-        when(client.callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("crawlStart"), any()))
+        String companionAction = (kind == Kind.ACTIVE || kind == Kind.ACTIVE_AS_USER) ? "scanStart" : "crawlStart";
+        when(client.callApi(eq("POST"), eq("mcpzap"), eq("action"), eq(companionAction), any()))
                 .thenAnswer(invocation -> {
                     assertThat(intentPersisted).isTrue();
                     Map<String, String> parameters = invocation.getArgument(4);
                     assertThat(parameters).containsEntry("url", "http://fake.invalid");
                     assertThat(parameters.get("component")).isEqualTo(switch (kind) {
                         case HTTP, HTTP_AS_USER -> "spider";
+                        case ACTIVE, ACTIVE_AS_USER -> "ascan";
                         case CLIENT -> "clientSpider";
                         case AJAX -> "ajaxSpider";
-                        default -> throw new AssertionError("Unexpected kind");
                     });
-                    assertThat(parameters.get("action")).isEqualTo(kind == Kind.HTTP_AS_USER ? "scanAsUser" : "scan");
+                    assertThat(parameters.get("action")).isEqualTo(
+                            (kind == Kind.HTTP_AS_USER || kind == Kind.ACTIVE_AS_USER) ? "scanAsUser" : "scan");
                     nativeCalls.incrementAndGet();
                     Map<String, ApiResponse> values = new LinkedHashMap<>();
                     values.put("instanceId", new ApiResponseElement("instanceId", origin.instanceId().toString()));
                     values.put("sessionId", new ApiResponseElement("sessionId", origin.sessionId().toString()));
                     values.put("result", new ApiResponseElement("result", kind == Kind.AJAX ? "OK" : "42"));
                     if (kind != Kind.AJAX) values.put("scanId", new ApiResponseElement("scanId", "42"));
-                    return new ApiResponseSet("crawlStart", values);
+                    return new ApiResponseSet(companionAction, values);
                 });
 
         start(kind);

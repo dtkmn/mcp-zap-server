@@ -50,14 +50,22 @@ The attempt remains associated with that job until its outcome is resolved.
 | --- | --- | --- |
 | `QUEUED` | Waiting for admission to the engine or a confirmed busy rejection | Subject to the ordinary queue rules |
 | `STARTING` | A recorded native start is in flight | Reserved |
-| `START_OUTCOME_UNKNOWN` | MCP cannot confirm launch or controller ownership. A matching companion observation can still show the crawl state. | Reserved |
+| `START_OUTCOME_UNKNOWN` | MCP cannot confirm launch or controller ownership. A matching companion observation can still show the observed scan state (`RUNNING`, `FINISHED`, or `STOPPED`). | Reserved |
 | `RUNNING` | MCP recorded a launch acknowledgement and a tracking ID | Reserved until completion or cancellation is established |
+| `SUCCEEDED` | Native scan completed and MCP confirmed uninterrupted completion (Active Scan and HTTP Spider) | Released |
+| `STOPPED` | Native scan is no longer running, but natural completion, timeout, or external stop cannot be proved (Client Spider and legacy AJAX Spider) | Released |
 | `TRACKING_LOST` (from v0.19.0) | ZAP no longer recognizes the saved HTTP Spider, Active Scan or Client Spider ID. The final scan result is unknown. | Reserved until an operator confirms the original scan has stopped |
 
+All four scan families share one unified three-axis status output:
+
+- **`Status`**: canonical execution state (`QUEUED`, `STARTING`, `RUNNING`, `SUCCEEDED`, `FINISHED`, `STOPPED`, `CANCELLED`, `FAILED`, `START_OUTCOME_UNKNOWN`, or `TRACKING_LOST`).
+- **`Outcome`**: terminal outcome (`CONFIRMED_COMPLETE`, `UNCONFIRMED`, `CANCELLED`, or `FAILED`). Browser crawlers (Client Spider and legacy AJAX Spider) transition to `Status: STOPPED` with `Outcome: UNCONFIRMED` instead of claiming `SUCCEEDED`.
+- **`Queue Control State`**: shown separately alongside `Controller Restrictions` whenever companion observations project `Status: RUNNING`, `Status: FINISHED`, or `Status: STOPPED` onto a held `START_OUTCOME_UNKNOWN` job.
+
 If your client receives `START_OUTCOME_UNKNOWN` (either as primary `Status` or
-as `Queue Control State` alongside an observed `Status: RUNNING` or `Status: STOPPED`) or
+as `Queue Control State` alongside an observed `Status: RUNNING`, `Status: FINISHED`, or `Status: STOPPED`) or
 `TRACKING_LOST`, stop new workflow actions and report the Operation ID and
-returned status to the user. Read-only `zap_crawl_status` checks with the same
+returned status to the user. Read-only `zap_crawl_status` / `zap_attack_status` checks with the same
 original Operation ID remain permitted; a replacement scan requires a new
 decision from the user.
 
@@ -88,9 +96,9 @@ a later response.
 ### Companion Engine Progress Observations (Opt-In, PostgreSQL)
 
 When ZAP runs the matching companion add-on alongside a shared PostgreSQL store
-(migration V12), you can optionally let the add-on publish read-only crawl
-progress samples directly to the fixed `scan_engine_observations` table. This
-is disabled by default and does not apply to SQLite.
+(migrations V12–V13), you can optionally let the add-on publish read-only scan
+and crawl progress samples directly to the fixed `scan_engine_observations`
+table. This is disabled by default and does not apply to SQLite.
 
 Configure the ZAP container or process with:
 
@@ -106,7 +114,7 @@ migrations, MCP runtime, and each ZAP instance's companion add-on, and register
 explicit writer and reader authority in `scan_engine_observation_writers` and
 `scan_engine_observation_readers`:
 
-- **Migrator role** owns the schema, applies Flyway migrations through V12, and
+- **Migrator role** owns the schema, applies Flyway migrations through V13, and
   manages `scan_engine_observation_writers` and `scan_engine_observation_readers`.
 - **Add-on writer role** (one dedicated non-superuser `NOBYPASSRLS` login per ZAP
   instance, for example `mcp_zap_observer_<instance>`): receives only
@@ -138,46 +146,62 @@ timestamp (`Engine Observation Recorded At`) so buffered samples flushed after a
 database outage are labeled stale rather than fresh, and samples with future
 source or database timestamps are labeled `invalid (future timestamp)`.
 
-When a non-cancelled job is held in `START_OUTCOME_UNKNOWN` and has a **fresh,
-non-future, exact-bound** `RUNNING` observation, `zap_crawl_status` presents
-that observed run state as the primary `Status: RUNNING` and current `Progress:`
-(numeric percentage for HTTP Spider and Client Spider, or `unavailable (ZAP does
-not report a percentage)` for AJAX Spider), while separately displaying
-`Queue Control State: START_OUTCOME_UNKNOWN`, `Controller Restrictions`, the
-claim state, when available, and the stored `Last Error`. Workflow guidance reflects the observed running state while stopping new
-workflow actions (no replacement scans, follow-on active testing, or normal stop
-actions on the non-owning replica) and permitting read-only `zap_crawl_status`
-checks with the same original Operation ID. Stale, future-dated, unavailable,
-removed/replaced (`MISSING`), mismatched, or terminal (`FINISHED` /
-`STOPPED_OUTCOME_UNKNOWN`) observations never assert a current `RUNNING` status
-or promote control-plane `SUCCEEDED`, and stored terminal job outcomes are never
-overwritten by late `RUNNING` samples. Start, stop, and reconciliation responses
-do not project observations and retain their existing queue semantics.
+When a job is held in `START_OUTCOME_UNKNOWN` and has a **matching, non-future,
+exact-bound** observation, `zap_crawl_status` and `zap_attack_status` project
+the observed engine state uniformly across all scan types while keeping control
+ownership restrictions explicit:
 
-For a held Client Spider job, a matching stop observation with valid timestamps
-sets the primary `Status` to `STOPPED` and `Progress` to the companion's reported
-value. `Stop Reason: Unconfirmed` leaves the cause open. The response shows
-`Queue Control State: START_OUTCOME_UNKNOWN` and the controller restrictions
-separately. This hold reflects unresolved ownership. The job keeps its slot,
-and any cancellation request remains separate from the stop reason.
+- **Fresh `RUNNING` observation (non-cancelled job):** projects primary
+  `Status: RUNNING` and current `Progress:` (numeric percentage for Active Scan,
+  HTTP Spider, and Client Spider, or `unavailable (ZAP does not report a percentage)`
+  for AJAX Spider), alongside `Queue Control State: START_OUTCOME_UNKNOWN` and
+  `Controller Restrictions`.
+- **Terminal `FINISHED` observation (uninterrupted Active Scan or HTTP Spider):**
+  projects primary `Status: FINISHED`, `Outcome: CONFIRMED_COMPLETE`, and
+  `Progress: 100%` alongside `Queue Control State: START_OUTCOME_UNKNOWN` and
+  `Controller Restrictions` (never claiming control-plane `Status: SUCCEEDED` or
+  releasing capacity).
+- **Terminal `STOPPED_OUTCOME_UNKNOWN` observation (Client Spider, AJAX Spider,
+  or an interrupted Active Scan / HTTP Spider):** projects primary
+  `Status: STOPPED`, `Outcome: UNCONFIRMED`, and the companion's reported
+  `Progress:` alongside `Queue Control State: START_OUTCOME_UNKNOWN` and
+  `Controller Restrictions` (preserving any pending cancellation state in
+  `Queue Control State` without conflating it with the stop reason).
+- **Stale, future-dated, unavailable, removed/replaced (`MISSING`), or mismatched
+  observations:** keep primary `Status: START_OUTCOME_UNKNOWN` and
+  `Progress: unknown (possible execution remains held)`.
+
+Workflow guidance stops new workflow actions (no replacement scans, follow-on
+active testing, or normal stop actions on the non-owning replica) while control
+remains held, and permits read-only status checks with the same original
+Operation ID. Stored terminal job outcomes are never overwritten by late
+`RUNNING` samples. Start, stop, and reconciliation responses do not project
+observations and retain their existing queue semantics.
 
 Engine observations never modify `scan_jobs`, release capacity holds, adopt or
-relaunch scans, cancel jobs, or enable per-crawl reports. Behavior by crawler:
+relaunch scans, cancel jobs, or enable per-crawl reports. Behavior by engine:
 
+- **Active Scan (`ascan`)**: binds the accepted `ActiveScan` object at `scanStart`,
+  reporting `0`–`100%` and terminal `FINISHED` only when ZAP confirms uninterrupted
+  completion without a stop event or Safe-mode interruption; otherwise reports
+  `STOPPED (outcome unconfirmed)`. Removal, controller reload, or numeric ID reuse
+  becomes unavailable.
 - **HTTP Spider (`spider`)**: binds the accepted native scan object and
-  controller instance at start, reporting `0`–`100%` and terminal `FINISHED` (or
-  `STOPPED` if stopped below `100%`). Removal, controller reload, or numeric ID
-  reuse becomes unavailable rather than reading recycled-ID progress.
-- **Client Spider (`clientSpider`)** binds the accepted native scan object and
-  controller instance at start. A terminal observation reports `STOPPED` with
-  [an unconfirmed stop reason](../../scanning/client-spider/#reading-a-stopped-crawl).
+  controller instance at start, reporting `0`–`100%` and terminal `FINISHED` only
+  when ZAP's spider event bus confirms uninterrupted `SCAN_COMPLETED_EVENT` at
+  `100%` without a stop event or Safe-mode interruption; otherwise reports
+  `STOPPED (outcome unconfirmed)`. Removal, controller reload, or numeric ID reuse
+  becomes unavailable rather than reading recycled-ID progress.
+- **Client Spider (`clientSpider`)**: binds the accepted native scan object and
+  controller instance at start. A terminal observation always reports
+  `STOPPED (outcome unconfirmed)` ([reading a stopped crawl](../../scanning/client-spider/#reading-a-stopped-crawl)).
   A removed or replaced object makes the observation unavailable.
 - **AJAX Spider (`ajaxSpider`)**: binds an `observationRunId` only when exact
   per-run worker-thread and lifecycle-event provenance is established at start;
   otherwise fails closed and omits `observationRunId`. It publishes truthful
-  lifecycle state (`RUNNING` to `STOPPED (ZAP reports stopped; crawl outcome unknown)`)
-  with both percentage and activity reported unavailable rather than reading
-  unbound global AJAX counters.
+  lifecycle state (`RUNNING` to `STOPPED (outcome unconfirmed)`) with both
+  percentage and activity reported unavailable rather than reading unbound global
+  AJAX counters.
 
 Sampling runs independently of database I/O with bounded latest-only per-run
 state, bounded terminal retention, aggregate flush budgets, and shared
@@ -226,10 +250,11 @@ queue, follow [Starting fresh with SQLite](#starting-fresh-with-sqlite).
 
 PostgreSQL stores launch attempts and accepted scan receipts with their job
 records. Preserve that database. Flyway runs at startup by default with the
-`postgres` profile. Apply all PostgreSQL migrations through V12 if you manage
+`postgres` profile. Apply all PostgreSQL migrations through V13 if you manage
 them separately. V9 adds receipt fields, V10 is SQLite-only, V11 adds
-history indexes, and V12 adds `scan_engine_observations` for opt-in companion
-progress observations. A missing URL or unavailable PostgreSQL store stops startup
+history indexes, V12 adds `scan_engine_observations` for opt-in companion
+progress observations, and V13 extends `scan_engine_observations` to include
+Active Scan (`ascan`). A missing URL or unavailable PostgreSQL store stops startup
 even when the legacy job-store `fail-fast` setting is false.
 
 Before upgrading to crawl acceptance metadata, drain outstanding work and stop

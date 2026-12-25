@@ -82,36 +82,36 @@ Starts require `zap:scan:crawl:run`, status requires `zap:scan:read`, and stoppi
 
 ### Reading a stopped crawl
 
-Use the original Operation ID with `zap_crawl_status`. A stopped Client Spider job can show these fields.
+Use the original Operation ID with `zap_crawl_status`. A stopped Client Spider job uses the same unified status fields as every other scan type:
 
 ```text
-Crawl Status: STOPPED
-Stop Reason: Unconfirmed
-Reported Progress: 100%
-Queue Status: SUCCEEDED
+Status: STOPPED
+Outcome: UNCONFIRMED
+Progress: 100%
 ```
 
-`STOPPED` means the crawler is no longer running. Client Spider can report 100%
-for several reasons. The percentage and elapsed time alone cannot distinguish
-natural completion, a timeout, cancellation or failure. Coverage remains unconfirmed.
+`STOPPED` with `Outcome: UNCONFIRMED` means the crawler is no longer running,
+without claiming natural completion. Client Spider can report 100% for several
+reasons; percentage and elapsed time alone cannot distinguish natural
+completion, a timeout, cancellation, or failure, so coverage remains unconfirmed.
 
-`Queue Status` describes the MCP job. A job can fail or be cancelled before the
-browser starts. When a matching companion observation reports a stop, its saved
-percentage takes precedence in `Reported Progress`. It can be lower than the
-queue's `Progress`. The original `Status` and `Progress` lines remain available
-for existing clients. Older direct operations have no queue status.
+When a matching companion observation records a lower percentage at stop time,
+that observed percentage takes precedence in `Progress:`. A job that failed or
+was cancelled before the browser started reports `Status: FAILED` (`Outcome: FAILED`)
+or `Status: CANCELLED` (`Outcome: CANCELLED`).
 
 If the MCP replica that started the crawl goes offline, another replica can
-show `Status: STOPPED` from a matching companion observation while
-`Queue Control State: START_OUTCOME_UNKNOWN` remains in effect. The queue
-still reserves the slot. While control remains held, use the original Operation ID
-for read-only status checks only. See the [controller restrictions](../../operations/scan-queue-retry-policy/#companion-engine-progress-observations-opt-in-postgresql).
+show `Status: STOPPED` and `Outcome: UNCONFIRMED` from a matching companion
+observation while `Queue Control State: START_OUTCOME_UNKNOWN` remains in
+effect. The queue still reserves the slot. While control remains held, use the
+original Operation ID for read-only status checks only. See the
+[controller restrictions](../../operations/scan-queue-retry-policy/#companion-engine-progress-observations-opt-in-postgresql).
 
 ## Findings and Reports
 
 Follow these steps after the crawl stops and any queue hold has been resolved.
 
-1. Check actual discovered traffic and authenticated responses. `100%` or a queue job marked `SUCCEEDED` does not prove complete coverage.
+1. Check actual discovered traffic and authenticated responses. `100%` or `Status: STOPPED` does not prove complete coverage.
 2. Run `zap_passive_scan_wait` to let passive analysis finish.
 3. Call `zap_findings_summary` with `baseUrl` set to the target, then `zap_findings_details` for evidence.
 4. Call `zap_report_generate` with the same `baseUrl` and `format: html` or `format: json`.

@@ -1,0 +1,612 @@
+package mcp.server.zap.addon;
+
+import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import mcp.server.zap.addon.ObservationSample.EngineState;
+
+/**
+ * Asynchronous, observation-only progress publisher running inside the ZAP JVM.
+ *
+ * Design guarantees:
+ * - Sampling ({@code mcpzap-observation-sampler}) and DB delivery ({@code mcpzap-observation-writer})
+ *   run on separate single-threaded daemon executors so blocked DB I/O never blocks sampling or crawlStart.
+ * - HTTP/Client Spider runs bind exact native scan objects via {@link NumericScanHandle} and never
+ *   re-query numeric IDs without verifying object/controller identity.
+ * - AJAX Spider publishes truthful lifecycle observations solely from {@link AjaxRunAttribution};
+ *   unsafe global counters (such as global {@code numberOfResults}) are never read.
+ * - Shared admission across numeric and AJAX crawls is serialized atomically against {@link #MAX_TRACKED_RUNS}.
+ * - Aggregate DB work per flush is bounded by {@link #MAX_FLUSH_BUDGET_MS}, {@link #MAX_WRITES_PER_FLUSH},
+ *   fair round-robin cursor advancement by visited slots, and shared sink-level exponential backoff.
+ * - All tracker retirement paths also retire any bound {@link AjaxRunAttribution.AjaxRunHandle}.
+ * - Optional telemetry failures never escape registration to break crawl acceptance.
+ */
+final class CrawlObservationTracker implements AutoCloseable {
+
+    static final int MAX_TRACKED_RUNS = 64;
+    static final int MAX_TERMINAL_PENDING = 32;
+    static final int MAX_TERMINAL_RETRIES = 10;
+    static final Duration TERMINAL_RETRY_TTL = Duration.ofMinutes(5);
+    static final long MAX_BACKOFF_MS = 30_000L;
+    static final long MAX_FLUSH_BUDGET_MS = 3_000L;
+    static final int MAX_WRITES_PER_FLUSH = 16;
+    private static final long WARN_LOG_INTERVAL_MS = 30_000L;
+    private static final Logger LOGGER = Logger.getLogger(CrawlObservationTracker.class.getName());
+
+    private final String instanceId;
+    private final PostgresObservationWriter.ObservationSink sink;
+    private final NumericScanHandle.Binder numericBinder;
+    private final AjaxRunAttribution ajaxAttribution;
+    private final Clock clock;
+    private final long pollIntervalMs;
+    private final long maxFlushBudgetMs;
+    private final int maxWritesPerFlush;
+    private final ScheduledExecutorService samplerExecutor;
+    private final ScheduledExecutorService writerExecutor;
+    private final ConcurrentHashMap<String, TrackedRun> runs = new ConcurrentHashMap<>();
+    private final Object admissionLock = new Object();
+    private final AtomicBoolean closed = new AtomicBoolean(false);
+    private final AtomicBoolean flushScheduled = new AtomicBoolean(false);
+    private final AtomicInteger roundRobinCursor = new AtomicInteger(0);
+    private final Object sinkBackoffLock = new Object();
+    private int sharedConsecutiveFailures;
+    private Instant sharedNextRetryAt;
+    private volatile long lastWarnMillis;
+
+    private static final class TrackedRun {
+        final String sessionId;
+        final BooleanSupplier sessionActive;
+        final String observationRunId;
+        final String component;
+        final String nativeScanId;
+        final NumericScanHandle numericHandle;
+        final AjaxRunAttribution.AjaxRunHandle ajaxHandle;
+
+        long nextSeq = 1L;
+        Instant lastSourceObservedAt;
+        Integer lastProgress;
+        ObservationSample pendingSample;
+        long lastFlushedSeq;
+        boolean terminal;
+        Instant terminalSince;
+        int terminalFlushAttempts;
+
+        TrackedRun(String sessionId, BooleanSupplier sessionActive, String observationRunId,
+                   String component, String nativeScanId,
+                   NumericScanHandle numericHandle, AjaxRunAttribution.AjaxRunHandle ajaxHandle) {
+            this.sessionId = sessionId;
+            this.sessionActive = sessionActive;
+            this.observationRunId = observationRunId;
+            this.component = component;
+            this.nativeScanId = nativeScanId;
+            this.numericHandle = numericHandle;
+            this.ajaxHandle = ajaxHandle;
+        }
+    }
+
+    CrawlObservationTracker(String instanceId,
+                            PostgresObservationWriter.ObservationSink sink,
+                            NumericScanHandle.Binder numericBinder,
+                            AjaxRunAttribution ajaxAttribution,
+                            long pollIntervalMs) {
+        this(instanceId, sink, numericBinder, ajaxAttribution, Clock.systemUTC(),
+                pollIntervalMs, MAX_FLUSH_BUDGET_MS, MAX_WRITES_PER_FLUSH, true);
+    }
+
+    CrawlObservationTracker(String instanceId,
+                            PostgresObservationWriter.ObservationSink sink,
+                            NumericScanHandle.Binder numericBinder,
+                            AjaxRunAttribution ajaxAttribution,
+                            Clock clock,
+                            long pollIntervalMs,
+                            long maxFlushBudgetMs,
+                            int maxWritesPerFlush,
+                            boolean startSchedulers) {
+        this.instanceId = Objects.requireNonNull(instanceId, "instanceId");
+        this.sink = Objects.requireNonNull(sink, "sink");
+        this.numericBinder = Objects.requireNonNull(numericBinder, "numericBinder");
+        this.ajaxAttribution = Objects.requireNonNull(ajaxAttribution, "ajaxAttribution");
+        this.clock = Objects.requireNonNull(clock, "clock");
+        this.pollIntervalMs = Math.max(ObservationPostgresConfig.MIN_POLL_INTERVAL_MS, pollIntervalMs);
+        this.maxFlushBudgetMs = Math.max(100L, maxFlushBudgetMs);
+        this.maxWritesPerFlush = Math.max(1, maxWritesPerFlush);
+        if (startSchedulers) {
+            this.samplerExecutor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "mcpzap-observation-sampler");
+                thread.setDaemon(true);
+                return thread;
+            });
+            this.writerExecutor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "mcpzap-observation-writer");
+                thread.setDaemon(true);
+                return thread;
+            });
+            this.samplerExecutor.scheduleWithFixedDelay(
+                    this::sampleAllSafe, this.pollIntervalMs, this.pollIntervalMs, TimeUnit.MILLISECONDS);
+            this.writerExecutor.scheduleWithFixedDelay(
+                    this::flushPendingSafe, this.pollIntervalMs, this.pollIntervalMs, TimeUnit.MILLISECONDS);
+        } else {
+            this.samplerExecutor = null;
+            this.writerExecutor = null;
+        }
+    }
+
+    AjaxRunAttribution ajaxAttribution() {
+        return ajaxAttribution;
+    }
+
+    /**
+     * Isolate post-acceptance optional observation attachment so telemetry binding/polling failures
+     * omit observationRunId while always preserving the original accepted native receipt.
+     */
+    static String attachOptionalObservation(CrawlObservationTracker tracker,
+                                            String component,
+                                            String sessionId,
+                                            BooleanSupplier sessionActive,
+                                            CrawlStartReceipt receipt,
+                                            AjaxRunAttribution.AjaxRunHandle ajaxHandle) {
+        if (tracker == null || !sessionActive.getAsBoolean()) {
+            if (ajaxHandle != null) {
+                ajaxHandle.abort();
+            }
+            return null;
+        }
+        try {
+            if ("ajaxSpider".equals(component)) {
+                if (ajaxHandle != null && ajaxHandle.awaitStarted(AjaxRunAttribution.DEFAULT_START_AWAIT_MS)) {
+                    return tracker.registerAjaxCrawl(ajaxHandle, sessionActive);
+                }
+                if (ajaxHandle != null) {
+                    ajaxHandle.abort();
+                }
+                return null;
+            }
+            if (receipt.scanId() != null) {
+                return tracker.registerNumericCrawl(sessionId, sessionActive, component, receipt.scanId());
+            }
+            return null;
+        } catch (RuntimeException failure) {
+            if (ajaxHandle != null) {
+                ajaxHandle.abort();
+            }
+            tracker.logThrottledWarning(
+                    "Optional observation attachment failed after acceptance; omitting observationRunId", failure);
+            return null;
+        }
+    }
+
+    /**
+     * Bind the exact accepted native HTTP/Client Spider scan object and enqueue initial observation.
+     * Isolates all optional telemetry failures: returns null (omitting observationRunId) rather than
+     * throwing after native acceptance.
+     */
+    String registerNumericCrawl(String sessionId, BooleanSupplier sessionActive,
+                                String component, String nativeScanId) {
+        try {
+            if (closed.get() || !sessionActive.getAsBoolean()) {
+                return null;
+            }
+            NumericScanHandle handle = numericBinder.bind(component, nativeScanId);
+            if (handle == null) {
+                return null;
+            }
+            NumericScanHandle.Snapshot initial = handle.poll();
+            if (initial == null || !initial.valid()) {
+                return null;
+            }
+            String runId = UUID.randomUUID().toString();
+            TrackedRun run = new TrackedRun(sessionId, sessionActive, runId, component, nativeScanId, handle, null);
+            synchronized (run) {
+                applyNumericSnapshotLocked(run, initial);
+            }
+            synchronized (admissionLock) {
+                if (closed.get() || !sessionActive.getAsBoolean()) {
+                    return null;
+                }
+                evictExpiredOrExcessTerminalRuns();
+                if (runs.size() >= MAX_TRACKED_RUNS) {
+                    return null;
+                }
+                runs.put(runId, run);
+                evictExpiredOrExcessTerminalRuns();
+            }
+            requestImmediateFlush();
+            return runId;
+        } catch (RuntimeException failure) {
+            logThrottledWarning("Numeric observation registration failed; omitting observationRunId", failure);
+            return null;
+        }
+    }
+
+    /**
+     * Register an AJAX Spider crawl ONLY after exact worker-thread/event provenance and same-session OK.
+     * Isolates optional telemetry failures and aborts the handle on any rejection path.
+     */
+    String registerAjaxCrawl(AjaxRunAttribution.AjaxRunHandle handle, BooleanSupplier sessionActive) {
+        if (handle == null) {
+            return null;
+        }
+        try {
+            if (closed.get() || !sessionActive.getAsBoolean()) {
+                handle.abort();
+                return null;
+            }
+            String runId = handle.observationRunId();
+            TrackedRun run = new TrackedRun(handle.sessionId(), sessionActive, runId, "ajaxSpider", null, null, handle);
+            synchronized (run) {
+                recordSampleLocked(run, EngineState.RUNNING, null);
+            }
+            synchronized (admissionLock) {
+                if (closed.get() || !sessionActive.getAsBoolean()) {
+                    handle.abort();
+                    return null;
+                }
+                evictExpiredOrExcessTerminalRuns();
+                if (runs.size() >= MAX_TRACKED_RUNS) {
+                    handle.abort();
+                    return null;
+                }
+                runs.put(runId, run);
+            }
+            if (!handle.acknowledge(stopped -> onAjaxRunStopped(run))) {
+                retireRun(run);
+                return null;
+            }
+            requestImmediateFlush();
+            return runId;
+        } catch (RuntimeException failure) {
+            handle.abort();
+            logThrottledWarning("AJAX observation registration failed; omitting observationRunId", failure);
+            return null;
+        }
+    }
+
+    private void onAjaxRunStopped(TrackedRun run) {
+        synchronized (run) {
+            if (!run.terminal && run.sessionActive.getAsBoolean()) {
+                run.terminal = true;
+                run.terminalSince = clock.instant();
+                recordSampleLocked(run, EngineState.STOPPED_OUTCOME_UNKNOWN, null);
+            }
+        }
+        evictExpiredOrExcessTerminalRuns();
+        requestImmediateFlush();
+    }
+
+    void invalidateSession(String sessionId) {
+        if (sessionId == null) {
+            return;
+        }
+        ajaxAttribution.abortSession(sessionId);
+        for (TrackedRun run : runs.values()) {
+            if (sessionId.equals(run.sessionId)) {
+                retireRun(run);
+            }
+        }
+    }
+
+    int trackedRunCount() {
+        return runs.size();
+    }
+
+    int terminalPendingCount() {
+        int count = 0;
+        for (TrackedRun run : runs.values()) {
+            synchronized (run) {
+                if (run.terminal) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    ObservationSample latestSampleForTest(String observationRunId) {
+        TrackedRun run = runs.get(observationRunId);
+        if (run == null) {
+            return null;
+        }
+        synchronized (run) {
+            return run.pendingSample;
+        }
+    }
+
+    /** Retire a run from tracker state AND retire its bound AJAX attribution handle if any. */
+    private void retireRun(TrackedRun run) {
+        runs.remove(run.observationRunId, run);
+        if (run.ajaxHandle != null) {
+            run.ajaxHandle.abort();
+        }
+    }
+
+    /** Coalesced async wake-up on the dedicated writer thread; never blocks caller or sampler. */
+    private void requestImmediateFlush() {
+        if (writerExecutor != null && !closed.get() && flushScheduled.compareAndSet(false, true)) {
+            try {
+                writerExecutor.execute(() -> {
+                    flushScheduled.set(false);
+                    flushPendingSafe();
+                });
+            } catch (RuntimeException ignored) {
+                flushScheduled.set(false);
+            }
+        }
+    }
+
+    /** Pure in-memory sampling pass (ZERO DB I/O). Safe to call directly in unit tests. */
+    void sampleAllSafe() {
+        if (closed.get()) {
+            return;
+        }
+        for (TrackedRun run : runs.values()) {
+            try {
+                sampleRun(run);
+            } catch (RuntimeException failure) {
+                logThrottledWarning("Observation sampling tick failed", failure);
+            }
+        }
+        evictExpiredOrExcessTerminalRuns();
+    }
+
+    /**
+     * Bounded aggregate DB flush pass with deterministic round-robin cursor advancement by visited slots
+     * and shared sink-level exponential backoff.
+     */
+    int flushPendingSafe() {
+        if (closed.get()) {
+            return 0;
+        }
+        evictExpiredOrExcessTerminalRuns();
+        Instant now = clock.instant();
+        synchronized (sinkBackoffLock) {
+            if (sharedNextRetryAt != null && now.isBefore(sharedNextRetryAt)) {
+                return 0;
+            }
+        }
+
+        List<TrackedRun> snapshot = new ArrayList<>(runs.values());
+        int total = snapshot.size();
+        if (total == 0) {
+            return 0;
+        }
+        snapshot.sort(Comparator.comparing(r -> r.observationRunId));
+        int startIndex = Math.floorMod(roundRobinCursor.get(), total);
+        long startMillis = clock.millis();
+        int writes = 0;
+        int visited = 0;
+
+        for (int offset = 0; offset < total; offset++) {
+            if (closed.get() || writes >= maxWritesPerFlush) {
+                break;
+            }
+            if (offset > 0 && (clock.millis() - startMillis) >= maxFlushBudgetMs) {
+                break;
+            }
+            visited++;
+            TrackedRun run = snapshot.get((startIndex + offset) % total);
+            if (!run.sessionActive.getAsBoolean()) {
+                retireRun(run);
+                continue;
+            }
+            ObservationSample toWrite;
+            synchronized (run) {
+                if (run.pendingSample == null || run.pendingSample.observedSeq() <= run.lastFlushedSeq) {
+                    if (run.terminal) {
+                        retireRun(run);
+                    }
+                    continue;
+                }
+                toWrite = run.pendingSample;
+            }
+            if (!run.sessionActive.getAsBoolean() || closed.get()) {
+                retireRun(run);
+                continue;
+            }
+            try {
+                sink.write(toWrite);
+                writes++;
+                synchronized (sinkBackoffLock) {
+                    sharedConsecutiveFailures = 0;
+                    sharedNextRetryAt = null;
+                }
+                synchronized (run) {
+                    run.lastFlushedSeq = Math.max(run.lastFlushedSeq, toWrite.observedSeq());
+                    if (run.terminal && run.pendingSample.observedSeq() <= run.lastFlushedSeq) {
+                        retireRun(run);
+                    }
+                }
+            } catch (SQLException | RuntimeException failure) {
+                logThrottledWarning("Observation write to PostgreSQL failed; shared backoff engaged", failure);
+                synchronized (sinkBackoffLock) {
+                    sharedConsecutiveFailures++;
+                    long backoffMs = Math.min(MAX_BACKOFF_MS,
+                            pollIntervalMs * (1L << Math.min(4, sharedConsecutiveFailures - 1)));
+                    sharedNextRetryAt = clock.instant().plusMillis(backoffMs);
+                }
+                synchronized (run) {
+                    if (run.terminal) {
+                        run.terminalFlushAttempts++;
+                        if (run.terminalFlushAttempts >= MAX_TERMINAL_RETRIES) {
+                            retireRun(run);
+                        }
+                    }
+                }
+                break;
+            }
+        }
+        roundRobinCursor.set((startIndex + Math.max(1, visited)) % total);
+        evictExpiredOrExcessTerminalRuns();
+        return writes;
+    }
+
+    /** Convenience method for synchronous unit tests (sample then flush). */
+    void tickSafe() {
+        sampleAllSafe();
+        flushPendingSafe();
+    }
+
+    private void sampleRun(TrackedRun run) {
+        if (!run.sessionActive.getAsBoolean()) {
+            retireRun(run);
+            return;
+        }
+        synchronized (run) {
+            if (run.terminal) {
+                return;
+            }
+            if ("ajaxSpider".equals(run.component)) {
+                sampleAjaxLocked(run);
+            } else {
+                sampleNumericLocked(run);
+            }
+        }
+    }
+
+    private void sampleNumericLocked(TrackedRun run) {
+        NumericScanHandle.Snapshot snapshot;
+        try {
+            snapshot = run.numericHandle.poll();
+        } catch (RuntimeException failure) {
+            logThrottledWarning("Native numeric scan poll failed; marking observation unavailable", failure);
+            snapshot = NumericScanHandle.Snapshot.invalid();
+        }
+        if (snapshot == null || !snapshot.valid()) {
+            run.terminal = true;
+            run.terminalSince = clock.instant();
+            recordSampleLocked(run, EngineState.MISSING, run.lastProgress);
+            return;
+        }
+        applyNumericSnapshotLocked(run, snapshot);
+    }
+
+    private void applyNumericSnapshotLocked(TrackedRun run, NumericScanHandle.Snapshot snapshot) {
+        int bounded = Math.max(0, Math.min(100, snapshot.progressPercent()));
+        if (run.lastProgress != null) {
+            bounded = Math.max(run.lastProgress, bounded);
+        }
+        if (snapshot.stopped()) {
+            run.terminal = true;
+            run.terminalSince = clock.instant();
+            EngineState terminalState = ("spider".equals(run.component) && bounded >= 100)
+                    ? EngineState.FINISHED
+                    : EngineState.STOPPED_OUTCOME_UNKNOWN;
+            recordSampleLocked(run, terminalState, bounded);
+        } else {
+            int runningProgress = Math.min(99, bounded);
+            recordSampleLocked(run, EngineState.RUNNING, runningProgress);
+        }
+    }
+
+    private void sampleAjaxLocked(TrackedRun run) {
+        AjaxRunAttribution.AjaxRunHandle handle = run.ajaxHandle;
+        if (handle == null || handle.isAborted()) {
+            retireRun(run);
+            return;
+        }
+        if (!handle.isRunning()) {
+            run.terminal = true;
+            run.terminalSince = clock.instant();
+            recordSampleLocked(run, EngineState.STOPPED_OUTCOME_UNKNOWN, null);
+            return;
+        }
+        recordSampleLocked(run, EngineState.RUNNING, null);
+    }
+
+    private void recordSampleLocked(TrackedRun run, EngineState state, Integer progress) {
+        Instant now = clock.instant();
+        if (run.lastSourceObservedAt != null && now.isBefore(run.lastSourceObservedAt)) {
+            now = run.lastSourceObservedAt;
+        }
+        run.lastSourceObservedAt = now;
+        if (progress != null) {
+            run.lastProgress = progress;
+        }
+        long seq = run.nextSeq++;
+        run.pendingSample = new ObservationSample(
+                instanceId,
+                run.sessionId,
+                run.observationRunId,
+                run.component,
+                run.nativeScanId,
+                state,
+                progress,
+                null,
+                seq,
+                now
+        );
+    }
+
+    private void evictExpiredOrExcessTerminalRuns() {
+        Instant now = clock.instant();
+        List<TrackedRun> terminalPending = new ArrayList<>();
+        for (TrackedRun run : runs.values()) {
+            if (!run.sessionActive.getAsBoolean()) {
+                retireRun(run);
+                continue;
+            }
+            synchronized (run) {
+                if (!run.terminal) {
+                    continue;
+                }
+                boolean flushed = run.pendingSample == null || run.pendingSample.observedSeq() <= run.lastFlushedSeq;
+                boolean expired = run.terminalSince != null && now.isAfter(run.terminalSince.plus(TERMINAL_RETRY_TTL));
+                boolean retriesExhausted = run.terminalFlushAttempts >= MAX_TERMINAL_RETRIES;
+                if (flushed || expired || retriesExhausted) {
+                    retireRun(run);
+                } else {
+                    terminalPending.add(run);
+                }
+            }
+        }
+        if (terminalPending.size() > MAX_TERMINAL_PENDING) {
+            terminalPending.sort(Comparator.comparing(r -> {
+                synchronized (r) {
+                    return r.terminalSince == null ? Instant.EPOCH : r.terminalSince;
+                }
+            }));
+            int toDrop = terminalPending.size() - MAX_TERMINAL_PENDING;
+            for (int i = 0; i < toDrop; i++) {
+                retireRun(terminalPending.get(i));
+            }
+        }
+    }
+
+    private void logThrottledWarning(String message, Throwable failure) {
+        long nowMs = clock.millis();
+        if (nowMs - lastWarnMillis >= WARN_LOG_INTERVAL_MS) {
+            lastWarnMillis = nowMs;
+            LOGGER.log(Level.WARNING, "{0} ({1})", new Object[]{message, failure.getClass().getSimpleName()});
+        }
+    }
+
+    @Override
+    public void close() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        ajaxAttribution.abortAll();
+        runs.clear();
+        if (samplerExecutor != null) {
+            samplerExecutor.shutdownNow();
+        }
+        if (writerExecutor != null) {
+            writerExecutor.shutdownNow();
+        }
+        sink.close();
+    }
+}

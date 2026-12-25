@@ -168,17 +168,24 @@ public class ScanJobLaunchSafety implements AutoCloseable {
         start.dispatched = true;
     }
 
-    private synchronized void accept(StartAttempt start, String scanId) {
+    private synchronized void accept(StartAttempt start, String scanId, ScanJob.AcceptanceOrigin origin) {
         if (scanId == null || !scanId.matches("[A-Za-z0-9_.:-]{1,128}")) {
             throw new IllegalArgumentException("A native scan receipt requires a bounded scan ID");
         }
         if (!start.dispatched) throw new IllegalStateException("Native scan returned without a persisted launch intent");
         store.updateLaunchAttempt(start.target.jobId(), start.attempt.id(), start.attempt.resolutionVersion(), job -> {
+            if (job.getZapScanId() != null) {
+                if (!scanId.equals(job.getZapScanId())
+                        || !Objects.equals(job.getLaunchAttempt().acceptanceOrigin(), origin)) {
+                    throw new IllegalStateException("Launch already has a different acceptance receipt");
+                }
+                return job;
+            }
             if (job.getStatus().isTerminal() || job.getStatus() == ScanJobStatus.TRACKING_LOST) {
                 throw new IllegalStateException("A resolved or tracking-lost launch cannot accept a late receipt");
             }
-            if (job.getZapScanId() != null && !scanId.equals(job.getZapScanId())) {
-                throw new IllegalStateException("Launch already has a different native receipt");
+            if (origin != null) {
+                job.restoreLaunchAttempt(job.getLaunchAttempt().withAcceptanceOrigin(origin));
             }
             if (start.context != null) {
                 var workspace = workspaces.resolveWorkspaceId(job.getRequesterId());
@@ -281,7 +288,10 @@ public class ScanJobLaunchSafety implements AutoCloseable {
             context = reportContext();
             begin(this);
         }
-        @Override public void accepted(String scanId) { persistCompletion(() -> accept(this, scanId)); }
+        @Override public void accepted(String scanId) { accepted(scanId, null); }
+        @Override public void accepted(String scanId, ScanJob.AcceptanceOrigin origin) {
+            persistCompletion(() -> accept(this, scanId, origin));
+        }
         public void rejected() { persistCompletion(() -> ScanJobLaunchSafety.this.rejected(this)); }
         public void failed() { persistCompletion(() -> unknown(this, "Native start outcome is unknown; automatic relaunch is disabled")); }
         public void finished() { inFlight.remove(attempt.id(), this); }

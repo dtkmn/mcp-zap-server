@@ -15,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.configuration.ScanHistoryLedgerProperties;
 import mcp.server.zap.core.configuration.ScanJobStoreProperties;
 import mcp.server.zap.core.history.ScanHistoryStore;
+import mcp.server.zap.core.model.ScanEngineObservation;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
@@ -29,6 +30,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -37,6 +39,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
@@ -48,6 +51,7 @@ import static mcp.server.zap.core.service.jobstore.SpringScanJobRows.WHERE_UNFIN
 public class PostgresScanJobStore implements ScanJobStore {
     private static final int MAX_TRANSACTION_RETRIES = 3;
     private static final int AJAX_LIFECYCLE_LOCK_KEY = 0x4158414A;
+    private static final String OBSERVATION_TABLE = "scan_engine_observations";
     private static final String UNIQUE_VIOLATION_SQLSTATE = "23505";
     private static final String SERIALIZATION_FAILURE_SQLSTATE = "40001";
     private static final String DEADLOCK_SQLSTATE = "40P01";
@@ -237,6 +241,7 @@ public class PostgresScanJobStore implements ScanJobStore {
     public List<ScanJob> claimRunningJobs(String workerId, Instant now, Instant claimUntil) {
         try {
             return retryTransaction("running-job claim", connection -> {
+                lockTableForRowMutation(connection);
                 List<ScanJob> claimedJobs = loadClaimableRunningJobs(connection, workerId, now);
                 ArrayList<ScanJob> committedClaimedJobs = new ArrayList<>();
                 for (ScanJob job : claimedJobs) {
@@ -318,6 +323,7 @@ public class PostgresScanJobStore implements ScanJobStore {
         }
         try {
             return retryTransaction("claim renewal", connection -> {
+                lockTableForRowMutation(connection);
                 int renewedCount = 0;
                 for (String jobId : jobIds) {
                     if (!hasText(jobId)) {
@@ -352,6 +358,7 @@ public class PostgresScanJobStore implements ScanJobStore {
     ) {
         try {
             return retryTransaction("claimed scan-job update", connection -> {
+                lockTableForRowMutation(connection);
                 ScanJob current = loadByIdForUpdate(connection, jobId).orElse(null);
                 if (current == null
                         || claimToken == null
@@ -508,6 +515,16 @@ public class PostgresScanJobStore implements ScanJobStore {
         return Math.max(highest, 0) + 1;
     }
 
+    private void lockTableForRowMutation(Connection connection) throws SQLException {
+        // Reserve the write lock before locking rows. Otherwise a queue/receipt transaction can
+        // take SHARE ROW EXCLUSIVE between our SELECT and UPSERT and wait on a row we already own.
+        // ROW EXCLUSIVE remains compatible with other row writers working on unrelated jobs.
+        try (PreparedStatement statement = connection.prepareStatement(
+                "LOCK TABLE " + tableName + " IN ROW EXCLUSIVE MODE")) {
+            statement.execute();
+        }
+    }
+
     private void lockTableForQueueMutation(Connection connection) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
                 "LOCK TABLE " + tableName + " IN SHARE ROW EXCLUSIVE MODE")) {
@@ -603,6 +620,79 @@ public class PostgresScanJobStore implements ScanJobStore {
         } catch (RuntimeException failure) {
             throw new IllegalStateException("Postgres launch-receipt update failed; ownership remains unresolved", failure);
         }
+    }
+
+    @Override
+    public Optional<ScanEngineObservation> loadEngineObservation(ScanJob job) {
+        if (job == null) {
+            return Optional.empty();
+        }
+        ScanJob.LaunchAttempt attempt = job.getLaunchAttempt();
+        if (attempt == null || attempt.acceptanceOrigin() == null
+                || attempt.acceptanceOrigin().observationRunId() == null
+                || ScanEngineObservation.expectedComponent(job.getType()) == null) {
+            return Optional.empty();
+        }
+        ScanJob.AcceptanceOrigin origin = attempt.acceptanceOrigin();
+        try {
+            return queries.sql("SELECT instance_id, session_id, observation_run_id, component, native_scan_id, "
+                            + "engine_state, progress_percent, activity_count, observed_seq, "
+                            + "source_observed_at, db_recorded_at, recorded_by_role "
+                            + "FROM " + OBSERVATION_TABLE
+                            + " WHERE instance_id = :instanceId AND session_id = :sessionId"
+                            + " AND observation_run_id = :runId")
+                    .param("instanceId", origin.instanceId().toString())
+                    .param("sessionId", origin.sessionId().toString())
+                    .param("runId", origin.observationRunId().toString())
+                    .query((rs, rowNum) -> mapEngineObservation(rs))
+                    .optional()
+                    .filter(observation -> observation.matches(job));
+        } catch (Exception e) {
+            log.warn("Failed to load engine observation for job {} (continuing with control-plane status only): {}",
+                    job.getId(), e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private static ScanEngineObservation mapEngineObservation(ResultSet rs) throws SQLException {
+        UUID instanceId = parseCanonicalUuid(rs.getString("instance_id"));
+        UUID sessionId = parseCanonicalUuid(rs.getString("session_id"));
+        UUID runId = parseCanonicalUuid(rs.getString("observation_run_id"));
+        String component = rs.getString("component");
+        String nativeScanId = rs.getString("native_scan_id");
+        ScanEngineObservation.EngineState state = ScanEngineObservation.EngineState.valueOf(rs.getString("engine_state"));
+        int rawProgress = rs.getInt("progress_percent");
+        Integer progress = rs.wasNull() ? null : rawProgress;
+        int rawActivity = rs.getInt("activity_count");
+        Integer activity = rs.wasNull() ? null : rawActivity;
+        long observedSeq = rs.getLong("observed_seq");
+        Instant sourceObservedAt = readInstant(rs, "source_observed_at");
+        Instant dbRecordedAt = readInstant(rs, "db_recorded_at");
+        String recordedByRole = rs.getString("recorded_by_role");
+        return new ScanEngineObservation(
+                instanceId, sessionId, runId, component, nativeScanId,
+                state, progress, activity, observedSeq, sourceObservedAt, dbRecordedAt, recordedByRole
+        );
+    }
+
+    private static UUID parseCanonicalUuid(String raw) {
+        UUID parsed = UUID.fromString(raw);
+        if (!parsed.toString().equals(raw)) {
+            throw new IllegalArgumentException("Non-canonical UUID in engine observation");
+        }
+        return parsed;
+    }
+
+    private static Instant readInstant(ResultSet rs, String column) throws SQLException {
+        OffsetDateTime odt = rs.getObject(column, OffsetDateTime.class);
+        if (odt != null) {
+            return odt.toInstant();
+        }
+        Timestamp ts = rs.getTimestamp(column);
+        if (ts == null) {
+            throw new SQLException("Missing timestamp column " + column);
+        }
+        return ts.toInstant();
     }
 
     @Override

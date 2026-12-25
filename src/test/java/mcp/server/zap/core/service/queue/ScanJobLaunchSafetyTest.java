@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class ScanJobLaunchSafetyTest {
     @TempDir Path temporary;
@@ -83,7 +84,8 @@ class ScanJobLaunchSafetyTest {
         var attempt = mapper.readValue(legacy, ScanJob.LaunchAttempt.class);
         assertThat(attempt).isEqualTo(new ScanJob.LaunchAttempt("attempt", "controller",
                 Instant.parse("2026-01-01T00:00:00Z"), 7));
-        assertThat(mapper.writeValueAsString(attempt)).doesNotContain("engineIncarnation");
+        assertThat(attempt.acceptanceOrigin()).isNull();
+        assertThat(mapper.writeValueAsString(attempt)).doesNotContain("engineIncarnation", "acceptanceOrigin");
         assertThatThrownBy(() -> mapper.readValue(legacy.replace("old-label", "x")
                 .replace("engineIncarnation", "unexpectedField"), ScanJob.LaunchAttempt.class)).isInstanceOf(Exception.class);
         for (String invalid : List.of(legacy.replace("\"attempt\"", "\"\""),
@@ -91,6 +93,108 @@ class ScanJobLaunchSafetyTest {
                 legacy.replace("\"2026-01-01T00:00:00Z\"", "null"),
                 legacy.replace(":7", ":-1"))) {
             assertThatThrownBy(() -> mapper.readValue(invalid, ScanJob.LaunchAttempt.class)).isInstanceOf(Exception.class);
+        }
+    }
+
+    @Test
+    void acceptanceOriginJsonRequiresBothSourceIdentifiers() {
+        var mapper = tools.jackson.databind.json.JsonMapper.builder()
+                .enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
+        var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID());
+        var attempt = new ScanJob.LaunchAttempt("attempt", "controller", Instant.now(), 0)
+                .withAcceptanceOrigin(origin);
+        String json = mapper.writeValueAsString(attempt);
+        assertThat(mapper.readValue(json, ScanJob.LaunchAttempt.class)).isEqualTo(attempt);
+        for (String invalid : List.of(
+                json.replace("\"" + origin.instanceId() + "\"", "null"),
+                json.replace("\"" + origin.sessionId() + "\"", "null"),
+                json.replace(origin.instanceId().toString(), "not-a-uuid"))) {
+            assertThatThrownBy(() -> mapper.readValue(invalid, ScanJob.LaunchAttempt.class))
+                    .isInstanceOf(Exception.class);
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(ScanJobType.class)
+    void repeatedAcceptancePreservesProgressAndConflictingOriginCannotReplaceIt(ScanJobType type) {
+        var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID());
+        String scanId = type == ScanJobType.AJAX_SPIDER ? "ajax-spider:7" : "7";
+        try (var store = SqliteScanJobStore.inMemory(); var safety = safety(store, "worker")) {
+            var launch = safety.newAttempt(claim(store, "job", "worker", type));
+            launch.beforeDispatch();
+            launch.accepted(scanId, origin);
+            ScanJob accepted = store.loadStrict("job").orElseThrow();
+            assertThat(accepted.getZapScanId()).isEqualTo(scanId);
+            assertThat(accepted.getLaunchAttempt().acceptanceOrigin()).isEqualTo(origin);
+            store.updateLaunchAttempt("job", accepted.getLaunchAttempt().id(), 0, current -> {
+                current.updateProgress(42);
+                current.recordTransientError("last refresh unavailable");
+                return current;
+            }).orElseThrow();
+
+            launch.accepted(scanId, origin);
+            ScanJob repeated = store.loadStrict("job").orElseThrow();
+            assertThat(repeated.getStartedAt()).isEqualTo(accepted.getStartedAt());
+            assertThat(repeated.getLastKnownProgress()).isEqualTo(42);
+            assertThat(repeated.getLastError()).isEqualTo("last refresh unavailable");
+            assertThat(repeated.getClaimHeartbeatAt()).isEqualTo(accepted.getClaimHeartbeatAt());
+            assertThat(repeated.getLaunchAttempt()).isEqualTo(accepted.getLaunchAttempt());
+
+            assertThatThrownBy(() -> launch.accepted(scanId,
+                    new ScanJob.AcceptanceOrigin(UUID.randomUUID(), origin.sessionId())))
+                    .hasMessageContaining("different acceptance receipt");
+            assertThatThrownBy(() -> launch.accepted(scanId, null))
+                    .hasMessageContaining("different acceptance receipt");
+            assertThatThrownBy(() -> launch.accepted("different-id", origin))
+                    .hasMessageContaining("different acceptance receipt");
+            ScanJob unchanged = store.loadStrict("job").orElseThrow();
+            assertThat(unchanged.getZapScanId()).isEqualTo(scanId);
+            assertThat(unchanged.getLaunchAttempt()).isEqualTo(repeated.getLaunchAttempt());
+            assertThat(unchanged.getLastKnownProgress()).isEqualTo(42);
+            assertThat(unchanged.getLastError()).isEqualTo(repeated.getLastError());
+
+            store.updateLaunchAttempt("job", accepted.getLaunchAttempt().id(), 0, current -> {
+                current.markSucceeded(100);
+                return current;
+            }).orElseThrow();
+            Instant completedAt = store.loadStrict("job").orElseThrow().getCompletedAt();
+            launch.accepted(scanId, origin);
+            assertThat(store.loadStrict("job").orElseThrow().getStatus()).isEqualTo(ScanJobStatus.SUCCEEDED);
+            assertThat(store.loadStrict("job").orElseThrow().getCompletedAt()).isEqualTo(completedAt);
+            launch.finished();
+        }
+    }
+
+    @Test
+    void acceptanceOriginSurvivesReportUpdateReconciliationAndDatabaseReopen() throws Exception {
+        Path db = temporary.toRealPath().resolve("origin/scan-jobs.sqlite");
+        var mapper = new tools.jackson.databind.ObjectMapper();
+        var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID());
+        var report = new ScanJob.ReportBinding(UUID.randomUUID(), "original", UUID.randomUUID());
+        String attemptId;
+        try (var store = new SqliteScanJobStore(db, mapper); var safety = safety(store, "worker")) {
+            var launch = safety.newAttempt(claim(store, "job", "worker"));
+            launch.beforeDispatch();
+            launch.accepted("7", origin);
+            launch.finished();
+            ScanJob job = store.loadStrict("job").orElseThrow();
+            attemptId = job.getLaunchAttempt().id();
+            store.updateLaunchAttempt("job", attemptId, 0, current -> {
+                current.restoreLaunchAttempt(current.getLaunchAttempt().withReport(report));
+                current.updateProgress(42);
+                current.markTrackingLost();
+                current.confirmTrackingLostStopped(new ScanJob.StopConfirmation("operator", "Stopped externally"));
+                return current;
+            }).orElseThrow();
+        }
+        try (var reopened = new SqliteScanJobStore(db, mapper)) {
+            ScanJob saved = reopened.loadStrict("job").orElseThrow();
+            assertThat(saved.getStatus()).isEqualTo(ScanJobStatus.CANCELLED);
+            assertThat(saved.getLaunchAttempt().id()).isEqualTo(attemptId);
+            assertThat(saved.getLaunchAttempt().acceptanceOrigin()).isEqualTo(origin);
+            assertThat(saved.getLaunchAttempt().report()).isEqualTo(report);
+            assertThat(saved.getLaunchAttempt().resolutionVersion()).isEqualTo(1);
+            assertThat(saved.getLastKnownProgress()).isEqualTo(42);
         }
     }
 
@@ -357,7 +461,12 @@ class ScanJobLaunchSafetyTest {
     }
 
     private ScanJobStartTarget claim(ScanJobStore store, String id, String worker) {
-        store.admitQueuedJob(job(id));
+        return claim(store, id, worker, ScanJobType.ACTIVE_SCAN);
+    }
+
+    private ScanJobStartTarget claim(ScanJobStore store, String id, String worker, ScanJobType type) {
+        store.admitQueuedJob(new ScanJob(id, type, Map.of("targetUrl", "https://example.invalid"),
+                Instant.now(), 3, "requester", null));
         ScanJob job = store.claimQueuedJobs(worker, Instant.now(), Instant.now().plusSeconds(15), 1, 1).getFirst();
         return new ScanJobStartTarget(id, job.getType(), job.getParameters(), ScanJobClaimToken.from(job));
     }

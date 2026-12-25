@@ -41,7 +41,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Properties;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -760,6 +762,200 @@ class PostgresScanJobStoreRaceHarnessTest {
             assertEquals(ScanJobStatus.RUNNING, persistedJob.getStatus());
             assertEquals("A-current-" + currentRound, persistedJob.getZapScanId());
             assertEquals(secondToken, ScanJobClaimToken.from(persistedJob));
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ScanJobType.class, names = {"SPIDER_SCAN", "CLIENT_SPIDER"})
+    void receiptUpdatesDoNotDeadlockWithClaimedRowUpdates(ScanJobType type) throws Exception {
+        var rowStore = observedStore("row-update", "10s");
+        var receiptStore = observedStore("receipt-update", "2s");
+        ScanJob job = launchIntentJob("receipt-overlap", type);
+        job.requestCancellation(BASE_TIME, BASE_TIME.plusSeconds(60));
+        rowStore.upsertAll(List.of(job));
+        ScanJobClaimToken claim = ScanJobClaimToken.from(job);
+        var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID());
+        CountDownLatch rowHeld = new CountDownLatch(1);
+        CountDownLatch releaseRow = new CountDownLatch(1);
+        AtomicInteger rowCallbacks = new AtomicInteger();
+        AtomicInteger receiptCallbacks = new AtomicInteger();
+
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var updating = workers.submit(() -> rowStore.updateClaimedJob(job.getId(), claim, BASE_TIME, current -> {
+                rowCallbacks.incrementAndGet();
+                rowHeld.countDown();
+                awaitFixture(releaseRow);
+                current.recordTransientError("Claimed-row update completed");
+                return current;
+            }));
+            try {
+                awaitFixture(rowHeld);
+                var accepting = workers.submit(() -> receiptStore.updateLaunchAttempt(job.getId(), "attempt", 0, current -> {
+                    receiptCallbacks.incrementAndGet();
+                    current.restoreLaunchAttempt(current.getLaunchAttempt().withAcceptanceOrigin(origin));
+                    current.markRunning("7");
+                    return current;
+                }));
+                String waitEvent = awaitApplicationLockWait("receipt-update");
+                releaseRow.countDown();
+                assertTrue(updating.get(CLAIM_TIMEOUT_SECONDS, TimeUnit.SECONDS).isPresent());
+                assertTrue(accepting.get(CLAIM_TIMEOUT_SECONDS, TimeUnit.SECONDS).isPresent());
+                assertEquals("relation", waitEvent, "The receipt must wait at its table lock before taking any job row");
+            } finally {
+                releaseRow.countDown();
+            }
+        }
+
+        assertEquals(1, rowCallbacks.get());
+        assertEquals(1, receiptCallbacks.get());
+        ScanJob saved = newStore().loadStrict(job.getId()).orElseThrow();
+        assertEquals(ScanJobStatus.RUNNING, saved.getStatus());
+        assertEquals("7", saved.getZapScanId());
+        assertEquals(origin, saved.getLaunchAttempt().acceptanceOrigin());
+        assertEquals("attempt", saved.getLaunchAttempt().id());
+        assertEquals(0, saved.getLaunchAttempt().resolutionVersion());
+        assertEquals(claim, ScanJobClaimToken.from(saved));
+        assertTrue(saved.isCancellationRequested());
+        assertEquals(job.getCancelRequestedAt(), saved.getCancelRequestedAt());
+
+        AtomicInteger staleCallbacks = new AtomicInteger();
+        assertTrue(newStore().updateLaunchAttempt(job.getId(), "stale-attempt", 0, current -> {
+            staleCallbacks.incrementAndGet(); return current;
+        }).isEmpty());
+        assertTrue(newStore().updateLaunchAttempt(job.getId(), "attempt", 1, current -> {
+            staleCallbacks.incrementAndGet(); return current;
+        }).isEmpty());
+        assertTrue(newStore().updateClaimedJob(job.getId(), new ScanJobClaimToken(claim.ownerId(), "stale-fence"),
+                BASE_TIME, current -> { staleCallbacks.incrementAndGet(); return current; }).isEmpty());
+        assertEquals(0, staleCallbacks.get());
+    }
+
+    private enum RowMutation { RENEW_CLAIM, CLAIM_RUNNING, UPDATE_CLAIMED }
+
+    @ParameterizedTest
+    @EnumSource(RowMutation.class)
+    void rowMutationsWaitAtTheWriteTableLockBeforeReadingRows(RowMutation mutation) throws Exception {
+        ScanJob receiptJob = launchIntentJob("held-receipt", ScanJobType.SPIDER_SCAN);
+        ScanJob otherJob = launchIntentJob("other-job", ScanJobType.CLIENT_SPIDER);
+        otherJob.markRunning("8");
+        newStore().upsertAll(List.of(receiptJob, otherJob));
+        CountDownLatch receiptHeld = new CountDownLatch(1);
+        CountDownLatch releaseReceipt = new CountDownLatch(1);
+        var writer = observedStore("waiting-row-writer", "2s");
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var receipt = workers.submit(() -> newStore().updateLaunchAttempt(receiptJob.getId(), "attempt", 0, current -> {
+                receiptHeld.countDown();
+                awaitFixture(releaseReceipt);
+                return current;
+            }));
+            try {
+                awaitFixture(receiptHeld);
+                var write = workers.submit(() -> switch (mutation) {
+                    case RENEW_CLAIM -> writer.renewClaims("worker", List.of(otherJob.getId()), BASE_TIME,
+                            BASE_TIME.plusSeconds(120)) == 1;
+                    case CLAIM_RUNNING -> writer.claimRunningJobs("worker", BASE_TIME,
+                            BASE_TIME.plusSeconds(120)).size() == 1;
+                    case UPDATE_CLAIMED -> writer.updateClaimedJob(otherJob.getId(), ScanJobClaimToken.from(otherJob),
+                            BASE_TIME, current -> { current.updateProgress(25); return current; }).isPresent();
+                });
+                assertEquals("relation", awaitApplicationLockWait("waiting-row-writer"));
+                assertFalse(hasGrantedRowReadLock("waiting-row-writer"),
+                        "A blocked writer must not have performed its row-locking SELECT yet");
+                releaseReceipt.countDown();
+                assertTrue(receipt.get(CLAIM_TIMEOUT_SECONDS, TimeUnit.SECONDS).isPresent());
+                assertTrue(write.get(CLAIM_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+            } finally {
+                releaseReceipt.countDown();
+            }
+        }
+    }
+
+    @Test
+    void unrelatedClaimedRowUpdatesRemainConcurrent() throws Exception {
+        ScanJob first = launchIntentJob("independent-first", ScanJobType.SPIDER_SCAN);
+        ScanJob second = launchIntentJob("independent-second", ScanJobType.CLIENT_SPIDER);
+        newStore().upsertAll(List.of(first, second));
+        CountDownLatch bothEntered = new CountDownLatch(2);
+        CountDownLatch releaseBoth = new CountDownLatch(1);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var updates = new ArrayList<Future<Optional<ScanJob>>>();
+            for (ScanJob job : List.of(first, second)) {
+                updates.add(workers.submit(() -> newStore().updateClaimedJob(job.getId(), ScanJobClaimToken.from(job),
+                        BASE_TIME, current -> {
+                            bothEntered.countDown();
+                            awaitFixture(releaseBoth);
+                            current.recordTransientError("Concurrent update completed");
+                            return current;
+                        })));
+            }
+            try {
+                awaitFixture(bothEntered);
+            } finally {
+                releaseBoth.countDown();
+            }
+            for (var update : updates) assertTrue(update.get(CLAIM_TIMEOUT_SECONDS, TimeUnit.SECONDS).isPresent());
+        }
+    }
+
+    @Test
+    void receiptCallbackIsNeverReplayedAfterRetryableFailure() {
+        ScanJob job = launchIntentJob("receipt-once", ScanJobType.SPIDER_SCAN);
+        newStore().upsertAll(List.of(job));
+        AtomicInteger callbacks = new AtomicInteger();
+        assertThrows(IllegalStateException.class, () -> newStore().updateLaunchAttempt(job.getId(), "attempt", 0, current -> {
+            callbacks.incrementAndGet();
+            current.markRunning("7");
+            throw new IllegalStateException(new SQLException("Failure after callback effect", "40P01"));
+        }));
+        assertEquals(1, callbacks.get());
+        ScanJob saved = newStore().loadStrict(job.getId()).orElseThrow();
+        assertEquals(ScanJobStatus.STARTING, saved.getStatus());
+        assertNull(saved.getZapScanId());
+        assertEquals(job.getLaunchAttempt(), saved.getLaunchAttempt());
+    }
+
+    private ScanJob launchIntentJob(String id, ScanJobType type) {
+        ScanJob job = new ScanJob(id, type, Map.of("targetUrl", "https://fixture.invalid/"), BASE_TIME, 1);
+        job.claim("worker", BASE_TIME, BASE_TIME.plusSeconds(60));
+        job.beginLaunch(new ScanJob.LaunchAttempt("attempt", "controller", BASE_TIME, 0));
+        return job;
+    }
+
+    private PostgresScanJobStore observedStore(String application, String deadlockTimeout) {
+        var source = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        Properties properties = new Properties();
+        properties.setProperty("ApplicationName", application);
+        properties.setProperty("options", "-c deadlock_timeout=" + deadlockTimeout + " -c lock_timeout=8s -c statement_timeout=12s");
+        source.setConnectionProperties(properties);
+        return new PostgresScanJobStore(source, storeProperties(true), new ObjectMapper());
+    }
+
+    private String awaitApplicationLockWait(String application) throws InterruptedException {
+        JdbcTemplate observer = new JdbcTemplate(pool);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(CLAIM_TIMEOUT_SECONDS);
+        do {
+            List<String> events = observer.queryForList("SELECT wait_event FROM pg_stat_activity"
+                    + " WHERE application_name = ? AND wait_event_type = 'Lock' LIMIT 1", String.class, application);
+            if (!events.isEmpty()) return events.getFirst();
+            Thread.sleep(10);
+        } while (System.nanoTime() < deadline);
+        throw new AssertionError("Store operation did not reach the controlled PostgreSQL lock wait");
+    }
+
+    private boolean hasGrantedRowReadLock(String application) {
+        return Boolean.TRUE.equals(new JdbcTemplate(pool).queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+                WHERE a.application_name = ? AND l.relation = 'scan_jobs'::regclass
+                AND l.mode = 'RowShareLock' AND l.granted)
+                """, Boolean.class, application));
+    }
+
+    private static void awaitFixture(CountDownLatch latch) {
+        try {
+            assertTrue(latch.await(CLAIM_TIMEOUT_SECONDS, TimeUnit.SECONDS), "Controlled store interleaving timed out");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(interrupted);
         }
     }
 

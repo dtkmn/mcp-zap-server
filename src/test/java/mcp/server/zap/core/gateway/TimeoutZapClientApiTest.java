@@ -9,6 +9,7 @@ import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 import mcp.server.zap.core.configuration.AddonMaintenanceProperties;
 import mcp.server.zap.core.exception.ZapApiException;
+import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -37,6 +38,7 @@ import java.util.LinkedHashMap;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -166,6 +168,47 @@ class TimeoutZapClientApiTest {
 
         assertEquals(value, result.getValue());
         assertEquals(1, requests.get());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"spider", "clientSpider", "ajaxSpider"})
+    void companionCrawlAcknowledgementPreservesItsOriginThroughTheXmlTransport(String component) throws Exception {
+        UUID instance = UUID.randomUUID();
+        UUID session = UUID.randomUUID();
+        AtomicReference<Map<String, String>> received = new AtomicReference<>();
+        AtomicReference<String> method = new AtomicReference<>();
+        AtomicReference<String> apiKey = new AtomicReference<>();
+        AtomicInteger requests = new AtomicInteger();
+        boolean ajax = "ajaxSpider".equals(component);
+        server.createContext("/xml/mcpzap/action/crawlStart/", exchange -> {
+            requests.incrementAndGet();
+            method.set(exchange.getRequestMethod());
+            apiKey.set(exchange.getRequestHeaders().getFirst("X-ZAP-API-Key"));
+            received.set(decode(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+            respond(exchange, 200, "<crawlStart type=\"set\"><instanceId>" + instance
+                    + "</instanceId><sessionId>" + session + "</sessionId><result>"
+                    + (ajax ? "OK" : "7") + "</result>"
+                    + (ajax ? "" : "<scanId>7</scanId>") + "</crawlStart>");
+        });
+        AtomicInteger intents = new AtomicInteger();
+        AtomicReference<AcceptanceOrigin> acceptedOrigin = new AtomicReference<>();
+        NativeScanLaunch launch = new NativeScanLaunch() {
+            @Override public void beforeDispatch() { intents.incrementAndGet(); }
+            @Override public void accepted(String scanId) { fail("Origin must remain attached to the acknowledgement"); }
+            @Override public void accepted(String scanId, AcceptanceOrigin origin) { acceptedOrigin.set(origin); }
+        };
+        String target = "http://fixture.invalid/a?q=spaces + &unicode=你好";
+
+        var acknowledgement = CrawlStartAcknowledgement.start(client, component, "scan", Map.of("url", target),
+                launch, () -> { throw new AssertionError("A successful companion reply must not start again"); });
+        acknowledgement.accepted(launch, ajax ? "ajax-spider:local" : "7");
+
+        assertEquals("POST", method.get());
+        assertEquals("test-key", apiKey.get());
+        assertEquals(Map.of("component", component, "action", "scan", "url", target), received.get());
+        assertEquals(1, requests.get());
+        assertEquals(1, intents.get());
+        assertEquals(new AcceptanceOrigin(instance, session), acceptedOrigin.get());
     }
 
     @Test
@@ -457,6 +500,12 @@ class TimeoutZapClientApiTest {
     }
 
     private enum ScanStart {
+        COMPANION_CRAWL {
+            @Override ApiResponse start(ClientApi api) throws ClientApiException {
+                return api.callApi("POST", "mcpzap", "action", "crawlStart",
+                        Map.of("component", "ajaxSpider", "action", "scan", "url", "http://fixture.invalid"));
+            }
+        },
         ACTIVE {
             @Override ApiResponse start(ClientApi api) throws ClientApiException {
                 return api.ascan.scan("http://fixture.invalid", "true", "false", "", null, null);

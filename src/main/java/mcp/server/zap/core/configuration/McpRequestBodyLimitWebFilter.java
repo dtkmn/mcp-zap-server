@@ -55,14 +55,20 @@ public class McpRequestBodyLimitWebFilter implements WebFilter, Ordered {
         }
 
         return DataBufferUtils.join(exchange.getRequest().getBody(), maxBodyBytes)
-                .defaultIfEmpty(exchange.getResponse().bufferFactory().wrap(new byte[0]))
-                .flatMap(dataBuffer -> {
-                    byte[] bodyBytes = new byte[dataBuffer.readableByteCount()];
-                    dataBuffer.read(bodyBytes);
-                    DataBuffers.release(dataBuffer);
-                    return chain.filter(decorateExchange(exchange, bodyBytes));
+                .map(dataBuffer -> {
+                    try {
+                        byte[] bodyBytes = new byte[dataBuffer.readableByteCount()];
+                        dataBuffer.read(bodyBytes);
+                        return bodyBytes;
+                    } finally {
+                        DataBuffers.release(dataBuffer);
+                    }
                 })
-                .onErrorResume(DataBufferLimitException.class, ignored -> writePayloadTooLarge(exchange));
+                .defaultIfEmpty(new byte[0])
+                // A 413 must complete without replay, and downstream failures must propagate.
+                .onErrorResume(DataBufferLimitException.class,
+                        ignored -> writePayloadTooLarge(exchange).then(Mono.empty()))
+                .flatMap(bodyBytes -> chain.filter(decorateExchange(exchange, bodyBytes)));
     }
 
     private boolean contentLengthExceedsLimit(ServerWebExchange exchange) {
@@ -105,6 +111,7 @@ public class McpRequestBodyLimitWebFilter implements WebFilter, Ordered {
                 HttpHeaders headers = new HttpHeaders();
                 headers.putAll(super.getHeaders());
                 headers.remove(HttpHeaders.CONTENT_LENGTH);
+                headers.remove(HttpHeaders.TRANSFER_ENCODING);
                 headers.setContentLength(bodyBytes.length);
                 return headers;
             }

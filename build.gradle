@@ -224,7 +224,12 @@ tasks.register('dockerTest', Test) {
     def zapTestImage = providers.environmentVariable('ZAP_TEST_IMAGE').orElse('')
     inputs.property('zapTestImage', zapTestImage)
     environment 'ZAP_TEST_IMAGE', zapTestImage.get()
-    dependsOn tasks.named('testClasses')
+    def addonArchive = project(':zap-addon').tasks.named('jar', Jar).flatMap { it.archiveFile }
+    dependsOn tasks.named('testClasses'), project(':zap-addon').tasks.named('jar')
+    inputs.file(addonArchive)
+    doFirst {
+        systemProperty 'mcpzap.addon.archive', addonArchive.get().asFile.absolutePath
+    }
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform {

@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.parosproxy.paros.Constant;
@@ -23,7 +24,9 @@ import org.zaproxy.addon.reports.ReportData;
 import org.zaproxy.addon.reports.Template;
 import org.zaproxy.zap.ZAP;
 import org.zaproxy.zap.extension.alert.AlertNode;
+import org.zaproxy.zap.extension.ascan.ActiveScan;
 import org.zaproxy.zap.extension.ascan.ActiveScanEventPublisher;
+import org.zaproxy.zap.extension.ascan.ExtensionActiveScan;
 import org.zaproxy.zap.model.GenericScanner2;
 import org.zaproxy.zap.model.ScanController;
 import org.zaproxy.zap.model.ScanEventPublisher;
@@ -33,6 +36,7 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
     private static final Logger LOGGER = Logger.getLogger(ExtensionMcpZap.class.getName());
     private static final String EXT_SPIDER = "ExtensionSpider2";
     private static final String EXT_CLIENT = "ExtensionClientIntegration";
+    private final AtomicReference<RetainedReportApi> apiRef = new AtomicReference<>();
     private RetainedReportApi api;
     private CrawlObservationTracker observationTracker;
 
@@ -46,13 +50,24 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
         String instanceId = loadInstanceId();
         observationTracker = createObservationTracker(instanceId);
         api = new RetainedReportApi(this, instanceId, observationTracker);
+        apiRef.set(api);
         hook.addSessionListener(api);
         hook.addApiImplementor(api);
         ZAP.getEventBus().registerConsumer(api, ActiveScanEventPublisher.getPublisher().getPublisherName(),
-                ScanEventPublisher.SCAN_STARTED_EVENT, ScanEventPublisher.SCAN_STOPPED_EVENT);
+                ScanEventPublisher.SCAN_STARTED_EVENT,
+                ScanEventPublisher.SCAN_STOPPED_EVENT,
+                ScanEventPublisher.SCAN_COMPLETED_EVENT);
         if (observationTracker != null) {
             ZAP.getEventBus().registerConsumer(api, AjaxRunAttribution.AJAX_EVENT_PUBLISHER,
                     ScanEventPublisher.SCAN_STARTED_EVENT, ScanEventPublisher.SCAN_STOPPED_EVENT);
+            ZAP.getEventBus().registerConsumer(api, RetainedReportApi.SPIDER_EVENT_PUBLISHER,
+                    ScanEventPublisher.SCAN_STARTED_EVENT,
+                    ScanEventPublisher.SCAN_STOPPED_EVENT,
+                    ScanEventPublisher.SCAN_COMPLETED_EVENT);
+            ZAP.getEventBus().registerConsumer(api, RetainedReportApi.LEGACY_SPIDER_EVENT_PUBLISHER,
+                    ScanEventPublisher.SCAN_STARTED_EVENT,
+                    ScanEventPublisher.SCAN_STOPPED_EVENT,
+                    ScanEventPublisher.SCAN_COMPLETED_EVENT);
         }
     }
 
@@ -79,17 +94,23 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
         return new CrawlObservationTracker(
                 instanceId,
                 writer.asSink(),
-                new ZapNumericScanBinder(),
+                new ZapNumericScanBinder(apiRef),
                 new AjaxRunAttribution(),
                 config.pollIntervalMs()
         );
     }
 
     /**
-     * Binds accepted HTTP Spider and Client Spider crawls to their exact live ZAP {@link GenericScanner2}
-     * object and owning {@link Extension} instance. Never trusts a recycled numeric ID.
+     * Binds accepted HTTP Spider, Client Spider, and Active Scan runs to their exact live ZAP
+     * {@link GenericScanner2} object and owning {@link Extension} instance. Never trusts a recycled numeric ID.
      */
     private static final class ZapNumericScanBinder implements NumericScanHandle.Binder {
+        private final AtomicReference<RetainedReportApi> apiRef;
+
+        private ZapNumericScanBinder(AtomicReference<RetainedReportApi> apiRef) {
+            this.apiRef = apiRef;
+        }
+
         @Override
         public NumericScanHandle bind(String component, String nativeScanId) {
             int scanId;
@@ -106,6 +127,9 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
             }
             if ("clientSpider".equals(component)) {
                 return bindClientSpiderScan(scanId);
+            }
+            if ("ascan".equals(component)) {
+                return bindActiveScan(scanId);
             }
             return null;
         }
@@ -127,7 +151,36 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
                 if (current != accepted || accepted.getScanId() != scanId) {
                     return NumericScanHandle.Snapshot.invalid();
                 }
-                return NumericScanHandle.Snapshot.active(accepted.isStopped(), accepted.getProgress());
+                boolean stopped = accepted.isStopped() && !accepted.isRunning();
+                RetainedReportApi reportApi = apiRef.get();
+                boolean confirmedCompleted = stopped && reportApi != null
+                        && reportApi.isSpiderCompletedUninterrupted(accepted);
+                return NumericScanHandle.Snapshot.active(stopped, accepted.getProgress(), confirmedCompleted);
+            };
+        }
+
+        private NumericScanHandle bindActiveScan(int scanId) {
+            ExtensionActiveScan extension = lookupExtension(ExtensionActiveScan.class);
+            if (extension == null) {
+                return null;
+            }
+            ActiveScan accepted = extension.getScan(scanId);
+            if (accepted == null || accepted.getScanId() != scanId) {
+                return null;
+            }
+            return () -> {
+                if (lookupExtension(ExtensionActiveScan.class) != extension) {
+                    return NumericScanHandle.Snapshot.invalid();
+                }
+                ActiveScan current = extension.getScan(scanId);
+                if (current != accepted || accepted.getScanId() != scanId) {
+                    return NumericScanHandle.Snapshot.invalid();
+                }
+                boolean stopped = accepted.getState() == ActiveScan.State.FINISHED;
+                RetainedReportApi reportApi = apiRef.get();
+                boolean confirmedCompleted = stopped && accepted.getTimeFinished() != null
+                        && reportApi != null && reportApi.isActiveScanCompletedUninterrupted(accepted);
+                return NumericScanHandle.Snapshot.active(stopped, accepted.getProgress(), confirmedCompleted);
             };
         }
 
@@ -160,7 +213,7 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
                 if (current != accepted || accepted.getScanId() != scanId) {
                     return NumericScanHandle.Snapshot.invalid();
                 }
-                return NumericScanHandle.Snapshot.active(accepted.isStopped(), accepted.getProgress());
+                return NumericScanHandle.Snapshot.active(accepted.isStopped(), accepted.getProgress(), false);
             };
         }
 
@@ -170,6 +223,14 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
                 return null;
             }
             return control.getExtensionLoader().getExtension(name);
+        }
+
+        private static <T extends Extension> T lookupExtension(Class<T> type) {
+            Control control = Control.getSingleton();
+            if (control == null || control.getExtensionLoader() == null) {
+                return null;
+            }
+            return control.getExtensionLoader().getExtension(type);
         }
     }
 
@@ -185,6 +246,7 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
 
     @Override
     public void unload() {
+        apiRef.set(null);
         if (api != null) {
             ZAP.getEventBus().unregisterConsumer(api);
         }

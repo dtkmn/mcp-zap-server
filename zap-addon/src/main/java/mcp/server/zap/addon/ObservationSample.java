@@ -38,13 +38,17 @@ record ObservationSample(
         requireUuid(instanceId, "instanceId");
         requireUuid(sessionId, "sessionId");
         requireUuid(observationRunId, "observationRunId");
-        if (!"spider".equals(component) && !"clientSpider".equals(component) && !"ajaxSpider".equals(component)) {
+        if (!"spider".equals(component)
+                && !"clientSpider".equals(component)
+                && !"ajaxSpider".equals(component)
+                && !"ascan".equals(component)) {
             throw new IllegalArgumentException("Unsupported observation component: " + component);
         }
         Objects.requireNonNull(engineState, "engineState");
         Objects.requireNonNull(sourceObservedAt, "sourceObservedAt");
-        if ("clientSpider".equals(component) && engineState == EngineState.FINISHED) {
-            throw new IllegalArgumentException("Client Spider reports a stop without confirming the crawl outcome");
+        if (("clientSpider".equals(component) || "ajaxSpider".equals(component))
+                && engineState == EngineState.FINISHED) {
+            throw new IllegalArgumentException(component + " reports a stop without confirming the crawl outcome");
         }
         if (observedSeq <= 0) {
             throw new IllegalArgumentException("observedSeq must be positive");

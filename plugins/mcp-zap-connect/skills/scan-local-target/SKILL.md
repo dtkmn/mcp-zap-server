@@ -156,15 +156,16 @@ A start acknowledgement or progress percentage alone does not establish success.
 
 Stop the sequence on failure, denial, timeout, missing status, or cancellation
 (including pending or unconfirmed cancellation). If a start returns no ID or
-a job is held with `START_OUTCOME_UNKNOWN` (including when `Status: RUNNING`
-is projected from a fresh companion observation alongside
-`Queue Control State: START_OUTCOME_UNKNOWN`), stop new workflow actions and
-report the hold: do not submit a replacement, start the next pass, or assume
-this replica can cancel or adopt the scan. Read-only `zap_crawl_status` checks
-with the same original Operation ID remain permitted. If the user asks to stop, end the sequence and call
+a job is held with `START_OUTCOME_UNKNOWN` (including when `Status: RUNNING`,
+`Status: FINISHED`, or `Status: STOPPED` is projected from a matching companion
+observation alongside `Queue Control State: START_OUTCOME_UNKNOWN`), stop new
+workflow actions and report the hold: do not submit a replacement, start the
+next pass, or assume this replica can cancel or adopt the scan. Read-only
+`zap_crawl_status` / `zap_attack_status` checks with the same original
+Operation ID remain permitted. If the user asks to stop, end the sequence and call
 `zap_crawl_stop` with the current pass’s Operation ID if it is still outstanding,
 even if the next pass would otherwise be eligible. Report a Client Spider result marked
-stopped or outcome unknown as such, even when progress reaches 100%.
+`Status: STOPPED` / `Outcome: UNCONFIRMED` as unconfirmed, even when progress reaches 100%.
 
 If a job reports `TRACKING_LOST`, stop the workflow and report its Operation ID
 and last known progress. Use `zap_scan_job_reconcile` only when the user

@@ -94,20 +94,20 @@ public class SecurityMcpToolsService {
 
     @Tool(
             name = "zap_crawl_start",
-            description = "Queue a crawl of a target host or root URL. All storage backends use the protected scan queue. Keep the returned operation ID to check status or stop the crawl. Use strategy=http for traditional server-rendered sites, strategy=client for JavaScript-driven apps using Client Spider, or strategy=browser for the existing AJAX Spider API. strategy=auto selects HTTP Spider without automatic fallback. Auto does not detect JavaScript coverage. Client Spider requires the Client Side Integration add-on and headless Firefox. Prepared browser authentication sessions require strategy=client; prepared HTTP form-login sessions require http or auto."
+            description = "Queue a crawl of a target host or root URL. All storage backends use the protected scan queue. Keep the returned operation ID to check status or stop the crawl. Use strategy=http for traditional server-rendered sites or strategy=client for JavaScript-driven apps using Client Spider. strategy=browser selects the AJAX Spider API and is deprecated for new crawls; prefer explicit strategy=client for future intentional browser crawls while keeping existing operation IDs. strategy=auto selects HTTP Spider without automatic fallback. Auto does not detect JavaScript coverage. Client Spider requires the Client Side Integration add-on and headless Firefox. Prepared browser authentication sessions require strategy=client; prepared HTTP form-login sessions require http or auto."
     )
     public String startCrawl(
             @ToolParam(description = "Target host or root URL to crawl, for example https://app.example.com or https://app.example.com/admin") String targetUrl,
-            @ToolParam(required = false, description = "Optional crawl strategy: auto selects HTTP without automatic fallback, http for traditional link discovery, client for Client Spider on JavaScript-driven apps, or browser for the AJAX Spider API. Auto does not detect JavaScript coverage.") String strategy,
+            @ToolParam(required = false, description = "Optional crawl strategy: auto selects HTTP without automatic fallback, http for traditional link discovery, client for Client Spider on JavaScript-driven apps (preferred for new browser crawls), or browser for the AJAX Spider API (deprecated for new crawls; remains AJAX without automatic remap). Auto does not detect JavaScript coverage.") String strategy,
             @ToolParam(required = false, description = "Optional idempotency key for reusing the same queued request; different parameters with the same key are rejected.") String idempotencyKey,
-            @ToolParam(required = false, description = "Optional session ID from zap_auth_session_prepare. Use a kind=browser profile with strategy=client, or a kind=form profile with http/auto. The browser strategy means AJAX Spider and rejects authSessionId.") String authSessionId
+            @ToolParam(required = false, description = "Optional session ID from zap_auth_session_prepare. Use a kind=browser profile with strategy=client, or a kind=form profile with http/auto. The deprecated browser strategy means AJAX Spider and rejects authSessionId.") String authSessionId
     ) {
         return scanWorkflowService.startCrawl(targetUrl, strategy, idempotencyKey, authSessionId);
     }
 
     @Tool(
             name = "zap_crawl_status",
-            description = "Get the status of a crawl."
+            description = "Get crawl status by its original MCP Operation ID. For queued crawls this returns the latest recorded job status."
     )
     public String getCrawlStatus(
             @ToolParam(description = "Operation ID returned by zap_crawl_start") String operationId
@@ -170,7 +170,7 @@ public class SecurityMcpToolsService {
 
     @Tool(
             name = "zap_attack_status",
-            description = "Get the status of an active scan."
+            description = "Get active scan status by its original MCP Operation ID. For queued scans this returns the latest recorded job status."
     )
     public String getAttackStatus(
             @ToolParam(description = "Operation ID returned by zap_attack_start") String operationId
@@ -278,7 +278,8 @@ public class SecurityMcpToolsService {
             String path = reportService.retainedReport(job);
             StringBuilder output = new StringBuilder("Retained report.\nRecorded occurrences only. An empty report does not prove full coverage.\nFormat: json\nScope: Job ")
                     .append(job.getId()).append("\nPath: ").append(path).append('\n').append(NEXT_ACTIONS_HEADER).append('\n');
-            appendReadActions(output);
+            appendAction(output, "zap_report_read", "- Report readback: call zap_report_read with the original operationId.");
+            appendChunkReadAction(output);
             return output.toString().trim();
         }
         String normalizedFormat = normalizeReportFormat(format);
@@ -305,13 +306,15 @@ public class SecurityMcpToolsService {
 
     @Tool(
             name = "zap_report_read",
-            description = "Preview a generated report artifact through MCP after zap_report_generate. If truncated, use zap_report_read_chunk to retrieve the complete artifact in bounded pages."
+            description = "Preview a saved report. Supply exactly one of reportPath or the original operationId "
+                    + "of a completed active scan with a retained report. Use zap_report_read_chunk for complete retrieval."
     )
     public String readReport(
-            @ToolParam(description = "Report path returned by zap_report_generate") String reportPath,
-            @ToolParam(required = false, description = "Maximum characters to return (optional, default: 20000, max: 200000)") Integer maxChars
+            @ToolParam(required = false, description = "Report path returned by zap_report_generate") String reportPath,
+            @ToolParam(required = false, description = "Maximum characters to return (optional, default: 20000, max: 200000)") Integer maxChars,
+            @ToolParam(required = false, description = "Original MCP Operation ID for the saved per-run JSON report") String operationId
     ) {
-        String normalizedReportPath = requireText(reportPath, "reportPath");
+        String normalizedReportPath = resolveReadPath(reportPath, operationId);
         String report = reportService.readReport(normalizedReportPath, maxChars);
         StringBuilder output = new StringBuilder()
                 .append("Report readback.\n")
@@ -324,17 +327,40 @@ public class SecurityMcpToolsService {
         return output.append('\n').append(report).toString();
     }
 
+    public String readReport(String reportPath, Integer maxChars) {
+        return readReport(reportPath, maxChars, null);
+    }
+
     @Tool(
             name = "zap_report_read_chunk",
-            description = "Retrieve a generated UTF-8 report in bounded JSON pages. Append content in order, follow nextOffset until endOfFile=true, and supply the first page's artifactSha256 as expectedSha256 on later pages. Offsets and maxChars count Unicode code points. Artifacts are limited to 50 MiB; the SHA-256 identifies the full original UTF-8 file."
+            description = "Retrieve a saved UTF-8 report in bounded JSON pages by reportPath or original operationId. "
+                    + "Supply exactly one and reuse it on each page. Append content in order, follow nextOffset until "
+                    + "endOfFile=true, and supply the first page's artifactSha256 as expectedSha256 on later pages. "
+                    + "Offsets and maxChars count Unicode code points. Artifacts are limited to 50 MiB; the SHA-256 identifies the full original UTF-8 file."
     )
     public ReportService.ReportChunk readReportChunk(
-            @ToolParam(description = "Report path returned by zap_report_generate") String reportPath,
+            @ToolParam(required = false, description = "Report path returned by zap_report_generate") String reportPath,
             @ToolParam(required = false, description = "Starting Unicode code point offset (default: 0)") Long offset,
             @ToolParam(required = false, description = "Maximum Unicode code points in this page (default: 20000, maximum: 200000)") Integer maxChars,
-            @ToolParam(required = false, description = "Full artifact SHA-256 from the first page; subsequent pages reject a changed report") String expectedSha256
+            @ToolParam(required = false, description = "Full artifact SHA-256 from the first page; subsequent pages reject a changed report") String expectedSha256,
+            @ToolParam(required = false, description = "Original MCP Operation ID for the saved per-run JSON report") String operationId
     ) {
-        return reportService.readReportChunk(requireText(reportPath, "reportPath"), offset, maxChars, expectedSha256);
+        return reportService.readReportChunk(resolveReadPath(reportPath, operationId), offset, maxChars, expectedSha256);
+    }
+
+    public ReportService.ReportChunk readReportChunk(String reportPath, Long offset, Integer maxChars, String expectedSha256) {
+        return readReportChunk(reportPath, offset, maxChars, expectedSha256, null);
+    }
+
+    private String resolveReadPath(String reportPath, String operationId) {
+        if ((reportPath == null) == (operationId == null)) {
+            throw new IllegalArgumentException("Supply exactly one of reportPath or operationId");
+        }
+        if (operationId != null) {
+            var job = scanWorkflowService.completedReportJob(requireText(operationId, "operationId"));
+            return reportService.savedReportPath(job);
+        }
+        return requireText(reportPath, "reportPath");
     }
 
     private String importDefinition(String definitionType,
@@ -428,6 +454,10 @@ public class SecurityMcpToolsService {
 
     private void appendReadActions(StringBuilder output) {
         appendAction(output, "zap_report_read", "- Report readback: call zap_report_read with the Path above before creating evidence or sharing the artifact.");
+        appendChunkReadAction(output);
+    }
+
+    private void appendChunkReadAction(StringBuilder output) {
         appendAction(output, "zap_report_read_chunk", "- Large report: use zap_report_read_chunk when the preview is truncated; follow nextOffset with the first artifactSha256.");
     }
 

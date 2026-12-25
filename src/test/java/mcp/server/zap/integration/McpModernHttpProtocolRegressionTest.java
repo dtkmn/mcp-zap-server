@@ -1,7 +1,9 @@
 package mcp.server.zap.integration;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -22,6 +24,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.zaproxy.clientapi.core.ClientApi;
+import reactor.core.publisher.Flux;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -131,6 +134,44 @@ class McpModernHttpProtocolRegressionTest {
                 .bodyValue(" ".repeat(2049)).exchange()
                 .expectStatus().isEqualTo(413)
                 .expectBody().jsonPath("$.error").isEqualTo("request_body_too_large");
+    }
+
+    @ParameterizedTest(name = "request size boundary, chunked={0}")
+    @ValueSource(booleans = {false, true})
+    void requestLimitAllowsExactSizeAndRejectsOneExtraByteBeforeAuthentication(boolean chunked) {
+        sizedListRequest(2048, chunked).exchange().expectStatus().isUnauthorized();
+        sizedListRequest(2048, chunked).header("X-API-Key", "modern-test-key").exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath("$.id").isEqualTo(17)
+                .jsonPath("$.result.tools[*].name").value((List<String> tools) -> assertThat(tools).contains(STATUS));
+
+        String correlationId = chunked ? "chunked-over-limit" : "declared-over-limit";
+        sizedListRequest(2049, chunked).header("X-Correlation-Id", correlationId).exchange()
+                .expectStatus().isEqualTo(413)
+                .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_JSON)
+                .expectBody().jsonPath("$.status").isEqualTo(413)
+                .jsonPath("$.error").isEqualTo("request_body_too_large")
+                .jsonPath("$.maxBodyBytes").isEqualTo(2048)
+                .jsonPath("$.correlationId").isEqualTo(correlationId)
+                .jsonPath("$.requestId").isNotEmpty();
+    }
+
+    private WebTestClient.RequestHeadersSpec<?> sizedListRequest(int size, boolean chunked) {
+        // Keep the closing brace at the boundary so a truncated replay is invalid JSON.
+        String prefix = """
+                {"jsonrpc":"2.0","id":17,"method":"tools/list","params":{"_meta":{
+                "io.modelcontextprotocol/protocolVersion":"%s","io.modelcontextprotocol/clientCapabilities":{}}}
+                """.formatted(VERSION);
+        byte[] body = (prefix + " ".repeat(size - prefix.length() - 1) + "}").getBytes(StandardCharsets.UTF_8);
+        assertThat(body).hasSize(size);
+        var request = client.post().uri(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
+                .header("Mcp-Method", "tools/list")
+                .header("MCP-Protocol-Version", VERSION);
+        if (!chunked) {
+            return request.contentLength(size).bodyValue(body);
+        }
+        return request.body(Flux.just(Arrays.copyOf(body, size - 1), new byte[]{body[size - 1]}), byte[].class);
     }
 
     private WebTestClient.BodyContentSpec authenticated(String method) {

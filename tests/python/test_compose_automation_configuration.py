@@ -11,15 +11,16 @@ COMPOSE = ROOT / "docker-compose.yml"
 DOCKER = shutil.which("docker")
 
 
-def render_config(compose_file=COMPOSE, **settings):
+def render_config(compose_file=COMPOSE, *overlays, **settings):
     env = {
         key: value for key, value in os.environ.items()
         if not key.startswith(("MCP_", "ZAP_", "JWT_", "LOCAL_ZAP_", "COMPOSE_"))
     }
-    command = [
-        DOCKER, "compose", "--env-file", compose_file.with_name(".env.example"),
-        "-f", compose_file, "config", "--format", "json",
-    ]
+    example_env = compose_file.with_name(".env.example")
+    command = [DOCKER, "compose", "--env-file", example_env if example_env.exists() else os.devnull]
+    for source in (compose_file, *overlays):
+        command.extend(["-f", source])
+    command.extend(["config", "--format", "json"])
     return json.loads(subprocess.check_output(command, cwd=ROOT, env={**env, **settings}, timeout=30))
 
 
@@ -32,6 +33,27 @@ class ComposeAutomationConfigurationTest(unittest.TestCase):
 
     def test_zap_api_is_internal_to_the_mcp_control_network(self):
         config = render_config(COMPOSE_PROFILES="demos")
+        self.assert_private_listener(config, ("juice-shop", "petstore"))
+
+    def test_example_targets_are_isolated_from_the_zap_api(self):
+        ec2 = ROOT / "examples/aws-ec2/compose.yaml"
+        actions = ROOT / ".github/actions/zap-security-gate/docker-compose.ci.yml"
+        settings = {
+            "MCP_ZAP_IMAGE": "example.invalid/mcp-zap-server:fixture",
+            "MCP_SERVER_IMAGE": "example.invalid/mcp-zap-server:fixture",
+            "LOCAL_ZAP_WORKSPACE_FOLDER": "/tmp/compose-render-fixture",
+            "MCP_API_KEY": "example-mcp-key",
+            "ZAP_API_KEY": "example-zap-key",
+            "MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET": "example-signing-secret",
+        }
+        for source, overlays, targets in (
+                (ec2, (), ("smoke-target",)),
+                (actions, (ROOT / ".github/zap/docker-compose.juice-shop.yml",), ("juice-shop",)),
+                (actions, (ROOT / "examples/github-actions/docker-compose.app-under-test.yml",), ("app",))):
+            with self.subTest(source=source, targets=targets):
+                self.assert_private_listener(render_config(source, *overlays, **settings), targets)
+
+    def assert_private_listener(self, config, targets):
         services = config["services"]
         zap = services["zap"]
         self.assertFalse(zap.get("ports"))
@@ -39,6 +61,7 @@ class ComposeAutomationConfigurationTest(unittest.TestCase):
         listener = command[command.index("-host") + 1]
         self.assertEqual(services["mcp-server"]["environment"]["ZAP_API_URL"], listener)
         self.assertIn(listener, zap["networks"]["zap-control"]["aliases"])
+        self.assertIn(f"{listener}:8090/", " ".join(zap["healthcheck"]["test"]))
         control_members = {
             name for name, service in services.items()
             if "zap-control" in service.get("networks", {})
@@ -49,8 +72,9 @@ class ComposeAutomationConfigurationTest(unittest.TestCase):
         self.assertFalse(control.get("enable_ipv6", False))
         self.assertEqual(control["driver_opts"]["com.docker.network.bridge.inhibit_ipv4"], "true")
         zap_networks = set(zap["networks"])
-        for target in ("juice-shop", "petstore"):
+        for target in targets:
             self.assertTrue(zap_networks.intersection(services[target].get("networks", {})), target)
+            self.assertNotIn("ZAP_API_KEY", services[target].get("environment", {}))
 
     def test_default_install_requires_only_the_core_services_and_mcp_port(self):
         services = render_config()["services"]

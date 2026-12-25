@@ -295,6 +295,9 @@ example; they are not a general permission to scan your VPC.
 
 ## 5. Start the containers and check isolation
 
+When upgrading this example, rerun the updated host setup script before
+recreating the containers so the firewall also covers the ZAP control bridge.
+
 From the example directory on EC2:
 
 ```bash
@@ -304,19 +307,21 @@ docker compose up -d --no-build
 docker compose ps
 ```
 
-Wait for ZAP and MCP to show healthy. Confirm the Docker network and firewall:
+Wait for ZAP and MCP to show healthy. Confirm both Docker networks and their firewall rules.
 
 ```bash
-docker network inspect --format '{{.Internal}}' mcp-zap-ec2_isolated
+docker network inspect --format '{{.Name}} {{.Internal}}' mcp-zap-ec2_isolated mcp-zap-ec2_zap-control
 iptables -C INPUT -i br-mcpzap -j MCPZAP-HOST
+iptables -C INPUT -i br-mcpzap-ctl -j MCPZAP-HOST
 iptables -C DOCKER-USER -j MCPZAP-FWD
 systemctl is-active mcp-zap-ec2-firewall.service
 ```
 
-The network inspection must print `true`; both firewall checks must succeed.
-There are no published host ports for MCP, ZAP or the sample API. Internal Docker
-networking alone does not isolate host services, which is why the host firewall
-is part of the example.
+Both networks should show `true`, and each firewall check should succeed.
+ZAP listens on the control bridge shared only with MCP. The sample API runs
+on the separate `isolated` bridge. That bridge also carries the private SSM
+connection to MCP. The host firewall limits traffic from both bridges, and
+Compose publishes no host ports.
 
 Check actual connections from the ZAP container. This probe only attempts TCP
 connections; it does not fetch metadata or perform an external scan:
@@ -346,10 +351,10 @@ prove scan-target connectivity or workspace permissions.
 
 ## 6. Open the private MCP connection
 
-On EC2, discover MCP's current address:
+On EC2, discover MCP's address on the host-accessible `isolated` bridge.
 
 ```bash
-docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' \
+docker inspect --format '{{(index .NetworkSettings.Networks "mcp-zap-ec2_isolated").IPAddress}}' \
   "$(docker compose ps -q mcp-server)"
 ```
 

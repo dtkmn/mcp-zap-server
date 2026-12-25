@@ -15,7 +15,7 @@ before changing an existing installation.
 
 | File | Purpose |
 | --- | --- |
-| `compose.yaml` | Required MCP image reference, pinned supporting images, isolated network, memory limits and aligned workspace paths. |
+| `compose.yaml` | Required MCP image reference, pinned supporting images, private ZAP control network, isolated target network, memory limits and aligned workspace paths. |
 | `.env.example` | Required MCP image digest, separate MCP and ZAP API keys, a persistent Operation ID signing secret and default crawl limits. |
 | `setup-host.sh` | Root-only host preparation for Amazon Linux 2023 x86_64. |
 | `firewall.sh` | Bridge-scoped host/forward rules, installed persistently by host setup. |
@@ -41,8 +41,9 @@ host setup restores the example plan from this source file.
 
 The client identity `ec2-operator` is fixed in Compose. If you change it, change
 both automation directories to the matching `workspaces/<client-id>/automation`
-path. Use the current MCP container IP for SSM remote-host forwarding; Docker
-may assign a different address when a container is recreated.
+path. Use the MCP container address on the `mcp-zap-ec2_isolated` network
+for SSM remote-host forwarding. Docker may assign a different address when
+a container is recreated.
 
 The MCP-only `mcp-data` volume stores the SQLite queue and report history.
 Keep it and the shared report workspace across container replacements.

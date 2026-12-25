@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run as root. Scope all rules to this example's dedicated Docker bridge.
+# Run as root. Scope all rules to this example's two dedicated Docker bridges.
 set -euo pipefail
 
 if [[ $(id -u) != 0 ]]; then
@@ -21,12 +21,16 @@ iptables-restore --wait --noflush <<'RULES'
 -A MCPZAP-HOST -j DROP
 -A MCPZAP-FWD -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
 -A MCPZAP-FWD -i br-mcpzap -o br-mcpzap -j RETURN
+-A MCPZAP-FWD -i br-mcpzap-ctl -o br-mcpzap-ctl -j RETURN
 -A MCPZAP-FWD -i br-mcpzap -j DROP
+-A MCPZAP-FWD -i br-mcpzap-ctl -j DROP
 -A MCPZAP-FWD -j RETURN
 COMMIT
 RULES
 
-iptables -w -C INPUT -i br-mcpzap -j MCPZAP-HOST 2>/dev/null ||
-  iptables -w -I INPUT 1 -i br-mcpzap -j MCPZAP-HOST
+for bridge in br-mcpzap br-mcpzap-ctl; do
+  iptables -w -C INPUT -i "$bridge" -j MCPZAP-HOST 2>/dev/null ||
+    iptables -w -I INPUT 1 -i "$bridge" -j MCPZAP-HOST
+done
 iptables -w -C DOCKER-USER -j MCPZAP-FWD 2>/dev/null ||
   iptables -w -I DOCKER-USER 1 -j MCPZAP-FWD

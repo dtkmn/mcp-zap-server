@@ -1,0 +1,26 @@
+Third-Party Libraries Bundled in MCP ZAP Companion Add-On (mcpzap)
+==================================================================
+
+1. PostgreSQL JDBC Driver (org.postgresql:postgresql:42.7.15)
+   Jar: libs/postgresql-42.7.15.jar
+   License: BSD-2-Clause (Copyright (c) 1997, PostgreSQL Global Development Group)
+   Full text: META-INF/LICENSE inside libs/postgresql-42.7.15.jar
+
+   Embedded components shaded inside libs/postgresql-42.7.15.jar:
+   - com.ongres.scram:scram-client:3.2
+     License: BSD-2-Clause (Copyright (c) 2017 OnGres, Inc.)
+     Full text: META-INF/licenses/com.ongres.scram/scram-client-3.2/META-INF/LICENSE
+   - com.ongres.scram:scram-common:3.2
+     License: BSD-2-Clause (Copyright (c) 2017 OnGres, Inc.)
+     Full text: META-INF/licenses/com.ongres.scram/scram-common-3.2/META-INF/LICENSE
+   - com.ongres.stringprep:saslprep:2.2
+     License: BSD-2-Clause (Copyright (c) 2019 OnGres, Inc.)
+     Full text: META-INF/licenses/com.ongres.stringprep/saslprep-2.2/META-INF/LICENSE
+   - com.ongres.stringprep:stringprep:2.2
+     License: BSD-2-Clause (Copyright (c) 2019 OnGres, Inc.)
+     Full text: META-INF/licenses/com.ongres.stringprep/stringprep-2.2/META-INF/LICENSE
+
+2. Checker Framework Qualifiers (org.checkerframework:checker-qual:3.55.1)
+   Jar: libs/checker-qual-3.55.1.jar
+   License: MIT License (Copyright 2004-present by the Checker Framework developers)
+   Full text: META-INF/LICENSE.txt inside libs/checker-qual-3.55.1.jar

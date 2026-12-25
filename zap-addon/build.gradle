@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import groovy.xml.XmlSlurper
 import java.security.DigestInputStream
 import java.security.MessageDigest
@@ -11,6 +12,8 @@ plugins {
 version = '0.3.0'
 def channel = 'alpha'
 def reportsVersion = '0.46.0'
+def postgresqlVersion = '42.7.15'
+def checkerQualVersion = '3.55.1'
 
 repositories {
     mavenCentral {
@@ -18,6 +21,8 @@ repositories {
             includeModule 'org.zaproxy', 'zap'
             includeModule 'net.sf.json-lib', 'json-lib'
             includeModule 'com.fasterxml.jackson.core', 'jackson-core'
+            includeModule 'org.postgresql', 'postgresql'
+            includeModule 'org.checkerframework', 'checker-qual'
             includeGroupByRegex 'org[.]junit([.].*)?'
             includeGroup 'org.opentest4j'
             includeGroup 'org.apiguardian'
@@ -40,30 +45,54 @@ configurations {
         canBeConsumed = false
         transitive = false
     }
+    addonBundledLibs {
+        canBeConsumed = false
+        transitive = false
+    }
+}
+
+def sha256Of = { InputStream stream ->
+    def sha = MessageDigest.getInstance('SHA-256')
+    new DigestInputStream(stream, sha).transferTo(OutputStream.nullOutputStream())
+    return sha.digest().encodeHex().toString()
 }
 
 def host = configurations.zapDistribution
+def bundled = configurations.addonBundledLibs
+
 def verifyZapApi = tasks.register('verifyZapApi') {
     def pinsFile = rootProject.file('gradle.properties')
-    def artifacts = host.incoming.artifacts.resolvedArtifacts
+    def hostArtifacts = host.incoming.artifacts.resolvedArtifacts
+    def bundledArtifacts = bundled.incoming.artifacts.resolvedArtifacts
     inputs.file(pinsFile)
-    inputs.files(host)
+    inputs.files(host, bundled)
     doLast {
         // Read the repository file directly so user properties and -P cannot override the checksums.
         def pins = new Properties()
         pinsFile.withInputStream { pins.load(it) }
         def expected = [
-            zap:     pins.getProperty('zapApiSha256'),
-            reports: pins.getProperty('zapReportsSha256'),
-            'json-lib': pins.getProperty('zapJsonLibSha256'),
-            'jackson-core': pins.getProperty('zapJacksonCoreSha256')
+            zap:            pins.getProperty('zapApiSha256'),
+            reports:        pins.getProperty('zapReportsSha256'),
+            'json-lib':     pins.getProperty('zapJsonLibSha256'),
+            'jackson-core': pins.getProperty('zapJacksonCoreSha256'),
+            postgresql:     pins.getProperty('zapPostgresqlSha256'),
+            'checker-qual': pins.getProperty('zapCheckerQualSha256')
         ]
-        artifacts.get().each { artifact ->
-            def sha = MessageDigest.getInstance('SHA-256')
-            artifact.file.withInputStream { new DigestInputStream(it, sha).transferTo(OutputStream.nullOutputStream()) }
-            if (sha.digest().encodeHex().toString() != expected[artifact.id.componentIdentifier.module]) {
-                throw new GradleException("Unexpected checksum for ${artifact.file.name}")
+        def seen = [] as Set
+        (hostArtifacts.get() + bundledArtifacts.get()).each { artifact ->
+            def moduleName = artifact.id.componentIdentifier.module
+            def expectedHash = expected[moduleName]
+            if (!expectedHash) {
+                throw new GradleException("Unapproved zap-addon dependency module: ${moduleName}")
             }
+            seen << moduleName
+            def actual = artifact.file.withInputStream { sha256Of(it) }
+            if (actual != expectedHash) {
+                throw new GradleException("Unexpected checksum for ${artifact.file.name}: ${actual}")
+            }
+        }
+        if (seen != expected.keySet()) {
+            throw new GradleException("Missing pinned zap-addon dependencies: ${expected.keySet() - seen}")
         }
     }
 }
@@ -76,7 +105,18 @@ dependencies {
     zapDistribution 'net.sf.json-lib:json-lib:2.4:jdk15@jar'
     // ZAP's Common Library add-on provides the streaming parser at runtime.
     zapDistribution 'com.fasterxml.jackson.core:jackson-core:2.22.4@jar'
+
+    // Owner-approved runtime libraries bundled in libs/ inside the .zap archive (non-transitive).
+    addonBundledLibs "org.postgresql:postgresql:${postgresqlVersion}"
+    addonBundledLibs "org.checkerframework:checker-qual:${checkerQualVersion}"
+
     compileOnly files(host).builtBy(verifyZapApi)
+    implementation("org.postgresql:postgresql:${postgresqlVersion}") {
+        transitive = false
+    }
+    runtimeOnly("org.checkerframework:checker-qual:${checkerQualVersion}") {
+        transitive = false
+    }
     testRuntimeOnly files(host).builtBy(verifyZapApi)
     constraints {
         testImplementation 'org.jspecify:jspecify:1.0.1'
@@ -84,6 +124,15 @@ dependencies {
 }
 
 testing.suites.test.useJUnitJupiter('6.1.3')
+
+tasks.named('test', Test) {
+    dependsOn tasks.named('jar')
+    def addonArchive = tasks.named('jar', Jar).flatMap { it.archiveFile }
+    inputs.file(addonArchive)
+    doFirst {
+        systemProperty 'mcpzap.addon.archive', addonArchive.get().asFile.absolutePath
+    }
+}
 
 jacoco {
     toolVersion = '0.8.15'
@@ -110,42 +159,105 @@ sonar {
 }
 
 tasks.named('compileJava') {
+    dependsOn verifyZapApi
     options.release = 17
 }
 
 tasks.named('processResources') {
-    def properties = [version: project.version, channel: channel, reportsVersion: reportsVersion]
+    def properties = [
+        version: version,
+        channel: channel,
+        reportsVersion: reportsVersion,
+        postgresqlVersion: postgresqlVersion,
+        checkerQualVersion: checkerQualVersion
+    ]
     inputs.properties(properties)
     filesMatching('ZapAddOn.xml') { expand(properties) }
 }
 
 tasks.named('jar') {
+    dependsOn verifyZapApi
     archiveBaseName = 'mcpzap'
     archiveAppendix = channel
     archiveExtension = 'zap'
+    from(bundled) {
+        into 'libs'
+    }
 }
 
-// javac cannot detect a stale extension name or a missing template in the packaged add-on.
+// Verify extension entry, files, bundled libs (exact pins, no unapproved jars), and license notices.
 def verifyAddon = tasks.register('verifyZapAddon') {
     def archive = tasks.named('jar', Jar).flatMap { it.archiveFile }
+    def pinsFile = rootProject.file('gradle.properties')
     inputs.file(archive)
+    inputs.file(pinsFile)
     doLast {
+        def pins = new Properties()
+        pinsFile.withInputStream { pins.load(it) }
+        def expectedLibHashes = [
+            ("libs/postgresql-${postgresqlVersion}.jar".toString()): pins.getProperty('zapPostgresqlSha256'),
+            ("libs/checker-qual-${checkerQualVersion}.jar".toString()): pins.getProperty('zapCheckerQualSha256')
+        ]
         new ZipFile(archive.get().asFile).withCloseable { zip ->
             def descriptor = new XmlSlurper().parse(zip.getInputStream(zip.getEntry('ZapAddOn.xml')))
             def extension = descriptor.extensions.extension.text().replace('.', '/') + '.class'
-            def entries = [extension] + descriptor.files.file*.text()
-            entries.each { name ->
+            def fileEntries = [extension] + descriptor.files.file*.text()
+            fileEntries.each { name ->
                 if (!zip.getEntry(name)) throw new GradleException("Missing add-on entry: $name")
+            }
+            def declaredLibs = descriptor.libs.lib*.text() as Set
+            if (declaredLibs != expectedLibHashes.keySet()) {
+                throw new GradleException("Unexpected <libs> in ZapAddOn.xml: ${declaredLibs}")
+            }
+            def actualLibs = zip.entries().toList()
+                    .findAll { !it.directory && it.name.startsWith('libs/') }
+                    .collect { it.name } as Set
+            if (actualLibs != expectedLibHashes.keySet()) {
+                throw new GradleException("Unexpected bundled jars in libs/: ${actualLibs}")
+            }
+            expectedLibHashes.each { path, expectedHash ->
+                def actual = zip.getInputStream(zip.getEntry(path)).withCloseable { sha256Of(it) }
+                if (actual != expectedHash) {
+                    throw new GradleException("Bundled jar checksum mismatch for ${path}: ${actual}")
+                }
+            }
+            def licenseText = zip.getInputStream(zip.getEntry('mcpzap/THIRD-PARTY-LICENSES.txt'))
+                    .withCloseable { it.getText('UTF-8') }
+            ['postgresql:42.7.15', 'scram-client:3.2', 'scram-common:3.2',
+             'saslprep:2.2', 'stringprep:2.2', 'checker-qual:3.55.1'].each { token ->
+                if (!licenseText.contains(token)) {
+                    throw new GradleException("THIRD-PARTY-LICENSES.txt missing required notice for ${token}")
+                }
             }
         }
     }
 }
 
-tasks.named('check') {
-    dependsOn verifyAddon
+// Re-enable CycloneDX BOM for the add-on's approved runtime bundled libraries.
+tasks.named('cyclonedxDirectBom') {
+    enabled = true
+    includeConfigs = ['runtimeClasspath']
+    jsonOutput = layout.buildDirectory.file('reports/cyclonedx-direct/mcpzap-addon-bom.json')
+    xmlOutput = layout.buildDirectory.file('reports/cyclonedx-direct/mcpzap-addon-bom.xml')
 }
 
-// Spring Boot embeds the aggregate BOM. This add-on runs in ZAP and ships no libraries.
-tasks.named('cyclonedxDirectBom') {
-    enabled = false
+def verifyAddonBom = tasks.register('verifyZapAddonBom') {
+    dependsOn tasks.named('cyclonedxDirectBom')
+    def bomFile = layout.buildDirectory.file('reports/cyclonedx-direct/mcpzap-addon-bom.json')
+    inputs.file(bomFile)
+    doLast {
+        def json = new JsonSlurper().parse(bomFile.get().asFile)
+        def coords = (json.components ?: []).collect { "${it.group}:${it.name}:${it.version}".toString() } as Set
+        def expected = [
+            "org.postgresql:postgresql:${postgresqlVersion}".toString(),
+            "org.checkerframework:checker-qual:${checkerQualVersion}".toString()
+        ] as Set
+        if (coords != expected) {
+            throw new GradleException("Unexpected zap-addon SBOM components: ${coords} (expected ${expected})")
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn verifyAddon, verifyAddonBom
 }

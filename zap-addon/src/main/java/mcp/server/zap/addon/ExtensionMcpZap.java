@@ -1,18 +1,21 @@
 package mcp.server.zap.addon;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.parosproxy.paros.Constant;
 import org.parosproxy.paros.control.Control;
 import org.parosproxy.paros.core.scanner.Alert;
 import org.parosproxy.paros.db.DatabaseException;
+import org.parosproxy.paros.extension.Extension;
 import org.parosproxy.paros.extension.ExtensionAdaptor;
 import org.parosproxy.paros.extension.ExtensionHook;
 import org.zaproxy.addon.reports.ExtensionReports;
@@ -21,12 +24,17 @@ import org.zaproxy.addon.reports.Template;
 import org.zaproxy.zap.ZAP;
 import org.zaproxy.zap.extension.alert.AlertNode;
 import org.zaproxy.zap.extension.ascan.ActiveScanEventPublisher;
+import org.zaproxy.zap.model.GenericScanner2;
+import org.zaproxy.zap.model.ScanController;
 import org.zaproxy.zap.model.ScanEventPublisher;
 
 /** Renders stored findings using ZAP Reports without changing the session alert tree. */
 public final class ExtensionMcpZap extends ExtensionAdaptor {
     private static final Logger LOGGER = Logger.getLogger(ExtensionMcpZap.class.getName());
+    private static final String EXT_SPIDER = "ExtensionSpider2";
+    private static final String EXT_CLIENT = "ExtensionClientIntegration";
     private RetainedReportApi api;
+    private CrawlObservationTracker observationTracker;
 
     public ExtensionMcpZap() {
         super("ExtensionMcpZap");
@@ -36,11 +44,133 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
     public void hook(ExtensionHook hook) {
         super.hook(hook);
         String instanceId = loadInstanceId();
-        api = new RetainedReportApi(this, instanceId);
+        observationTracker = createObservationTracker(instanceId);
+        api = new RetainedReportApi(this, instanceId, observationTracker);
         hook.addSessionListener(api);
         hook.addApiImplementor(api);
         ZAP.getEventBus().registerConsumer(api, ActiveScanEventPublisher.getPublisher().getPublisherName(),
                 ScanEventPublisher.SCAN_STARTED_EVENT, ScanEventPublisher.SCAN_STOPPED_EVENT);
+        if (observationTracker != null) {
+            ZAP.getEventBus().registerConsumer(api, AjaxRunAttribution.AJAX_EVENT_PUBLISHER,
+                    ScanEventPublisher.SCAN_STARTED_EVENT, ScanEventPublisher.SCAN_STOPPED_EVENT);
+        }
+    }
+
+    private CrawlObservationTracker createObservationTracker(String instanceId) {
+        Optional<ObservationPostgresConfig> configOpt;
+        try {
+            configOpt = ObservationPostgresConfig.fromEnvironment();
+        } catch (IllegalArgumentException invalidConfig) {
+            LOGGER.log(Level.WARNING, "Invalid MCP ZAP observation configuration; observation writer disabled ({0})",
+                    invalidConfig.getMessage());
+            return null;
+        }
+        if (configOpt.isEmpty()) {
+            return null;
+        }
+        if (instanceId == null) {
+            LOGGER.log(Level.WARNING, "Persistent ZAP instance identity unavailable; observation writer disabled");
+            return null;
+        }
+        ObservationPostgresConfig config = configOpt.get();
+        PostgresObservationWriter writer = new PostgresObservationWriter(config);
+        LOGGER.log(Level.INFO, "MCP ZAP observation writer enabled (table={0}, pollIntervalMs={1})",
+                new Object[]{ObservationPostgresConfig.OBSERVATION_TABLE, config.pollIntervalMs()});
+        return new CrawlObservationTracker(
+                instanceId,
+                writer.asSink(),
+                new ZapNumericScanBinder(),
+                new AjaxRunAttribution(),
+                config.pollIntervalMs()
+        );
+    }
+
+    /**
+     * Binds accepted HTTP Spider and Client Spider crawls to their exact live ZAP {@link GenericScanner2}
+     * object and owning {@link Extension} instance. Never trusts a recycled numeric ID.
+     */
+    private static final class ZapNumericScanBinder implements NumericScanHandle.Binder {
+        @Override
+        public NumericScanHandle bind(String component, String nativeScanId) {
+            int scanId;
+            try {
+                scanId = Integer.parseInt(nativeScanId);
+                if (scanId < 0 || !Integer.toString(scanId).equals(nativeScanId)) {
+                    return null;
+                }
+            } catch (NumberFormatException invalid) {
+                return null;
+            }
+            if ("spider".equals(component)) {
+                return bindSpiderScan(scanId);
+            }
+            if ("clientSpider".equals(component)) {
+                return bindClientSpiderScan(scanId);
+            }
+            return null;
+        }
+
+        private NumericScanHandle bindSpiderScan(int scanId) {
+            Extension extension = lookupExtension(EXT_SPIDER);
+            if (!(extension instanceof ScanController<?> controller)) {
+                return null;
+            }
+            GenericScanner2 accepted = controller.getScan(scanId);
+            if (accepted == null || accepted.getScanId() != scanId) {
+                return null;
+            }
+            return () -> {
+                if (lookupExtension(EXT_SPIDER) != extension) {
+                    return NumericScanHandle.Snapshot.invalid();
+                }
+                GenericScanner2 current = controller.getScan(scanId);
+                if (current != accepted || accepted.getScanId() != scanId) {
+                    return NumericScanHandle.Snapshot.invalid();
+                }
+                return NumericScanHandle.Snapshot.active(accepted.isStopped(), accepted.getProgress());
+            };
+        }
+
+        private NumericScanHandle bindClientSpiderScan(int scanId) {
+            Extension extension = lookupExtension(EXT_CLIENT);
+            if (extension == null) {
+                return null;
+            }
+            Method getScanMethod;
+            Object raw;
+            try {
+                getScanMethod = extension.getClass().getMethod("getScan", int.class);
+                raw = getScanMethod.invoke(extension, scanId);
+            } catch (ReflectiveOperationException | RuntimeException failure) {
+                return null;
+            }
+            if (!(raw instanceof GenericScanner2 accepted) || accepted.getScanId() != scanId) {
+                return null;
+            }
+            return () -> {
+                if (lookupExtension(EXT_CLIENT) != extension) {
+                    return NumericScanHandle.Snapshot.invalid();
+                }
+                Object current;
+                try {
+                    current = getScanMethod.invoke(extension, scanId);
+                } catch (ReflectiveOperationException | RuntimeException failure) {
+                    return NumericScanHandle.Snapshot.invalid();
+                }
+                if (current != accepted || accepted.getScanId() != scanId) {
+                    return NumericScanHandle.Snapshot.invalid();
+                }
+                return NumericScanHandle.Snapshot.active(accepted.isStopped(), accepted.getProgress());
+            };
+        }
+
+        private static Extension lookupExtension(String name) {
+            Control control = Control.getSingleton();
+            if (control == null || control.getExtensionLoader() == null) {
+                return null;
+            }
+            return control.getExtensionLoader().getExtension(name);
+        }
     }
 
     private String loadInstanceId() {
@@ -57,6 +187,10 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
     public void unload() {
         if (api != null) {
             ZAP.getEventBus().unregisterConsumer(api);
+        }
+        if (observationTracker != null) {
+            observationTracker.close();
+            observationTracker = null;
         }
         super.unload();
     }

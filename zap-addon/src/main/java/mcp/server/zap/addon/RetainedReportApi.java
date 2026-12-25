@@ -15,6 +15,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import net.sf.json.JSONObject;
 import org.parosproxy.paros.control.Control;
 import org.parosproxy.paros.core.scanner.HostProcess;
@@ -23,6 +25,7 @@ import org.parosproxy.paros.extension.SessionChangedListener;
 import org.parosproxy.paros.model.Session;
 import org.zaproxy.zap.eventBus.Event;
 import org.zaproxy.zap.eventBus.EventConsumer;
+import org.zaproxy.zap.extension.api.API;
 import org.zaproxy.zap.extension.api.ApiAction;
 import org.zaproxy.zap.extension.api.ApiException;
 import org.zaproxy.zap.extension.api.ApiImplementor;
@@ -33,18 +36,22 @@ import org.zaproxy.zap.extension.ascan.ActiveScan;
 import org.zaproxy.zap.extension.ascan.ExtensionActiveScan;
 import org.zaproxy.zap.model.ScanEventPublisher;
 
-/** Exports existing completed records to an MCP-owned staging directory. */
+/** Supplies crawl acceptance identity and exports completed records to MCP staging. */
 final class RetainedReportApi extends ApiImplementor implements SessionChangedListener, EventConsumer {
+    static final String CRAWL_START_ACTION = "crawlStart";
     static final String REPORT_SESSION_ACTION = "reportSession";
     static final String REPORT_CONTEXT_ACTION = "reportContext";
     static final String EXPORT_ACTION = "retainedReportV2";
     static final String EXPORT_WITH_INSTANCE_ACTION = "retainedReportV3";
+    static final String PARAM_OBSERVATION_RUN_ID = "observationRunId";
     private static final String PARAM_INSTANCE_ID = "instanceId";
     private static final String PARAM_SESSION_ID = "sessionId";
     private static final String PARAM_SCAN_ID = "scanId";
     private static final String PARAM_REQUEST_ID = "requestId";
+    private static final Logger LOGGER = Logger.getLogger(RetainedReportApi.class.getName());
     private final ExtensionMcpZap extension;
     private final String instanceId;
+    private final CrawlObservationTracker observationTracker;
     private final AtomicReference<ReportSession> current = new AtomicReference<>(new ReportSession());
 
     static final class ReportSession {
@@ -75,15 +82,28 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
             active = false;
             uninterrupted.clear();
         }
+
+        synchronized boolean isActive() {
+            return active;
+        }
     }
 
     record ExportRequest(int scanId, String requestId) {}
 
     RetainedReportApi(ExtensionMcpZap extension, String instanceId) {
+        this(extension, instanceId, null);
+    }
+
+    RetainedReportApi(ExtensionMcpZap extension, String instanceId, CrawlObservationTracker observationTracker) {
         this.extension = extension;
         this.instanceId = instanceId;
+        this.observationTracker = observationTracker;
         addApiAction(new ApiAction(REPORT_SESSION_ACTION));
         addApiAction(new ApiAction(REPORT_CONTEXT_ACTION));
+        addApiAction(new ApiAction(CRAWL_START_ACTION, List.of("component", "action"),
+                List.of("url", "maxChildren", "recurse", "contextName", "subtreeOnly",
+                        "contextId", "userId", "browser", "userName", "maxCrawlDepth",
+                        "pageLoadTime", "numberOfBrowsers", "scopeCheck", "inScope")));
         addApiAction(new ApiAction(EXPORT_ACTION, List.of(PARAM_SESSION_ID, PARAM_SCAN_ID, PARAM_REQUEST_ID)));
         addApiAction(new ApiAction(EXPORT_WITH_INSTANCE_ACTION,
                 List.of(PARAM_INSTANCE_ID, PARAM_SESSION_ID, PARAM_SCAN_ID, PARAM_REQUEST_ID)));
@@ -99,6 +119,9 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
         ReportSession previous = current.getAndSet(null);
         if (previous != null) {
             previous.invalidate();
+            if (observationTracker != null) {
+                observationTracker.invalidateSession(previous.id);
+            }
         }
     }
 
@@ -107,6 +130,9 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
         ReportSession previous = current.getAndSet(new ReportSession());
         if (previous != null) {
             previous.invalidate();
+            if (observationTracker != null) {
+                observationTracker.invalidateSession(previous.id);
+            }
         }
     }
 
@@ -122,6 +148,17 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
 
     @Override
     public void eventReceived(Event event) {
+        if (event != null && event.getPublisher() != null
+                && AjaxRunAttribution.AJAX_EVENT_PUBLISHER.equals(event.getPublisher().getPublisherName())) {
+            if (observationTracker != null) {
+                if (ScanEventPublisher.SCAN_STARTED_EVENT.equals(event.getEventType())) {
+                    observationTracker.ajaxAttribution().onScanStarted();
+                } else if (ScanEventPublisher.SCAN_STOPPED_EVENT.equals(event.getEventType())) {
+                    observationTracker.ajaxAttribution().onScanStopped();
+                }
+            }
+            return;
+        }
         ReportSession session = current.get();
         if (session == null) return;
         int id;
@@ -150,6 +187,7 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
         if (session == null) throw new ApiException(ApiException.Type.BAD_STATE);
         if (REPORT_SESSION_ACTION.equals(name)) return new ApiResponseElement(PARAM_SESSION_ID, session.id);
         if (REPORT_CONTEXT_ACTION.equals(name)) return buildReportContext(session);
+        if (CRAWL_START_ACTION.equals(name)) return startCrawl(session, params);
         boolean requireInstance = EXPORT_WITH_INSTANCE_ACTION.equals(name);
         if (!EXPORT_ACTION.equals(name) && !requireInstance) throw new ApiException(ApiException.Type.BAD_ACTION);
         verifyIdentity(session, params, requireInstance);
@@ -158,6 +196,85 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
             return export(session, request.scanId(), request.requestId());
         } catch (IOException | DatabaseException | RuntimeException failure) {
             // Do not return private paths, session contents or database exceptions to API clients.
+            throw new ApiException(ApiException.Type.BAD_STATE);
+        }
+    }
+
+    private ApiResponse startCrawl(ReportSession session, JSONObject params) throws ApiException {
+        String component = params.optString("component");
+        String action = params.optString("action");
+        if (!CrawlStartReceipt.supports(component, action)) {
+            throw new ApiException(ApiException.Type.ILLEGAL_PARAMETER);
+        }
+        ApiImplementor delegate = API.getInstance().getImplementors().get(component);
+        ApiAction nativeAction = delegate == null ? null : delegate.getApiAction(action);
+        if (nativeAction == null) {
+            // The companion exists. A missing crawler must not look like an old companion.
+            throw new ApiException(ApiException.Type.BAD_STATE);
+        }
+        JSONObject forwarded = new JSONObject();
+        for (var parameter : nativeAction.getParameters()) {
+            String name = parameter.getName();
+            if (parameter.isRequired() && (!params.has(name) || params.getString(name).isEmpty())) {
+                throw new ApiException(ApiException.Type.MISSING_PARAMETER, name);
+            }
+            if (params.has(name)) forwarded.put(name, params.getString(name));
+        }
+        AjaxRunAttribution.AjaxRunHandle ajaxHandle = null;
+        try {
+            if (observationTracker != null && "ajaxSpider".equals(component)) {
+                try {
+                    ajaxHandle = observationTracker.ajaxAttribution().beginCapture(
+                            session.id, () -> current.get() == session && session.isActive());
+                } catch (RuntimeException failure) {
+                    LOGGER.log(Level.WARNING, "AJAX observation pre-capture failed; continuing without observation ({0})",
+                            failure.getClass().getSimpleName());
+                    ajaxHandle = null;
+                }
+            }
+            CrawlStartReceipt receipt;
+            try {
+                receipt = CrawlStartReceipt.capture(component, instanceId, session.id,
+                        () -> current.get() == session && session.isActive(), () -> {
+                            ApiResponse response = delegate.handleApiAction(action, forwarded);
+                            if (!(response instanceof ApiResponseElement element)) {
+                                throw new IllegalStateException("Unexpected crawl acknowledgement");
+                            }
+                            return element.getValue();
+                        });
+            } finally {
+                if (ajaxHandle != null && observationTracker != null) {
+                    observationTracker.ajaxAttribution().clearCallerBinding();
+                }
+            }
+            String observationRunId = CrawlObservationTracker.attachOptionalObservation(
+                    observationTracker,
+                    component,
+                    session.id,
+                    () -> current.get() == session && session.isActive(),
+                    receipt,
+                    ajaxHandle);
+            Map<String, String> values = new LinkedHashMap<>();
+            values.put(PARAM_INSTANCE_ID, receipt.instanceId());
+            values.put(PARAM_SESSION_ID, receipt.sessionId());
+            values.put("result", receipt.result());
+            if (receipt.scanId() != null) values.put(PARAM_SCAN_ID, receipt.scanId());
+            if (observationRunId != null) values.put(PARAM_OBSERVATION_RUN_ID, observationRunId);
+            return new ApiResponseSet<>(CRAWL_START_ACTION, values);
+        } catch (ApiException failure) {
+            if (ajaxHandle != null) {
+                ajaxHandle.abort();
+            }
+            if (failure.getType() == ApiException.Type.BAD_ACTION
+                    || failure.getType() == ApiException.Type.NO_IMPLEMENTOR) {
+                // Never turn an error after entering a start handler into permission to try again.
+                throw new ApiException(ApiException.Type.BAD_STATE);
+            }
+            throw failure;
+        } catch (RuntimeException failure) {
+            if (ajaxHandle != null) {
+                ajaxHandle.abort();
+            }
             throw new ApiException(ApiException.Type.BAD_STATE);
         }
     }

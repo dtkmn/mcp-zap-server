@@ -34,6 +34,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.channels.Channels;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
@@ -184,40 +185,84 @@ public class ReportService {
         }
         Path root = Paths.get(reportDirectory).toAbsolutePath().normalize();
         Path directory = resolveReadReportDirectory(root);
-        String prefix = "zap-run-" + UUID.fromString(attempt.id()) + "-";
+        UUID attemptId = UUID.fromString(attempt.id());
+        Path pending = directory.resolve(REPORT_STAGING_DIRECTORY).resolve(attemptId + ".pending");
         try {
-            if (binding.sha256() != null) {
-                Path saved = directory.resolve(prefix + binding.sha256() + ".json");
-                validateRetainedReport(root, saved, job.getZapScanId(), binding.sha256(), false);
-                scanHistoryLedgerService.ensureRetainedReport(job, saved.toString(), binding.sha256(), binding.publishedAt());
-                return saved.toString();
+            if (binding.sha256() == null) {
+                job = exportAndPinRetainedReport(job, root, directory, pending);
+                binding = job.getLaunchAttempt().report();
             }
-            if (!directory.equals(resolveWriteReportDirectory(root))) {
-                throw new IllegalStateException("Retained reports require a shared read and write workspace");
+            Path saved = retainedReportPath(directory, attemptId, binding);
+            validateArtifactPath(root, saved, false);
+            if (Files.notExists(saved, LinkOption.NOFOLLOW_LINKS)) {
+                requireWritableWorkspace(root, directory);
+                try {
+                    validateRetainedReport(root, pending, null, binding.sha256(), true);
+                    Files.move(pending, saved, StandardCopyOption.ATOMIC_MOVE);
+                } catch (NoSuchFileException missing) {
+                    // A concurrent replay can finish the same rename. Accept only the pinned bytes below.
+                    if (Files.notExists(saved, LinkOption.NOFOLLOW_LINKS)) throw missing;
+                }
             }
-            validateArtifactPath(root, directory, false);
-            Files.createDirectories(directory);
-            inheritConfiguredRootPermissions(root, directory);
-            Path staging = Files.createDirectory(stagingPath(root),
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
-            try {
-                String hash = engineReportAccess.exportRetainedReport(binding.instanceId(), binding.sessionId(),
-                        job.getZapScanId(), UUID.fromString(staging.getFileName().toString()));
-                Path raw = staging.resolve("report.json");
-                validateRetainedReport(root, raw, job.getZapScanId(), hash, true);
-                Instant publishedAt = Instant.now();
-                Path prepared = staging.resolve("published.json");
-                hash = addRetainedMetadata(root, raw, prepared, hash, job, publishedAt);
-                Path published = directory.resolve(prefix + hash + ".json");
-                validateArtifactPath(root, published, false);
-                publishRetained(job, prepared, published, hash, publishedAt);
-                scanHistoryLedgerService.ensureRetainedReport(job, published.toString(), hash, publishedAt);
-                return published.toString();
-            } finally {
-                removeStagingDirectory(staging);
-            }
+            validateRetainedReport(root, saved, null, binding.sha256(), false);
+            scanHistoryLedgerService.ensureRetainedReport(job, saved.toString(), binding.sha256(), binding.publishedAt());
+            return saved.toString();
         } catch (IOException e) {
             throw new ZapApiException("Retained report unavailable", e);
+        }
+    }
+
+    /** Resolve only bytes previously published by the authorized job's verified attempt. */
+    String savedReportPath(ScanJob job) {
+        var attempt = job.getLaunchAttempt();
+        var binding = attempt.report();
+        if (binding == null || !currentWorkspaceId().equals(binding.workspaceId())) {
+            throw new IllegalStateException("Retained report unavailable for this operation");
+        }
+        if (binding.sha256() == null) {
+            throw new IllegalStateException("No saved report is available for this operation yet");
+        }
+        Path root = Paths.get(reportDirectory).toAbsolutePath().normalize();
+        Path saved = retainedReportPath(resolveReadReportDirectory(root), UUID.fromString(attempt.id()), binding);
+        if (Files.notExists(saved, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IllegalStateException("The saved report for this operation is unavailable on this replica");
+        }
+        return saved.toString();
+    }
+
+    private static Path retainedReportPath(Path directory, UUID attemptId, ScanJob.ReportBinding binding) {
+        return directory.resolve("zap-run-" + attemptId + "-" + binding.sha256() + ".json");
+    }
+
+    private ScanJob exportAndPinRetainedReport(ScanJob job, Path root, Path directory, Path pending) throws IOException {
+        var binding = job.getLaunchAttempt().report();
+        String scanId = Objects.requireNonNull(job.getZapScanId(), "Missing retained report scan ID");
+        requireWritableWorkspace(root, directory);
+        validateArtifactPath(root, pending, true);
+        Files.createDirectories(directory);
+        inheritConfiguredRootPermissions(root, directory);
+        Files.createDirectories(pending.getParent(),
+                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        Path staging = Files.createDirectory(stagingPath(root),
+                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        try {
+            String hash = engineReportAccess.exportRetainedReport(binding.instanceId(), binding.sessionId(),
+                    scanId, UUID.fromString(staging.getFileName().toString()));
+            Path raw = staging.resolve("report.json");
+            validateRetainedReport(root, raw, scanId, hash, true);
+            Instant publishedAt = Instant.now();
+            Path prepared = staging.resolve("published.json");
+            hash = addRetainedMetadata(root, raw, prepared, hash, job, publishedAt);
+            return pinRetainedReport(job, root, prepared, pending, hash, publishedAt);
+        } finally {
+            removeStagingDirectory(staging);
+        }
+    }
+
+    private void requireWritableWorkspace(Path root, Path directory) {
+        validateArtifactPath(root, directory, false);
+        if (!directory.equals(resolveWriteReportDirectory(root))) {
+            throw new IllegalStateException("Retained reports require a shared read and write workspace");
         }
     }
 
@@ -331,44 +376,47 @@ public class ReportService {
         return target;
     }
 
-    private void publishRetained(ScanJob job, Path raw, Path published, String hash, Instant publishedAt) {
+    private ScanJob pinRetainedReport(ScanJob job, Path root, Path prepared, Path pending, String hash, Instant publishedAt) {
         var attempt = job.getLaunchAttempt();
         var binding = attempt.report();
         var pinned = new ScanJob.ReportBinding(binding.sessionId(), binding.workspaceId(),
                 hash, publishedAt, binding.instanceId());
         // Recheck the receipt under lock. All engine calls and hashing happen before this transaction.
-        scanJobStore.updateLaunchAttempt(job.getId(), attempt.id(), attempt.resolutionVersion(), current -> {
+        return scanJobStore.updateLaunchAttempt(job.getId(), attempt.id(), attempt.resolutionVersion(), current -> {
             if (current.getStatus() != ScanJobStatus.SUCCEEDED || !attempt.equals(current.getLaunchAttempt())
                     || !job.getZapScanId().equals(current.getZapScanId())
                     || !job.getRequesterId().equals(current.getRequesterId())) {
                 throw new IllegalStateException("Report receipt changed. Retry with the original operation ID");
             }
             try {
-                Files.move(raw, published, StandardCopyOption.ATOMIC_MOVE);
+                // A rollback or an unknown commit must never expose an unpinned file. Only an
+                // unpinned receipt under this store lock can replace this attempt's candidate.
+                validateArtifactPath(root, pending, true);
+                Files.move(prepared, pending, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException failure) {
-                throw new IllegalStateException("Unable to publish retained report", failure);
+                throw new IllegalStateException("Unable to stage retained report", failure);
             }
             return current.restoreLaunchAttempt(attempt.withReport(pinned));
         }).orElseThrow(() -> new IllegalStateException("Report receipt is no longer available"));
     }
 
-    private void validateRetainedReport(Path root, Path file, String scanId, String expected, boolean staged)
+    private void validateRetainedReport(Path root, Path file, String sourceScanId, String expected, boolean allowStaging)
             throws IOException {
-        var before = validateArtifact(root, file, staged);
+        var before = validateArtifact(root, file, allowStaging);
         MessageDigest digest = sha256Digest();
         try (ReportInputStream source = new ReportInputStream(Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS));
              DigestInputStream input = new DigestInputStream(source, digest)) {
-            if (staged) {
-                validateRunIdentity(input, scanId);
+            if (sourceScanId != null) {
+                validateRunIdentity(input, sourceScanId);
             } else {
-                // Replays need only the pinned bytes. Avoid decoding and counting every Unicode character.
+                // Enriched reports need only the pinned bytes. Avoid decoding and counting every Unicode character.
                 input.transferTo(OutputStream.nullOutputStream());
             }
             if (source.bytesRead != before.size() || !HexFormat.of().formatHex(digest.digest()).equals(expected)) {
                 throw new IllegalArgumentException("Retained report content has changed");
             }
         }
-        var after = validateArtifact(root, file, staged);
+        var after = validateArtifact(root, file, allowStaging);
         if (!Objects.equals(before.fileKey(), after.fileKey()) || !before.lastModifiedTime().equals(after.lastModifiedTime())
                 || before.size() != after.size()) {
             throw new IllegalArgumentException("Retained report changed during validation");

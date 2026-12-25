@@ -4,15 +4,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -24,6 +29,7 @@ import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.attribute.PosixFilePermission;
 import java.security.MessageDigest;
+import java.sql.DriverManager;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -31,6 +37,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import javax.xml.parsers.DocumentBuilderFactory;
 import mcp.server.zap.core.configuration.ScanHistoryLedgerProperties;
 import mcp.server.zap.core.exception.ZapApiException;
@@ -151,6 +161,122 @@ public class ReportServiceTest {
         }
     }
 
+    @Test
+    void rolledBackReceiptNeverExposesAReportAndRetryPublishesExactlyOne() throws Exception {
+        Path db = testDirectory.toRealPath().resolve("state/jobs.sqlite");
+        var session = UUID.randomUUID();
+        var job = completed(session, "default-workspace");
+        Path directory = testDirectory.resolve("workspaces/default-workspace");
+        try (var store = new SqliteScanJobStore(db, JsonMapper.builder().build());
+             var connection = DriverManager.getConnection("jdbc:sqlite:" + db);
+             var sql = connection.createStatement()) {
+            store.upsertAll(List.of(job));
+            stubCompanionExport(session, "{\"scanId\":7,\"findings\":[]}", "retainedReportV2");
+            service.setScanJobStore(store);
+            sql.execute("CREATE TRIGGER reject_receipt BEFORE UPDATE ON scan_jobs "
+                    + "BEGIN SELECT RAISE(ABORT, 'fixture rejected receipt'); END");
+            assertThatThrownBy(() -> service.retainedReport(job)).hasStackTraceContaining("fixture rejected receipt");
+            assertNull(store.loadStrict("job").orElseThrow().getLaunchAttempt().report().sha256());
+            try (var files = Files.list(directory)) {
+                assertTrue(files.noneMatch(Files::isRegularFile));
+            }
+            verifyNoInteractions(ledger);
+
+            sql.execute("DROP TRIGGER reject_receipt");
+            String retryJson = "{\"scanId\":7,\"findings\":[{\"count\":1,\"instances\":[{\"alertId\":17}]}]}";
+            stubCompanionExport(session, retryJson, "retainedReportV2");
+            service.setScanJobStore(store);
+            Path saved = Path.of(service.retainedReport(store.loadStrict("job").orElseThrow()));
+            assertReportMetadata(store.loadStrict("job").orElseThrow(), saved, retryJson);
+            try (var files = Files.walk(directory)) {
+                assertEquals(List.of(saved), files.filter(Files::isRegularFile).toList());
+            }
+        }
+    }
+
+    @Test
+    void redirectedCandidateDirectoryCannotReceiveReportBytesDuringExport() throws Exception {
+        var session = UUID.randomUUID();
+        var job = completed(session, "default-workspace");
+        Path target = Files.createDirectory(testDirectory.resolve("other-workspace"));
+        Path candidateDirectory = testDirectory.resolve("workspaces/default-workspace/.report-staging");
+        when(reportAccess.exportRetainedReport(isNull(), eq(session), eq("7"), any(UUID.class))).thenAnswer(call -> {
+            Files.delete(candidateDirectory);
+            Files.createSymbolicLink(candidateDirectory, target);
+            byte[] bytes = "{\"scanId\":7,\"findings\":[]}".getBytes(StandardCharsets.UTF_8);
+            String requestId = call.getArgument(3, UUID.class).toString();
+            Files.write(testDirectory.resolve(".report-staging").resolve(requestId).resolve("report.json"), bytes);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        });
+        try (var store = SqliteScanJobStore.inMemory()) {
+            service.setScanJobStore(store);
+            store.upsertAll(List.of(job));
+            assertThatThrownBy(() -> service.retainedReport(job)).hasMessageContaining("symbolic links");
+            assertNull(store.loadStrict("job").orElseThrow().getLaunchAttempt().report().sha256());
+            try (var files = Files.list(target)) {
+                assertTrue(files.findAny().isEmpty());
+            }
+            verifyNoInteractions(ledger);
+        }
+    }
+
+    @Test
+    void lostCommitAcknowledgementRecoversOnlyThePinnedCandidateAfterRestart() throws Exception {
+        Path db = testDirectory.toRealPath().resolve("state/jobs.sqlite");
+        String json = "{\"scanId\":7,\"findings\":[]}";
+        var session = UUID.randomUUID();
+        var job = completed(session, "default-workspace");
+        Path directory = testDirectory.resolve("workspaces/default-workspace");
+        Path pending = directory.resolve(".report-staging").resolve(job.getLaunchAttempt().id() + ".pending");
+        try (var store = new SqliteScanJobStore(db, JsonMapper.builder().build())) {
+            store.upsertAll(List.of(job));
+            var uncertain = spy(store);
+            doAnswer(invocation -> {
+                invocation.callRealMethod();
+                throw new IllegalStateException("commit acknowledgement lost");
+            }).when(uncertain).updateLaunchAttempt(anyString(), anyString(), anyLong(), any());
+            stubCompanionExport(session, json, "retainedReportV2");
+            service.setScanJobStore(uncertain);
+            assertThatThrownBy(() -> service.retainedReport(job)).hasMessage("commit acknowledgement lost");
+            assertThatThrownBy(() -> service.readReport(pending.toString(), 100)).hasMessageContaining("staging");
+            verifyNoInteractions(ledger);
+        }
+        try (var store = new SqliteScanJobStore(db, JsonMapper.builder().build())) {
+            var pinned = store.loadStrict("job").orElseThrow();
+            assertNotNull(pinned.getLaunchAttempt().report().sha256());
+            service = reportService(reportAccess);
+            service.setScanJobStore(store);
+            assertThatThrownBy(() -> service.savedReportPath(pinned)).hasMessageContaining("unavailable on this replica");
+            verifyNoInteractions(reportAccess, ledger);
+            byte[] bytes = Files.readAllBytes(pending);
+            Files.writeString(pending, "{}");
+            assertThatThrownBy(() -> service.retainedReport(pinned)).hasMessageContaining("content has changed");
+            try (var files = Files.list(directory)) {
+                assertTrue(files.noneMatch(Files::isRegularFile));
+            }
+            Path backup = Files.move(pending, testDirectory.resolve("candidate-backup"));
+            Files.write(backup, bytes);
+            Files.createSymbolicLink(pending, backup);
+            assertThatThrownBy(() -> service.retainedReport(pinned)).hasMessageContaining("symbolic links");
+            Files.delete(pending);
+            Files.move(backup, pending);
+            try (var threads = Executors.newFixedThreadPool(2)) {
+                var start = new CyclicBarrier(2);
+                Callable<String> recover = () -> {
+                    start.await(10, TimeUnit.SECONDS);
+                    return service.retainedReport(pinned);
+                };
+                var first = threads.submit(recover);
+                var second = threads.submit(recover);
+                Path saved = Path.of(first.get(15, TimeUnit.SECONDS));
+                assertEquals(saved.toString(), second.get(15, TimeUnit.SECONDS));
+                assertReportMetadata(pinned, saved, json);
+            }
+            assertTrue(Files.notExists(pending));
+            verifyNoInteractions(reportAccess);
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void savedReportsStaySeparateWhenTwoSessionsUseTheSameNumber(boolean identicalContent) throws Exception {
@@ -255,6 +381,7 @@ public class ReportServiceTest {
         String json = "{\"scanId\":7,\"findings\":[]}";
         String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.getBytes(StandardCharsets.UTF_8)));
         var original = completed(UUID.randomUUID(), "default-workspace");
+        assertThatThrownBy(() -> service.savedReportPath(original)).hasMessageContaining("No saved report");
         var attempt = original.getLaunchAttempt();
         Instant publishedAt = Instant.parse("2025-01-02T03:04:05Z");
         original.restoreLaunchAttempt(attempt.withReport(new ScanJob.ReportBinding(attempt.report().sessionId(),
@@ -263,6 +390,8 @@ public class ReportServiceTest {
         Path file = Files.writeString(directory.resolve("zap-run-" + attempt.id() + "-" + hash + ".json"), json);
         var store = mock(ScanJobStore.class);
         service.setScanJobStore(store);
+        assertEquals(file.toString(), service.savedReportPath(original));
+        verifyNoInteractions(reportAccess, store, ledger);
         assertEquals(file.toString(), service.retainedReport(original));
         assertEquals(json, Files.readString(file));
         assertEquals(json, service.readReportChunk(file.toString(), 0L, json.length(), hash).content());

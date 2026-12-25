@@ -156,6 +156,27 @@ Omitting `baseUrl` explicitly requests the full ZAP session. `zap_report_generat
 
 ### Preview Or Complete Retrieval
 
+Keep the original MCP Operation ID when reconnecting through a cluster endpoint.
+Initialize a fresh MCP session if the connection moves to another replica.
+Use the same client and workspace. For queued runs, call `zap_crawl_status` or
+`zap_attack_status` with `operationId` to see the latest status recorded in the
+shared job database.
+
+For a completed active scan with a saved per-run JSON report, check `tools/list`
+for an `operationId` input on `zap_report_read` or `zap_report_read_chunk`.
+When available, either tool accepts the original Operation ID in place of
+`reportPath`. For example, call `zap_report_read_chunk` with
+`{"operationId":"<original MCP Operation ID>","offset":0,"maxChars":20000}`.
+Use that same ID for the remaining pages. Every replica needs the same
+Operation ID signing secret, PostgreSQL job database and shared report files.
+
+Report reads return only the artifact already saved for that run. If a report
+has yet to be created, an authorized client can request it through
+`zap_report_generate` with the original `operationId` on a deployment supporting
+per-run reports. If a saved file is missing on one replica, check its report
+volume. On builds exposing only the `reportPath` input, use the path returned
+by report generation.
+
 Pass the generated path as `reportPath` to `zap_report_read` for a preview. Its
 default is 20,000 UTF-16 characters and its maximum is 200,000; `Truncated: yes`
 means the complete artifact has not been retrieved.

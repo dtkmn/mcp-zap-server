@@ -3,10 +3,17 @@ package mcp.server.zap.core.gateway;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import mcp.server.zap.core.gateway.EngineScanExecution.*;
@@ -17,6 +24,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.zaproxy.clientapi.core.ApiResponse;
 import org.zaproxy.clientapi.core.ApiResponseElement;
+import org.zaproxy.clientapi.core.ApiResponseSet;
 import org.zaproxy.clientapi.core.ClientApi;
 import org.zaproxy.clientapi.core.ClientApiException;
 import org.zaproxy.clientapi.gen.AjaxSpider;
@@ -29,6 +37,8 @@ import org.zaproxy.clientapi.gen.Spider;
 class NativeScanLaunchBoundaryTest {
     enum Kind { HTTP, HTTP_AS_USER, ACTIVE, ACTIVE_AS_USER, CLIENT, AJAX }
     enum Reply { POSITIVE, LOST, NULL, BLANK, BUSY, BAD_ACK }
+    private ClientApi client;
+    private final AtomicReference<AcceptanceOrigin> acceptanceOrigin = new AtomicReference<>();
     private Spider spider;
     private AjaxSpider ajax;
     private ZapEngineScanExecution execution;
@@ -39,6 +49,10 @@ class NativeScanLaunchBoundaryTest {
     private final AtomicInteger receipts = new AtomicInteger();
     private final NativeScanLaunch launch = new NativeScanLaunch() {
         @Override public void beforeDispatch() { intentPersisted.set(true); }
+        @Override public void accepted(String scanId, AcceptanceOrigin origin) {
+            acceptanceOrigin.set(origin);
+            accepted(scanId);
+        }
         @Override public void accepted(String scanId) {
             assertThat(intentPersisted).isTrue();
             assertThat(nativeCalls).hasValue(1);
@@ -50,7 +64,9 @@ class NativeScanLaunchBoundaryTest {
     @BeforeEach
     void setUp() throws Exception {
         reply = Reply.POSITIVE;
-        ClientApi client = mock(ClientApi.class);
+        client = mock(ClientApi.class);
+        when(client.callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("crawlStart"), any()))
+                .thenThrow(new ClientApiException("Missing companion", "no_implementor", null));
         client.core = mock(Core.class);
         client.spider = spider = mock(Spider.class);
         client.ascan = mock(Ascan.class);
@@ -58,6 +74,17 @@ class NativeScanLaunchBoundaryTest {
         client.ajaxSpider = ajax = mock(AjaxSpider.class);
         when(client.core.accessUrl(any(), any())).thenReturn(new ApiResponseElement("result", "OK"));
         when(ajax.optionMaxDuration()).thenReturn(new ApiResponseElement("duration", "5"));
+        when(ajax.status()).thenReturn(new ApiResponseElement("status", "stopped"));
+        when(ajax.setOptionNumberOfBrowsers(anyInt())).thenAnswer(invocation -> {
+            assertThat(intentPersisted).isFalse();
+            assertThat(invocation.<Integer>getArgument(0)).isEqualTo(1);
+            return new ApiResponseElement("Result", "OK");
+        });
+        when(ajax.setOptionMaxDuration(anyInt())).thenAnswer(invocation -> {
+            assertThat(intentPersisted).isFalse();
+            assertThat(invocation.<Integer>getArgument(0)).isEqualTo(15);
+            return new ApiResponseElement("Result", "OK");
+        });
         when(spider.scan(any(), any(), any(), any(), any())).thenAnswer(inv -> nativeReply(false));
         when(spider.scanAsUser(any(), any(), any(), any(), any(), any())).thenAnswer(inv -> nativeReply(false));
         when(client.ascan.scan(any(), any(), any(), any(), any(), any())).thenAnswer(inv -> nativeReply(false));
@@ -66,6 +93,38 @@ class NativeScanLaunchBoundaryTest {
         when(ajax.scan(any(), any(), any(), any())).thenAnswer(inv -> nativeReply(true));
         execution = new ZapEngineScanExecution(client);
         ajaxExecution = new ZapEngineAjaxSpiderExecution(client);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Kind.class, names = {"HTTP", "HTTP_AS_USER", "CLIENT", "AJAX"})
+    void savesTheOriginFromTheSingleCrawlAcknowledgement(Kind kind) throws Exception {
+        AcceptanceOrigin origin = new AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID());
+        when(client.callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("crawlStart"), any()))
+                .thenAnswer(invocation -> {
+                    assertThat(intentPersisted).isTrue();
+                    Map<String, String> parameters = invocation.getArgument(4);
+                    assertThat(parameters).containsEntry("url", "http://fake.invalid");
+                    assertThat(parameters.get("component")).isEqualTo(switch (kind) {
+                        case HTTP, HTTP_AS_USER -> "spider";
+                        case CLIENT -> "clientSpider";
+                        case AJAX -> "ajaxSpider";
+                        default -> throw new AssertionError("Unexpected kind");
+                    });
+                    assertThat(parameters.get("action")).isEqualTo(kind == Kind.HTTP_AS_USER ? "scanAsUser" : "scan");
+                    nativeCalls.incrementAndGet();
+                    Map<String, ApiResponse> values = new LinkedHashMap<>();
+                    values.put("instanceId", new ApiResponseElement("instanceId", origin.instanceId().toString()));
+                    values.put("sessionId", new ApiResponseElement("sessionId", origin.sessionId().toString()));
+                    values.put("result", new ApiResponseElement("result", kind == Kind.AJAX ? "OK" : "42"));
+                    if (kind != Kind.AJAX) values.put("scanId", new ApiResponseElement("scanId", "42"));
+                    return new ApiResponseSet("crawlStart", values);
+                });
+
+        start(kind);
+
+        assertThat(acceptanceOrigin.get()).isEqualTo(origin);
+        assertThat(receipts).hasValue(1);
+        assertThat(nativeCalls).hasValue(1);
     }
 
     @ParameterizedTest @EnumSource(Kind.class)

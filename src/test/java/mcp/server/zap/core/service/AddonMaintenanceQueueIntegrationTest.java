@@ -58,7 +58,10 @@ class AddonMaintenanceQueueIntegrationTest {
                     }
                     default -> "OK";
                 };
-                byte[] body = ("<Result>" + value + "</Result>").getBytes(StandardCharsets.UTF_8);
+                String response = path.equals("/xml/mcpzap/action/crawlStart/")
+                        ? "<Result type=\"exception\" code=\"no_implementor\">Missing companion</Result>"
+                        : "<Result>" + value + "</Result>";
+                byte[] body = response.getBytes(StandardCharsets.UTF_8);
                 exchange.sendResponseHeaders(200, body.length);
                 try (var output = exchange.getResponseBody()) { output.write(body); }
             });

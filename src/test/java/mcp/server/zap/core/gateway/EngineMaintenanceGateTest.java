@@ -96,6 +96,26 @@ class EngineMaintenanceGateTest {
         assertThat(new EngineMaintenanceGate(properties).trackedActivities()).containsOnlyKeys("automation:51");
     }
 
+    @Test void companionClientCrawlRetainsItsUnderlyingActivityUntilCompletion() throws Exception {
+        gate.apiCall("mcpzap", "action", "crawlStart", Map.of("component", "clientSpider", "action", "scan"),
+                () -> new ApiResponseSet("crawlStart", Map.of("scanId", new ApiResponseElement("scanId", "42"), "result", new ApiResponseElement("result", "42"))));
+        EngineMaintenanceGate restored = new EngineMaintenanceGate(properties);
+        assertThat(restored.trackedActivities()).containsOnlyKeys("clientSpider:42");
+        restored.apiCall("clientSpider", "view", "status", Map.of("scanId", "42"),
+                () -> new ApiResponseElement("status", "100"));
+        assertThat(restored.trackedActivities()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"scan_in_progress", "bad_action", "no_implementor"})
+    void companionKnownRejectionClearsOnlyItsUndispatchedPendingAction(String code) {
+        assertThatThrownBy(() -> gate.apiCall("mcpzap", "action", "crawlStart", () -> {
+            throw new ClientApiException("Rejected", code, null);
+        })).isInstanceOf(ClientApiException.class);
+        assertThat(gate.isQuarantined()).isFalse();
+        assertThat(gate.trackedActivities()).isEmpty();
+    }
+
     @Test void ambiguousActivityStartPersistsUnknownStateAndPreventsUnsafeLaterWork() {
         assertThatThrownBy(() -> gate.apiCall("automation", "action", "runPlan", () -> {
             throw new ClientApiException("read timeout");

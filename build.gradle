@@ -2,6 +2,9 @@ buildscript {
     // Apply the CVE-2026-124077 fix to both the CycloneDX plugin and Boot-managed tests.
     def commonsCodecVersion = '1.23.0'
     project.ext.set('commons-codec.version', commonsCodecVersion)
+    // Apply the CVE-2026-135460 and CVE-2026-135461 fixes to both the server and Boot's buildpack tooling.
+    def httpClient5Version = '5.6.6'
+    project.ext.set('httpclient5.version', httpClient5Version)
 
     repositories {
         mavenCentral()
@@ -13,6 +16,7 @@ buildscript {
 
         constraints {
             classpath("commons-codec:commons-codec:$commonsCodecVersion")
+            classpath("org.apache.httpcomponents.client5:httpclient5:$httpClient5Version")
             classpath('com.google.guava:guava:33.8.0-jre') {
                 because 'CycloneDX pulls in Guava through Maven Core. Address CVE-2026-102554 and CVE-2026-118042.'
             }

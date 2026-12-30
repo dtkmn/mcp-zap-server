@@ -11,8 +11,8 @@ be reachable from **ZAP's container/browser**, usually `http://juice-shop:3000`.
 
 ## Lab prerequisites
 
-- A server build with `zap_crawl_start`, `zap_crawl_status` and
-  `zap_crawl_stop` supporting `strategy=client` through the protected queue.
+- A server build with `zap_crawl_start`, `zap_operation_status` and
+  `zap_operation_stop` supporting `strategy=client` through the protected queue.
 - ZAP with Client Side Integration 0.27.0+, Selenium, Firefox and its driver.
 - A dedicated ZAP session and local Juice Shop on the same Docker network.
 - MCP credentials with `mcp:tools:list`, `zap:scan:crawl:run`, `zap:scan:read`

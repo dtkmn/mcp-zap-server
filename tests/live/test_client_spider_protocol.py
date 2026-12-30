@@ -131,13 +131,13 @@ class ClientSpiderHarnessTests(unittest.TestCase):
         suite.lifecycle()
         self.assertEqual({}, suite.job_by_operation_id)
         names = [item.args[0] for item in suite.mcp.call.call_args_list]
-        self.assertEqual({"zap_crawl_start", "zap_crawl_status", "zap_crawl_stop"}, set(names))
+        self.assertEqual({"zap_crawl_start", "zap_operation_status", "zap_operation_stop"}, set(names))
         starts = [item.args[1] for item in suite.mcp.call.call_args_list if item.args[0] == "zap_crawl_start"]
         self.assertEqual(starts[0], starts[1])
         self.assertEqual(starts[0]["idempotencyKey"], starts[2]["idempotencyKey"])
         self.assertEqual("http", starts[2]["strategy"])
         self.assertEqual(3, len({item["idempotencyKey"] for item in starts}))
-        self.assertEqual(3, names.count("zap_crawl_stop"))
+        self.assertEqual(3, names.count("zap_operation_stop"))
         self.assertTrue(all(item.args == ("clientSpider", "status") for item in suite.zap.view.call_args_list))
         self.assertEqual({"11", "12"}, {item.kwargs["scanId"] for item in suite.zap.view.call_args_list})
 
@@ -148,10 +148,10 @@ class ClientSpiderHarnessTests(unittest.TestCase):
                       ["targetUrl", "strategy", "idempotencyKey", "authSessionId"]}
         tools = {"zap_crawl_start": {"inputSchema": {"required": ["targetUrl"], "properties": properties}}}
         tools.update({name: {"inputSchema": {"required": ["operationId"]}}
-                      for name in ["zap_crawl_status", "zap_crawl_stop"]})
+                      for name in ["zap_operation_status", "zap_operation_stop"]})
         tools.update({name: {"inputSchema": {}} for name in ["zap_passive_scan_status", "zap_passive_scan_wait"]})
         validation = [RuntimeError(f"Tool {tool}: operationId is invalid")
-                      for tool in ["zap_crawl_status", "zap_crawl_status", "zap_crawl_stop", "zap_crawl_stop"]]
+                      for tool in ["zap_operation_status", "zap_operation_stop"] for _ in ("blank", "numeric")]
         validation += [RuntimeError("Tool zap_crawl_start: targetUrl is blank"),
                        RuntimeError("Tool zap_crawl_start: strategy is invalid"),
                        RuntimeError("Tool zap_crawl_start: Unknown auth session ID")]
@@ -173,7 +173,7 @@ class ClientSpiderHarnessTests(unittest.TestCase):
         self.assertEqual(["validation", "lifecycle", "completion"], saved["phases"])
         for name in ["setup", "validation", "lifecycle", "completion"]:
             getattr(suite, name).assert_called_once()
-        self.assertEqual({"zap_crawl_start", "zap_crawl_status", "zap_crawl_stop", "zap_passive_scan_wait"},
+        self.assertEqual({"zap_crawl_start", "zap_operation_status", "zap_operation_stop", "zap_passive_scan_wait"},
                          {item.args[0] for item in suite.mcp.call.call_args_list})
         self.assertTrue(all(item.args[1] in {"version", "installedAddons", "status", "urls"}
                             for item in suite.zap.view.call_args_list))
@@ -218,7 +218,7 @@ class ClientSpiderHarnessTests(unittest.TestCase):
             suite.job_by_operation_id["op1"] = "job1"
             suite.mcp.call.side_effect = ["stop requested", response]
             with self.assertRaisesRegex(AssertionError, reason):
-                suite.stop_crawl("op1", "11")
+                suite.stop_operation("op1", "11")
             self.assertIn("op1", suite.job_by_operation_id)
 
     def test_failed_or_missing_handle_start_never_retries_and_cleans_only_known_handles(self):
@@ -233,7 +233,7 @@ class ClientSpiderHarnessTests(unittest.TestCase):
                 suite.cleanup()
                 starts = [item for item in suite.mcp.call.call_args_list if item.args[0] == "zap_crawl_start"]
                 stops = [item.args[1]["operationId"] for item in suite.mcp.call.call_args_list
-                         if item.args[0] == "zap_crawl_stop"]
+                         if item.args[0] == "zap_operation_stop"]
                 self.assertEqual(1, len(starts))
                 self.assertEqual(["owned"], stops)
                 self.assertTrue(suite.evidence["unconfirmedStartRequests"])
@@ -249,10 +249,11 @@ class ClientSpiderHarnessTests(unittest.TestCase):
         self.assertIn("op1", suite.job_by_operation_id)
         self.assertEqual(1, len(suite.evidence["cleanupErrors"]))
 
-    def test_tracking_lost_aborts_on_first_observation_and_excludes_all_aliases_from_cleanup(self):
+    def test_tracking_lost_excludes_every_id_for_the_same_job_from_cleanup(self):
         lost = ("Operation ID: op1\nJob ID: job1\nStatus: TRACKING_LOST\n"
                 "Tracking lost. Final scan result unknown.\nLast known progress: 7%\nZAP Scan ID: 11")
-        for source in ("start", "status", "stop"):
+        for source, tool in (("start", "zap_crawl_start"), ("status", "zap_operation_status"),
+                             ("stop", "zap_operation_stop")):
             with self.subTest(source=source):
                 suite = self.suite()
                 suite.job_by_operation_id = {"op1": "job1", "alias": "job1", "other": "job2"}
@@ -264,12 +265,12 @@ class ClientSpiderHarnessTests(unittest.TestCase):
                     elif source == "status":
                         suite.wait_for_state("op1", "SUCCEEDED")
                     else:
-                        suite.stop_crawl("op1", "11")
+                        suite.stop_operation("op1", "11")
                 suite.cleanup()
                 calls = [item.args for item in suite.mcp.call.call_args_list]
-                self.assertEqual(f"zap_crawl_{source}", calls[0][0])
-                self.assertEqual([("zap_crawl_stop", {"operationId": "other"}),
-                                  ("zap_crawl_status", {"operationId": "other"})], calls[1:])
+                self.assertEqual(tool, calls[0][0])
+                self.assertEqual([("zap_operation_stop", {"operationId": "other"}),
+                                  ("zap_operation_status", {"operationId": "other"})], calls[1:])
                 self.assertEqual([], suite.evidence["cleanupErrors"])
                 suite.zap.view.assert_not_called()
 
@@ -289,7 +290,7 @@ class ClientSpiderHarnessTests(unittest.TestCase):
         suite = self.suite()
         suite.mcp.call.side_effect = RuntimeError("HTTP session operationId connection failed")
         with self.assertRaises(AssertionError):
-            suite.rejected("validation", "zap_crawl_status", {}, "operationId")
+            suite.rejected("validation", "zap_operation_status", {}, "operationId")
 
     @staticmethod
     def message(identifier, path, response="200 OK", body="", headers=""):
@@ -314,7 +315,7 @@ class ClientSpiderHarnessTests(unittest.TestCase):
         suite.completion()
         self.assertEqual({}, suite.job_by_operation_id)
         self.assertEqual(5, len(suite.evidence["coverage"]["freshResourceUrls"]))
-        self.assertNotIn("zap_crawl_stop", [item.args[0] for item in suite.mcp.call.call_args_list])
+        self.assertNotIn("zap_operation_stop", [item.args[0] for item in suite.mcp.call.call_args_list])
 
     def test_stale_failed_api_and_insufficient_resource_evidence_fail(self):
         for bad in ["stale", "api-failure", "resources"]:

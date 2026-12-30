@@ -220,7 +220,7 @@ class Suite:
         self.evidence["installedAddons"] = self.zap.view("autoupdate", "installedAddons")
         self.tools = self.mcp.tools()
         self.evidence["tools"] = self.tools
-        expected = ["zap_crawl_start", "zap_crawl_status", "zap_crawl_stop",
+        expected = ["zap_crawl_start", "zap_operation_status", "zap_operation_stop",
                     "zap_passive_scan_status", "zap_passive_scan_wait"]
         if self.args.auth_profile:
             expected += ["zap_auth_session_prepare", "zap_auth_session_validate"]
@@ -233,7 +233,7 @@ class Suite:
         self.check("crawl schema", set(schema.get("required", [])) == {"targetUrl"}
                    and {"targetUrl", "strategy", "idempotencyKey", "authSessionId"} <= properties.keys()
                    and not {"maxDepth", "contextName", "userName"}.intersection(properties), schema)
-        for tool in ["zap_crawl_status", "zap_crawl_stop"]:
+        for tool in ["zap_operation_status", "zap_operation_stop"]:
             self.check(f"{tool} requires operationId",
                        self.tools[tool]["inputSchema"].get("required") == ["operationId"])
         if self.args.auth_profile:
@@ -254,7 +254,7 @@ class Suite:
                    validation)
 
     def validation(self):
-        for name in ["zap_crawl_status", "zap_crawl_stop"]:
+        for name in ["zap_operation_status", "zap_operation_stop"]:
             for invalid in [" ", "2147483647"]:
                 self.rejected(f"{name} rejects invalid operation {invalid!r}", name,
                               {"operationId": invalid}, "operationId")
@@ -308,8 +308,8 @@ class Suite:
             raise AssertionError(f"Start did not leave an active queued operation: {response}")
         return operation, response
 
-    def crawl_status(self, operation):
-        response = self.mcp.call("zap_crawl_status", {"operationId": operation})
+    def operation_status(self, operation):
+        response = self.mcp.call("zap_operation_status", {"operationId": operation})
         job = field(response, "Job ID")
         if self.job_by_operation_id.get(operation) not in {None, job}:
             raise AssertionError(f"Operation changed its job ID: {response}")
@@ -356,13 +356,13 @@ class Suite:
             if expected == "RUNNING" and "cancellation" in field(response, "Status").lower():
                 raise AssertionError(f"Running operation has unresolved cancellation: {response}")
             return state == expected
-        return self.wait(lambda: self.crawl_status(operation), reached)
+        return self.wait(lambda: self.operation_status(operation), reached)
 
     def forget_job(self, job):
         self.job_by_operation_id = {operation: owner for operation, owner in self.job_by_operation_id.items() if owner != job}
 
-    def stop_crawl(self, operation, native_id=None):
-        response = self.mcp.call("zap_crawl_stop", {"operationId": operation})
+    def stop_operation(self, operation, native_id=None):
+        response = self.mcp.call("zap_operation_stop", {"operationId": operation})
         self.check_tracking(operation, response)
         stopped = self.wait_for_state(operation, "CANCELLED")
         self.check("cancelled crawl does not establish successful coverage",
@@ -381,7 +381,7 @@ class Suite:
         return stopped
 
     def assert_running(self, operation, native_id):
-        status = self.crawl_status(operation)
+        status = self.operation_status(operation)
         self.check("other crawl remains independently running",
                    self.queue_state(status) == "RUNNING"
                    and "cancellation" not in field(status, "Status").lower(), status)
@@ -397,7 +397,7 @@ class Suite:
         self.check("idempotency returns the same job", field(replay_response, "Job ID") == first_job
                    and "existing job returned" in replay_response, replay_response)
         self.check("both replay handles resolve the same native crawl",
-                   field(self.crawl_status(replay), "ZAP Scan ID") == first_native)
+                   field(self.operation_status(replay), "ZAP Scan ID") == first_native)
         changed = dict(arguments, strategy="http")
         changed.pop("authSessionId", None)
         self.rejected("idempotency rejects a changed request", "zap_crawl_start", changed, "idempotency")
@@ -412,19 +412,19 @@ class Suite:
         self.assert_running(second, second_native)
 
         pending, _ = self.start_crawl()
-        queued = self.crawl_status(pending)
+        queued = self.operation_status(pending)
         self.check("third job waits behind spider concurrency limit two",
                    self.queue_state(queued) == "QUEUED"
                    and not self.optional_field(queued, "ZAP Scan ID")
                    and not self.optional_field(queued, "Claim Owner"), queued)
-        cancelled = self.stop_crawl(pending)
+        cancelled = self.stop_operation(pending)
         self.check("pending cancellation never starts a native crawl",
                    not self.optional_field(cancelled, "ZAP Scan ID"), cancelled)
         self.assert_running(first, first_native)
         self.assert_running(second, second_native)
-        self.stop_crawl(first, first_native)
+        self.stop_operation(first, first_native)
         self.assert_running(second, second_native)
-        self.stop_crawl(second, second_native)
+        self.stop_operation(second, second_native)
 
     def completion(self):
         previous = {str(message["id"]) for message in self.zap.messages(self.args.target)}
@@ -504,9 +504,9 @@ class Suite:
                 continue
             attempted.add(owner)
             try:
-                self.stop_crawl(operation, self.native_ids.get(job))
+                self.stop_operation(operation, self.native_ids.get(job))
             except Exception as error:
-                errors.append({"tool": "zap_crawl_stop", "operationId": operation, "jobId": job,
+                errors.append({"tool": "zap_operation_stop", "operationId": operation, "jobId": job,
                                "error": str(error)})
         self.evidence["cleanupErrors"] = errors
 

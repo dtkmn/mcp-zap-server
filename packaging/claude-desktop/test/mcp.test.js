@@ -22,6 +22,7 @@ const text = (reply) => JSON.parse(reply.content[0].text);
 const tool = (name) => ({ name, description: name, inputSchema: { type: 'object', properties: {} } });
 const nativeStatus = () => ({ content: [{ type: 'text', text: 'Passive scan status:\nCompleted: yes\nRecords remaining: 0\nActive tasks: 0\nScan only in scope: false\nPassive analysis backlog is drained.' }] });
 const ready = async () => ({ ok: true, code: 'READY', readinessVerified: true });
+const operationTools = (start) => ['zap_passive_scan_status', start, 'zap_operation_status', 'zap_operation_stop'].map(tool);
 
 test('readiness uses the negotiated HTTP version and falls back only on a legacy server', async (t) => {
   // Route requests to the SDK's own handlers so both handshakes run without a network listener.
@@ -229,7 +230,7 @@ test('workflow preflight authenticates, verifies native status, and forwards ori
     connect: async () => {
       connects++;
       return {
-        listTools: async () => { events.push('tools'); return { tools: [tool('zap_passive_scan_status'), tool('zap_crawl_start')] }; },
+        listTools: async () => { events.push('tools'); return { tools: operationTools('zap_crawl_start') }; },
         callTool: async (request) => { events.push(request); return request.name === 'zap_passive_scan_status' ? nativeStatus() : response; },
         close: async () => {},
       };
@@ -252,7 +253,7 @@ test('workflow preflight accepts the scanner JSON-encoded native status string',
   const { client } = await session(t, {
     controller: { connection: async () => ({ url: 'http://127.0.0.1:7456/mcp', apiKey: 'private' }), doctor: ready },
     connect: async () => ({
-      listTools: async () => ({ tools: [tool('zap_passive_scan_status'), tool('zap_crawl_start')] }),
+      listTools: async () => ({ tools: operationTools('zap_crawl_start') }),
       callTool: async (request) => { calls.push(request); return request.name === 'zap_passive_scan_status' ? status : response; },
       close: async () => {},
     }),
@@ -284,7 +285,7 @@ test('native status normalization rejects errors, JSON objects and malformed sta
     const { client } = await session(t, {
       controller: { connection: async () => ({ url: 'http://127.0.0.1:7456/mcp', apiKey: 'private' }), doctor: ready },
       connect: async () => ({
-        listTools: async () => ({ tools: [tool('zap_passive_scan_status'), tool('zap_crawl_start')] }),
+        listTools: async () => ({ tools: operationTools('zap_crawl_start') }),
         callTool: async (request) => { calls.push(request.name); return status; }, close: async () => {},
       }),
     });
@@ -309,7 +310,7 @@ test('offline-to-ready recovery requires explicit setup, fresh discovery and har
       setup: async () => { setupCalls++; available = true; return { ok: true, code: 'SCANNER_STARTED', readinessVerified: true }; },
     },
     connect: async () => ({
-      listTools: async () => { pages++; return { tools: [tool('zap_passive_scan_status'), tool('zap_crawl_start')] }; },
+      listTools: async () => { pages++; return { tools: operationTools('zap_crawl_start') }; },
       callTool: async (request) => { calls.push(request); return request.name === 'zap_passive_scan_status' ? nativeStatus() : { content: [{ type: 'text', text: 'started fixture' }] }; },
       close: async () => {},
     }),
@@ -343,7 +344,7 @@ test('a cached connection cannot bypass stopped Docker, changed context or misma
       },
       doctor: async () => { doctorCalls++; return ready(); },
     },
-    connect: async () => ({ listTools: async () => ({ tools: [tool('zap_passive_scan_status'), tool('zap_crawl_start')] }), callTool: async () => { nativeCalls++; return nativeStatus(); }, close: async () => {} }),
+    connect: async () => ({ listTools: async () => ({ tools: operationTools('zap_crawl_start') }), callTool: async () => { nativeCalls++; return nativeStatus(); }, close: async () => {} }),
   });
   await client.listTools();
   for (const code of ['DOCKER_UNAVAILABLE', 'REMOTE_DOCKER_UNSUPPORTED', 'CREDENTIAL_CONFLICT', 'SCANNER_REMOVED', 'SCANNER_UNHEALTHY', 'PORT_CONFLICT', 'OWNERSHIP_CONFLICT']) {
@@ -404,7 +405,7 @@ test('doctor and native error results block workflow dispatch, including subsequ
   const { client } = await session(t, {
     controller: { connection: async () => ({ url: 'http://127.0.0.1:7456/mcp', apiKey: 'private' }), doctor: async () => doctorResult },
     connect: async () => ({
-      listTools: async () => ({ tools: [tool('zap_passive_scan_status'), tool('zap_attack_start')] }),
+      listTools: async () => ({ tools: operationTools('zap_attack_start') }),
       callTool: async (request) => { calls.push(request.name); return statusResult; }, close: async () => {},
     }),
   });
@@ -425,7 +426,7 @@ test('doctor and native error results block workflow dispatch, including subsequ
 test('workflow timeout or error is sanitized and is never retried, replayed or followed by setup', async (t) => {
   let connections = 0;
   const calls = [];
-  const tools = [tool('zap_passive_scan_status'), tool('zap_crawl_start')];
+  const tools = operationTools('zap_crawl_start');
   const { client } = await session(t, {
     controller: { connection: async () => ({ url: 'http://127.0.0.1:7456/mcp', apiKey: 'private' }), doctor: ready, setup: () => assert.fail('No automatic recovery.') },
     connect: async () => {
@@ -455,7 +456,7 @@ test('replacement during native readiness proof blocks the original workflow ins
   const { client } = await session(t, {
     controller: { connection: async () => ({ url: 'http://127.0.0.1:7456/mcp', apiKey: 'private', identity }), doctor: ready },
     connect: async () => ({
-      listTools: async () => ({ tools: [tool('zap_passive_scan_status'), tool('zap_crawl_start')] }),
+      listTools: async () => ({ tools: operationTools('zap_crawl_start') }),
       callTool: async (request) => { calls.push(request.name); identity = 'after-status'; return nativeStatus(); }, close: async () => {},
     }),
   });
@@ -496,14 +497,55 @@ test('read-only polls and report chunks recheck connection but do not run full p
       doctor: () => assert.fail('No expensive doctor for reads.'),
     },
     connect: async () => ({
-      listTools: async () => ({ tools: [tool('zap_crawl_status'), tool('zap_report_read_chunk')] }),
+      listTools: async () => ({ tools: [tool('zap_operation_status'), tool('zap_report_read_chunk')] }),
       callTool: async (request) => { calls.push(request); return { content: [{ type: 'text', text: 'fixture read' }] }; }, close: async () => {},
     }),
   });
-  await client.callTool({ name: 'zap_crawl_status', arguments: { crawlId: 'fixture' } });
+  const operationId = 'existing-operation';
+  await client.callTool({ name: 'zap_operation_status', arguments: { operationId } });
   await client.callTool({ name: 'zap_report_read_chunk', arguments: { offset: 0 } });
   assert.equal(checks, 2);
-  assert.deepEqual(calls.map((entry) => entry.name), ['zap_crawl_status', 'zap_report_read_chunk']);
+  assert.deepEqual(calls.map((entry) => entry.name), ['zap_operation_status', 'zap_report_read_chunk']);
+  assert.deepEqual(calls[0].arguments, { operationId });
+});
+
+test('a refreshed catalog missing either operation tool blocks new work', async (t) => {
+  for (const [start, missing] of [['zap_crawl_start', 'zap_operation_status'], ['zap_attack_start', 'zap_operation_stop']]) {
+    const calls = [];
+    let lists = 0;
+    const { client } = await session(t, {
+      controller: {
+        connection: async () => ({ url: 'http://127.0.0.1:7456/mcp', apiKey: 'private' }), doctor: ready,
+      },
+      connect: async () => ({
+        listTools: async () => {
+          const tools = operationTools(start);
+          return { tools: ++lists === 1 ? tools : tools.filter((entry) => entry.name !== missing) };
+        },
+        callTool: async ({ name }) => { calls.push(name); return nativeStatus(); }, close: async () => {},
+      }),
+    });
+    const reply = await client.callTool({ name: start, arguments: {} });
+    assert.equal(text(reply).code, 'UNKNOWN_TOOL');
+    assert.deepEqual(calls, ['zap_passive_scan_status']);
+  }
+});
+
+test('operation stop still requires full readiness before forwarding the request', async (t) => {
+  let checked = false;
+  const { client } = await session(t, {
+    controller: {
+      connection: async () => ({ url: 'http://127.0.0.1:7456/mcp', apiKey: 'private' }),
+      doctor: async () => { checked = true; return { ok: false, code: 'DOCTOR_FAILED' }; },
+    },
+    connect: async () => ({
+      listTools: async () => ({ tools: [tool('zap_operation_stop')] }),
+      callTool: async () => assert.fail('A failed readiness check must prevent a stop.'), close: async () => {},
+    }),
+  });
+  const response = await client.callTool({ name: 'zap_operation_stop', arguments: { operationId: 'existing-operation' } });
+  assert.equal(text(response).code, 'DOCTOR_FAILED');
+  assert.equal(checked, true);
 });
 
 test('protocol instructions do not turn scan requests into lifecycle permission', () => {

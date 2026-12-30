@@ -33,18 +33,16 @@ class LaunchSafetyDeploymentTest(unittest.TestCase):
         return [r for r in resources if r.get("kind") == "PersistentVolumeClaim"
                 and r["metadata"]["name"].endswith("-mcp-data")]
 
-    def test_sqlite_has_private_persistent_mcp_only_state_and_recreate(self):
+    def test_default_uses_postgres_profile_and_omits_local_job_volume(self):
         resources = self.render()
         mcp = self.mcp(resources)
-        self.assertEqual(mcp["spec"]["strategy"], {"type": "Recreate"})
+        self.assertEqual(mcp["spec"]["strategy"]["type"], "RollingUpdate")
         container = mcp["spec"]["template"]["spec"]["containers"][0]
-        self.assertIn("--spring.profiles.active=default,sqlite", container["args"])
+        self.assertIn("--spring.profiles.active=postgres", container["args"])
         self.assertNotIn("ZAP_SCAN_RECONCILE_OPERATOR_CLIENT_IDS", env_values(container))
-        self.assertEqual(env_values(container)["MCP_DATA_DIRECTORY"], "/var/lib/mcp-zap/data")
-        self.assertIn({"name": "mcp-data", "mountPath": "/var/lib/mcp-zap"}, container["volumeMounts"])
-        claim, = self.job_claims(resources)
-        self.assertIn({"name": "mcp-data", "persistentVolumeClaim": {"claimName": claim["metadata"]["name"]}},
-                      mcp["spec"]["template"]["spec"]["volumes"])
+        self.assertNotIn("MCP_DATA_DIRECTORY", env_values(container))
+        self.assertEqual(self.job_claims(resources), [])
+        self.assertNotIn("mcp-data", [v["name"] for v in mcp["spec"]["template"]["spec"].get("volumes", [])])
         zap = find_resource(resources, "Deployment", name="launch-safety-mcp-zap-server-zap")
         self.assertNotIn("mcp-data", [v["name"] for v in zap["spec"]["template"]["spec"].get("volumes", [])])
 
@@ -66,27 +64,23 @@ class LaunchSafetyDeploymentTest(unittest.TestCase):
         self.assertNotIn("MCP_DATA_DIRECTORY", env_values(container))
         self.assertNotIn("mcp-data", [v["name"] for v in mcp["spec"]["template"]["spec"].get("volumes", [])])
 
-    def test_conflicting_database_profiles_and_malformed_lists_fail_rendering(self):
-        self.render("--set-json", 'mcp.profiles=["sqlite","postgres"]', error="Choose only one database profile")
+    def test_retired_sqlite_profile_and_malformed_lists_fail_rendering(self):
+        self.render("--set-json", 'mcp.profiles=["sqlite"]', error="SQLite storage was removed")
+        self.render("--set-json", 'mcp.profiles=["sqlite","postgres"]', error="SQLite storage was removed")
         self.render("--set-json", 'mcp.profiles=["prod,postgres"]', error="one Spring profile name")
         self.render("--set-string", "mcp.profiles=postgres", error="list of Spring profile names")
-
-    def test_sqlite_multiple_controllers_or_autoscaling_fail_clearly(self):
-        self.render(*self.multi_flags(), error="requires one MCP controller")
-        self.render(*self.multi_flags(), "--set", "mcp.autoscaling.enabled=true", "--set", "mcp.autoscaling.maxReplicas=2",
-                    error="requires one MCP controller")
 
     def test_single_controller_hpa_uses_effective_maximum_instead_of_ignored_replica_count(self):
         resources = self.render("--set", "mcp.replicaCount=3", "--set", "mcp.autoscaling.enabled=true",
                                 "--set", "mcp.autoscaling.maxReplicas=1")
         deployment = self.mcp(resources)["spec"]
         self.assertNotIn("replicas", deployment)
-        self.assertEqual(deployment["strategy"], {"type": "Recreate"})
+        self.assertEqual(deployment["strategy"]["type"], "RollingUpdate")
         self.assertEqual(find_resource(resources, "HorizontalPodAutoscaler")["spec"]["maxReplicas"], 1)
 
     def test_profile_selection_is_explicit_in_the_pod_even_with_envfrom(self):
-        for profiles, expected in (([], "default,sqlite"), (["prod"], "prod,sqlite"),
-                                   (["sqlite"], "sqlite"), (["postgres"], "postgres")):
+        for profiles, expected in (([], "postgres"), (["prod"], "prod,postgres"),
+                                   (["postgres"], "postgres"), (["prod", "postgres"], "prod,postgres")):
             with self.subTest(profiles=profiles):
                 resources = self.render("--set-json", "mcp.profiles=" + json.dumps(profiles),
                                         "--set", "mcp.envFrom[0].secretRef.name=runtime")
@@ -94,29 +88,7 @@ class LaunchSafetyDeploymentTest(unittest.TestCase):
                 self.assertEqual(container["envFrom"], [{"secretRef": {"name": "runtime"}}])
                 self.assertNotIn("SPRING_PROFILES_ACTIVE", env_values(container))
                 self.assertIn("--spring.profiles.active=" + expected, container["args"])
-                self.assertEqual(bool(self.job_claims(resources)), "postgres" not in profiles)
-
-    def test_existing_private_claim_is_reused_without_publishing_a_new_one(self):
-        resources = self.render("--set", "mcp.launchSafety.persistence.existingClaim=operator-private-state")
-        self.assertEqual(self.job_claims(resources), [])
-        volumes = self.mcp(resources)["spec"]["template"]["spec"]["volumes"]
-        data = next(v for v in volumes if v["name"] == "mcp-data")
-        self.assertEqual(data["persistentVolumeClaim"]["claimName"], "operator-private-state")
-
-    def test_data_claim_cannot_alias_the_zap_workspace(self):
-        self.render("--set", "mcp.launchSafety.persistence.existingClaim=shared-sensitive",
-                    "--set", "zap.persistence.existingClaim=shared-sensitive", error="MCP-only claim")
-
-    def test_private_sqlite_mount_cannot_overlap_a_shared_mount(self):
-        imports = ("--set", "zap.persistence.contentImport.enabled=true",
-                   "--set", "zap.persistence.workspaceSubPath=workspace",
-                   "--set", "mcp.deploymentStrategy.type=Recreate")
-        for setting in ("zap.persistence.mountPath", "zap.persistence.contentImport.mountPath"):
-            for path in ("/var/lib", "/var/lib/mcp-zap", "/var/lib/mcp-zap/data"):
-                with self.subTest(setting=setting, path=path):
-                    self.render(*imports, "--set", f"{setting}={path}", error="private MCP data mount")
-        self.render("--set", "zap.persistence.mountPath=/var/lib/mcp-zap-reports")
-        self.render("--set", "mcp.profiles[0]=postgres", "--set", "zap.persistence.mountPath=/var/lib/mcp-zap")
+                self.assertEqual(self.job_claims(resources), [])
 
     def test_chart_owned_data_directory_and_authority_cannot_be_overridden_through_extra_env(self):
         for name in ("MCP_DATA_DIRECTORY", "ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY", "ZAP_SCAN_JOBS_LAUNCHSAFETY_JOURNALDIRECTORY"):

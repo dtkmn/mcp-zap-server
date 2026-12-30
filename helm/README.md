@@ -10,9 +10,14 @@ the default image tag. See
 
 ### Prerequisites
 
-- Kubernetes cluster (kind, minikube, EKS, GKE, AKS)
-- Helm 3.8+
+- Kubernetes 1.36 or later
+- Helm 4.3.3 or later, using a [supported Helm and Kubernetes pair](https://helm.sh/docs/topics/version_skew/)
 - kubectl configured
+- PostgreSQL 16 or later with the [database roles and Secrets](mcp-zap-server/README.md#prepare-postgresql)
+- A private persistent volume for each managed ZAP home
+
+These requirements apply to the chart in this checkout, including single-instance
+installs. For older releases, use the prerequisites supplied with that release.
 
 ### Installation
 
@@ -32,12 +37,12 @@ The Helm chart deploys:
 
 1. **ZAP Proxy** (1 pod)
    - Stateful deployment
-   - Persistent volume for scan data
+   - Private home for the companion and persistent instance identity
    - 2-4GB RAM
 
 2. **MCP Server** (1 pod by default)
    - Streamable MCP sessions are stored in memory per replica
-   - One controller uses private SQLite storage by default
+   - Jobs, scan history and [automatic reports](mcp-zap-server/README.md#postgresql-reports) use PostgreSQL (`mcp.profiles: [postgres]`)
    - Multiple replicas require session affinity and shared PostgreSQL storage
    - Auto-scaling is disabled by default
    - 512Mi memory request and 1Gi limit by default
@@ -57,8 +62,8 @@ mcp-zap-server/
 │   ├── zap-deployment.yaml # ZAP proxy deployment
 │   ├── zap-service.yaml    # ZAP service
 │   ├── zap-pvc.yaml        # ZAP persistent volume claim
+│   ├── zap-home-pvc.yaml   # Private ZAP home
 │   ├── mcp-deployment.yaml # MCP server deployment
-│   ├── mcp-data-pvc.yaml   # Private SQLite storage for jobs and history
 │   ├── mcp-service.yaml    # MCP service
 │   ├── mcp-hpa.yaml        # Horizontal pod autoscaler
 │   ├── mcp-ingress.yaml    # Ingress (optional)
@@ -78,9 +83,12 @@ before changing the replica count or enabling autoscaling.
 
 Before upgrading to v0.19.0, [preserve the queue and stop all older MCP workers](mcp-zap-server/README.md#preserve-launch-ownership-before-replacing-controllers).
 The default rolling update can leave incompatible workers running together.
-For PostgreSQL, include `postgres` in `mcp.profiles` and arrange for
-[migrations through V11](mcp-zap-server/README.md#database-migrations-and-upgrade-commands)
-before the new workers start. An old in-memory queue cannot be imported into SQLite.
+Include `postgres` in `mcp.profiles` and arrange for
+[PostgreSQL migrations](mcp-zap-server/README.md#database-migrations-and-upgrade-commands)
+before the new workers start. SQLite storage was removed in v0.20.0.
+For v0.20.0, configure the companion writer Secret and PostgreSQL egress
+before upgrading. Automatic saving starts enabled only for fresh MCP
+schemas. Existing installations can opt in with `mcp.reports.autoSave=true`.
 
 Read the [workspace preservation procedure](mcp-zap-server/README.md#preserve-the-workspace-before-changing-claims)
 before moving a `0.13.0` chart-managed PVC to `existingClaim` or the HA reference's

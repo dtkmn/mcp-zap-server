@@ -64,8 +64,7 @@ class RecordedRunsChartTest(unittest.TestCase):
         self.assertEqual([m["mountPath"] for m in pod["containers"][0]["volumeMounts"]], [MOUNT])
 
     def test_rejects_aliases_of_writable_claims(self):
-        for key, suffix in (("zap.persistence", "zap-pvc"), ("zap.persistence.home", "zap-home-pvc"),
-                            ("mcp.launchSafety.persistence", "mcp-data")):
+        for key, suffix in (("zap.persistence", "zap-pvc"), ("zap.persistence.home", "zap-home-pvc")):
             with self.subTest(key=key):
                 home = "zap.persistence.home.enabled=true"
                 self.render(home, f"{key}.existingClaim={CLAIM}", error="must be separate")

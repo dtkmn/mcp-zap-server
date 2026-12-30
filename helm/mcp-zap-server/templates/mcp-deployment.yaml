@@ -1,21 +1,25 @@
 {{- if .Values.mcp.enabled }}
-{{- $profiles := default (list "default") .Values.mcp.profiles }}
-{{- $localStore := not (has "postgres" $profiles) }}
-{{- if and $localStore (not (has "sqlite" $profiles)) }}
-{{- $profiles = append $profiles "sqlite" }}
+{{- $grace := int64 .Values.mcp.terminationGracePeriodSeconds }}
+{{- $sleep := int64 0 }}
+{{- if ne .Values.mcp.preStopSleepSeconds nil }}
+{{- $sleep = int64 .Values.mcp.preStopSleepSeconds }}
+{{- if or (lt $sleep 0) (ne (toString $sleep) (toString .Values.mcp.preStopSleepSeconds)) }}
+{{- fail "mcp.preStopSleepSeconds must be a non-negative integer or null for automatic selection" }}
 {{- end }}
-{{- $maximumControllers := int .Values.mcp.replicaCount }}
-{{- if .Values.mcp.autoscaling.enabled }}{{- $maximumControllers = int .Values.mcp.autoscaling.maxReplicas }}{{- end }}
-{{- if and $localStore (gt $maximumControllers 1) }}
-{{- fail "SQLite storage requires one MCP controller; use Postgres for multiple workers" }}
+{{- if and (gt $sleep 0) (ge $sleep $grace) }}
+{{- fail "mcp.preStopSleepSeconds must be less than mcp.terminationGracePeriodSeconds to allow graceful shutdown" }}
+{{- end }}
+{{- else if eq .Values.mcp.deploymentStrategy.type "RollingUpdate" }}
+{{- /* The grace period includes preStop. Leave Spring Boot its default 30s shutdown phase. */}}
+{{- $sleep = max 0 (min 10 (sub $grace 30)) }}
+{{- end }}
+{{- $profiles := default (list "postgres") .Values.mcp.profiles }}
+{{- if not (has "postgres" $profiles) }}
+{{- $profiles = append $profiles "postgres" }}
 {{- end }}
 {{- $sharedWorkspace := and .Values.zap.persistence.enabled .Values.zap.persistence.shareWithMcp }}
 {{- $workspaceClaim := include "mcp-zap-server.workspaceClaim" . }}
-{{- $dataClaim := include "mcp-zap-server.dataClaim" . }}
 {{- $recordedRunsClaim := include "mcp-zap-server.recordedRunsClaim" . }}
-{{- if and $localStore .Values.zap.persistence.enabled (eq $dataClaim $workspaceClaim) }}
-{{- fail "SQLite data requires an MCP-only claim separate from the ZAP/report workspace claim" }}
-{{- end }}
 {{- $automationDirectory := "" }}
 {{- if $sharedWorkspace }}
 {{- $automationDirectory = printf "%s/%s" (trimSuffix "/" .Values.zap.persistence.mountPath) .Values.zap.persistence.automationSubdirectory }}
@@ -30,15 +34,11 @@ metadata:
 spec:
   revisionHistoryLimit: {{ .Values.mcp.revisionHistoryLimit }}
   strategy:
-    {{- if $localStore }}
-    type: Recreate
-    {{- else }}
     type: {{ .Values.mcp.deploymentStrategy.type }}
     {{- if eq .Values.mcp.deploymentStrategy.type "RollingUpdate" }}
     rollingUpdate:
       maxUnavailable: {{ .Values.mcp.deploymentStrategy.rollingUpdate.maxUnavailable }}
       maxSurge: {{ .Values.mcp.deploymentStrategy.rollingUpdate.maxSurge }}
-    {{- end }}
     {{- end }}
   {{- if not .Values.mcp.autoscaling.enabled }}
   replicas: {{ .Values.mcp.replicaCount }}
@@ -75,6 +75,12 @@ spec:
       {{- end }}
       containers:
       - name: mcp-server
+        {{- if gt $sleep 0 }}
+        lifecycle:
+          preStop:
+            sleep:
+              seconds: {{ $sleep }}
+        {{- end }}
         securityContext:
           {{- toYaml .Values.securityContext | nindent 12 }}
         image: "{{ .Values.mcp.image.repository }}:{{ default .Chart.AppVersion .Values.mcp.image.tag }}"
@@ -93,12 +99,12 @@ spec:
           value: "{{ .Values.mcp.service.targetPort }}"
         - name: ZAP_API_URL
           value: "{{ default (printf "%s-zap" (include "mcp-zap-server.fullname" .)) .Values.mcp.zapClient.url }}"
-        {{- if $localStore }}
-        - name: MCP_DATA_DIRECTORY
-          value: {{ include "mcp-zap-server.dataMount" . }}/data
-        {{- end }}
         - name: ZAP_API_PORT
           value: "{{ .Values.mcp.zapClient.port }}"
+        {{- if .Values.mcp.zapClient.instances }}
+        - name: ZAP_INSTANCES
+          value: {{ .Values.mcp.zapClient.instances | quote }}
+        {{- end }}
         - name: ZAP_API_CONNECT_TIMEOUT_MS
           value: "{{ .Values.mcp.zapClient.connectTimeoutMs }}"
         - name: ZAP_API_READ_TIMEOUT_MS
@@ -128,7 +134,14 @@ spec:
         - name: ZAP_OPENAPI_CONTENT_ZAP_DIRECTORY
           value: {{ .Values.zap.persistence.contentImport.mountPath | quote }}
         {{- end }}
-        {{- if (.Values.mcp.reports | default dict).retainedEnabled }}
+        {{- $reports := .Values.mcp.reports | default dict }}
+        - name: ZAP_REPORT_AUTO_SAVE
+          value: {{ dig "autoSave" "auto" $reports | quote }}
+        - name: ZAP_REPORT_RETENTION_DAYS
+          value: {{ dig "retentionDays" "" $reports | quote }}
+        - name: ZAP_REPORT_STORAGE_BUDGET_MIB
+          value: {{ dig "storageBudgetMiB" "" $reports | quote }}
+        {{- if $reports.retainedEnabled }}
         - name: ZAP_REPORT_RETAINED_ENABLED
           value: "true"
         {{- end }}
@@ -261,12 +274,13 @@ spec:
           httpGet:
             path: {{ .Values.mcp.startupProbe.httpGet.path }}
             port: {{ .Values.mcp.startupProbe.httpGet.port }}
+          timeoutSeconds: {{ .Values.mcp.startupProbe.timeoutSeconds | default 5 }}
           failureThreshold: {{ .Values.mcp.startupProbe.failureThreshold }}
           periodSeconds: {{ .Values.mcp.startupProbe.periodSeconds }}
         {{- end }}
         resources:
           {{- toYaml .Values.mcp.resources | nindent 12 }}
-        {{- if or $sharedWorkspace $localStore $recordedRunsClaim }}
+        {{- if or $sharedWorkspace $recordedRunsClaim }}
         volumeMounts:
         {{- if $sharedWorkspace }}
         - name: zap-data
@@ -280,27 +294,18 @@ spec:
           subPath: {{ .Values.zap.persistence.contentImport.subPath | quote }}
         {{- end }}
         {{- end }}
-        {{- if $localStore }}
-        - name: mcp-data
-          mountPath: {{ include "mcp-zap-server.dataMount" . }}
-        {{- end }}
         {{- if $recordedRunsClaim }}
         - name: mcp-recorded-runs
           mountPath: {{ include "mcp-zap-server.recordedRunsMount" . | quote }}
           readOnly: true
         {{- end }}
         {{- end }}
-      {{- if or $sharedWorkspace $localStore $recordedRunsClaim }}
+      {{- if or $sharedWorkspace $recordedRunsClaim }}
       volumes:
       {{- if $sharedWorkspace }}
       - name: zap-data
         persistentVolumeClaim:
           claimName: {{ $workspaceClaim | quote }}
-      {{- end }}
-      {{- if $localStore }}
-      - name: mcp-data
-        persistentVolumeClaim:
-          claimName: {{ $dataClaim | quote }}
       {{- end }}
       {{- if $recordedRunsClaim }}
       - name: mcp-recorded-runs

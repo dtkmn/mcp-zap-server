@@ -38,9 +38,7 @@ spec:
       serviceAccountName: {{ include "mcp-zap-server.serviceAccountName" . }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
-      {{- if .Values.zap.persistence.enabled }}
-      {{- include "mcp-zap-server.workspaceInitialization" . | nindent 6 }}
-      {{- end }}
+      {{- include "mcp-zap-server.zapInitContainers" . | nindent 6 }}
       containers:
       - name: zap
         securityContext:
@@ -89,6 +87,29 @@ spec:
           {{- else }}
           value: "{{ .Values.zap.config.apiKey }}"
           {{- end }}
+        {{- if dig "observations" "enabled" false (.Values.zap | default dict) }}
+        - name: MCPZAP_OBSERVATION_POSTGRES_URL
+          {{- with include "mcp-zap-server.observationUrl" . }}
+          value: {{ . | quote }}
+          {{- else }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.zap.observations.postgres.existingSecret.name | quote }}
+              key: {{ default "MCPZAP_OBSERVATION_POSTGRES_URL" .Values.zap.observations.postgres.existingSecret.urlKey | quote }}
+          {{- end }}
+        - name: MCPZAP_OBSERVATION_POSTGRES_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.zap.observations.postgres.existingSecret.name | quote }}
+              key: {{ default "MCPZAP_OBSERVATION_POSTGRES_USERNAME" .Values.zap.observations.postgres.existingSecret.usernameKey | quote }}
+        - name: MCPZAP_OBSERVATION_POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ .Values.zap.observations.postgres.existingSecret.name | quote }}
+              key: {{ default "MCPZAP_OBSERVATION_POSTGRES_PASSWORD" .Values.zap.observations.postgres.existingSecret.passwordKey | quote }}
+        - name: MCPZAP_OBSERVATION_POLL_INTERVAL_MS
+          value: {{ default 2000 .Values.zap.observations.pollIntervalMs | quote }}
+        {{- end }}
         {{- if .Values.zap.livenessProbe.enabled }}
         livenessProbe:
           httpGet:

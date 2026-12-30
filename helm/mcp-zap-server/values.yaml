@@ -52,7 +52,7 @@ zap:
   persistence:
     enabled: true
     existingClaim: ""  # Reuse an operator-provisioned PVC; no chart PVC is created.
-    shareWithMcp: true  # Required for reading reports through MCP.
+    shareWithMcp: true  # For file reports and automation. PostgreSQL reports need no shared volume.
     retainOnDelete: true  # Retain the chart PVC on Helm uninstall; namespace deletion still removes it.
     storageClass: ""  # Use default storage class
     accessMode: ReadWriteOnce
@@ -76,9 +76,9 @@ zap:
       mountPath: /zap/imports
     # Private per-instance ZAP home (/home/zap/.ZAP) for persistent MCP ZAP Companion
     # instance identity across pod restarts. Use a dedicated claim separate from
-    # the workspace, SQLite data, and any other ZAP instance.
+    # the workspace and any other ZAP instance.
     home:
-      enabled: false
+      enabled: true
       existingClaim: ""
       storageClass: ""  # Empty uses the cluster default.
       accessMode: ReadWriteOnce
@@ -87,9 +87,29 @@ zap:
       retainOnDelete: true
   
   # Optional extra volumes and mounts for the ZAP container (for example, mounting
-  # the MCP ZAP Companion .zap archive into /zap/plugin).
+  # a custom .zap archive into /zap/plugin).
   extraVolumes: []
   extraVolumeMounts: []
+
+  # Install the version-matched MCP ZAP Companion add-on from the mcp-server image into
+  # zap.persistence.home via a shell-free initContainer (requires zap.persistence.home.enabled=true).
+  companionAddon:
+    enabled: true
+
+  # The companion publishes progress and eligible per-run JSON with this
+  # instance's dedicated non-superuser NOBYPASSRLS login. Bind it before use.
+  observations:
+    enabled: true
+    pollIntervalMs: 2000
+    postgres:
+      # Use the same database and schema as MCP. A simple literal jobs JDBC URL
+      # in mcp.env is reused, otherwise the writer Secret supplies the URL.
+      url: ""
+      existingSecret:
+        name: mcp-zap-observer
+        urlKey: MCPZAP_OBSERVATION_POSTGRES_URL
+        usernameKey: MCPZAP_OBSERVATION_POSTGRES_USERNAME
+        passwordKey: MCPZAP_OBSERVATION_POSTGRES_PASSWORD
   
   # Liveness and readiness probes
   livenessProbe:
@@ -120,8 +140,9 @@ zap:
 # MCP Server Configuration
 mcp:
   enabled: true
-  # Include postgres for shared job storage. Other profiles can be combined, e.g. [prod, postgres].
-  profiles: []
+  # Active Spring profiles for MCP. PostgreSQL is required for job and history storage;
+  # other profiles can be combined, e.g. [prod, postgres].
+  profiles: [postgres]
   replicaCount: 1  # Streamable MCP sessions are in-memory; scale only with explicit affinity.
   
   image:
@@ -228,6 +249,7 @@ mcp:
   zapClient:
     url: ""  # Defaults to the chart-managed ZAP service name when empty
     port: 8090
+    instances: ""  # Optional comma-separated multi-ZAP endpoints (host[:port] or <uuid>=host[:port])
     connectTimeoutMs: 5000  # MCP -> ZAP API; must be positive
     readTimeoutMs: 10000   # Response read inactivity; must be positive
     apiKey: ""  # Defaults to zap.config.apiKey when blank and no secret is configured
@@ -244,7 +266,7 @@ mcp:
       maxConcurrentSpiderScans: 5
       threadPerHost: 10
       hostPerScan: 5
-      # ZAP target timeout reconciled at startup/readiness/outbound starts
+      # ZAP target timeout reconciled at startup, on aggregate health checks and before outbound work
       # (ZAP_CONNECTION_TIMEOUT), separate from MCP-to-ZAP API timeouts.
       connectionTimeoutInSecs: 60
       spiderThreadCount: 5
@@ -258,19 +280,15 @@ mcp:
       whitelist: ""
       # Explicit denies override the allow flags and whitelist. Built-in guards are separate.
       blacklist: ""
-
-  launchSafety:
-    # Private SQLite job storage. Select a fresh claim when switching from the old in-memory queue.
-    persistence:
-      existingClaim: ""
-      accessMode: ReadWriteOnce
-      size: 64Mi
-      storageClass: ""
-      retainOnDelete: true
   
-  # Per-run retained reports via MCP ZAP Companion (requires shared workspace and
-  # mounting/installing the matching companion archive in ZAP).
   reports:
+    # auto preserves the PostgreSQL policy. Initially on for fresh schemas,
+    # off for upgrades. Set true or false to change the policy for all pods.
+    autoSave: auto
+    # Blank preserves the stored values. Initial limits are 7 days and 1 GiB.
+    retentionDays: ""
+    storageBudgetMiB: ""
+    # Separate on-demand file export requires the shared workspace.
     retainedEnabled: false
 
   # Optional dedicated PVC containing operator-published records. Mounted
@@ -281,7 +299,7 @@ mcp:
   # Liveness and readiness probes
   livenessProbe:
     enabled: true
-    # Listener health is independent of ZAP; readiness checks the dependency.
+    # The TCP listener can stay live during an engine or database outage.
     tcpSocket:
       port: 7456
     initialDelaySeconds: 60
@@ -292,7 +310,8 @@ mcp:
   readinessProbe:
     enabled: true
     httpGet:
-      path: /actuator/health
+      # Check MCP and PostgreSQL. Aggregate health also requires the primary ZAP.
+      path: /actuator/health/readiness
       port: 7456
     initialDelaySeconds: 30
     periodSeconds: 10
@@ -302,8 +321,9 @@ mcp:
   startupProbe:
     enabled: false
     httpGet:
-      path: /actuator/health
+      path: /actuator/health/readiness
       port: 7456
+    timeoutSeconds: 5
     failureThreshold: 30
     periodSeconds: 10
 
@@ -316,6 +336,10 @@ mcp:
       maxSurge: 1
 
   terminationGracePeriodSeconds: 60
+  # Allow time for Service routes to update before Kubernetes signals MCP.
+  # By default RollingUpdate uses up to 10s, reserving 30s for graceful shutdown.
+  # Set 0 to disable or choose a whole number of seconds shorter than the grace period.
+  preStopSleepSeconds: null
 
   podDisruptionBudget:
     enabled: true

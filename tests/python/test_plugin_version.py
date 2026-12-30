@@ -312,26 +312,18 @@ class PluginVersionTest(unittest.TestCase):
         self.git("tag", "v0.17.2")
         self.assert_rejected("changed since v0.17.1")
 
-    def test_clean_shared_release_tag_at_head_passes(self):
+    def test_release_tag_protects_the_payload_before_and_after_committing_changes(self):
         self.write_versions("0.18.0")
         self.commit("Shared version release")
         self.git("tag", "v0.18.0")
-        self.assert_passes()
-
-    def test_dirty_payload_at_release_tag_requires_new_version(self):
-        self.write_versions("0.18.0")
-        self.commit("Shared version release")
-        self.git("tag", "v0.18.0")
+        with self.subTest(payload="clean at tag"):
+            self.assert_passes()
         self.write(PLUGIN / "skills/setup/SKILL.md", "Changed after tagging.\n")
-        self.assert_rejected("differs from existing local tag v0.18.0")
-
-    def test_existing_tag_cannot_be_bypassed_with_older_baseline(self):
-        self.write_versions("0.18.0")
-        self.commit("Shared version release")
-        self.git("tag", "v0.18.0")
-        self.write(PLUGIN / "skills/setup/SKILL.md", "Changed after tagging.\n")
+        with self.subTest(payload="uncommitted change at tag"):
+            self.assert_rejected("differs from existing local tag v0.18.0")
         self.commit("Another commit using the same version")
-        self.assert_rejected("differs from existing local tag v0.18.0", "--base-ref", "v0.17.1")
+        with self.subTest(payload="committed change against older baseline"):
+            self.assert_rejected("differs from existing local tag v0.18.0", "--base-ref", "v0.17.1")
 
     def test_release_step_enforces_tag_project_and_plugin_versions(self):
         workflow = (SCRIPT.parents[1] / ".github/workflows/release.yml").read_text()

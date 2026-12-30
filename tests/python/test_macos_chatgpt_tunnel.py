@@ -172,7 +172,8 @@ class MacosChatgptTunnelTest(unittest.TestCase):
         self.assertEqual(self.profile.read_text(), "existing private profile\n")
 
     def test_invalid_replace_does_not_touch_profile_or_directory_mode(self):
-        self.tunnel.mkdir(mode=0o755)
+        self.tunnel.mkdir()
+        self.tunnel.chmod(0o755)
         self.profile.write_text("existing private profile\n")
         self.profile.chmod(0o600)
         before = (self.profile.read_bytes(), self.profile.stat().st_mtime_ns)
@@ -186,7 +187,8 @@ class MacosChatgptTunnelTest(unittest.TestCase):
 
     def test_linked_tunnel_storage_is_rejected_before_client_call(self):
         outside = self.directory / "unrelated"
-        outside.mkdir(mode=0o755)
+        outside.mkdir()
+        outside.chmod(0o755)
         self.tunnel.symlink_to(outside, target_is_directory=True)
         result = self.run_init(VALID_ID)
         self.assertNotEqual(result.returncode, 0)

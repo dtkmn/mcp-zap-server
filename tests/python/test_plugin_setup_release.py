@@ -170,14 +170,19 @@ class PluginSetupReleaseTest(unittest.TestCase):
         return None
 
     def warm_then_disconnect(self):
-        self.check(lookups=1)
+        call = self.check(lookups=1)
         self.environment["CHECK_FIXTURE_OFFLINE"] = "1"
+        return call
 
-    def test_verified_release_works_offline_without_any_lookup(self):
-        self.warm_then_disconnect()
-        self.check(lookups=0)
-        self.assertEqual(self.pin.read_bytes(), (self.commit + "\n").encode())
-        self.assertEqual(self.pin.stat().st_mode & 0o777, 0o600)
+    def test_fresh_checkout_uses_verified_template_then_works_offline(self):
+        call = self.warm_then_disconnect()
+        with self.subTest(stage="fresh checkout"):
+            self.assertEqual(call[4], str(self.checkout / ".env.example"))
+            self.assertFalse((self.checkout / ".env").exists())
+        with self.subTest(stage="offline"):
+            self.check(lookups=0)
+            self.assertEqual(self.pin.read_bytes(), (self.commit + "\n").encode())
+            self.assertEqual(self.pin.stat().st_mode & 0o777, 0o600)
 
     def test_default_cache_is_created_for_a_fresh_user(self):
         del self.environment["XDG_CACHE_HOME"]
@@ -238,11 +243,6 @@ class PluginSetupReleaseTest(unittest.TestCase):
                 self.environment["XDG_CACHE_HOME"] = base
                 self.check("RELEASE_CACHE_INVALID", docker=False, lookups=0)
                 self.assertFalse(attempted.exists())
-
-    def test_fresh_checkout_uses_verified_template_without_creating_settings(self):
-        call = self.check()
-        self.assertEqual(call[4], str(self.checkout / ".env.example"))
-        self.assertFalse((self.checkout / ".env").exists())
 
     def test_existing_settings_reports_clients_and_unrelated_edits_are_preserved(self):
         (self.checkout / ".env").write_text("IMAGE_TAG=v0.19.0\nMCP_API_KEY=" + SECRET + "\n")

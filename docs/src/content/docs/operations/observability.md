@@ -12,13 +12,20 @@ MCP ZAP Server exposes a practical observability baseline:
 
 ## Exposed Actuator Endpoints
 
-- `/actuator/health`
+- `/actuator/health/readiness` checks whether MCP accepts traffic and PostgreSQL is available.
+- `/actuator/health` also checks the primary ZAP and its required network settings.
 - `/actuator/info`
 - `/actuator/metrics`
 - `/actuator/prometheus`
 - `/actuator/auditevents`
 
-`health` and `info` are lightweight checks. The richer endpoints should stay behind private or authenticated access paths.
+Use the readiness path for Kubernetes routing. Monitor aggregate health separately.
+If the primary ZAP is unavailable, a ready replica can still return the last saved
+status and any shared report using the original Operation ID. Engine-dependent
+requests still require a working engine.
+
+Both health checks and `info` allow anonymous requests. Keep metrics, audit events
+and other Actuator paths private or authenticated.
 
 ## High-signal Custom Metrics
 

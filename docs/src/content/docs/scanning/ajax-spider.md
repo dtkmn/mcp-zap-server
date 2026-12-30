@@ -3,7 +3,7 @@ title: "AJAX Spider"
 editUrl: false
 description: "Deprecated for new crawls: start, track, and stop an existing AJAX Spider workflow, or migrate to Client Spider."
 ---
-**Deprecated for new crawls:** `zap_crawl_start` with `strategy=browser` (AJAX Spider) is deprecated for new crawls and returns an advisory deprecation warning on start and idempotent replay. Prefer explicit [Client Spider](../client-spider/) with `strategy=client` for future intentional JavaScript crawls, following [ZAP's recommendation](https://www.zaproxy.org/blog/2026-09-08-zap-updates-august-2026/). `strategy=browser` remains AJAX Spider without automatic remapping, `auto`/omitted remains HTTP Spider, existing queued AJAX Operation IDs retain their current status and stop behavior, and currently supported legacy direct handles remain unchanged here (subject to the separately announced [direct Operation ID retirement notice](https://github.com/dtkmn/mcp-zap-server/discussions/455)). See [Migrating from AJAX Spider to Client Spider](../ajax-to-client-spider-migration/).
+**Deprecated for new crawls:** `zap_crawl_start` with `strategy=browser` (AJAX Spider) is deprecated for new crawls and returns an advisory deprecation warning on start and idempotent replay. Prefer explicit [Client Spider](../client-spider/) with `strategy=client` for future intentional JavaScript crawls, following [ZAP's recommendation](https://www.zaproxy.org/blog/2026-09-08-zap-updates-august-2026/). `strategy=browser` remains AJAX Spider without automatic remapping, `auto`/omitted remains HTTP Spider, and queued PostgreSQL Operation IDs remain usable. [Direct Operation IDs retire in v0.20.0](../../getting-started/tool-migration/#existing-operation-handles). See [Migrating from AJAX Spider to Client Spider](../ajax-to-client-spider-migration/).
 
 AJAX Spider uses a real browser to explore rendered pages and JavaScript navigation. Browser crawling does not guarantee that every route is discovered or that WAF and bot protections are bypassed.
 
@@ -11,7 +11,7 @@ AJAX Spider uses a real browser to explore rendered pages and JavaScript navigat
 
 ## Start, Track, or Stop an AJAX Crawl
 
-Use `zap_crawl_start` with `strategy=browser`, then pass its Operation ID to `zap_crawl_status` and `zap_crawl_stop`. Starting or replaying a `strategy=browser` crawl includes an advisory deprecation warning note recommending explicit `strategy=client` for future intentional crawls while keeping the current Operation ID; `zap_crawl_status` and `zap_crawl_stop` do not emit that warning. Do not submit a replacement crawl while an accepted or held AJAX job is still outstanding.
+Use `zap_crawl_start` with `strategy=browser`, then pass its Operation ID to `zap_operation_status` and `zap_operation_stop`. Starting or replaying a `strategy=browser` crawl includes an advisory deprecation warning note recommending explicit `strategy=client` for future intentional crawls while keeping the current Operation ID; `zap_operation_status` and `zap_operation_stop` do not emit that warning. Do not submit a replacement crawl while an accepted or held AJAX job is still outstanding.
 
 Client Spider supports browser authentication profiles. The AJAX API route selected by `strategy=browser` rejects `authSessionId`.
 

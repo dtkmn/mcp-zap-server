@@ -35,7 +35,17 @@ longer identify.
 >
 > Direct Operation IDs issued before v0.18.0 will stop working when you upgrade
 > to v0.20.0 or later. Finish or stop any remaining direct operations and save
-> any final status you need before upgrading. Queued Operation IDs are unaffected.
+> any final status you need before upgrading.
+>
+> **Client migration for v0.20.0** — Use `zap_operation_status` and
+> `zap_operation_stop` with the original queued ID. Keep the PostgreSQL job
+> and signing key. [Update clients and review tool permissions](./docs/src/content/docs/getting-started/tool-migration.md#status-and-stop-in-v0200)
+> before switching.
+>
+> **Report storage in v0.20.0** — Fresh installations automatically save
+> eligible active-scan JSON in PostgreSQL for seven days, up to 1 GiB total.
+> Upgrades start with saving off. [Apply V19 and review the storage settings](./docs/src/content/docs/scanning/findings-and-reports.md#automatic-postgresql-reports)
+> before starting the new server.
 
 **Upgrading from v0.18.0?** Read the [v0.19.0 upgrade guide](./docs/releases/RELEASE_NOTES_0.19.0.md)
 before replacing the server. The old in-memory queue does not transfer to

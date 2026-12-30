@@ -52,7 +52,7 @@ Call `zap_crawl_start` with these arguments:
 
 Use an authorized target reachable from the ZAP browser. For the supplied Juice Shop lab, use its address on ZAP's network rather than assuming the browser shares your machine's `localhost`.
 
-Crawl requests always use the queue, with either SQLite or PostgreSQL storage. An optional `idempotencyKey` deduplicates equivalent admissions by the same requester; changed parameters with the same key are rejected. Use the returned **Operation ID** as `operationId` for `zap_crawl_status` and `zap_crawl_stop`. Acceptance does not mean the crawl has started: it may still be waiting for capacity.
+In v0.20.0, crawls use the PostgreSQL queue. An optional `idempotencyKey` deduplicates equivalent requests from the same caller. Changing parameters while reusing the key causes rejection. Use the returned **Operation ID** as `operationId` for `zap_operation_status` and `zap_operation_stop`. An accepted crawl may still be waiting for capacity.
 
 ## Crawl Behind a Login
 
@@ -63,7 +63,7 @@ If browser-storage findings are missing after login, follow the
 A fresh ZAP session may need a saved page record before it can attach those
 observations to an alert.
 
-1. Call `zap_auth_session_prepare` with that `profileId` and a protected `targetUrl` whose response proves login.
+1. Call `zap_auth_session_prepare` with that `profileId` and a protected `targetUrl` whose response proves login. Use a non-sensitive path such as `/account`. Builds with the V14 migration save this path for [validation across replicas](../authenticated-scanning-best-practices/#reusing-a-prepared-session) and reject queries, fragments, user information and session parameters.
 2. Call `zap_auth_session_validate`, passing the returned session ID as `sessionId`. Continue only after `Valid: true`.
 3. Call `zap_crawl_start` with the site's crawl URL, `strategy: client`, and the same session ID as `authSessionId`.
 4. Check that fresh requests reached protected content as the expected user.
@@ -76,13 +76,13 @@ This profile supports automatic username/password login in queued Client Spider 
 
 ## Lifecycle and Permissions
 
-Use the returned Operation ID with `zap_crawl_status` and `zap_crawl_stop`. Client Spider jobs share the spider concurrency limit, retry policy and cancellation handling. Native scan IDs remain engine diagnostics rather than agent-facing start/control arguments.
+Use the returned Operation ID with `zap_operation_status` and `zap_operation_stop`. Client Spider jobs share the spider concurrency limit and startup retry policy. Use the Operation ID for control. The native scan number is for diagnostics.
 
 Starts require `zap:scan:crawl:run`, status requires `zap:scan:read`, and stopping requires `zap:scan:stop`.
 
 ### Reading a stopped crawl
 
-Use the original Operation ID with `zap_crawl_status`. A stopped Client Spider job uses the same unified status fields as every other scan type:
+Use the original Operation ID with `zap_operation_status`. A stopped Client Spider job uses the same unified status fields as every other scan type:
 
 ```text
 Status: STOPPED
@@ -100,12 +100,26 @@ that observed percentage takes precedence in `Progress:`. A job that failed or
 was cancelled before the browser started reports `Status: FAILED` (`Outcome: FAILED`)
 or `Status: CANCELLED` (`Outcome: CANCELLED`).
 
-If the MCP replica that started the crawl goes offline, another replica can
-show `Status: STOPPED` and `Outcome: UNCONFIRMED` from a matching companion
-observation while `Queue Control State: START_OUTCOME_UNKNOWN` remains in
-effect. The queue still reserves the slot. While control remains held, use the
-original Operation ID for read-only status checks only. See the
-[controller restrictions](../../operations/scan-queue-retry-policy/#companion-engine-progress-observations-opt-in-postgresql).
+### Stopping a running crawl
+
+Use the same Operation ID on the original MCP replica or another replica in
+the same workspace. Both use the companion to confirm that the original
+Client Spider crawl ended.
+
+1. When `zap_operation_status` shows `Crawl Stop: available`, call `zap_operation_stop`
+   once with the original Operation ID.
+2. `Crawl Stop: pending` means the queue slot is still reserved. A fresh
+   observation can still show `Status: RUNNING`. `Crawl Stop Delivery: acknowledged`
+   means the companion accepted the request. Keep checking `zap_operation_status`.
+3. After the companion confirms cleanup, the job reports `Status: STOPPED` and
+   `Outcome: UNCONFIRMED`. You can see that a stop was requested, but Client
+   Spider cannot distinguish the request from a natural finish already in progress.
+
+If a reply is lost or progress goes stale, check the same operation again.
+A percentage of 100% alone cannot release the slot. If MCP cannot verify the
+original run, it refuses to send a stop using the scan number alone.
+
+See [Stopping a crawl after worker loss](../../operations/scan-queue-retry-policy/#stopping-a-crawl-after-worker-loss).
 
 ## Findings and Reports
 

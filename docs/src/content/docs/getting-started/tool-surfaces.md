@@ -3,21 +3,24 @@ title: "Scan Tools"
 editUrl: false
 description: "Use MCP tools for scans, policy inspection, authentication, findings, reports, and add-on maintenance."
 ---
-MCP ZAP Server **v0.19.0** queues new crawls and active scans in SQLite or PostgreSQL.
-Fresh personal installations advertise **29 scanner tools**. The v0.18.0 server
-advertises 28 and lacks `zap_scan_job_reconcile` and the date and cursor options
-on `zap_scan_history_list`.
+MCP ZAP Server **v0.20.0** queues crawls and active scans in PostgreSQL.
+The base catalog contains **26 tools**, or **27** when operator reconciliation is enabled.
+Optional recorded runs and passive replay add their own tools.
+[Update older clients and policy bundles](../tool-migration/#status-and-stop-in-v0200) before switching.
 
 ## Scan and Authentication Tools
 
 - `zap_target_import`
-- `zap_crawl_start`, `zap_crawl_status`, `zap_crawl_stop`
+- `zap_crawl_start`, `zap_attack_start`
 - `zap_scan_policies_list`, `zap_scan_policy_view`
-- `zap_attack_start`, `zap_attack_status`, `zap_attack_stop`
+- `zap_operation_status`, `zap_operation_stop`
 - `zap_auth_session_prepare`, `zap_auth_session_validate`
 - `zap_passive_scan_status`, `zap_passive_scan_wait`
+- [`zap_passive_scan_replay`](../../scanning/passive-scan/#experimental-rust-replay) (experimental, disabled by default, invented exchanges only)
 
-Use the Operation ID returned by `zap_crawl_start` or `zap_attack_start` to check progress or stop that operation. Admission can precede the native scan start; check status before treating it as running. See [Scan Execution](../../scanning/scan-execution-modes/).
+Use the Operation ID returned by `zap_crawl_start` or `zap_attack_start` to check progress or stop that operation. Admission can precede the native scan start. Check status before treating it as running. See [Scan Execution](../../scanning/scan-execution-modes/).
+
+Use the Operation ID from `zap_target_import` with `zap_operation_status` to read the [import receipt](../../scanning/api-schema-imports/#import-receipts). Import IDs support status only.
 
 Policy list and view tools inspect current ZAP configuration without starting a scan or changing rules. They require `zap:scan:policy:read`, separately from attack permission. See [Scan Policy Selection](../../scanning/scan-policy-controls/).
 
@@ -44,9 +47,9 @@ An approved operator can release a `TRACKING_LOST` job's slot after confirming t
 
 ## Availability and Permissions
 
-In v0.19.0, the server registers `zap_scan_job_reconcile` only with API-key
+The server registers `zap_scan_job_reconcile` only with API-key
 or JWT authentication enabled, enforced authorization and at least one
-designated operator. Otherwise the scanner advertises 28 tools. Discovery
+designated operator. Discovery
 can list a tool that your client lacks permission to call. Unregistered
 tools return the generic MCP `Unknown tool` response.
 

@@ -280,8 +280,14 @@ After the crawl, confirm at least one page that genuinely requires login was
 reached. A green login check plus public-only crawl coverage is not enough to
 claim an authenticated scan.
 
-Treat the returned auth session ID as a sensitive, process-local capability.
-Do not paste it into tickets or logs. It disappears when MCP Server restarts.
+Keep the auth session ID out of tickets and logs. On `v0.19.0`, prepare a new
+ID after an MCP restart. Builds with the V14 PostgreSQL migration retain the
+prepared reference across MCP restarts. After reconnecting as the same caller
+in the same workspace, validate the ID again with `zap_auth_session_validate`.
+The original ZAP instance, session and matching profile must still be available.
+The ID expires 30 minutes after preparation by default. See
+[Reusing a prepared session](../../scanning/authenticated-scanning-best-practices/#reusing-a-prepared-session)
+for configuration and upgrade guidance.
 
 ## 7. Optionally Approve An Active Scan
 
@@ -308,9 +314,10 @@ operator-managed ZAP context outside this MCP workflow.
 
 ## Changing Or Removing The Profile
 
-Profile configuration, password rotation, and prepared sessions are process
-state. After changing the profile or password, recreate `mcp-server`, then
-prepare and validate a new session.
+After changing the profile or password, recreate `mcp-server` on all replicas,
+then prepare and validate a new session. Restarting MCP alone does not revoke
+old IDs. Changing the password behind the same reference leaves the profile
+fingerprint unchanged.
 
 The example files are read-only after setup. For a rotation, temporarily make
 them writable, update the profile and/or replace the password using Steps 1 and
@@ -353,7 +360,7 @@ Your MCP API key or JWT setup does not change either way.
 | Target origin is not authorized | Scheme, host, or port differs | Make `allowed-origin`, `login-url`, and Cursor's target URL use the same exact origin |
 | `authentication_failed` | Credentials, form fields, indicators, or the auth flow are wrong | Verify the test account and inspect the actual form `name` attributes and response text |
 | Browser strategy rejects auth | Crawl strategy `browser` means AJAX Spider | Use `strategy: http` with a form profile, or `strategy: client` with a browser profile |
-| Session becomes unknown after restart | Prepared sessions are held in memory | Prepare and validate a new session |
+| Unknown or expired auth session ID | Wrong caller, workspace or database, an expired record, or an ID from a process-local installation | Check the caller, workspace and database, then prepare and validate a new session if needed |
 | Header profile validates but the crawl is anonymous | Target bearer/API-key injection is not implemented | Do not use header profiles as authenticated scan evidence |
 
 This form-login provider does not support OAuth, SSO, MFA, CAPTCHA, dynamic

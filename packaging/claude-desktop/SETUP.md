@@ -115,6 +115,13 @@ Docker stack merely to get through setup.
 A successful `zap_passive_scan_status` response confirms the connection. It
 does not start a scan or establish that any website is secure.
 
+For v0.20.0, use the matching connector and server together. Check that both
+`zap_operation_status` and `zap_operation_stop` appear before starting work.
+If either is missing, verify the versions and refresh the tool list. A scanner
+health check cannot tell you the state of an individual job. Use its original
+Operation ID with `zap_operation_status`. See the
+[client migration guide](https://danieltse.org/mcp-zap-server/getting-started/tool-migration/#status-and-stop-in-v0200).
+
 ## 5. Run the first demo scan
 
 This example needs OWASP Juice Shop, a deliberately vulnerable local demo.

@@ -17,9 +17,12 @@ Multiple MCP replicas require deployment-specific configuration and validation:
 
 - Activate the `postgres` profile on every replica and use one shared database
   for jobs and [scan history](../scan-history-ledger/). When upgrading to
-  v0.19.0, [stop all older workers](../scan-queue-retry-policy/#restart-and-ownership)
-  and apply the PostgreSQL migrations through V11. Worker claims govern dispatch
-  ownership.
+  v0.20.0, [stop all older workers](../scan-queue-retry-policy/#restart-and-ownership)
+  and apply the PostgreSQL migrations through V19, including the
+  [report permissions](../../scanning/findings-and-reports/#postgresql-permissions).
+- Configure every replica with the same verified primary ZAP instance and
+  matching companion add-on. A worker that claims a job with a conflicting
+  destination [refuses the job](../scan-queue-retry-policy/#queue-ownership-across-mcp-replicas).
 - Provide the same [Operation ID signing secret](../scan-queue-retry-policy/#operation-id-signing)
   to each replica. Preserve it across replacements.
 - Keep worker node identities unique and choose a claim lease suitable for the
@@ -40,7 +43,10 @@ held as `START_OUTCOME_UNKNOWN`, retains its capacity reservation, and is not
 started again or automatically adopted by another worker. ZAP may still be
 running the original scan; a hold does not stop it.
 
-The current MCP tools cannot manually adopt the scan or clear the hold. Review
+When `Crawl Stop: available` or `Scan Stop: available` appears, verify the original client can
+[stop the crawl or active scan](../scan-queue-retry-policy/#stopping-a-crawl-or-active-scan-after-worker-loss)
+through another replica with the same Operation ID. The job stays held until
+termination is confirmed. Review
 [Restart and Ownership](../scan-queue-retry-policy/#restart-and-ownership) before
 relying on worker replacement. Also test session affinity, authentication,
 evidence retention, and the deployment's database and ZAP recovery procedures.

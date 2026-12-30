@@ -367,7 +367,7 @@ remains available, but further engine actions wait for operator reconciliation.
 Once you have verified the loaded configuration, check the authorized target with these tools.
 
 1. `zap_crawl_start` with the authorized target and `strategy: http`.
-2. Poll `zap_crawl_status` using its returned operation ID.
+2. Poll `zap_operation_status` using its returned operation ID.
 3. Run `zap_passive_scan_wait` and require zero remaining records and active
    tasks before accepting a settled result.
 4. Read `zap_findings_details` with the target's `baseUrl`, `pluginId: "20020"`

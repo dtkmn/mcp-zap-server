@@ -31,15 +31,15 @@ The GitLab flow follows the same scan and findings sequence as the GitHub Action
 
 1. start ZAP and `mcp-zap-server`
 2. run `zap_crawl_start`
-3. wait with `zap_crawl_status`
+3. wait for the crawl with its Operation ID
 4. run `zap_attack_start` when enabled
-5. wait with `zap_attack_status`
+5. wait for the active scan with its own Operation ID
 6. drain passive analysis with `zap_passive_scan_wait`
 7. save findings summary and snapshot artifacts
 8. compare the normalized snapshot against the baseline file when present
 9. generate a report with `zap_report_generate`
 
-The helper starts scans, checks their status, and generates reports. It uses `tools/list` to check for snapshot support. The current server supports snapshots. Older servers without snapshots cannot enforce a baseline comparison. The helper never falls back to retired direct-start tools.
+The v0.20.0 helper requires `zap_operation_status` in `tools/list` before starting work. Keep the v0.19.0 helper for the v0.19.0 server. The helper starts scans, checks their status, and generates reports. It uses `tools/list` to check for snapshot support. The current server supports snapshots. Older servers without snapshots cannot enforce a baseline comparison. The helper never falls back to retired direct-start tools.
 
 Artifacts are written into `.zap-artifacts/` by default and uploaded as GitLab job artifacts.
 

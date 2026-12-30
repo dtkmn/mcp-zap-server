@@ -6,10 +6,10 @@ description: "Queryable scan, queue, and report evidence for release handoff and
 
 # Scan History Ledger
 
-In v0.19.0, scan jobs and report history use the same database. The ledger
+Scan jobs and report history use the same PostgreSQL database. The ledger
 shows when each entry was recorded, its target and the reference you can use
-to trace it. Read the [upgrade guide](../../releases/0.19.0/) before changing
-storage.
+to trace it. Read the [upgrade guide](../scan-queue-retry-policy/#restart-and-ownership)
+before changing storage.
 
 ## What Is Recorded
 
@@ -32,20 +32,42 @@ the scan and report tools. These query tools expose the ledger:
 
 All five use the existing `zap:scan:read` scope.
 
-[Client Spider](../../scanning/client-spider/) entries use operation kind `client_spider` and record whether a ZAP user was supplied. That authentication flag describes the requested configuration; it does not prove successful login. A retained `scan_run` records the start, not completion. For queued Client Spider jobs, `SUCCEEDED` with `crawlOutcome: unknown` means ZAP reported the crawl stopped, not that every page was reached. Verify discovered traffic and protected responses separately.
+[Client Spider](../../scanning/client-spider/) entries use operation kind
+`client_spider` and record whether a ZAP user was supplied. Verify login and
+page coverage separately. A retained `scan_run` records only the start.
+
+## Reading a stopped job
+
+When the companion confirms that the same run stopped, history shows
+`STOPPED` even before you request its status. Use the `stopped` filter to
+find these jobs. The cause can still be unknown.
+
+If **Queue Control State** shows `TRACKING_LOST` or `START_OUTCOME_UNKNOWN`,
+the job still holds a queue slot. Reading history leaves that slot in place.
+Until the queue saves a final result, history relies on the matching companion
+record. Check the original Operation ID before submitting a replacement.
+
+A measured `0%` means the run reported zero. An unknown percentage means
+there is no reliable value for that result. This includes older zeros without
+a matching observation. AJAX Spider does not provide a percentage.
 
 ## Storage Backends
 
-The ledger uses the same database as the job queue. On a local
-SQLite installation, `scan-jobs.sqlite` stores jobs in `scan_jobs` and report
-metadata in `scan_history_entries`. Both survive an MCP restart. Report files
-stay at their recorded locations.
+Activate the `postgres` Spring profile. Jobs in `scan_jobs` and report
+metadata in `scan_history_entries` share a connection pool and survive an MCP
+restart. Report files stay at their recorded locations. Make those locations
+accessible to every replica that serves files. [Automatic PostgreSQL reports](../../scanning/findings-and-reports/#automatic-postgresql-reports)
+use the original Operation ID and have a separate retention period.
 
-Activate the `postgres` Spring profile to use PostgreSQL. Jobs and history
-share a connection pool. The database user needs permission to read and write
-both tables. Flyway applies the V11 history indexes on both databases by
-default. If you run PostgreSQL migrations separately, apply them through V11
-before starting MCP.
+The MCP database user needs permission to read and write both tables.
+For jobs with companion records, it also needs read access to
+`scan_engine_observations` and a valid observation reader binding. If MCP
+cannot verify access, restore the binding and retry the history request.
+If you run PostgreSQL migrations separately, apply them through V19 before
+starting MCP. [API import receipts](../../scanning/api-schema-imports/#import-receipts)
+are stored separately and do not appear in scan history.
+For jobs created in v0.20.0, keep the original client and workspace mapping
+so the caller can still access its history.
 
 ```yaml
 spring:
@@ -125,15 +147,16 @@ can move to a newer position. Restart from the first page to see those updates.
 
 ## Retention And Export
 
-SQLite and PostgreSQL keep completed jobs in `scan_jobs` indefinitely. There
-is no automatic age or row limit. List and export limits only cap the number
+PostgreSQL keeps completed jobs in `scan_jobs` indefinitely. There is no
+automatic age or row limit. List and export limits only cap the number
 of entries returned per call.
 
-Keep job rows intact. When the same client retries a request with the same
-`idempotencyKey`, job type and parameters, MCP returns the original job even
-after completion. Changing the type or parameters with that key triggers an
-error. Deleting the row removes this protection and can turn a retry into a
-new job.
+Keep job rows intact. If the retry passes the current admission checks, MCP
+returns the original job for the same client, workspace, `idempotencyKey`,
+job type and parameters, even after completion. Authenticated retries also
+require the original, unexpired `authSessionId` and an unchanged profile.
+Changing the request while reusing the key triggers an error. Deleting the
+row removes this protection and can turn a retry into a new job.
 
 `retention-days` applies only to `scan_history_entries` across all workspaces.
 By default, MCP removes report metadata and legacy `scan_run` entries older

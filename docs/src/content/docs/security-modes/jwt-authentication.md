@@ -119,7 +119,28 @@ curl -X POST http://localhost:7456/auth/refresh \
   }'
 ```
 
-Refresh tokens are one-time use. Reusing a consumed refresh token is rejected.
+Use the returned refresh token for the next exchange. Each refresh token works once.
+
+From v0.20.0, refresh requires a configured key with the same client ID,
+effective workspace and set of scopes as the original exchange. Replacing a
+key with an equivalent one keeps refresh working. A broader key, even one
+with `*`, cannot replace a more restricted grant.
+
+If an API key is compromised, replace it and revoke affected access and
+refresh tokens. If you cannot identify all affected tokens, review the
+[JWT signing key rotation procedure](../jwt-key-rotation-runbook/) and its
+impact on Operation IDs.
+
+If the grant changes or the refresh token predates v0.20.0, refresh returns
+HTTP `401`. Exchange the current API key at `/auth/token` for a new pair.
+Upgrade every replica serving `/auth/refresh` together and use the same
+client mappings on each. Earlier versions cannot enforce this check.
+
+Removing a key does not revoke existing access tokens. The server resolves
+their workspace from the current client configuration on each request.
+Use a distinct client ID for a new workspace. Before reassigning an existing
+ID, revoke its access tokens on all replicas or wait until they expire,
+including the clock skew allowance.
 
 ### 5. Revoke a token
 

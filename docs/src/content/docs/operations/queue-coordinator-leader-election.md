@@ -65,9 +65,10 @@ Environment variables:
 - queue admission supports an optional client-generated `idempotencyKey`; a safe retry returns the existing durable job rather than creating a duplicate
 - queue status responses surface claim owner and claim expiry
 
-`START_OUTCOME_UNKNOWN` jobs retain their capacity reservations, and ZAP may
-still be running the scan. The current MCP tools cannot manually adopt that
-scan or clear this hold.
+`START_OUTCOME_UNKNOWN` and `TRACKING_LOST` jobs retain their capacity reservations, and ZAP may
+still be running the scan. An authorized client can
+[request a stop for an eligible crawl or active scan](../scan-queue-retry-policy/#stopping-a-crawl-or-active-scan-after-worker-loss)
+on another replica. The new replica does not take ownership of the run.
 See [Restart and Ownership](../scan-queue-retry-policy/#restart-and-ownership)
 for the recovery limitations.
 

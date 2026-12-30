@@ -17,6 +17,12 @@ Policy Bundle v1 evaluates:
 
 It does not replace authentication, per-tool scopes, ZAP URL validation, or network egress controls. Treat policy bundles as the runtime approval layer, not as the only boundary.
 
+### Upgrading policies for v0.20.0
+
+Replace the four retired names in explicit rules before enabling the new server. A removed name invalidates the bundle, including in a deny rule. In `enforce` mode an invalid bundle blocks calls. [Review the migration table](../../getting-started/tool-migration/#status-and-stop-in-v0200).
+
+`zap_operation_status` covers import receipts, crawls and active scans. `zap_operation_stop` covers crawls and active scans only. Their only argument is `operationId`, so a host rule cannot match them. Keep stop permission separate from status reads. The CI example below permits status during staffed hours and denies stop by default.
+
 ## Configuration
 
 Relevant settings:
@@ -100,8 +106,7 @@ A bundle is a JSON document with this shape:
         "reason": "Follow-up calls are approved during staffed hours. Report reads are restricted to the workspace artifact path.",
         "match": {
           "tools": [
-            "zap_crawl_status",
-            "zap_attack_status",
+            "zap_operation_status",
             "zap_passive_scan_wait",
             "zap_passive_scan_status",
             "zap_report_read",

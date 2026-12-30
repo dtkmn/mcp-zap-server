@@ -50,7 +50,7 @@ For Kubernetes, follow the [private EKS deployment guidance](https://github.com/
 - [ ] Keep `MCP_PROTECTION_ENABLED=true`.
 - [ ] Tune workspace quotas and backpressure to match one real ZAP runtime.
 - [ ] Persist `/zap/wrk`.
-- [ ] Verify both MCP and ZAP see the same report and automation files. Helm shares the PVC by default; RWO co-locates both pods, while multiple MCP replicas require RWX.
+- [ ] If using file reports or automation, verify both MCP and ZAP see the same files. Helm shares the PVC by default. PostgreSQL per-run reports do not need this mount.
 - [ ] For Helm, provision any `zap.persistence.existingClaim` and verify its real access mode and UID/GID permissions.
 - [ ] If enabling OpenAPI content staging, use the [single-writer storage configuration](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#openapi-content-import-storage), separate staging from report/automation mounts, and use `Recreate` for MCP. Migrate and verify existing files before changing `workspaceSubPath`; do not assume EFS/NFS or multiple writers are supported.
 - [ ] Before moving an older chart-managed workspace to `existingClaim` or RWX, identify its actual live PVC and verify `helm.sh/resource-policy=keep` before changing ownership. Quiesce all writers, verify a consistent backup/restore, migrate required files with the destination's real UID/GID permissions, and validate both workloads before retiring the old volume; follow the [Helm workspace preservation procedure](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#preserve-the-workspace-before-changing-claims).
@@ -58,21 +58,26 @@ For Kubernetes, follow the [private EKS deployment guidance](https://github.com/
 
 ## 6. HA and State Management
 
-- [ ] Before upgrading to v0.19.0, [stop all older MCP workers](../scan-queue-retry-policy/#restart-and-ownership) sharing the engine or queue.
-- [ ] Keep jobs and report history on persistent SQLite storage for one controller or shared PostgreSQL for multiple replicas. Back up report files separately.
-- [ ] For PostgreSQL, activate the `postgres` profile and verify database migrations through V11.
+- [ ] Before upgrading to v0.20.0, [stop all older MCP workers](../scan-queue-retry-policy/#restart-and-ownership) sharing the engine or queue.
+- [ ] Keep jobs and retained JSON on shared PostgreSQL. Review automatic saving, expiry, storage limits and backup retention. Back up file reports separately.
+- [ ] Activate the `postgres` profile and verify database migrations through V19. Apply the [API import receipt grants](../scan-queue-retry-policy/#api-import-receipt-grants) and [report grants](../../scanning/findings-and-reports/#postgresql-permissions).
+- [ ] Verify [queue ownership](../scan-queue-retry-policy/#queue-ownership-across-mcp-replicas) by configuring the same primary on all replicas and installing the matching companion add-on on every ZAP instance.
 - [ ] Preserve the [Operation ID signing secret](../scan-queue-retry-policy/#operation-id-signing) across restarts and replicas.
+- [ ] Before upgrading, let older jobs without companion run IDs finish. For HTTP Spider, Client Spider and active scan stops, verify the matching companion and [PostgreSQL observations](../scan-queue-retry-policy/#companion-progress-observations) on every ZAP instance.
 - [ ] Use shared PostgreSQL JWT revocation for multiple replicas or revocations that must survive restart; in Helm configure `mcp.security.jwt.revocation`, not raw duplicate environment entries.
 - [ ] Set a sane queue claim lease with `ZAP_SCAN_QUEUE_CLAIM_LEASE_MS`.
 - [ ] If you expose streamable HTTP through multiple replicas, enable sticky ingress or equivalent client affinity.
+- [ ] For planned MCP replacements, allow capacity for the extra pod. Check that the Helm `mcp.preStopSleepSeconds` delay covers route updates and leaves enough time for shutdown within `mcp.terminationGracePeriodSeconds`.
+- [ ] Test status and report reads through the Service during a rolling update. If the pod holding the MCP session exits, initialize a new session and use the same Operation ID to continue.
 - [ ] Test worker loss with a running job that has a recorded launch receipt: after lease expiry, confirm it is held as `START_OUTCOME_UNKNOWN`, retains capacity, and is not automatically adopted by another replica.
-- [ ] Account for the [recovery limitations](../scan-queue-retry-policy/#restart-and-ownership): ZAP may continue the original scan, and current MCP tools cannot manually adopt it or clear its hold.
+- [ ] For a [crawl or active scan that supports stopping after worker loss](../scan-queue-retry-policy/#stopping-a-crawl-or-active-scan-after-worker-loss), request a stop from another replica with the original Operation ID. Confirm that the queue reserves capacity until termination is verified. Review the [recovery limitations](../scan-queue-retry-policy/#restart-and-ownership) for other jobs.
 - [ ] Validate that no duplicate scan starts occur during failover or restart.
 
 ## 7. Observability and Operations
 
 - [ ] Monitor `/actuator/health`, queue depth, scan durations, and ZAP availability.
-- [ ] With the startup recovery introduced in `v0.15.0`, confirm readiness only becomes healthy after ZAP's mandatory outbound settings are applied. Test ZAP starting after MCP and restarting without an MCP restart; preserve independent MCP process liveness.
+- [ ] Use `/actuator/health/readiness` for MCP routing and optional startup checks. Keep TCP liveness independent of ZAP and PostgreSQL.
+- [ ] During a ZAP outage, verify the Service still returns saved status and available reports using the original Operation ID. Confirm aggregate health detects primary ZAP loss and recovers when mandatory outbound settings can be applied again.
 - [ ] Keep `/actuator/metrics`, `/actuator/prometheus`, and `/actuator/auditevents` on private or authenticated access paths only.
 - [ ] Monitor `mcp.zap.http.requests`, `mcp.zap.auth.events`, `mcp.zap.authorization.decisions`, `mcp.zap.tool.executions`, `mcp.zap.queue.jobs`, and `mcp.zap.audit.events`.
 - [ ] Monitor `mcp.protection.rate_limited`, `mcp.protection.workspace_quota_rejections`, and `mcp.protection.backpressure_rejections`.

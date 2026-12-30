@@ -396,10 +396,11 @@ Follow the [scan-to-evidence workflow](https://danieltse.org/mcp-zap-server/scan
 with target **`http://smoke-target:8080`**:
 
 1. Confirm missing/incorrect MCP keys are rejected before using the valid key.
-2. Start an HTTP crawl with `zap_crawl_start`; poll `zap_crawl_status` until
-   completed. A successful start response is not completion.
-3. Run a bounded active scan with `zap_attack_start` on this sample only; poll
-   `zap_attack_status` until completed.
+2. Start an HTTP crawl with `zap_crawl_start` and check the returned Operation ID
+   until completion. Use the status tool for your release. In v0.20.0 this is
+   `zap_operation_status` for both operations.
+3. Run a bounded active scan with `zap_attack_start` on this sample only.
+   Check its own Operation ID until completion.
 4. Wait for passive scanning with `zap_passive_scan_wait`.
 5. Request `zap_findings_summary`, then generate a JSON report with
    `zap_report_generate`.

@@ -12,9 +12,9 @@ scan-history evidence for that target. This applies to summaries, details, snaps
 you scanned, such as `http://juice-shop:3000`; other supported filters narrow
 that target's findings. Missing `baseUrl` or visible evidence is rejected.
 
-These tools do not provide a global read of the shared ZAP session. A target
-scope also does not isolate results to one scan ID; see
-[Client Spider findings](#client-spider-findings) below.
+Findings tools can include passive alerts and results from several runs against
+the same target in the shared ZAP session. To review one completed active scan,
+use its original Operation ID to [read the saved report](#saved-reports-by-operation-id).
 
 <a id="guided-tools"></a>
 
@@ -154,28 +154,139 @@ difference; a count difference alone does not establish missing findings.
 
 Omitting `baseUrl` explicitly requests the full ZAP session. `zap_report_generate` supports HTML and JSON output with a server-selected template. Reports generated outside this MCP path use their own isolation and sanitization rules. Use separate ZAP sessions or engines when workloads require client isolation.
 
+### Saved reports by Operation ID
+
+**Each saved report covers only the active findings recorded for that Operation ID.**
+It excludes passive alerts and other runs, even when they used the same URL.
+An empty `findings` array means no active findings were recorded for this run.
+It does not establish full coverage or rule out issues.
+
+New per-operation JSON reports have `schemaVersion: 2` and a `scope` description
+even when empty. Each finding pairs a numeric `ruleId` with a readable `ruleName`,
+such as `6` and `Path Traversal`. The same label appears in each instance's
+`name`. Names come from the bundled catalog of ZAP active rules. An unknown rule
+uses `Rule <id>`. Use the ID for comparisons. Several finding groups can share
+one rule ID.
+
+**Upgrade all MCP readers before enabling the new companion writer.** Use
+matching versions in bundled deployments. Older readers cannot verify the
+new format. Previously saved reports retain their original
+bytes, labels and SHA-256. When you read them by Operation ID, MCP describes
+their scope separately. You can continue using the original ID.
+
+### Automatic PostgreSQL reports
+
+Starting in v0.20.0, the companion add-on can save a JSON report when an
+active scan finishes naturally. In addition to the rule names and IDs, it
+stores occurrence identifiers, counts, risk levels and HTTP(S) origins where
+available. It omits paths, query strings, fragments, credentials, request
+bodies and response bodies. Origins can still identify sensitive hosts.
+Crawls, API imports and interrupted or unverified runs are ineligible.
+
+1. Keep the **original Operation ID**. Reconnect to any MCP replica using the
+   original client and workspace. All replicas need the same PostgreSQL
+   database and [signing secret](../../operations/scan-queue-retry-policy/#operation-id-signing).
+2. Call `zap_operation_status` with `operationId` and `zap:scan:read`.
+   `Status: SUCCEEDED` describes the scan. Check **Report status** separately.
+3. When the report is `AVAILABLE`, use `zap_report_read` for a preview or
+   `zap_report_read_chunk` for complete retrieval. Both require `zap:report:read`.
+   Pass only the Operation ID as the report selector. No generation permission,
+   file path, shared report volume or running ZAP process is needed for these reads.
+
+```json
+{"operationId":"<original MCP Operation ID>","offset":0,"maxChars":20000}
+```
+
+Use this same ID for every page. MCP verifies the accepted instance, session,
+run, native scan number, final observation and saved content before serving it.
+If ZAP exits **before the database commit**, the report can be lost.
+Reconnecting cannot recreate it from current session findings.
+
+| Report status | What to do |
+| --- | --- |
+| `PENDING_VERIFICATION` | Check the same Operation ID again. Saving and verification can finish after the scan. |
+| `AVAILABLE` | Read the saved JSON before it expires. |
+| `DISABLED` | Automatic saving was off when MCP dispatched this operation. Enabling it later applies to future operations. |
+| `FAILED (POLICY_LOOKUP_FAILED)` | MCP could not read the saving policy at dispatch, so it did not request an automatic save. Check the MCP database connection and its permission to run `mcp_zap_report_saving()`. |
+| `FAILED (no durable save)` | MCP expected a report, but found no saved record after the five-minute window following the final observation. Check the companion writer and PostgreSQL logs. |
+| `TEMPORARILY_UNAVAILABLE` | Retry. If it persists, check PostgreSQL access, reader registration and the original observation. |
+| Other `FAILED` reasons | `TOO_LARGE` exceeds 50 MiB. `BUDGET_EXCEEDED` means the remaining shared capacity was insufficient. Failed verification also blocks retrieval. |
+| `EXPIRED` | The retention period ended. The scan result remains available while the job exists. |
+| `NOT_APPLICABLE` | The run did not qualify for a completed report. |
+
+An empty saved report still shows `AVAILABLE`. If saving was enabled at dispatch
+but switched off before the report was stored, MCP can report
+`FAILED (no durable save)` after the window expires. The current policy cannot
+establish why an earlier save is missing.
+
+If manual file export is enabled, MCP labels a skipped PostgreSQL save as
+**Automatic report saving**. You can still use the original Operation ID for
+the file export. Older operations without a recorded saving decision can omit
+the reason.
+
+#### Storage settings
+
+The same defaults apply to Compose, single-instance Helm and multi-replica
+Helm. A fresh MCP schema starts with saving **on**. An existing or ambiguous
+schema starts **off**, even if its queue is empty. Check the effective setting
+in the MCP startup log. Use identical settings on all replicas.
+
+| MCP environment variable | Helm value | Initial setting |
+| --- | --- | --- |
+| `ZAP_REPORT_AUTO_SAVE` | `mcp.reports.autoSave` | `auto` preserves the database policy. Set `true` or `false` to change it. |
+| `ZAP_REPORT_RETENTION_DAYS` | `mcp.reports.retentionDays` | 7 days from the first durable save, including time awaiting verification |
+| `ZAP_REPORT_STORAGE_BUDGET_MIB` | `mcp.reports.storageBudgetMiB` | 1024 MiB (1 GiB) across all workspaces and replicas |
+
+Blank duration and budget values keep the prior settings. Use positive whole
+numbers. A retention change affects future saves. Reading or verifying a
+report never extends its life. Enabling saving applies to new dispatches.
+Disabling it also stops pending saves, while unexpired reports stay readable.
+MCP rejects expired reads immediately, including later pages. MCP periodically
+purges expired data even with saving off. New saves also reclaim expired space.
+
+Reports are limited to **50 MiB each**. MCP warns when usage reaches 80% and
+rearms the warning after usage falls below 80%. Unverified saves count toward
+the total. If space is insufficient, only the new save fails. Existing reports
+are never evicted to make room. Smaller reports can still fit. Allow separate
+space for PostgreSQL overhead, transaction logs and backups. Limit access to
+these copies and set their own deletion schedules. The live retention setting
+does not erase backups or change [scan history retention](../../operations/scan-history-ledger/).
+
+#### PostgreSQL permissions
+
+The bundled Compose bootstrap provisions these grants. For managed databases,
+run Flyway through V19 with the bundled `beforeMigrate.sql` callback. Keep the
+original schema owner for upgrades. If you use a connection pool for Flyway,
+allow at least three connections for the migration and its callback. The
+bundled bootstrap uses separate migration connections. Configure the
+[observation roles and instance binding](../../operations/scan-queue-retry-policy/#companion-progress-observations).
+As the migration owner, add these grants **before starting MCP**, substituting
+your runtime login and each instance's dedicated writer login.
+
+```sql
+GRANT SELECT ON mcp_zap_reports TO mcp_runtime;
+GRANT EXECUTE ON FUNCTION mcp_zap_configure_reports(boolean, integer, bigint),
+  mcp_zap_purge_reports(), mcp_zap_take_report_warning() TO mcp_runtime;
+GRANT EXECUTE ON FUNCTION mcp_zap_report_saving() TO mcp_runtime, mcp_zap_observer;
+GRANT EXECUTE ON FUNCTION mcp_zap_preserve_report(text, text, text, text, bytea, text)
+  TO mcp_zap_observer;
+```
+
+Keep the policy and payload tables private to the migration owner. Use the
+matching companion and configure its PostgreSQL connection for the same
+database and schema. Keep the writer credentials separate from MCP.
+
 ### Preview Or Complete Retrieval
 
-Keep the original MCP Operation ID when reconnecting through a cluster endpoint.
-Initialize a fresh MCP session if the connection moves to another replica.
-Use the same client and workspace. For queued runs, call `zap_crawl_status` or
-`zap_attack_status` with `operationId` to see the latest status recorded in the
-shared job database.
-
-For a completed active scan with a saved per-run JSON report, check `tools/list`
-for an `operationId` input on `zap_report_read` or `zap_report_read_chunk`.
-When available, either tool accepts the original Operation ID in place of
-`reportPath`. For example, call `zap_report_read_chunk` with
-`{"operationId":"<original MCP Operation ID>","offset":0,"maxChars":20000}`.
-Use that same ID for the remaining pages. Every replica needs the same
-Operation ID signing secret, PostgreSQL job database and shared report files.
-
-Report reads return only the artifact already saved for that run. If a report
-has yet to be created, an authorized client can request it through
-`zap_report_generate` with the original `operationId` on a deployment supporting
-per-run reports. If a saved file is missing on one replica, check its report
-volume. On builds exposing only the `reportPath` input, use the path returned
-by report generation.
+Existing per-run files stay on their original volume. MCP never copies them to
+PostgreSQL automatically. Keep their job, signing key and file mount available
+to every reader. When automatic saving is off, `ZAP_REPORT_RETAINED_ENABLED=true`
+enables on-demand per-run file export with `zap_report_generate` and the
+original `operationId` while the original ZAP session is available. New file
+exports use the same rule names and active-only scope as PostgreSQL reports.
+They also include a separate `metadata` object for provenance. Its own version
+describes that object. For an already saved report, supply `operationId` to
+either read tool. Supply exactly one of `operationId` and `reportPath`.
 
 Pass the generated path as `reportPath` to `zap_report_read` for a preview. Its
 default is 20,000 UTF-16 characters and its maximum is 200,000; `Truncated: yes`
@@ -193,21 +304,26 @@ For complete retrieval, call `zap_report_read_chunk`:
 
 The JSON result contains `content`, `offset`, `nextOffset`, `endOfFile`,
 `charactersReturned`, `totalCharacters`, `offsetUnit` and `artifactSha256`.
-Append `content` exactly, preserving newlines. On each subsequent call, use the
+When you use `operationId`, every page also includes a separate `scope` field.
+Append only `content`, preserving newlines. On each subsequent call, use the
 returned `nextOffset` and supply the first page's hash as `expectedSha256`.
-Stop when `endOfFile` is true (`nextOffset` is then null). A changed file is
-rejected; restart retrieval rather than combining pages from different reports.
+Stop when `endOfFile` is true (`nextOffset` is then null). If MCP rejects a
+changed digest, discard the partial copy and restart at offset zero.
+
+Large reports can take many requests. If MCP returns HTTP 429 with
+`retryAfterSeconds`, wait that long and retry the same page with the same
+offset and digest. Advance the offset only after a successful read.
 
 Offsets and page sizes count **Unicode code points**. Supplementary Unicode
 characters count as one code point; pages never split a UTF-16 surrogate pair.
 Joined or multi-character emoji can span pages; append the content exactly to
 reconstruct them. The default page is 20,000 code points, capped
-at 200,000. Reports must be valid UTF-8 and at most **50 MiB**. Each page streams
+at 200,000. Reports must be valid UTF-8 and at most **50 MiB**. Each file page streams
 the file to verify its complete SHA-256 and length while retaining only the
 requested page in memory. This bounds memory; reading many small pages still
 requires repeated file processing. The hash covers the original UTF-8 bytes.
 
-Both read tools enforce the caller's report directory. They reject traversal,
+For file reads, both tools enforce the caller's report directory. They reject traversal,
 symbolic-link paths, generation staging files and multiple hard links where the
 file system exposes link counts. The report directory must remain controlled by
 trusted server processes.

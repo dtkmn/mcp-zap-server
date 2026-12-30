@@ -26,16 +26,16 @@ The action starts the bundled services and calls MCP. The v0.19.0 Compose
 configuration keeps ZAP port `8090` internal to the Compose network.
 
 1. `zap_crawl_start`
-2. `zap_crawl_status`
+2. wait for the crawl with its Operation ID
 3. `zap_attack_start` (optional)
-4. `zap_attack_status` (optional)
+4. wait for the active scan with its own Operation ID (optional)
 5. `zap_passive_scan_wait`
 6. `zap_findings_summary`
 7. `zap_findings_snapshot`
 8. compare the normalized snapshot against the baseline file when present
 9. `zap_report_generate`
 
-The helper starts scans, checks their status, and generates reports. It uses `tools/list` to check for snapshot support. The current server supports snapshots. Older servers without snapshots cannot enforce a baseline comparison. The helper never falls back to retired direct-start tools.
+The v0.20.0 helper requires `zap_operation_status` in `tools/list` before starting work. Keep the v0.19.0 helper for the v0.19.0 server. The helper starts scans, checks their status, and generates reports. It uses `tools/list` to check for snapshot support. The current server supports snapshots. Older servers without snapshots cannot enforce a baseline comparison. The helper never falls back to retired direct-start tools.
 
 Artifacts emitted into the configured output directory include:
 

@@ -132,6 +132,9 @@ curl -X POST http://localhost:7456/auth/refresh \
 ```
 
 The returned refresh token replaces the old one. Refresh tokens are one-time use.
+After upgrading to v0.20.0, exchange your API key at `/auth/token` once to
+replace an older refresh token. See [refresh requirements](../../security-modes/jwt-authentication/#4-refresh-the-token-pair)
+if a key or its permissions have changed.
 
 ## Step 8: Revoke Token
 

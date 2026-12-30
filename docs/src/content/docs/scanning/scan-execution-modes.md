@@ -1,18 +1,18 @@
 ---
 title: "Scan Execution"
 editUrl: false
-description: "Start, monitor, and stop scans through the protected queue with SQLite or PostgreSQL storage."
+description: "Start, monitor and stop queued operations using their original Operation IDs."
 ---
-All new crawls and active scans enter the scan-job queue. Storage determines persistence, not execution routing.
+In v0.20.0, all new crawls and active scans enter the PostgreSQL queue.
 
 ## Start and Track a Scan
 
-Use `zap_crawl_start` for discovery or `zap_attack_start` for an explicitly authorized active scan. Keep the returned **Operation ID** and pass it to the matching status or stop tool:
+Use `zap_crawl_start` for discovery or `zap_attack_start` for an explicitly authorized active scan. Keep the returned **Operation ID**. Both follow-up tools take just `operationId`.
 
-- `zap_crawl_status` / `zap_crawl_stop`
-- `zap_attack_status` / `zap_attack_stop`
+- `zap_operation_status` reads the latest status of that operation.
+- `zap_operation_stop` requests cancellation. Use the same ID to check for the final result.
 
-Acceptance records a job; it does not prove ZAP has started it. The job can wait for capacity, then prepare and start. A confirmed native start is tracked as `RUNNING`. A lost or uncertain start reply remains held for recovery and must not trigger another automatic start.
+Acceptance records a job. ZAP may start it later. The job can wait for capacity, then prepare and start. A confirmed native start is tracked as `RUNNING`. A lost or uncertain start reply remains held for recovery and must not trigger another automatic start.
 
 An optional `idempotencyKey` reuses an equivalent request from the same requester. Reusing the key with different parameters is rejected. Requests without a key can create separate jobs. Retry budgets do not permit repeating an uncertain start.
 
@@ -35,9 +35,9 @@ With MCP ZAP Connect, **“crawl this site”** requests one HTTP crawl of the a
 
 **“Crawl this site thoroughly”** asks the agent to run two passes in order. HTTP Spider follows ordinary links. Client Spider can discover routes that appear only after JavaScript runs in a browser.
 
-1. Start the HTTP crawl and poll `zap_crawl_status` with its Operation ID. Wait for `Status: SUCCEEDED`. If the HTTP crawl fails, is cancelled, or has an uncertain outcome, stop the sequence and report its status.
+1. Start the HTTP crawl and poll `zap_operation_status` with its Operation ID. Wait for `Status: SUCCEEDED`. If the HTTP crawl fails, is cancelled, or has an uncertain outcome, stop the sequence and report its status.
 2. If browser crawling is in scope for the same target, call `zap_crawl_start` once with `strategy=client`. Track this pass with its own Operation ID. If you use idempotency keys, give each pass a different key. If the browser or required browser login profile is unavailable, report that only the HTTP pass completed. Never continue an authenticated crawl anonymously.
-3. If asked to stop, end the sequence and use `zap_crawl_stop` with the current pass’s Operation ID if it is still outstanding. After the browser finishes, check the discovered traffic before claiming coverage.
+3. If asked to stop, end the sequence and use `zap_operation_stop` with the current pass’s Operation ID if it is still outstanding. After the browser finishes, check the discovered traffic before claiming coverage.
 
 The agent submits each pass separately. Use explicit `strategy=http` for the first pass. A single call with `strategy=auto` does not request both spiders. A thorough crawl authorizes neither a wider target scope nor an active scan.
 
@@ -57,15 +57,15 @@ The corrected HTTP depth handling was introduced in `v0.15.0`; `v0.14.0` sent th
 
 ## Storage and Recovery
 
-In v0.19.0, SQLite retains jobs across restarts of a single controller. Use
-PostgreSQL for shared worker ownership. Keep the same Operation ID signing
+Keep the same PostgreSQL records and Operation ID signing
 secret across restarts and replicas. A signed Operation ID is tied to the
 client and workspace that started the operation. Other clients in the same
 workspace can review shared history but cannot reuse that ID.
 
-Both stores reserve capacity for uncertain starts and lost tracking.
-Only a `TRACKING_LOST` job qualifies for operator confirmation.
-`START_OUTCOME_UNKNOWN` has no manual resolution through MCP.
+MCP reserves capacity for uncertain starts and
+lost tracking. After worker loss, an authorized client can
+[stop an eligible crawl or active scan](../../operations/scan-queue-retry-policy/#stopping-a-crawl-or-active-scan-after-worker-loss)
+through another replica using the original Operation ID.
 See [Queue Retry and Launch Recovery](../../operations/scan-queue-retry-policy/).
 
 For compatibility with older operation handles, see [Migrating older clients](../../getting-started/tool-migration/#existing-operation-handles).

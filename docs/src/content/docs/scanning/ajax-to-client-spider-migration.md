@@ -13,8 +13,8 @@ This deprecation is advisory:
 - `strategy=browser` **remains AJAX Spider** and is not disabled, remapped, or redirected to Client Spider.
 - `strategy=auto` and an omitted `strategy` continue to select HTTP Spider without automatic browser fallback.
 - New `zap_crawl_start` calls and idempotent replays that resolve to `strategy=browser` include a deprecation warning `Note:` recommending explicit `strategy=client` for future intentional crawls while retaining the current Operation ID.
-- `zap_crawl_status` and `zap_crawl_stop` do **not** emit the start deprecation warning. Existing queued AJAX Operation IDs retain their current behavior and limits, and currently supported legacy direct AJAX handles remain unchanged by this advisory deprecation (subject to the separately announced [direct Operation ID retirement notice](https://github.com/dtkmn/mcp-zap-server/discussions/455)).
-- No removal date, target version, or countdown is announced here. Existing workflows continue to work while callers migrate intentionally.
+- The warning is limited to start and replay. In v0.20.0, use `zap_operation_status` and `zap_operation_stop` for existing queued AJAX Operation IDs.
+- No removal date has been set for the AJAX strategy.
 
 ## Prerequisites and Limitations
 
@@ -69,12 +69,9 @@ If a client replays an identical `strategy=browser` request with its original `i
 
 ## Existing Queued and Legacy Operation IDs
 
-Existing AJAX handles remain usable under their existing rules:
+**Queued AJAX operations.** Keep the original PostgreSQL record, signing key, client and workspace. Use the original ID with `zap_operation_status` or `zap_operation_stop`. With [companion progress observations](../../operations/scan-queue-retry-policy/#companion-engine-progress-observations-opt-in-postgresql), a fresh matching observation can show `Status: RUNNING` while the queue still holds the job. Check `Queue Control State` and `Controller Restrictions`. AJAX does not expose a progress percentage.
 
-- **Queued AJAX handles (`Execution Mode: queue`, `Strategy: browser`):** Keep their existing `zap_crawl_status` and `zap_crawl_stop` behavior, client and workspace isolation, and Operation ID signing-secret requirement. On PostgreSQL deployments with opt-in [companion progress observations](../../operations/scan-queue-retry-policy/#companion-engine-progress-observations-opt-in-postgresql), `zap_crawl_status` continues to report fresh exact-bound AJAX `RUNNING` lifecycle state (with percentage and activity unavailable) while keeping `Queue Control State: START_OUTCOME_UNKNOWN` and `Controller Restrictions` separate.
-- **Legacy direct AJAX handles (`Execution Mode: direct`, `Strategy: browser`):** Preserve current `zap_crawl_status` and `zap_crawl_stop` compatibility while the same signing secret remains configured. This advisory AJAX deprecation does not extend legacy direct handles beyond the separately announced [direct Operation ID retirement notice](https://github.com/dtkmn/mcp-zap-server/discussions/455). Direct AJAX status and stop call ZAP's global AJAX APIs and do not provide per-run isolation or queued terminal history. See [Existing Operation Handles](../../getting-started/tool-migration/#existing-operation-handles).
-
-Neither `zap_crawl_status` nor `zap_crawl_stop` emits the start deprecation warning.
+**Direct AJAX operations.** Finish or stop them on the earlier release before upgrading. v0.20.0 retires direct IDs separately from the AJAX deprecation. See [Existing Operation Handles](../../getting-started/tool-migration/#existing-operation-handles).
 
 ## Shared-Session Findings and Reports
 
@@ -87,11 +84,10 @@ Both AJAX Spider and Client Spider write traffic into the **shared ZAP session**
 ## Cancellation Uncertainty and Outcome Interpretation
 
 - **Progress percentages do not prove termination or coverage:** A progress value of `100%` alone does not establish native termination, queue completion, or complete route discovery (for example, a queue job can still be `RUNNING`, `FAILED`, or held in `START_OUTCOME_UNKNOWN` when a progress sample reads `100%`).
-- **Check the crawl and queue separately.** Both crawlers can report a stop without a reason. [Client Spider status](../client-spider/#reading-a-stopped-crawl) shows `Crawl Status: STOPPED` and `Stop Reason: Unconfirmed` separately from the queue result. A queue status of `SUCCEEDED` does not establish complete coverage.
-- **Stop acknowledgement is not verified termination:** Calling `zap_crawl_stop` requests cancellation and records durable stop intent on queued jobs, which does not by itself confirm that ZAP has ended the crawl or finished browser cleanup. Check `zap_crawl_status` with the original Operation ID to observe whether the queue confirms `CANCELLED` or reports cancellation pending or unconfirmed.
-- **AJAX global stop and busy cleanup:** Because AJAX Spider uses global status and stop APIs, MCP serializes queued AJAX starts and cancellations under a shared lifecycle lock. In AJAX Spider `23.33.0`, the stop API can report stopped while browser initialization or cleanup is still finishing, leaving ZAP temporarily busy for a subsequent AJAX start.
-- **Pending or unconfirmed cancellation:** Cancelling any queued crawl during `STARTING` or `START_OUTCOME_UNKNOWN` records durable cancellation intent without confirming native termination. If the shared retry window (`ZAP_SCAN_QUEUE_CANCEL_MAX_WAIT_MS`) expires, status reports cancellation as unconfirmed and capacity remains reserved.
-- **Held controller ownership across replicas:** If an owning replica stops mid-run and another replica reads the original Operation ID, `Queue Control State: START_OUTCOME_UNKNOWN` remains held. Read-only `zap_crawl_status` checks remain permitted, while the non-owning replica cannot adopt, cancel, or confirm completion of the scan. Client Spider jobs that enter `TRACKING_LOST` remain eligible for operator slot release via `zap_scan_job_reconcile` after independent stop confirmation; see [Queue Retry and Launch Recovery](../../operations/scan-queue-retry-policy/).
+- **Check the crawl and queue separately.** Both crawlers can stop without reporting a reason. [Client Spider status](../client-spider/#reading-a-stopped-crawl) shows `Status: STOPPED` with `Outcome: UNCONFIRMED` after cleanup. A queue status of `SUCCEEDED` does not establish complete coverage.
+- After worker loss, `Crawl Stop Delivery: acknowledged` confirms the companion received the stop request. Check `zap_operation_status` with the same Operation ID to verify termination.
+- AJAX uses a global stop. While the original worker is live, MCP serializes AJAX starts and stops. Browser cleanup can still leave the engine busy temporarily.
+- After worker loss, MCP refuses a global AJAX stop. Client Spider uses the same [stop confirmation](../client-spider/#stopping-a-running-crawl) on the original MCP replica and after worker loss. After cleanup it reports `STOPPED` with `Outcome: UNCONFIRMED`. See [Stopping a crawl after worker loss](../../operations/scan-queue-retry-policy/#stopping-a-crawl-after-worker-loss).
 
 ## MCP-Only Access Boundary
 

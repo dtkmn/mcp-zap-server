@@ -11,9 +11,11 @@ requested. A successful installation or earlier scan is not proof of current
 readiness. This is an agent workflow; it does not intercept calls sent directly
 to a separately configured MCP server.
 
-For a pure status-only request, call `zap_passive_scan_status` once through the
-requested client's selected scanner connection and stop. Do not add setup,
-preflight commands, recovery or another client's status call to that request.
+For a scanner health or connection check, call `zap_passive_scan_status` once
+through the requested client's selected scanner connection and stop. For the
+status of an existing crawl or active scan, call `zap_operation_status` with
+its original `operationId`. Do not add setup, preflight commands, recovery,
+new work or another client's status call to either request.
 
 ## Identify the installation and request
 
@@ -68,8 +70,11 @@ preflight commands, recovery or another client's status call to that request.
    list, terminal HTTP request, or status from another client is not this
    proof. Check that the native call returns successfully; completion or backlog
    values describe existing passive work and are not permission to start more.
-4. If tools are absent, authentication fails or the client connection is stale,
-   stop before any crawl or scan. Use only the registered MCP connection for
+4. Before submitting work, check that the selected MCP server advertises
+   `zap_operation_status` and `zap_operation_stop`. Discovery does not grant
+   permission to call them. If either tool is missing, report the version
+   mismatch and stop. Keep an older server paired with its matching plugin.
+   If authentication fails or the connection is stale, stop before any crawl or scan. Use only the registered MCP connection for
    scanner operations. Offer reconnection of this server, preserving
    settings and approvals. Codex may need a new session or app restart. In
    Cursor, use the selected server's Reload control under **Customize → MCPs**
@@ -148,7 +153,7 @@ request into crawl calls. Keep the exact authorized target URL for every pass.
   browser or add-on is unavailable, report which pass could not run. Never
   switch to anonymous crawling or a different spider to finish it.
 
-Poll `zap_crawl_status` with the Operation ID returned by each start. A queued
+Poll `zap_operation_status` with the Operation ID returned by each start. A queued
 HTTP pass succeeds only when its status reply contains an unqualified
 `Status: SUCCEEDED`. While it is `QUEUED` (including waiting for capacity),
 `STARTING` or `RUNNING`, poll the same ID.
@@ -161,9 +166,9 @@ a job is held with `START_OUTCOME_UNKNOWN` (including when `Status: RUNNING`,
 observation alongside `Queue Control State: START_OUTCOME_UNKNOWN`), stop new
 workflow actions and report the hold: do not submit a replacement, start the
 next pass, or assume this replica can cancel or adopt the scan. Read-only
-`zap_crawl_status` / `zap_attack_status` checks with the same original
+`zap_operation_status` checks with the same original
 Operation ID remain permitted. If the user asks to stop, end the sequence and call
-`zap_crawl_stop` with the current pass’s Operation ID if it is still outstanding,
+`zap_operation_stop` with the current pass’s Operation ID if it is still outstanding,
 even if the next pass would otherwise be eligible. Report a Client Spider result marked
 `Status: STOPPED` / `Outcome: UNCONFIRMED` as unconfirmed, even when progress reaches 100%.
 
@@ -174,7 +179,11 @@ original execution stopped. Record that reason. A missing scan ID alone
 does not establish that the execution stopped.
 
 Follow the server's Next Actions within the user's request. For a crawl or active
-scan already in progress, poll its existing Operation ID. Generate or retrieve
+scan already in progress, use `zap_operation_status` with its existing
+`operationId`. Use `zap_operation_stop` only when the user requests a stop.
+Check the same ID for the final outcome. If a required tool is absent, report
+the missing tool and check client and server versions. Do not retry with a different tool
+name or start a replacement job. Generate or retrieve
 reports only when requested. Preserve target restrictions and
 client settings throughout. The packaged local client uses the `*` grant for the standard
 scanner tools. Use them only for the requested target and workflow. Preserve any explicit per-client restrictions.

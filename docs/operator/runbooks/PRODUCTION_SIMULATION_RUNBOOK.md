@@ -106,12 +106,12 @@ Run sequence:
    `authSessionId`.
 6. Record the crawl `correlationId`, `Operation ID`, execution mode, and
    backend scan/job ID if present.
-7. Poll `zap_crawl_status` until complete enough for the pilot target.
+7. Check the crawl’s Operation ID with `zap_operation_status` until it reaches a final state.
 8. Call `zap_passive_scan_wait` and record the passive-scan outcome.
 9. Call `zap_attack_start` with the same target and `authSessionId`.
 10. Record the attack `correlationId`, `Operation ID`, execution mode,
     and backend scan/job ID if present.
-11. Poll `zap_attack_status` until complete enough for the pilot target.
+11. Check the active scan’s own Operation ID with `zap_operation_status` until it reaches a final state.
 12. Call `zap_passive_scan_wait` again before reading evidence.
 13. Call `zap_findings_summary` with the scanned target as `baseUrl`, then
     `zap_findings_details` with the same `baseUrl` for one material alert family

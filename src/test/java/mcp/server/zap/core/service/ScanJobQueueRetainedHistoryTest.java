@@ -6,7 +6,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
-import java.util.stream.IntStream;
 import mcp.server.zap.core.service.queue.ScanJobRouting;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.model.ScanEngineObservation;
@@ -40,15 +39,22 @@ class ScanJobQueueRetainedHistoryTest {
     void queueTickAndStatusLeaveTenThousandFinishedJobsInStorage() throws Exception {
         var store = TestPostgresJobStore.freshStore();
         try (var safety = new ScanJobLaunchSafety(store, mock(ScanJobRouting.class))) {
-            store.upsertAll(IntStream.range(0, 10_000).mapToObj(i -> {
-                ScanJob archived = job("archived-" + i);
-                archived.markSucceeded(100);
-                return archived;
-            }).toList());
-            // A terminal row from another version makes even one full-table deserialization observable.
+            // Keep the archived job we read on the normal write path and copy the rest in one statement.
+            ScanJob archived = job("archived-9999");
+            archived.markSucceeded(100);
+            store.upsertAll(List.of(archived));
             try (var connection = TestPostgresJobStore.dataSource().getConnection();
                  var sql = connection.createStatement()) {
-                sql.executeUpdate("UPDATE scan_jobs SET job_type = 'UNKNOWN_TO_THIS_VERSION' WHERE job_id = 'archived-0'");
+                // A terminal row from another version makes even one full-table deserialization observable.
+                sql.executeUpdate("""
+                        INSERT INTO scan_jobs (job_id, job_type, parameters_json, status, attempt_count, max_attempts,
+                                               created_at, completed_at, last_known_progress, queue_position, updated_at)
+                        SELECT 'archived-' || n, CASE WHEN n = 0 THEN 'UNKNOWN_TO_THIS_VERSION' ELSE job_type END,
+                               parameters_json, status, attempt_count, max_attempts, created_at, completed_at,
+                               last_known_progress, queue_position, updated_at
+                        FROM scan_jobs CROSS JOIN generate_series(0, 9998) AS ids(n)
+                        WHERE job_id = 'archived-9999'
+                        """);
             }
             ActiveScanService engine = mock(ActiveScanService.class);
             when(engine.getActiveScanProgressPercent("7")).thenReturn(41, 100);

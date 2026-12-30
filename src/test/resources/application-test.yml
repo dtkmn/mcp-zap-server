@@ -1,5 +1,9 @@
 # Test configuration
 spring:
+  reactor:
+    netty:
+      # Close each test context without waiting for idle event loops between suites.
+      shutdown-quiet-period: 0s
   ai:
     mcp:
       server:

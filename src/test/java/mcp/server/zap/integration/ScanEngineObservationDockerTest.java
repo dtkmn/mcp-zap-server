@@ -145,10 +145,16 @@ class ScanEngineObservationDockerTest {
                     + String.join(", ", OBSERVER_A, OBSERVER_B, OBSERVER_REVOKED, OBSERVER_UNBOUND));
 
             // Explicit per-instance writer bindings (leave OBSERVER_UNBOUND unregistered!).
-            stmt.execute("INSERT INTO scan_engine_observation_writers (writer_role, instance_id) VALUES "
-                    + "('" + OBSERVER_A + "', '" + INSTANCE_A + "'), "
-                    + "('" + OBSERVER_B + "', '" + INSTANCE_B + "'), "
-                    + "('" + OBSERVER_REVOKED + "', '" + INSTANCE_C + "')");
+            try (PreparedStatement writers = conn.prepareStatement(
+                    "INSERT INTO scan_engine_observation_writers (writer_role, instance_id) VALUES (?, ?), (?, ?), (?, ?)")) {
+                writers.setString(1, OBSERVER_A);
+                writers.setString(2, INSTANCE_A.toString());
+                writers.setString(3, OBSERVER_B);
+                writers.setString(4, INSTANCE_B.toString());
+                writers.setString(5, OBSERVER_REVOKED);
+                writers.setString(6, INSTANCE_C.toString());
+                assertThat(writers.executeUpdate()).isEqualTo(3);
+            }
 
             // Explicit authorized MCP runtime reader role: DML on scan_jobs, SELECT ONLY on observations, registered in readers table.
             stmt.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE scan_jobs TO "
@@ -176,10 +182,14 @@ class ScanEngineObservationDockerTest {
 
     @BeforeEach
     void resetRowsAndBindings() throws Exception {
-        try (Connection conn = migratorPool.getConnection(); Statement stmt = conn.createStatement()) {
+        try (Connection conn = migratorPool.getConnection();
+             Statement stmt = conn.createStatement();
+             PreparedStatement restore = conn.prepareStatement(
+                     "INSERT INTO scan_engine_observation_writers (writer_role, instance_id) VALUES (?, ?) ON CONFLICT DO NOTHING")) {
             stmt.execute("TRUNCATE TABLE scan_engine_observations, scan_jobs");
-            stmt.execute("INSERT INTO scan_engine_observation_writers (writer_role, instance_id) VALUES "
-                    + "('" + OBSERVER_REVOKED + "', '" + INSTANCE_C + "') ON CONFLICT DO NOTHING");
+            restore.setString(1, OBSERVER_REVOKED);
+            restore.setString(2, INSTANCE_C.toString());
+            restore.executeUpdate();
         }
     }
 

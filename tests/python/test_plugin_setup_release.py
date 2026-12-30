@@ -95,7 +95,7 @@ class PluginSetupReleaseTest(unittest.TestCase):
         self.caller.mkdir()
         self.clients = self.directory / "private-clients"
         self.clients.mkdir(mode=0o700)
-        (self.clients / "settings.json").write_text('{"key":"' + SECRET + '"}\n')
+        (self.clients / "settings.json").write_text('{"key":"${CHECK_FIXTURE_VALUE}"}\n')
         self.cache = self.directory / "cache"
         self.cache.mkdir(mode=0o700)
         self.pin = self.cache / "mcp-zap-connect" / "v0.20.0.commit"
@@ -138,6 +138,7 @@ class PluginSetupReleaseTest(unittest.TestCase):
         self.calls = self.directory / "docker-calls.jsonl"
         self.environment.update({
             "PATH": str(fake_bin) + ":/usr/bin:/bin",
+            "CHECK_FIXTURE_VALUE": SECRET,
             "CHECK_FIXTURE_COMMIT": self.commit,
             "CHECK_FIXTURE_TAG": "v0.20.0", "CHECK_FIXTURE_LOOKUPS": str(self.lookups),
             "CHECK_FIXTURE_ROOT": str(self.checkout), "CHECK_FIXTURE_CALLS": str(self.calls),
@@ -146,6 +147,13 @@ class PluginSetupReleaseTest(unittest.TestCase):
     def git(self, *arguments):
         return subprocess.run(["git", "-C", str(self.checkout), *arguments], env=self.environment,
                               capture_output=True, text=True, check=True, timeout=10)
+
+    def existing_settings(self, setting):
+        # Keep the disclosure canary in the fixture environment, never in a saved checkout.
+        path = self.checkout / ".env"
+        path.write_text(setting + "\nMCP_API_KEY=${CHECK_FIXTURE_VALUE}\n")
+        path.chmod(0o600)
+        return path
 
     def snapshot(self):
         result = {}
@@ -173,6 +181,7 @@ class PluginSetupReleaseTest(unittest.TestCase):
         self.assertTrue(result.stdout.startswith(expected + ":"), result.stdout + result.stderr)
         self.assertEqual(result.stderr, "")
         self.assertNotIn(SECRET, result.stdout + result.stderr)
+        self.assertNotIn("${CHECK_FIXTURE_VALUE}", result.stdout + result.stderr)
         if lookups is not None:
             requested = self.lookups.read_text().splitlines() if self.lookups.exists() else []
             tag = self.environment["CHECK_FIXTURE_TAG"]
@@ -289,7 +298,7 @@ class PluginSetupReleaseTest(unittest.TestCase):
                 self.assertFalse(attempted.exists())
 
     def test_existing_settings_reports_clients_and_unrelated_edits_are_preserved(self):
-        (self.checkout / ".env").write_text("IMAGE_TAG=v0.20.0\nMCP_API_KEY=" + SECRET + "\n")
+        self.existing_settings("IMAGE_TAG=v0.20.0")
         (self.checkout / "reports").mkdir()
         (self.checkout / "reports/existing.html").write_text("existing evidence")
         (self.checkout / "README.md").write_text("unrelated local edit")
@@ -297,8 +306,7 @@ class PluginSetupReleaseTest(unittest.TestCase):
         self.assertEqual(call[4], str(self.checkout / ".env"))
 
     def test_effective_image_uses_compose_environment_precedence(self):
-        env_file = self.checkout / ".env"
-        env_file.write_text("IMAGE_TAG=v0.16.0\nMCP_API_KEY=" + SECRET + "\n")
+        env_file = self.existing_settings("IMAGE_TAG=v0.16.0")
         self.check("IMAGE_MISMATCH")
         self.environment["IMAGE_TAG"] = "v0.20.0"
         self.check()
@@ -325,7 +333,7 @@ class PluginSetupReleaseTest(unittest.TestCase):
     def test_older_installation_is_preserved(self):
         self.git("tag", "-d", "v0.20.0")
         self.git("tag", "v0.19.0")
-        (self.checkout / ".env").write_text("IMAGE_TAG=v0.19.0\nMCP_API_KEY=" + SECRET + "\n")
+        self.existing_settings("IMAGE_TAG=v0.19.0")
         self.check("RELEASE_MISMATCH", docker=False)
 
     def test_unavailable_or_invalid_upstream_reference_blocks_setup(self):
@@ -339,7 +347,7 @@ class PluginSetupReleaseTest(unittest.TestCase):
 
     def test_existing_container_accepts_only_the_release_or_its_temporary_ghcr_fallback(self):
         image = "dtkmn/mcp-zap-server:v0.20.0"
-        (self.checkout / ".env").write_text("IMAGE_TAG=v0.20.0\nMCP_API_KEY=" + SECRET + "\n")
+        self.existing_settings("IMAGE_TAG=v0.20.0")
         self.environment.update(CHECK_FIXTURE_IDS="a" * 64, CHECK_FIXTURE_RUNNING_IMAGE=image)
         self.warm_then_disconnect()
         self.environment["CHECK_FIXTURE_RUNNING_IMAGE"] = "ghcr.io/" + image
@@ -429,8 +437,7 @@ class PluginSetupReleaseTest(unittest.TestCase):
                 self.environment[key] = "custom"
                 self.check("CUSTOM_DEPLOYMENT", docker=False)
                 del self.environment[key]
-                env_file = self.checkout / ".env"
-                env_file.write_text(key + "=custom\nMCP_API_KEY=" + SECRET + "\n")
+                env_file = self.existing_settings(key + "=custom")
                 self.check("CUSTOM_DEPLOYMENT", docker=False)
                 env_file.unlink()
         override = self.checkout / "compose.override.yaml"
@@ -439,7 +446,7 @@ class PluginSetupReleaseTest(unittest.TestCase):
 
     def test_linked_private_settings_are_preserved_and_rejected(self):
         target = self.clients / "private.env"
-        target.write_text("MCP_API_KEY=" + SECRET + "\n")
+        target.write_text("MCP_API_KEY=${CHECK_FIXTURE_VALUE}\n")
         (self.checkout / ".env").symlink_to(target)
         self.check("CUSTOM_DEPLOYMENT", docker=False)
 

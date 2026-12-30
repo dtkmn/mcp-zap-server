@@ -175,7 +175,7 @@ class QuickStartScopesTest(unittest.TestCase):
     def test_ghcr_cannot_redirect_storage(self):
         path = self.root / ".env"
         for name in ("POSTGRES_DATA_VOLUME", "COMPOSE_PROJECT_NAME", "LOCAL_ZAP_WORKPLACE_FOLDER",
-                     SIGNING_SECRET, "POSTGRES_DB"):
+                     "MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET", "POSTGRES_DB"):
             with self.subTest(name=name):
                 prefix = f"./{'workspace' * 10} " if name == "LOCAL_ZAP_WORKPLACE_FOLDER" else ""
                 path.write_text(name + "=" + prefix + "mcp${MCP_IMAGE_REPOSITORY:+-alternate}-queue\n")
@@ -469,11 +469,18 @@ esac
                 (self.root / ".env").write_text(f"{key}docker-compose.yml:custom.yml\n")
                 self.bootstrap("--start", expected_error="COMPOSE_FILE")
 
+    def legacy_settings(self):
+        # Compose interpolates these disposable values from the test process only.
+        names = ("MCP_API_KEY", "ZAP_API_KEY", "POSTGRES_ADMIN_PASSWORD", "POSTGRES_MIGRATOR_PASSWORD",
+                 "POSTGRES_MCP_PASSWORD", "POSTGRES_ZAP_OBSERVER_PASSWORD")
+        self.environment.update({f"FIXTURE_{i}": f"legacy-value-{i}" for i in range(len(names))})
+        return "".join(f"{name}=${{FIXTURE_{i}}}\n" for i, name in enumerate(names))
+
     def test_force_cannot_replace_legacy_keys_or_silently_switch_database(self):
         path = self.root / ".env"
-        original = (
-            "MCP_API_KEY=legacy-key\nZAP_API_KEY=legacy-zap-key\n"
-            f"{SIGNING_SECRET}=legacy-signing-key\n"
+        self.environment["FIXTURE_SIGNER"] = "legacy-signing-key"
+        original = (self.legacy_settings() +
+            "MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET=${FIXTURE_SIGNER}\n"
             "ZAP_SCAN_JOBS_STORE_POSTGRES_URL=jdbc:postgresql://original/db\n"
         ).encode()
         path.write_bytes(original)
@@ -492,24 +499,29 @@ esac
     def test_incomplete_or_conflicting_upgrades_fail_before_start_without_leaking_settings(self):
         self.bootstrap()
         path = self.root / ".env"
-        original = path.read_text()
+        size = path.stat().st_size
         secret = self.settings()[SIGNING_SECRET]
-        original += "\nIMAGE_TAG=v0.20.0\n"
+        self.environment["FIXTURE_OVERRIDE"] = "other-secret"
         self.environment.pop("DOCKER_CONTEXT", None)
         self.environment["DOCKER_HOST"] = f"unix://{self.root}/no-engine.sock"
         for setting in ("POSTGRES_ADMIN_PASSWORD=", "POSTGRES_MCP_PASSWORD=", "POSTGRES_MIGRATOR_PASSWORD=",
-                        "POSTGRES_ZAP_OBSERVER_PASSWORD=", f"{SIGNING_SECRET}=", f"{SIGNING_SECRET}='   '",
+                        "POSTGRES_ZAP_OBSERVER_PASSWORD=", "MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET=",
+                        "MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET='   '",
                         "ZAP_API_KEY=", "MCP_API_KEY=", "POSTGRES_MCP_PASSWORD=your-secure-postgres-mcp-password-here",
                         "ZAP_SCAN_JOBS_STORE_POSTGRES_URL=jdbc:postgresql://other/db",
                         "ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME=other",
-                        "ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD=other-secret",
+                        "ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD=${FIXTURE_OVERRIDE}",
                         "ZAP_SCAN_JOBS_STORE_POSTGRES_TABLE_NAME=another_queue",
                         "SPRING_PROFILES_ACTIVE=sqlite", "ZAP_SCAN_QUEUE_STORE_BACKEND=sqlite",
                         "ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY=/older/queue",
                         "SPRING_FLYWAY_ENABLED=true\nSPRING_FLYWAY_URL=jdbc:postgresql://other/db"):
             with self.subTest(key=setting.split("=")[0]):
-                before = (original + "\n" + setting + "\n").encode()
-                path.write_bytes(before)
+                # Vary only the override, without copying generated credentials back to disk.
+                with path.open("r+b") as settings:
+                    settings.seek(size)
+                    settings.truncate()
+                    settings.write(("\n" + setting + "\n").encode())
+                before = path.read_bytes()
                 result = self.bootstrap("--start", expected_error="existing")
                 self.assertNotIn("IMAGE_TAG", result.stderr)
                 self.assertEqual(path.read_bytes(), before)
@@ -518,15 +530,20 @@ esac
 
     @unittest.skipUnless(DOCKER, "Docker Compose is required for configuration rendering")
     def test_upgrade_preserves_existing_jwt_signing_fallback_only_when_dedicated_key_is_absent(self):
-        self.bootstrap()
         path = self.root / ".env"
-        original = re.sub(rf"^{SIGNING_SECRET}=.*$", "", path.read_text(), flags=re.MULTILINE)
-        path.write_text(original + "\nJWT_SECRET=original-fallback-key\n")
+        original = self.legacy_settings()
+        self.environment["FIXTURE_JWT"] = "original-fallback-key"
+        fallback = "JWT_SECRET=${FIXTURE_JWT}\n"
+        path.write_text(original + fallback)
         self.assertEqual(self.preflight().returncode, 0)
-        path.write_text(path.read_text() + f"{SIGNING_SECRET}=\n")
-        self.assertNotEqual(self.preflight().returncode, 0)
-        path.write_text(original + f"\nNOTE='line one\n{SIGNING_SECRET}=not-a-key\nline three'\n")
-        self.assertNotEqual(self.preflight().returncode, 0)
+        for override in (fallback + "MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET=",
+                         fallback + "MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET='   '",
+                         "JWT_SECRET='   '", "JWT_SECRET=your-secure-jwt-secret-here",
+                         "NOTE='line one\nMCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET=not-a-key\nline three'",
+                         "NOTE='line one\nJWT_SECRET=not-a-key\nline three'"):
+            with self.subTest(setting=override):
+                path.write_text(original + override + "\n")
+                self.assertNotEqual(self.preflight().returncode, 0)
 
     @unittest.skipUnless(DOCKER, "Docker Compose is required for configuration rendering")
     def test_old_image_cannot_start_a_new_database_bootstrap(self):

@@ -153,29 +153,33 @@ check_storage() {
 # Use the effective Compose environment, including quoted values and interpolation.
 # Never print these settings. An explicitly blank signing key disables JWT fallback.
 check_required_settings() {
-  # Required interpolation is evaluated on actual variables, not apparent
-  # assignments embedded in a quoted multiline value.
-  base_compose -f - config --quiet >/dev/null 2>&1 <<'YAML' || return 1
-x-required-upgrade-settings:
-  admin: ${POSTGRES_ADMIN_PASSWORD:?required}
-  migrator: ${POSTGRES_MIGRATOR_PASSWORD:?required}
-  runtime: ${POSTGRES_MCP_PASSWORD:?required}
-  observer: ${POSTGRES_ZAP_OBSERVER_PASSWORD:?required}
-  mcp: ${MCP_API_KEY:?required}
-  zap: ${ZAP_API_KEY:?required}
-  dedicated: ${MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET+${MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET:?required}}
-  fallback: ${MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET-${JWT_SECRET:?required}}
-YAML
+  local signing_variable
   # Compose considers quoted whitespace a value. MCP would use a process-local
   # signing key in that case. Reject placeholders copied from .env.example too.
-  compose config --environment 2>/dev/null | awk '
+  signing_variable="$(compose config --environment 2>/dev/null | awk '
     /^(POSTGRES_(ADMIN|MIGRATOR|MCP|ZAP_OBSERVER)_PASSWORD|MCP_API_KEY|ZAP_API_KEY|MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET)=/ {
       if (/^[^=]+=([[:space:]]*|your-secure-.*-here)$/) invalid = 1
       if (/^MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET=/) dedicated = 1
     }
-    /^JWT_SECRET=[[:space:]]*$/ { blank_jwt = 1 }
-    END { if (invalid || (!dedicated && blank_jwt)) exit 1 }
-  '
+    /^JWT_SECRET=([[:space:]]*|your-secure-.*-here)$/ { invalid_jwt = 1 }
+    END {
+      if (invalid || (!dedicated && invalid_jwt)) exit 1
+      print dedicated ? "MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET" : "JWT_SECRET"
+    }
+  ')" || return 1
+  # Compose 2.38 evaluates nested required expressions even in unused branches.
+  # Require only the selected name. An apparent assignment inside a multiline
+  # value cannot satisfy Compose's check of the actual variable.
+  base_compose -f - config --quiet >/dev/null 2>&1 <<YAML
+x-required-upgrade-settings:
+  admin: \${POSTGRES_ADMIN_PASSWORD:?required}
+  migrator: \${POSTGRES_MIGRATOR_PASSWORD:?required}
+  runtime: \${POSTGRES_MCP_PASSWORD:?required}
+  observer: \${POSTGRES_ZAP_OBSERVER_PASSWORD:?required}
+  mcp: \${MCP_API_KEY:?required}
+  zap: \${ZAP_API_KEY:?required}
+  signing: \${${signing_variable}:?required}
+YAML
 }
 
 validate_upgrade() {

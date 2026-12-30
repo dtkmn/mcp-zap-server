@@ -9,6 +9,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.time.Duration;
 import java.util.List;
@@ -173,9 +174,12 @@ class CompanionUnifiedStatusHandoverDockerTest {
         zapInstanceId = reportContext.getStringValue("instanceId");
         assertThat(zapInstanceId).isNotBlank();
 
-        try (Connection conn = POSTGRES.createConnection(""); Statement stmt = conn.createStatement()) {
-            stmt.execute("INSERT INTO scan_engine_observation_writers (writer_role, instance_id) VALUES ('"
-                    + OBSERVER_ROLE + "', '" + zapInstanceId + "')");
+        try (Connection conn = POSTGRES.createConnection("");
+             PreparedStatement writer = conn.prepareStatement(
+                     "INSERT INTO scan_engine_observation_writers (writer_role, instance_id) VALUES (?, ?)")) {
+            writer.setString(1, OBSERVER_ROLE);
+            writer.setString(2, zapInstanceId);
+            assertThat(writer.executeUpdate()).isEqualTo(1);
         }
 
         // Configure a lightweight active scan policy for deterministic fast natural completion.
@@ -547,8 +551,11 @@ class CompanionUnifiedStatusHandoverDockerTest {
     }
 
     private static void expireClaim(String jobId) throws Exception {
-        try (Connection conn = POSTGRES.createConnection(""); Statement stmt = conn.createStatement()) {
-            stmt.executeUpdate("UPDATE scan_jobs SET claim_expires_at = NOW() - INTERVAL '30 seconds' WHERE job_id = '" + jobId + "'");
+        try (Connection conn = POSTGRES.createConnection("");
+             PreparedStatement expire = conn.prepareStatement(
+                     "UPDATE scan_jobs SET claim_expires_at = NOW() - INTERVAL '30 seconds' WHERE job_id = ?")) {
+            expire.setString(1, jobId);
+            assertThat(expire.executeUpdate()).isEqualTo(1);
         }
     }
 

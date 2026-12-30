@@ -20,9 +20,14 @@ from typing import Any
 
 
 OPERATION_STATUS_TOOL = "zap_operation_status"
-OPERATION_ID_PATTERN = re.compile(r"^Operation ID:[ \t]*([^\r\n]+)", re.MULTILINE)
+OPERATION_ID_PATTERN = re.compile(r"^Operation ID:[ \t]*([^\r\n]*)", re.MULTILINE)
 REPORT_PATH_PATTERN = re.compile(r"^Path:\s*(.+)$", re.MULTILINE)
-QUEUE_CONTROL_PATTERN = re.compile(r"^Queue Control State:[ \t]*([A-Z_]+)\b", re.MULTILINE | re.IGNORECASE)
+QUEUE_CONTROL_PATTERN = re.compile(r"^Queue Control State:", re.MULTILINE | re.IGNORECASE)
+STOP_REQUEST_PATTERN = re.compile(
+    r"^(?:Cancellation Requested:|(?:Crawl|Scan) Stop(?: Delivery)?:[ \t]*(?:pending|unconfirmed|acknowledged)\b)",
+    re.MULTILINE | re.IGNORECASE,
+)
+OBSERVATION_PENDING = "Engine Observation: unavailable (no matching observation sample recorded yet)"
 JOB_STATUS_PATTERN = re.compile(r"^Status:[ \t]*([^\r\n]*)", re.MULTILINE | re.IGNORECASE)
 JOB_OUTCOME_PATTERN = re.compile(r"^Outcome:[ \t]*([^\r\n]*)", re.MULTILINE | re.IGNORECASE)
 CI_GATE_RESULT_CONTRACT_VERSION = "ci_gate_result/v3"
@@ -137,14 +142,13 @@ def parse_trackable_operation_id(text: str) -> str:
     if len(identifiers) != 1 or not identifiers[0].strip():
         raise RuntimeError("Expected one Operation ID in the MCP reply.")
     operation_id = identifiers[0].strip()
-    check_scan_tracking(text, operation_id)
+    check_scan_tracking(text)
     return operation_id
 
 
-def check_scan_tracking(text: str, operation_id: str) -> str | None:
-    control = QUEUE_CONTROL_PATTERN.search(text)
-    if control:
-        raise RuntimeError(f"Operation {operation_id} is held ({control.group(1)}). Check the original operation.")
+def check_scan_tracking(text: str) -> str | None:
+    if QUEUE_CONTROL_PATTERN.search(text):
+        raise RuntimeError("Operation is held. Check the original operation.")
     statuses = JOB_STATUS_PATTERN.findall(text)
     if len(statuses) > 1:
         raise RuntimeError("Ambiguous operation status. Check the original operation.")
@@ -156,7 +160,7 @@ def check_scan_tracking(text: str, operation_id: str) -> str | None:
         if outcomes and outcomes != ["CONFIRMED_COMPLETE"]:
             raise RuntimeError("Operation outcome is unconfirmed. Check the original operation.")
     if state == "TRACKING_LOST":
-        raise RuntimeError(f"Operation {operation_id}: TRACKING_LOST. Final scan result unknown.")
+        raise RuntimeError("TRACKING_LOST. Final scan result unknown.")
     return state
 
 
@@ -311,25 +315,35 @@ def wait_for_completion(client: McpHttpClient,
                         operation_id: str,
                         timeout_seconds: int,
                         poll_interval_seconds: int) -> str:
-    deadline = time.time() + timeout_seconds
-    last_output = ""
-    while time.time() < deadline:
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
         last_output = client.call_tool(OPERATION_STATUS_TOOL, {"operationId": operation_id})
         identifiers = OPERATION_ID_PATTERN.findall(last_output)
-        if identifiers and [value.strip() for value in identifiers] != [operation_id]:
-            raise RuntimeError("MCP returned a different or ambiguous Operation ID.")
-        status = check_scan_tracking(last_output, operation_id)
+        if [value.strip() for value in identifiers] != [operation_id]:
+            raise RuntimeError("MCP returned a missing, different or ambiguous Operation ID.")
+        status = check_scan_tracking(last_output)
         if status == "SUCCEEDED":
             return last_output
-        if status not in {"QUEUED", "STARTING", "RUNNING"}:
-            raise RuntimeError(
-                f"Operation {operation_id} did not confirm success ({status or 'missing status'}). "
-                "No replacement scan was submitted."
-            )
-        time.sleep(poll_interval_seconds)
+        # A bound job can be visible before its first companion sample. Only
+        # re-read the original ID in this specific case, never a generic UNKNOWN.
+        awaiting_sample = (
+            status == "UNKNOWN"
+            and [s.strip().upper() for s in JOB_OUTCOME_PATTERN.findall(last_output)] == ["UNCONFIRMED"]
+            and OBSERVATION_PENDING in last_output.splitlines()
+            and not STOP_REQUEST_PATTERN.search(last_output)
+        )
+        if not awaiting_sample and status not in {"QUEUED", "STARTING", "RUNNING"}:
+            # Never echo a signed identifier, an arbitrary response field or the full reply into a job log.
+            reason = status if status in {"UNKNOWN", "STOPPED", "FAILED", "CANCELLED", "FINISHED",
+                                          "START_OUTCOME_UNKNOWN"} else "missing or unsupported status"
+            raise RuntimeError(f"Operation did not confirm success ({reason}). No replacement scan was submitted.")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        time.sleep(min(poll_interval_seconds, remaining))
     raise RuntimeError(
-        f"Timed out waiting for {OPERATION_STATUS_TOOL} on Operation ID {operation_id} after {timeout_seconds} seconds.\n"
-        f"Last output:\n{last_output}"
+        f"Timed out waiting for {OPERATION_STATUS_TOOL} after {timeout_seconds} seconds. "
+        "Check the original operation. No replacement scan was submitted."
     )
 
 

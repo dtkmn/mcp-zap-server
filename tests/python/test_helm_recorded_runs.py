@@ -25,7 +25,7 @@ class RecordedRunsChartTest(unittest.TestCase):
         if error:
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(error, result.stderr)
-            return
+            return None
         self.assertEqual(result.returncode, 0, result.stderr)
         return parse_manifests(result.stdout)
 

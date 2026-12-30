@@ -25,5 +25,15 @@ public class ScanJobStoreProperties {
         public String getJdbcUrl() {
             return url;
         }
+
+        @Override
+        public String getUsername() {
+            return username;
+        }
+
+        @Override
+        public String getPassword() {
+            return password;
+        }
     }
 }

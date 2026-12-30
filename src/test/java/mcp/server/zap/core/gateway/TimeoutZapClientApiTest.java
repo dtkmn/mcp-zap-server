@@ -275,10 +275,10 @@ class TimeoutZapClientApiTest {
                     : "<Result type=\"exception\" code=\"bad_api_key\" detail=\"challenge\">Authentication required</Result>");
         });
 
-        ClientApiException failure = assertThrows(ClientApiException.class, () -> {
-            if (stop) client.callApi("POST", "mcpzap", "action", "crawlStop", Map.of());
-            else ScanStart.ACTIVE.start(client);
-        });
+        Executable request = stop
+                ? () -> client.callApi("POST", "mcpzap", "action", "crawlStop", Map.of())
+                : () -> ScanStart.ACTIVE.start(client);
+        ClientApiException failure = assertThrows(ClientApiException.class, request);
 
         if (status < 400) assertInstanceOf(IOException.class, failure.getCause());
         else assertEquals("bad_api_key", failure.getCode());
@@ -543,15 +543,14 @@ class TimeoutZapClientApiTest {
             }
         });
 
+        Executable request = switch (format) {
+            case "xml" -> () -> client.core.version();
+            case "other" -> () -> client.callApiOther("core", "other", "report", null);
+            case "JSON" -> () -> client.callApiJson("core", "view", "version", null);
+            default -> fail("Unknown response format");
+        };
         ClientApiException error = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                () -> assertThrows(ClientApiException.class, () -> {
-                    switch (format) {
-                        case "xml" -> client.core.version();
-                        case "other" -> client.callApiOther("core", "other", "report", null);
-                        case "JSON" -> client.callApiJson("core", "view", "version", null);
-                        default -> fail("Unknown response format");
-                    }
-                }));
+                () -> assertThrows(ClientApiException.class, request));
 
         assertEquals(0, requestReceived.getCount());
         assertInstanceOf(SocketTimeoutException.class, error.getCause());

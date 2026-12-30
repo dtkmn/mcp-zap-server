@@ -99,9 +99,15 @@ class ScanJobQueueRetainedHistoryTest {
         source.beginLaunch(new ScanJob.LaunchAttempt("attempt", "controller", CREATED, 0));
         source.markRunning("0");
         source.markSucceeded(100);
-        when(store.loadStrict("source")).thenReturn(Optional.of(source));
         try {
             queue.setScanJobAccessBoundary(job -> true);
+            assertThatThrownBy(() -> queue.getScanJobStatus("source"))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("No scan job found for ID: source");
+            verify(store).loadStrict("source");
+            verifyNoMoreInteractions(store);
+
+            clearInvocations(store);
+            when(store.loadStrict("source")).thenReturn(Optional.of(source));
             assertThat(queue.getScanJobStatus("source")).contains("Job ID: source", "Status: SUCCEEDED");
             assertThat(queue.completedReportJob("source")).isSameAs(source);
             verify(store, times(2)).loadStrict("source");

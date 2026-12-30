@@ -64,8 +64,8 @@ final class AjaxRunAttribution {
         private final AtomicReference<State> state = new AtomicReference<>(State.PENDING);
         private final AtomicBoolean acknowledged = new AtomicBoolean(false);
         private final AtomicBoolean stopNotified = new AtomicBoolean(false);
-        private volatile Thread workerThread;
-        private volatile Consumer<AjaxRunHandle> stopCallback;
+        private final AtomicReference<Thread> workerThread = new AtomicReference<>();
+        private final AtomicReference<Consumer<AjaxRunHandle>> stopCallback = new AtomicReference<>();
 
         private AjaxRunHandle(String observationRunId, String sessionId, BooleanSupplier sessionActive,
                               Thread callerThread, Instant expiresAt) {
@@ -97,15 +97,17 @@ final class AjaxRunAttribution {
             if (!state.compareAndSet(State.PENDING, State.STARTED)) {
                 return false;
             }
-            workerThread = worker;
+            workerThread.set(worker);
             startedLatch.countDown();
             return true;
         }
 
         boolean awaitStarted(long timeoutMs) {
             try {
-                if (timeoutMs > 0) {
-                    startedLatch.await(timeoutMs, TimeUnit.MILLISECONDS);
+                if (timeoutMs > 0 && !startedLatch.await(timeoutMs, TimeUnit.MILLISECONDS)
+                        && state.get() == State.PENDING) {
+                    // A worker may have claimed the handle just before the timeout but not yet signalled.
+                    return false;
                 }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
@@ -113,18 +115,18 @@ final class AjaxRunAttribution {
             }
             State current = state.get();
             return (current == State.STARTED || current == State.STOPPED)
-                    && workerThread != null
+                    && workerThread.get() != null
                     && sessionActive.getAsBoolean();
         }
 
         boolean acknowledge(Consumer<AjaxRunHandle> onStop) {
             State current = state.get();
             if ((current != State.STARTED && current != State.STOPPED)
-                    || workerThread == null
+                    || workerThread.get() == null
                     || !sessionActive.getAsBoolean()) {
                 return false;
             }
-            this.stopCallback = onStop;
+            stopCallback.set(onStop);
             acknowledged.set(true);
             // Re-check in case scan.stopped raced before or during acknowledge().
             if (state.get() == State.STOPPED && onStop != null && stopNotified.compareAndSet(false, true)) {
@@ -138,7 +140,7 @@ final class AjaxRunAttribution {
         }
 
         boolean isRunning() {
-            Thread worker = workerThread;
+            Thread worker = workerThread.get();
             return state.get() == State.STARTED
                     && acknowledged.get()
                     && sessionActive.getAsBoolean()
@@ -147,7 +149,7 @@ final class AjaxRunAttribution {
         }
 
         boolean isBoundWorker(Thread thread) {
-            return thread != null && thread == workerThread;
+            return thread != null && thread == workerThread.get();
         }
 
         boolean isStopped() {
@@ -159,7 +161,7 @@ final class AjaxRunAttribution {
         }
 
         boolean markStopped(Thread worker) {
-            if (worker == null || worker != workerThread) {
+            if (worker == null || worker != workerThread.get()) {
                 return false;
             }
             if (!state.compareAndSet(State.STARTED, State.STOPPED)) {
@@ -172,8 +174,8 @@ final class AjaxRunAttribution {
         void abort() {
             State prev = state.getAndSet(State.ABORTED);
             if (prev != State.ABORTED) {
-                workerThread = null;
-                stopCallback = null;
+                workerThread.set(null);
+                stopCallback.set(null);
                 startedLatch.countDown();
                 handles.remove(observationRunId, this);
             }
@@ -218,7 +220,7 @@ final class AjaxRunAttribution {
         }
         boolean stopped = handle.markStopped(Thread.currentThread());
         if (stopped && handle.isAcknowledged() && handle.stopNotified.compareAndSet(false, true)) {
-            Consumer<AjaxRunHandle> callback = handle.stopCallback;
+            Consumer<AjaxRunHandle> callback = handle.stopCallback.get();
             if (callback != null) {
                 callback.accept(handle);
             }

@@ -75,13 +75,13 @@ final class StoredReport {
 
     private static final class LimitedBuffer extends ByteArrayOutputStream {
         @Override
-        public void write(byte[] bytes, int offset, int length) {
+        public synchronized void write(byte[] bytes, int offset, int length) {
             if (length > RetainedReport.MAX_BYTES - count) throw new TooLarge();
             super.write(bytes, offset, length);
         }
 
         @Override
-        public void write(int next) {
+        public synchronized void write(int next) {
             if (count >= RetainedReport.MAX_BYTES) throw new TooLarge();
             super.write(next);
         }

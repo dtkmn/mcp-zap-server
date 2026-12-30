@@ -1,7 +1,9 @@
 package mcp.server.zap.core.service.jobstore;
 
 import org.springframework.dao.DataAccessException;
+import org.springframework.data.jdbc.core.dialect.JdbcPostgresDialect;
 import org.springframework.data.relational.core.sql.SelectBuilder;
+import org.springframework.data.relational.core.sql.SqlIdentifier;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -90,7 +92,7 @@ public class PostgresScanJobStore implements ScanJobStore {
     private final TransactionTemplate reconciliationTransactions;
     private final SpringScanJobRows rows;
     private final ScanHistoryStore history;
-    private final String tableName;
+    private final JobSql sql;
 
     public PostgresScanJobStore(DataSource dataSource, ScanJobStoreProperties.Postgres properties, ObjectMapper objectMapper) {
         this(dataSource, properties, objectMapper, ScanHistoryLedgerProperties.DEFAULT_TABLE);
@@ -99,7 +101,7 @@ public class PostgresScanJobStore implements ScanJobStore {
     public PostgresScanJobStore(DataSource dataSource, ScanJobStoreProperties.Postgres properties,
                                 ObjectMapper objectMapper, String historyTable) {
         this.properties = properties;
-        this.tableName = validateTableName(properties.getTableName());
+        this.sql = new JobSql(properties.getTableName());
         this.jdbc = new JdbcTemplate(dataSource);
         this.queries = JdbcClient.create(jdbc);
         var manager = new DataSourceTransactionManager(dataSource);
@@ -109,7 +111,7 @@ public class PostgresScanJobStore implements ScanJobStore {
         // Repeatable snapshots can predate a wait for the job lock and hide a committed heartbeat.
         this.reconciliationTransactions = new TransactionTemplate(manager, transactions);
         reconciliationTransactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
-        this.rows = new SpringScanJobRows(tableName, historyTable, dataSource, objectMapper);
+        this.rows = new SpringScanJobRows(sql.tableName, historyTable, dataSource, objectMapper);
         this.history = rows.historyStore();
     }
 
@@ -133,7 +135,7 @@ public class PostgresScanJobStore implements ScanJobStore {
             try {
                 List<ScanJob> snapshot;
                 try {
-                    snapshot = loadJobs(connection, WHERE_UNFINISHED, false);
+                    snapshot = loadJobs(connection, sql.unfinished);
                 } catch (Exception e) {
                     throw new IllegalStateException("Postgres AJAX lifecycle snapshot failed", e);
                 }
@@ -158,7 +160,7 @@ public class PostgresScanJobStore implements ScanJobStore {
     private boolean tryAcquireAjaxLifecycleLock(Connection connection) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
                 "SELECT pg_try_advisory_lock(hashtext(?), ?)")) {
-            statement.setString(1, tableName.toLowerCase(Locale.ROOT));
+            statement.setString(1, sql.tableName);
             statement.setInt(2, AJAX_LIFECYCLE_LOCK_KEY);
             try (ResultSet result = statement.executeQuery()) {
                 if (!result.next()) {
@@ -172,7 +174,7 @@ public class PostgresScanJobStore implements ScanJobStore {
     private void releaseAjaxLifecycleLock(Connection connection) {
         try (PreparedStatement statement = connection.prepareStatement(
                 "SELECT pg_advisory_unlock(hashtext(?), ?)")) {
-            statement.setString(1, tableName.toLowerCase(Locale.ROOT));
+            statement.setString(1, sql.tableName);
             statement.setInt(2, AJAX_LIFECYCLE_LOCK_KEY);
             statement.execute();
         } catch (SQLException e) {
@@ -431,7 +433,7 @@ public class PostgresScanJobStore implements ScanJobStore {
     @Override
     public List<ScanJob> updateUnfinished(UnaryOperator<List<ScanJob>> updater) {
         return withQueueMutation(connection -> {
-            rows.updateUnfinished(loadJobs(connection, WHERE_UNFINISHED, true), updater);
+            rows.updateUnfinished(loadJobs(connection, sql.unfinishedForUpdate), updater);
             return rows.findUnfinished();
         });
     }
@@ -439,7 +441,7 @@ public class PostgresScanJobStore implements ScanJobStore {
     @Override
     public List<ScanJob> updateAndGet(UnaryOperator<List<ScanJob>> updater) {
         return withQueueMutation(connection -> {
-            List<ScanJob> updated = Objects.requireNonNull(updater.apply(loadJobs(connection, "", true)),
+            List<ScanJob> updated = Objects.requireNonNull(updater.apply(loadJobs(connection, sql.allForUpdate)),
                     "Scan job updater must not return null");
             List<ScanJob> committed = normalizeForCommit(updated);
             for (ScanJob job : committed) rows.upsert(job);
@@ -505,11 +507,9 @@ public class PostgresScanJobStore implements ScanJobStore {
         return committedJobs;
     }
 
-    private List<ScanJob> loadJobs(Connection connection, String filter, boolean forUpdate, String... arguments)
+    private List<ScanJob> loadJobs(Connection connection, String query, String... arguments)
             throws SQLException {
-        String sql = "SELECT * FROM " + tableName + filter + " ORDER BY created_at, job_id"
-                + (forUpdate ? " FOR UPDATE" : "");
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(query)) {
             for (int i = 0; i < arguments.length; i++) statement.setString(i + 1, arguments[i]);
             List<ScanJob> jobs = rows.query(statement);
             jobs.sort(JOB_ORDER);
@@ -521,17 +521,15 @@ public class PostgresScanJobStore implements ScanJobStore {
             Connection connection, String requesterId, String idempotencyKey
     ) throws SQLException {
         if (!hasText(requesterId) || !hasText(idempotencyKey)) return Optional.empty();
-        return loadJobs(connection, " WHERE requester_id = ? AND idempotency_key = ?", true,
-                requesterId, idempotencyKey).stream().findFirst();
+        return loadJobs(connection, sql.byIdempotencyKeyForUpdate, requesterId, idempotencyKey).stream().findFirst();
     }
 
     private Optional<ScanJob> loadByIdForUpdate(Connection connection, String jobId) throws SQLException {
-        return loadJobs(connection, " WHERE job_id = ?", true, jobId).stream().findFirst();
+        return loadJobs(connection, sql.byIdForUpdate, jobId).stream().findFirst();
     }
 
     private int nextQueuePosition() {
-        int highest = queries.sql("SELECT queue_position FROM " + tableName
-                        + " WHERE status = :queued ORDER BY queue_position DESC NULLS LAST LIMIT 1 FOR UPDATE")
+        int highest = queries.sql(sql.highestQueuePosition)
                 .param("queued", ScanJobStatus.QUEUED.name()).query(Integer.class).optional().orElse(0);
         return Math.max(highest, 0) + 1;
     }
@@ -540,24 +538,19 @@ public class PostgresScanJobStore implements ScanJobStore {
         // Reserve the write lock before locking rows. Otherwise a queue/receipt transaction can
         // take SHARE ROW EXCLUSIVE between our SELECT and UPSERT and wait on a row we already own.
         // ROW EXCLUSIVE remains compatible with other row writers working on unrelated jobs.
-        try (PreparedStatement statement = connection.prepareStatement(
-                "LOCK TABLE " + tableName + " IN ROW EXCLUSIVE MODE")) {
+        try (PreparedStatement statement = connection.prepareStatement(sql.rowMutationLock)) {
             statement.execute();
         }
     }
 
     private void lockTableForQueueMutation(Connection connection) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement(
-                "LOCK TABLE " + tableName + " IN SHARE ROW EXCLUSIVE MODE")) {
+        try (PreparedStatement statement = connection.prepareStatement(sql.queueMutationLock)) {
             statement.execute();
         }
     }
 
     private List<ScanJob> loadClaimableRunningJobs(Connection connection, String workerId, Instant now) throws SQLException {
-        String sql = "SELECT * FROM " + tableName + " WHERE status = ? AND zap_scan_id IS NOT NULL "
-                + "AND (claim_owner_id = ? OR claim_owner_id IS NULL OR claim_expires_at <= ?) "
-                + "ORDER BY COALESCE(started_at, created_at), job_id FOR UPDATE SKIP LOCKED";
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql.claimableRunning)) {
             statement.setString(1, ScanJobStatus.RUNNING.name());
             statement.setString(2, workerId);
             statement.setTimestamp(3, Timestamp.from(now));
@@ -568,13 +561,7 @@ public class PostgresScanJobStore implements ScanJobStore {
     }
 
     private List<ScanJob> loadClaimableQueuedJobs(Connection connection, Instant now) throws SQLException {
-        String sql = "SELECT * FROM " + tableName + " WHERE status = ? "
-                + "AND cancel_requested_at IS NULL "
-                + "AND (next_attempt_at IS NULL OR next_attempt_at <= ?) "
-                + "AND (claim_owner_id IS NULL OR claim_expires_at <= ?) "
-                + "ORDER BY CASE WHEN queue_position IS NULL OR queue_position <= 0 THEN 2147483647 ELSE queue_position END, "
-                + "created_at, job_id FOR UPDATE SKIP LOCKED";
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql.claimableQueued)) {
             statement.setString(1, ScanJobStatus.QUEUED.name());
             statement.setTimestamp(2, Timestamp.from(now));
             statement.setTimestamp(3, Timestamp.from(now));
@@ -591,9 +578,7 @@ public class PostgresScanJobStore implements ScanJobStore {
         if (limit <= 0 || candidates.stream().noneMatch(job -> family.contains(job.getType().name()))) {
             return 0;
         }
-        int occupied = queries.sql("SELECT COUNT(*) FROM " + tableName + " WHERE job_type IN (:family)"
-                        + " AND (status IN (:occupied) OR (status = :queued AND claim_owner_id IS NOT NULL"
-                        + " AND claim_expires_at > :now))")
+        int occupied = queries.sql(sql.occupiedSlots)
                 .param("family", family).param("occupied", RUNNING_OR_HELD)
                 .param("queued", ScanJobStatus.QUEUED.name()).param("now", Timestamp.from(now), Types.TIMESTAMP)
                 .query(Integer.class).optional().orElse(0);
@@ -601,10 +586,7 @@ public class PostgresScanJobStore implements ScanJobStore {
     }
 
     private boolean hasAjaxCapacityInUse(Instant now) {
-        // Keep the live statuses visible to PostgreSQL even when it reuses a generic query plan.
-        return queries.sql("SELECT 1 FROM " + tableName + WHERE_UNFINISHED
-                        + " AND job_type = :ajax AND (status <> :queued OR cancel_requested_at IS NOT NULL"
-                        + " OR (claim_owner_id IS NOT NULL AND claim_expires_at > :now)) LIMIT 1")
+        return queries.sql(sql.ajaxCapacity)
                 .param("ajax", ScanJobType.AJAX_SPIDER.name())
                 .param("queued", ScanJobStatus.QUEUED.name()).param("now", Timestamp.from(now), Types.TIMESTAMP)
                 .query(Integer.class).optional().isPresent();
@@ -712,19 +694,7 @@ public class PostgresScanJobStore implements ScanJobStore {
         if (origins.isEmpty()) return Map.of();
         // Check the authorized receipts, current control rows and RLS visibility in one snapshot.
         // A hidden observation must never silently turn a stopped run back into a success.
-        String sql = """
-                WITH requested(job_id, instance_id, session_id, observation_run_id) AS (VALUES :origins)
-                SELECT requested.job_id, control.status, control.updated_at, sample.*,
-                       NOT row_security_active('scan_engine_observations')
-                           OR mcp_zap_observation_can_read(requested.instance_id) AS can_read
-                FROM requested
-                LEFT JOIN %s control ON control.job_id = requested.job_id
-                LEFT JOIN scan_engine_observations sample
-                  ON sample.instance_id = requested.instance_id AND sample.session_id = requested.session_id
-                 AND sample.observation_run_id = requested.observation_run_id
-                 AND sample.engine_state = 'STOPPED_OUTCOME_UNKNOWN'
-                """.formatted(tableName);
-        return queries.sql(sql).param("origins", origins).query(rs -> {
+        return queries.sql(sql.terminalObservations).param("origins", origins).query(rs -> {
             Map<String, ScanEngineObservation> matches = new HashMap<>();
             while (rs.next()) {
                 if (!rs.getBoolean("can_read")) {
@@ -845,14 +815,72 @@ public class PostgresScanJobStore implements ScanJobStore {
         }
     }
 
-    private String validateTableName(String configuredTableName) {
-        String value = configuredTableName == null ? "" : configuredTableName.trim();
-        if (!SQL_IDENTIFIER.matcher(value).matches()) {
-            throw new IllegalArgumentException(
-                    "Invalid scan job table-name '" + configuredTableName + "'. Allowed pattern: [A-Za-z_][A-Za-z0-9_]*"
-            );
+    // JDBC placeholders bind values, not identifiers. Resolve the configured table exactly once,
+    // using the same lower-case name as SpringScanJobRows and the advisory lock.
+    private static final class JobSql {
+        private final String tableName;
+        private final String unfinished;
+        private final String unfinishedForUpdate;
+        private final String allForUpdate;
+        private final String byIdForUpdate;
+        private final String byIdempotencyKeyForUpdate;
+        private final String highestQueuePosition;
+        private final String rowMutationLock;
+        private final String queueMutationLock;
+        private final String claimableRunning;
+        private final String claimableQueued;
+        private final String occupiedSlots;
+        private final String ajaxCapacity;
+        private final String terminalObservations;
+
+        private JobSql(String configuredTableName) {
+            String value = configuredTableName == null ? "" : configuredTableName.trim();
+            if (!SQL_IDENTIFIER.matcher(value).matches()) {
+                throw new IllegalArgumentException(
+                        "Invalid scan job table-name '" + configuredTableName + "'. Allowed pattern: [A-Za-z_][A-Za-z0-9_]*"
+                );
+            }
+            tableName = value.toLowerCase(Locale.ROOT);
+            String table = SqlIdentifier.quoted(tableName).toSql(JdbcPostgresDialect.INSTANCE.getIdentifierProcessing());
+            String select = "SELECT * FROM " + table;
+            String order = " ORDER BY created_at, job_id";
+            unfinished = select + WHERE_UNFINISHED + order;
+            unfinishedForUpdate = unfinished + " FOR UPDATE";
+            allForUpdate = select + order + " FOR UPDATE";
+            byIdForUpdate = select + " WHERE job_id = ?" + order + " FOR UPDATE";
+            byIdempotencyKeyForUpdate = select + " WHERE requester_id = ? AND idempotency_key = ?" + order + " FOR UPDATE";
+            highestQueuePosition = "SELECT queue_position FROM " + table
+                    + " WHERE status = :queued ORDER BY queue_position DESC NULLS LAST LIMIT 1 FOR UPDATE";
+            rowMutationLock = "LOCK TABLE " + table + " IN ROW EXCLUSIVE MODE";
+            queueMutationLock = "LOCK TABLE " + table + " IN SHARE ROW EXCLUSIVE MODE";
+            claimableRunning = select + " WHERE status = ? AND zap_scan_id IS NOT NULL "
+                    + "AND (claim_owner_id = ? OR claim_owner_id IS NULL OR claim_expires_at <= ?) "
+                    + "ORDER BY COALESCE(started_at, created_at), job_id FOR UPDATE SKIP LOCKED";
+            claimableQueued = select + " WHERE status = ? AND cancel_requested_at IS NULL "
+                    + "AND (next_attempt_at IS NULL OR next_attempt_at <= ?) "
+                    + "AND (claim_owner_id IS NULL OR claim_expires_at <= ?) "
+                    + "ORDER BY CASE WHEN queue_position IS NULL OR queue_position <= 0 THEN 2147483647 ELSE queue_position END, "
+                    + "created_at, job_id FOR UPDATE SKIP LOCKED";
+            occupiedSlots = "SELECT COUNT(*) FROM " + table + " WHERE job_type IN (:family)"
+                    + " AND (status IN (:occupied) OR (status = :queued AND claim_owner_id IS NOT NULL"
+                    + " AND claim_expires_at > :now))";
+            // Keep the live statuses visible to PostgreSQL even when it reuses a generic query plan.
+            ajaxCapacity = "SELECT 1 FROM " + table + WHERE_UNFINISHED
+                    + " AND job_type = :ajax AND (status <> :queued OR cancel_requested_at IS NOT NULL"
+                    + " OR (claim_owner_id IS NOT NULL AND claim_expires_at > :now)) LIMIT 1";
+            terminalObservations = """
+                    WITH requested(job_id, instance_id, session_id, observation_run_id) AS (VALUES :origins)
+                    SELECT requested.job_id, control.status, control.updated_at, sample.*,
+                           NOT row_security_active('scan_engine_observations')
+                               OR mcp_zap_observation_can_read(requested.instance_id) AS can_read
+                    FROM requested
+                    LEFT JOIN %s control ON control.job_id = requested.job_id
+                    LEFT JOIN scan_engine_observations sample
+                      ON sample.instance_id = requested.instance_id AND sample.session_id = requested.session_id
+                     AND sample.observation_run_id = requested.observation_run_id
+                     AND sample.engine_state = 'STOPPED_OUTCOME_UNKNOWN'
+                    """.formatted(table);
         }
-        return value;
     }
 
     private void handleFailure(String operation, Exception e) {

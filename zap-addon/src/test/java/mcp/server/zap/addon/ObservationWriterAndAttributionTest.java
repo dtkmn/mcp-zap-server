@@ -659,7 +659,7 @@ class ObservationWriterAndAttributionTest {
         MutableClock clock = new MutableClock(Instant.parse("2026-12-20T12:00:00Z"));
         List<ObservationSample> written = new CopyOnWriteArrayList<>();
         AtomicBoolean dbDown = new AtomicBoolean(false);
-        PostgresObservationWriter.ObservationSink sink = sample -> {
+        CrawlObservationTracker.ObservationSink sink = sample -> {
             if (dbDown.get()) {
                 throw new SQLException("simulated DB outage");
             }
@@ -737,6 +737,11 @@ class ObservationWriterAndAttributionTest {
             activeSnap.set(NumericScanHandle.Snapshot.active(false, 15));
             String activeRunId = tracker.registerNumericCrawl(SESSION_ID, sessionActive::get, "ascan", "11");
             assertNotNull(activeRunId);
+            activeSnap.set(NumericScanHandle.Snapshot.active(false, 100));
+            tracker.sampleAllSafe();
+            ObservationSample running = tracker.latestSampleForTest(activeRunId);
+            assertEquals(EngineState.RUNNING, running.engineState());
+            assertEquals(99, running.progressPercent());
             clock.advance(Duration.ofSeconds(2));
             activeSnap.set(NumericScanHandle.Snapshot.active(true, 100, true));
             tracker.tickSafe();
@@ -822,7 +827,7 @@ class ObservationWriterAndAttributionTest {
         AtomicBoolean blockOnce = new AtomicBoolean(false);
         Set<String> flushedRunIds = new HashSet<>();
 
-        PostgresObservationWriter.ObservationSink sink = sample -> {
+        CrawlObservationTracker.ObservationSink sink = sample -> {
             sinkAttempts.incrementAndGet();
             if (blockOnce.compareAndSet(true, false)) {
                 insideBlockedWrite.countDown();
@@ -992,10 +997,12 @@ class ObservationWriterAndAttributionTest {
                 INSTANCE_ID, SESSION_ID, UUID.randomUUID().toString(), "spider", "1",
                 EngineState.RUNNING, 25, null, 1L, Instant.parse("2026-12-20T12:00:00Z"));
 
-        try (PostgresObservationWriter writer = new PostgresObservationWriter(config, (url, props) -> {
+        var writer = new PostgresObservationWriter(config, (url, props) -> {
             seenProps.set(props);
             return conn;
-        })) {
+        });
+        try (var tracker = new CrawlObservationTracker(INSTANCE_ID, writer, (component, id) -> null,
+                new AjaxRunAttribution(), Clock.systemUTC(), 2000L, 3000L, 16, false)) {
             assertTrue(writer.write(sample));
             assertEquals("2", seenProps.get().getProperty("connectTimeout"));
             assertEquals("2", seenProps.get().getProperty("socketTimeout"));
@@ -1017,6 +1024,8 @@ class ObservationWriterAndAttributionTest {
             assertTrue(writer.write(terminal), "An exact committed retry authorizes the report");
             assertEquals(2, confirmations.get());
         }
+        assertEquals(2, closedConnections.get(), "Tracker shutdown must close the replacement connection");
+        assertFalse(writer.write(sample), "A retired writer must not reopen its connection");
     }
 
     @Test

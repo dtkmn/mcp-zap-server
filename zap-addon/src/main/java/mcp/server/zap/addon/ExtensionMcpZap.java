@@ -40,7 +40,6 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
     private static final String EXT_SPIDER = "ExtensionSpider2";
     private static final String EXT_CLIENT = "ExtensionClientIntegration";
     private final AtomicReference<RetainedReportApi> apiRef = new AtomicReference<>();
-    private RetainedReportApi api;
     private CrawlObservationTracker observationTracker;
     private PostgresReportWriter reportWriter;
 
@@ -51,9 +50,26 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
     @Override
     public void hook(ExtensionHook hook) {
         super.hook(hook);
+        try (var registration = new HookRegistration()) {
+            registerApi(hook);
+            registration.complete = true;
+        }
+    }
+
+    /** Roll back a partial hook and preserve the registration error if cleanup also fails. */
+    private final class HookRegistration implements AutoCloseable {
+        private boolean complete;
+
+        @Override
+        public void close() {
+            if (!complete) releaseResources();
+        }
+    }
+
+    private void registerApi(ExtensionHook hook) {
         String instanceId = loadInstanceId();
         observationTracker = createObservationTracker(instanceId);
-        api = new RetainedReportApi(this, instanceId, observationTracker);
+        var api = new RetainedReportApi(this, instanceId, observationTracker);
         apiRef.set(api);
         hook.addSessionListener(api);
         hook.addApiImplementor(api);
@@ -92,13 +108,12 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
             return null;
         }
         ObservationPostgresConfig config = configOpt.get();
-        PostgresObservationWriter writer = new PostgresObservationWriter(config);
         reportWriter = new PostgresReportWriter(config);
         LOGGER.log(Level.INFO, "MCP ZAP observation writer enabled (table={0}, pollIntervalMs={1})",
                 new Object[]{ObservationPostgresConfig.OBSERVATION_TABLE, config.pollIntervalMs()});
         return new CrawlObservationTracker(
                 instanceId,
-                writer.asSink(),
+                new PostgresObservationWriter(config),
                 new ZapNumericScanBinder(apiRef, reportWriter),
                 new AjaxRunAttribution(),
                 config.pollIntervalMs()
@@ -248,19 +263,21 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
 
     @Override
     public void unload() {
-        apiRef.set(null);
-        if (api != null) {
-            ZAP.getEventBus().unregisterConsumer(api);
-        }
-        if (observationTracker != null) {
-            observationTracker.close();
+        releaseResources();
+        super.unload();
+    }
+
+    private void releaseResources() {
+        var api = apiRef.getAndSet(null);
+        try (PostgresReportWriter reports = reportWriter;
+             CrawlObservationTracker tracker = observationTracker) {
+            if (api != null) {
+                ZAP.getEventBus().unregisterConsumer(api);
+            }
+        } finally {
             observationTracker = null;
-        }
-        if (reportWriter != null) {
-            reportWriter.close();
             reportWriter = null;
         }
-        super.unload();
     }
 
     /**

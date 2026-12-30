@@ -1108,7 +1108,7 @@ public class ScanHistoryLedgerService {
                 entries.add(entry);
             }
             if (!paginate && entries.size() == limit) return new Page(entries, false);
-            take = visible.isEmpty() ? batch : Math.clamp(limit - entries.size(), minimum, batch);
+            take = visible.isEmpty() ? batch : Math.clamp((long) limit - entries.size(), minimum, batch);
         }
         return new Page(entries, false);
     }

@@ -15,15 +15,7 @@ import org.postgresql.Driver;
  * Instantiates {@link Driver} directly (never via {@code DriverManager}) so ZAP's
  * {@code AddOnClassLoader} isolates bundled pgjdbc cleanly without touching global JDBC state.
  */
-final class PostgresObservationWriter implements AutoCloseable {
-
-    interface ObservationSink extends AutoCloseable {
-        /** True only if this observation was accepted and committed. */
-        boolean write(ObservationSample sample) throws SQLException;
-
-        @Override
-        default void close() {}
-    }
+final class PostgresObservationWriter implements CrawlObservationTracker.ObservationSink {
 
     @FunctionalInterface
     interface ConnectionFactory {
@@ -93,21 +85,8 @@ final class PostgresObservationWriter implements AutoCloseable {
                 + "AND EXCLUDED.activity_count >= " + table + ".activity_count))";
     }
 
-    ObservationSink asSink() {
-        return new ObservationSink() {
-            @Override
-            public boolean write(ObservationSample sample) throws SQLException {
-                return PostgresObservationWriter.this.write(sample);
-            }
-
-            @Override
-            public void close() {
-                PostgresObservationWriter.this.close();
-            }
-        };
-    }
-
-    synchronized boolean write(ObservationSample sample) throws SQLException {
+    @Override
+    public synchronized boolean write(ObservationSample sample) throws SQLException {
         if (closed) {
             return false;
         }

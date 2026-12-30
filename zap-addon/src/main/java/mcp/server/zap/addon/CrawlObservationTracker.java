@@ -48,8 +48,18 @@ final class CrawlObservationTracker implements AutoCloseable {
     private static final long WARN_LOG_INTERVAL_MS = 30_000L;
     private static final Logger LOGGER = Logger.getLogger(CrawlObservationTracker.class.getName());
 
+    /** The tracker owns this sink from startup until shutdown. */
+    @FunctionalInterface
+    interface ObservationSink extends AutoCloseable {
+        /** True only if this observation was accepted and committed. */
+        boolean write(ObservationSample sample) throws SQLException;
+
+        @Override
+        default void close() {}
+    }
+
     private final String instanceId;
-    private final PostgresObservationWriter.ObservationSink sink;
+    private final ObservationSink sink;
     private final NumericScanHandle.Binder numericBinder;
     private final AjaxRunAttribution ajaxAttribution;
     private final Clock clock;
@@ -69,6 +79,7 @@ final class CrawlObservationTracker implements AutoCloseable {
     private volatile long lastWarnMillis;
 
     private static final class TrackedRun {
+        private final Object lock = new Object();
         final String sessionId;
         final BooleanSupplier sessionActive;
         final String observationRunId;
@@ -105,7 +116,7 @@ final class CrawlObservationTracker implements AutoCloseable {
     }
 
     CrawlObservationTracker(String instanceId,
-                            PostgresObservationWriter.ObservationSink sink,
+                            ObservationSink sink,
                             NumericScanHandle.Binder numericBinder,
                             AjaxRunAttribution ajaxAttribution,
                             long pollIntervalMs) {
@@ -114,7 +125,7 @@ final class CrawlObservationTracker implements AutoCloseable {
     }
 
     CrawlObservationTracker(String instanceId,
-                            PostgresObservationWriter.ObservationSink sink,
+                            ObservationSink sink,
                             NumericScanHandle.Binder numericBinder,
                             AjaxRunAttribution ajaxAttribution,
                             Clock clock,
@@ -141,10 +152,16 @@ final class CrawlObservationTracker implements AutoCloseable {
                 thread.setDaemon(true);
                 return thread;
             });
-            this.samplerExecutor.scheduleWithFixedDelay(
-                    this::sampleAllSafe, this.pollIntervalMs, this.pollIntervalMs, TimeUnit.MILLISECONDS);
-            this.writerExecutor.scheduleWithFixedDelay(
-                    this::flushPendingSafe, this.pollIntervalMs, this.pollIntervalMs, TimeUnit.MILLISECONDS);
+            boolean started = false;
+            try {
+                samplerExecutor.scheduleWithFixedDelay(
+                        this::sampleAllSafe, this.pollIntervalMs, this.pollIntervalMs, TimeUnit.MILLISECONDS);
+                writerExecutor.scheduleWithFixedDelay(
+                        this::flushPendingSafe, this.pollIntervalMs, this.pollIntervalMs, TimeUnit.MILLISECONDS);
+                started = true;
+            } finally {
+                if (!started) close();
+            }
         } else {
             this.samplerExecutor = null;
             this.writerExecutor = null;
@@ -222,7 +239,7 @@ final class CrawlObservationTracker implements AutoCloseable {
             String runId = UUID.randomUUID().toString();
             TrackedRun run = new TrackedRun(sessionId, sessionActive, runId, component, nativeScanId, handle, null,
                     preserveReport);
-            synchronized (run) {
+            synchronized (run.lock) {
                 applyNumericSnapshotLocked(run, initial);
             }
             synchronized (admissionLock) {
@@ -260,7 +277,7 @@ final class CrawlObservationTracker implements AutoCloseable {
             String runId = handle.observationRunId();
             TrackedRun run = new TrackedRun(handle.sessionId(), sessionActive, runId, "ajaxSpider", null, null, handle,
                     false);
-            synchronized (run) {
+            synchronized (run.lock) {
                 recordSampleLocked(run, EngineState.RUNNING, null);
             }
             synchronized (admissionLock) {
@@ -289,7 +306,7 @@ final class CrawlObservationTracker implements AutoCloseable {
     }
 
     private void onAjaxRunStopped(TrackedRun run) {
-        synchronized (run) {
+        synchronized (run.lock) {
             if (!run.terminal && run.sessionActive.getAsBoolean()) {
                 run.terminal = true;
                 run.terminalSince = clock.instant();
@@ -312,7 +329,7 @@ final class CrawlObservationTracker implements AutoCloseable {
                 || !run.nativeScanId.equals(nativeScanId)) {
             return false;
         }
-        synchronized (run) {
+        synchronized (run.lock) {
             if (closed.get() || runs.get(observationRunId) != run || run.terminal || run.stopAttempted
                     || !run.sessionActive.getAsBoolean()) {
                 return false;
@@ -343,7 +360,7 @@ final class CrawlObservationTracker implements AutoCloseable {
     int terminalPendingCount() {
         int count = 0;
         for (TrackedRun run : runs.values()) {
-            synchronized (run) {
+            synchronized (run.lock) {
                 if (run.terminal) {
                     count++;
                 }
@@ -357,7 +374,7 @@ final class CrawlObservationTracker implements AutoCloseable {
         if (run == null) {
             return null;
         }
-        synchronized (run) {
+        synchronized (run.lock) {
             return run.pendingSample;
         }
     }
@@ -440,7 +457,7 @@ final class CrawlObservationTracker implements AutoCloseable {
                 continue;
             }
             ObservationSample toWrite;
-            synchronized (run) {
+            synchronized (run.lock) {
                 if (run.pendingSample == null || run.pendingSample.observedSeq() <= run.lastFlushedSeq) {
                     if (run.terminal) {
                         retireRun(run);
@@ -460,7 +477,7 @@ final class CrawlObservationTracker implements AutoCloseable {
                     sharedConsecutiveFailures = 0;
                     sharedNextRetryAt = null;
                 }
-                synchronized (run) {
+                synchronized (run.lock) {
                     run.lastFlushedSeq = Math.max(run.lastFlushedSeq, toWrite.observedSeq());
                     if (run.terminal && run.pendingSample.observedSeq() <= run.lastFlushedSeq) {
                         retireRun(run);
@@ -486,7 +503,7 @@ final class CrawlObservationTracker implements AutoCloseable {
                             pollIntervalMs * (1L << Math.min(4, sharedConsecutiveFailures - 1)));
                     sharedNextRetryAt = clock.instant().plusMillis(backoffMs);
                 }
-                synchronized (run) {
+                synchronized (run.lock) {
                     if (run.terminal) {
                         run.terminalFlushAttempts++;
                         if (run.terminalFlushAttempts >= MAX_TERMINAL_RETRIES) {
@@ -513,7 +530,7 @@ final class CrawlObservationTracker implements AutoCloseable {
             retireRun(run);
             return;
         }
-        synchronized (run) {
+        synchronized (run.lock) {
             if (run.terminal) {
                 return;
             }
@@ -567,7 +584,8 @@ final class CrawlObservationTracker implements AutoCloseable {
             }
             recordSampleLocked(run, terminalState, bounded);
         } else {
-            int runningProgress = Math.min(99, bounded);
+            // Reserve 100% for a terminal observation, even if native progress gets there first.
+            int runningProgress = bounded == 100 ? 99 : bounded;
             recordSampleLocked(run, EngineState.RUNNING, runningProgress);
         }
     }
@@ -619,7 +637,7 @@ final class CrawlObservationTracker implements AutoCloseable {
                 retireRun(run);
                 continue;
             }
-            synchronized (run) {
+            synchronized (run.lock) {
                 if (!run.terminal) {
                     continue;
                 }
@@ -635,7 +653,7 @@ final class CrawlObservationTracker implements AutoCloseable {
         }
         if (terminalPending.size() > MAX_TERMINAL_PENDING) {
             terminalPending.sort(Comparator.comparing(r -> {
-                synchronized (r) {
+                synchronized (r.lock) {
                     return r.terminalSince == null ? Instant.EPOCH : r.terminalSince;
                 }
             }));

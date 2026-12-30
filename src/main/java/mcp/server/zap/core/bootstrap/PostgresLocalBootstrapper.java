@@ -43,6 +43,8 @@ import org.slf4j.LoggerFactory;
 public final class PostgresLocalBootstrapper {
     private static final Logger log = LoggerFactory.getLogger(PostgresLocalBootstrapper.class);
     private static final Pattern SAFE_PG_IDENTIFIER = Pattern.compile("^[a-z][a-z0-9_]{0,62}$");
+    private static final Pattern JDBC_AUTH_OPTION =
+            Pattern.compile("[?&](?:user|password|requireAuth)=", Pattern.CASE_INSENSITIVE);
     private static final String ADDON_PREFIX = "mcpzap-";
     private static final String ADDON_SUFFIX = ".zap";
     private static final String STATE_DIR_NAME = "mcpzap-state";
@@ -88,7 +90,7 @@ public final class PostgresLocalBootstrapper {
                 throw new IllegalArgumentException(ENV_URL + " must start with jdbc:postgresql:");
             }
             // pgJDBC gives URL options precedence over connection properties.
-            if (jdbcUrl.matches("(?i).*?[?&](user|password|requireAuth)=.*")) {
+            if (JDBC_AUTH_OPTION.matcher(jdbcUrl).find()) {
                 throw new IllegalArgumentException(ENV_URL + " must not override bootstrap authentication");
             }
             validateRole(adminUser, ENV_ADMIN_USER);
@@ -555,26 +557,40 @@ public final class PostgresLocalBootstrapper {
         }
     }
 
+    // PostgreSQL DDL cannot bind an identifier directly. Pass the names as transaction-local
+    // values and let PostgreSQL quote each one as an identifier with format('%I', ...).
+    private static void bindGrantRoles(Connection connection, Config config) throws SQLException {
+        try (PreparedStatement roles = connection.prepareStatement("""
+                SELECT pg_catalog.set_config('mcpzap.migrator_role', ?, true),
+                       pg_catalog.set_config('mcpzap.runtime_role', ?, true),
+                       pg_catalog.set_config('mcpzap.observer_role', ?, true)
+                """)) {
+            roles.setString(1, config.migratorUser());
+            roles.setString(2, config.runtimeUser());
+            roles.setString(3, config.observerUser());
+            roles.execute();
+        }
+    }
+
     private static void provisionRolesAndSchemaOwner(Connection admin, Config config) throws SQLException {
         ensureRole(admin, config.jdbcUrl(), config.migratorUser(), config.migratorPassword());
         ensureRole(admin, config.jdbcUrl(), config.runtimeUser(), config.runtimePassword());
         ensureRole(admin, config.jdbcUrl(), config.observerUser(), config.observerPassword());
 
+        bindGrantRoles(admin, config);
         try (Statement stmt = admin.createStatement()) {
-            stmt.execute("ALTER SCHEMA public OWNER TO " + config.migratorUser());
-            stmt.execute("REVOKE ALL ON SCHEMA public FROM PUBLIC");
-            stmt.execute("GRANT USAGE, CREATE ON SCHEMA public TO " + config.migratorUser());
             stmt.execute("""
                     DO $$
                     DECLARE
-                        db_name text := current_database();
+                        migrator_role text := pg_catalog.current_setting('mcpzap.migrator_role');
                     BEGIN
-                        EXECUTE format('GRANT CONNECT ON DATABASE %I TO %I, %I, %I',
-                            db_name,
-                            """ + quoteSqlLiteral(config.migratorUser()) + ", "
-                    + quoteSqlLiteral(config.runtimeUser()) + ", "
-                    + quoteSqlLiteral(config.observerUser()) + """
-                        );
+                        EXECUTE pg_catalog.format('ALTER SCHEMA public OWNER TO %I', migrator_role);
+                        REVOKE ALL ON SCHEMA public FROM PUBLIC;
+                        EXECUTE pg_catalog.format('GRANT USAGE, CREATE ON SCHEMA public TO %I', migrator_role);
+                        EXECUTE pg_catalog.format('GRANT CONNECT ON DATABASE %I TO %I, %I, %I',
+                            pg_catalog.current_database(), migrator_role,
+                            pg_catalog.current_setting('mcpzap.runtime_role'),
+                            pg_catalog.current_setting('mcpzap.observer_role'));
                     END
                     $$;
                     """);
@@ -633,26 +649,40 @@ public final class PostgresLocalBootstrapper {
                 stmt.execute("LOCK TABLE public.scan_engine_observation_readers, public.scan_engine_observation_writers "
                         + "IN SHARE ROW EXCLUSIVE MODE");
                 verifyExistingBinding(migrator, config, zapInstanceId);
+                bindGrantRoles(migrator, config);
                 stmt.execute("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC");
-                stmt.execute("GRANT USAGE ON SCHEMA public TO " + config.runtimeUser() + ", " + config.observerUser());
-                stmt.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "
-                        + "scan_jobs, scan_history_entries, jwt_token_revocation TO " + config.runtimeUser());
-                stmt.execute("GRANT SELECT ON TABLE scan_engine_observations TO " + config.runtimeUser());
-                stmt.execute("GRANT SELECT, INSERT, DELETE ON TABLE prepared_auth_sessions TO " + config.runtimeUser());
-                stmt.execute("GRANT SELECT, INSERT (receipt_id, requester_id, workspace_id, definition_type, source_kind), "
-                        + "UPDATE (outcome, instance_id, session_id, updated_at) ON TABLE api_import_receipts TO "
-                        + config.runtimeUser());
-                stmt.execute("GRANT SELECT, INSERT, UPDATE ON TABLE scan_engine_observations TO " + config.observerUser());
-                stmt.execute("GRANT SELECT ON TABLE mcp_zap_reports TO " + config.runtimeUser());
-                stmt.execute("GRANT EXECUTE ON FUNCTION mcp_zap_configure_reports(boolean, integer, bigint), "
-                        + "mcp_zap_purge_reports(), mcp_zap_take_report_warning() TO " + config.runtimeUser());
-                stmt.execute("GRANT EXECUTE ON FUNCTION mcp_zap_report_saving() TO "
-                        + config.runtimeUser() + ", " + config.observerUser());
-                stmt.execute("GRANT EXECUTE ON FUNCTION mcp_zap_preserve_report(text, text, text, text, bytea, text) TO "
-                        + config.observerUser());
+                stmt.execute("""
+                        DO $$
+                        DECLARE
+                            runtime_role text := pg_catalog.current_setting('mcpzap.runtime_role');
+                            observer_role text := pg_catalog.current_setting('mcpzap.observer_role');
+                        BEGIN
+                            EXECUTE pg_catalog.format('GRANT USAGE ON SCHEMA public TO %I, %I', runtime_role, observer_role);
+                            EXECUTE pg_catalog.format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+                                public.scan_jobs, public.scan_history_entries, public.jwt_token_revocation TO %I', runtime_role);
+                            EXECUTE pg_catalog.format('GRANT SELECT ON TABLE
+                                public.scan_engine_observations, public.mcp_zap_reports TO %I', runtime_role);
+                            EXECUTE pg_catalog.format('GRANT SELECT, INSERT, DELETE ON TABLE
+                                public.prepared_auth_sessions TO %I', runtime_role);
+                            EXECUTE pg_catalog.format('GRANT SELECT,
+                                INSERT (receipt_id, requester_id, workspace_id, definition_type, source_kind),
+                                UPDATE (outcome, instance_id, session_id, updated_at)
+                                ON TABLE public.api_import_receipts TO %I', runtime_role);
+                            EXECUTE pg_catalog.format('GRANT SELECT, INSERT, UPDATE ON TABLE
+                                public.scan_engine_observations TO %I', observer_role);
+                            EXECUTE pg_catalog.format('GRANT EXECUTE ON FUNCTION
+                                public.mcp_zap_configure_reports(boolean, integer, bigint),
+                                public.mcp_zap_purge_reports(), public.mcp_zap_take_report_warning() TO %I', runtime_role);
+                            EXECUTE pg_catalog.format('GRANT EXECUTE ON FUNCTION public.mcp_zap_report_saving()
+                                TO %I, %I', runtime_role, observer_role);
+                            EXECUTE pg_catalog.format('GRANT EXECUTE ON FUNCTION
+                                public.mcp_zap_preserve_report(text, text, text, text, bytea, text) TO %I', observer_role);
+                        END
+                        $$;
+                        """);
             }
             try (PreparedStatement readerStmt = migrator.prepareStatement(
-                    "INSERT INTO scan_engine_observation_readers (reader_role) VALUES (?) ON CONFLICT DO NOTHING")) {
+                    "INSERT INTO public.scan_engine_observation_readers (reader_role) VALUES (?) ON CONFLICT DO NOTHING")) {
                 readerStmt.setString(1, config.runtimeUser());
                 readerStmt.executeUpdate();
             }
@@ -719,9 +749,5 @@ public final class PostgresLocalBootstrapper {
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private static String quoteSqlLiteral(String safeIdentifier) {
-        return "'" + safeIdentifier + "'";
     }
 }

@@ -7,6 +7,7 @@ import java.sql.Types;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
 
 /** A single bounded worker. Neither rendering nor report I/O occupies the observation executors. */
@@ -21,7 +22,8 @@ final class PostgresReportWriter implements AutoCloseable {
                 thread.setDaemon(true);
                 return thread;
             });
-    private volatile Connection active;
+    // Only the worker uses JDBC. Shutdown can take the handle once to abort an in-flight call.
+    private final AtomicReference<Connection> active = new AtomicReference<>();
 
     @FunctionalInterface
     interface Renderer {
@@ -51,7 +53,7 @@ final class PostgresReportWriter implements AutoCloseable {
         for (int attempt = 0; attempt < 2 && !worker.isShutdown(); attempt++) {
             try (Connection connection = PostgresObservationWriter.openConnection(
                     config, connections, "15", "mcpzap-reports")) {
-                active = connection;
+                active.set(connection);
                 if (worker.isShutdown() || !enabled(connection)) return;
                 if (payload == null && failure == null) {
                     try {
@@ -74,7 +76,7 @@ final class PostgresReportWriter implements AutoCloseable {
                 LOGGER.warning("Report storage failed");
                 return;
             } finally {
-                active = null;
+                active.set(null);
             }
         }
     }
@@ -125,7 +127,7 @@ final class PostgresReportWriter implements AutoCloseable {
     @Override
     public void close() {
         worker.shutdownNow();
-        Connection connection = active;
+        Connection connection = active.getAndSet(null);
         if (connection != null) {
             try {
                 connection.abort(Runnable::run);

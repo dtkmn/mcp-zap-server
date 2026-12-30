@@ -586,7 +586,7 @@ public class ScanJobQueueService {
     private ScanJob requireWorkspaceAccess(String id, ScanJob job) {
         if (job == null || !inCurrentWorkspace(job)
                 || (scanJobAccessBoundary != null && !scanJobAccessBoundary.canCurrentRequesterAccess(job))) {
-            throw new IllegalArgumentException("No scan job found for ID: " + id);
+            throw jobNotFound(id);
         }
         return job;
     }
@@ -1017,14 +1017,20 @@ public class ScanJobQueueService {
     }
 
     private ScanJob loadVisibleJob(String jobId) {
-        return requireVisibleJob(jobId, scanJobStore.loadStrict(jobId).orElse(null));
+        ScanJob job = scanJobStore.loadStrict(jobId).orElseThrow(() -> jobNotFound(jobId));
+        return requireVisibleJob(jobId, job);
     }
 
     private ScanJob requireVisibleJob(String jobId, ScanJob job) {
         if (!canCurrentRequesterAccess(job)) {
-            throw new IllegalArgumentException("No scan job found for ID: " + jobId);
+            throw jobNotFound(jobId);
         }
         return job;
+    }
+
+    private static IllegalArgumentException jobNotFound(String jobId) {
+        // Missing and inaccessible jobs must be indistinguishable to the caller.
+        return new IllegalArgumentException("No scan job found for ID: " + jobId);
     }
 
     private boolean canCurrentRequesterAccess(ScanJob job) {

@@ -17,6 +17,7 @@ import javax.sql.DataSource;
 import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.model.ScanEngineObservation;
 import mcp.server.zap.core.model.ScanJob;
+import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
 import mcp.server.zap.core.model.ScanJob.ReportBinding;
 import mcp.server.zap.core.model.ScanJob.ReportSkipReason;
 import mcp.server.zap.core.model.ScanJobStatus;
@@ -174,8 +175,10 @@ public class PostgresRetainedReports {
     }
 
     private Result inspect(ScanJob job, ReportService.ReadOptions page) {
-        if (!job.hasDatabaseReport() || !job.getType().isActiveFamily()
-                || !job.hasVerifiedNativeRun() || !matchesOwner(job)) return new Result(INVALID);
+        var origin = job.acceptanceOrigin();
+        if (origin == null || origin.observationRunId() == null || !job.hasDatabaseReport()
+                || !job.getType().isActiveFamily() || !job.hasVerifiedNativeRun()
+                || !matchesOwner(job, origin)) return new Result(INVALID);
         if (!job.getStatus().isTerminal()) return new Result(PENDING);
         if (!eligible(job)) return new Result("NOT_APPLICABLE");
         try {
@@ -183,7 +186,7 @@ public class PostgresRetainedReports {
             if (binding.sha256() == null) {
                 if (!verification.tryAcquire()) return new Result(UNAVAILABLE);
                 try {
-                    Result candidate = fetch(job, null, null);
+                    Result candidate = fetch(job, origin, null, null);
                     if (!AVAILABLE.equals(candidate.status())) return candidate;
                     binding = candidate.binding();
                     pin(job, binding);
@@ -191,7 +194,7 @@ public class PostgresRetainedReports {
                     verification.release();
                 }
             }
-            return fetch(job, binding, page);
+            return fetch(job, origin, binding, page);
         } catch (RuntimeException failure) {
             // Report failures must not override the scan result or expose database diagnostics.
             log.warn("Retained report verification unavailable ({})", failure.getClass().getSimpleName());
@@ -199,10 +202,9 @@ public class PostgresRetainedReports {
         }
     }
 
-    private boolean matchesOwner(ScanJob job) {
+    private boolean matchesOwner(ScanJob job, AcceptanceOrigin origin) {
         var binding = job.getLaunchAttempt().report();
         var intent = job.getRoutingIntent();
-        var origin = job.acceptanceOrigin();
         return intent != null && binding.instanceId().equals(origin.instanceId())
                 && binding.sessionId().equals(origin.sessionId())
                 && binding.workspaceId().equals(intent.workspaceId())
@@ -216,8 +218,7 @@ public class PostgresRetainedReports {
                 && job.getCancelRequestedAt() == null && !job.trackingWasLost();
     }
 
-    private Result fetch(ScanJob job, ReportBinding pinned, ReportService.ReadOptions page) {
-        var origin = job.acceptanceOrigin();
+    private Result fetch(ScanJob job, AcceptanceOrigin origin, ReportBinding pinned, ReportService.ReadOptions page) {
         String sql = pinned == null ? CANDIDATE : page == null ? METADATA : PAGE;
         var query = queries.sql(sql)
                 .param("instance", origin.instanceId().toString())

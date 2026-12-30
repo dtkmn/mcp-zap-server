@@ -171,6 +171,14 @@ class PostgresLocalBootstrapperDockerTest {
         // 4. Misconfigured upgrades must leave the existing database and companion untouched.
         Files.delete(addonDir.resolve("mcpzap-alpha-0.3.0.zap"));
         Files.writeString(addonDir.resolve("mcpzap-alpha-0.4.0.zap"), "fake-zap-v2", StandardCharsets.UTF_8);
+        for (String options : List.of("?UsEr=", "?connectTimeout=5&password=", "?ApplicationName=test\n&requireAuth=")) {
+            var override = new HashMap<>(env);
+            override.put(PostgresLocalBootstrapper.ENV_URL, POSTGRES.getJdbcUrl() + options + "private-value");
+            assertThatThrownBy(() -> PostgresLocalBootstrapper.Config.fromEnvironment(override))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("must not override bootstrap authentication")
+                    .hasMessageNotContaining("private-value");
+        }
         env.put(PostgresLocalBootstrapper.ENV_JOB_STORE_URL, "jdbc:postgresql://other/private-db");
         assertThatThrownBy(() -> PostgresLocalBootstrapper.Config.fromEnvironment(env))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -319,10 +327,11 @@ class PostgresLocalBootstrapperDockerTest {
         }
         Path original = Files.writeString(tempDir.resolve("original"), UUID.randomUUID().toString());
         Path another = Files.writeString(tempDir.resolve("another"), UUID.randomUUID().toString());
-        var incumbent = fixtureConfig("concurrent_roles", "shared_runtime", "original_writer", original);
+        // A valid login that is also a SQL keyword must be quoted in both grant transactions.
+        var incumbent = fixtureConfig("concurrent_roles", "select", "original_writer", original);
         PostgresLocalBootstrapper.bootstrap(incumbent);
-        var first = fixtureConfig("concurrent_roles", "shared_runtime", "first_writer", another);
-        var second = fixtureConfig("concurrent_roles", "shared_runtime", "second_writer", another);
+        var first = fixtureConfig("concurrent_roles", incumbent.runtimeUser(), "first_writer", another);
+        var second = fixtureConfig("concurrent_roles", incumbent.runtimeUser(), "second_writer", another);
         try (var workers = Executors.newVirtualThreadPerTaskExecutor();
              var admin = DriverManager.getConnection(first.jdbcUrl(), first.adminUser(), first.adminPassword());
              var sql = admin.createStatement()) {

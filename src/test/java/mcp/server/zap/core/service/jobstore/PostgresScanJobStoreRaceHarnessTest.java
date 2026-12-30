@@ -202,7 +202,18 @@ class PostgresScanJobStoreRaceHarnessTest {
                 properties.setTableName("Tenant_Jobs");
                 var store = new PostgresScanJobStore(pool, properties, new ObjectMapper());
                 ScanJobMappingCompatibility.checkLegacyRow(store, connection, "tenant_jobs", "2026-01-02T03:04:05.123456Z");
-                assertTrue(newStore().list().isEmpty());
+                var active = launchIntentJob("tenant-run", ScanJobType.SPIDER_SCAN);
+                active.restoreLaunchAttempt(active.getLaunchAttempt().withAcceptanceOrigin(
+                        new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())));
+                active.markRunning("7");
+                store.upsertAll(List.of(active));
+                var claimed = store.claimRunningJobs("worker", BASE_TIME, BASE_TIME.plusSeconds(90));
+                assertEquals(Set.of(active.getId()), ids(claimed));
+                // The control row exists only in the configured table, even before the first observation.
+                assertTrue(store.loadTerminalObservations(claimed).isEmpty());
+                var other = newStore();
+                assertThrows(IllegalStateException.class, () -> other.loadTerminalObservations(claimed));
+                assertTrue(other.list().isEmpty());
             } finally {
                 statement.execute("DROP TABLE tenant_jobs");
             }

@@ -432,6 +432,17 @@ class OriginalOperationReadDockerTest {
         assertThat(saveCandidate(writer, empty.origin(), zero)).isEqualTo("SAVED");
         assertThat(text(call(b, PREVIEW, empty.operationId()))).contains(zero);
         assertThat(text(call(a, STATUS, empty.operationId()))).contains("Report status: AVAILABLE", ACTIVE_SCOPE);
+
+        // A pinned digest alone cannot authorize a read if the accepting run is missing.
+        var incomplete = store.loadStrict(empty.job().getId()).orElseThrow();
+        var attempt = incomplete.getLaunchAttempt();
+        incomplete.restoreLaunchAttempt(new ScanJob.LaunchAttempt(attempt.id(), attempt.controllerId(),
+                attempt.dispatchedAt(), attempt.resolutionVersion(), null, attempt.report()));
+        store.upsertAll(List.of(incomplete));
+        assertThat(text(call(b, STATUS, empty.operationId())))
+                .contains("Status: SUCCEEDED", "Report status: FAILED (unverified report)").doesNotContain(ACTIVE_SCOPE);
+        assertThat(call(a, PAGE, empty.operationId()).isError()).isTrue();
+
         for (String forged : List.of(json.replace("Path Traversal", "HTTP Only Site"),
                 zero.replace(ACTIVE_SCOPE, "All session findings"))) {
             var rejected = databaseFixture(a, store, admission, config, instance);

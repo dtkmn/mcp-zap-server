@@ -126,11 +126,13 @@ class ReportChunkServiceTest {
     }
 
     @Test
-    void bothReadersRejectOutsideWorkspaceAndTraversal() throws Exception {
+    void bothReadersRejectOtherWorkspaceTraversalAndOutsideRoot(@TempDir Path outsideRoot) throws Exception {
         Path other = root.resolve("workspaces/another-client/report.json");
-        Files.createDirectories(other.getParent()); Files.writeString(other, "private");
+        Files.createDirectories(other.getParent());
+        Files.writeString(other, "private");
         assertBothReadersReject(other.toString());
         assertBothReadersReject("../another-client/report.json");
+        assertBothReadersReject(Files.writeString(outsideRoot.resolve("outside.txt"), "private").toString());
     }
 
     @Test
@@ -181,7 +183,7 @@ class ReportChunkServiceTest {
     }
 
     private void assertBothReadersReject(String path) {
-        assertThatThrownBy(() -> service.readReport(path, 100)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.readReportChunk(path, null, 100, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.readReport(path, 100)).isExactlyInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.readReportChunk(path, null, 100, null)).isExactlyInstanceOf(IllegalArgumentException.class);
     }
 }

@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import mcp.server.zap.core.gateway.EngineRuntimeAccess;
+import mcp.server.zap.core.model.TokenResponse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -59,16 +60,17 @@ class RecordedRunMcpIntegrationTest {
             "mcp.server.auth.apiKeys[2].workspaceId=shared",
             "mcp.server.auth.apiKeys[2].key=reporter-test-key",
             "mcp.server.auth.apiKeys[2].scopes=mcp:tools:list,zap:report:read",
+            "mcp.server.auth.apiKeys[3].clientId=peer",
+            "mcp.server.auth.apiKeys[3].workspaceId=shared",
+            "mcp.server.auth.apiKeys[3].key=peer-report-key",
+            "mcp.server.auth.apiKeys[3].scopes=mcp:tools:list,zap:report:read",
             "zap.scan.jobs.launch-safety.tracking-lost-operator-client-ids="
     })
     @ActiveProfiles("test")
     @MockitoBean(types = {ClientApi.class, EngineRuntimeAccess.class})
     abstract static class Reader {
         @DynamicPropertySource
-        static void storage(DynamicPropertyRegistry properties) throws IOException {
-            // Each application has its own controller state. Only the observation directory is shared.
-            Path state = temp.toRealPath().resolve(UUID.randomUUID().toString());
-            properties.add("mcp.data.directory", state::toString);
+        static void storage(DynamicPropertyRegistry properties) {
             properties.add("zap.observations.directory", () -> temp.resolve("archive").toString());
         }
     }
@@ -85,7 +87,7 @@ class RecordedRunMcpIntegrationTest {
         String first = save("owner", "alpha", "shared", "finished", "a🌍");
         String second = save("owner", "beta", "shared", "stopped", "second");
         String elsewhere = save("owner", "gamma", "other", "finished", "private");
-        String peerRun = save("peer", "alpha", "shared", "finished", "only status allowed");
+        String peerRun = save("peer", "alpha", "shared", "finished", "peer report");
         String reportRun = save("reporter", "beta", "shared", "stopped", "only report allowed");
         TestContext api = new TestContextManager(ApiKeyReader.class).getTestContext();
         TestContext jwt = new TestContextManager(JwtReader.class).getTestContext();
@@ -125,8 +127,9 @@ class RecordedRunMcpIntegrationTest {
             assertThat(reporter.call(REPORT, Map.of("runId", first))).isEqualTo(hidden);
             assertThat(b.call(STATUS, Map.of("runId", elsewhere))).isEqualTo(hidden);
             assertThat(b.call(REPORT, Map.of("runId", elsewhere))).isEqualTo(hidden);
-            assertStatus(peer, peerRun, "alpha", "finished");
-            peer.assertDenied(REPORT, peerRun, "zap:report:read");
+            assertSeparatePermissions(peer, new Session(left, "X-API-Key", "peer-report-key"), peerRun);
+            assertSeparatePermissions(refreshedSession(right, "peer-test-key"),
+                    refreshedSession(right, "peer-report-key"), peerRun);
             JsonNode page = reporter.call(REPORT, Map.of("runId", reportRun));
             assertThat(bytes(page)).isEqualTo("only report allowed".getBytes(StandardCharsets.UTF_8));
             assertThat(page.propertyNames()).doesNotContain("status", "observedAt", "owner", "workspace");
@@ -137,6 +140,26 @@ class RecordedRunMcpIntegrationTest {
             jwt.markApplicationContextDirty(HierarchyMode.CURRENT_LEVEL);
             api.markApplicationContextDirty(HierarchyMode.CURRENT_LEVEL);
         }
+    }
+
+    private static Session refreshedSession(WebTestClient client, String key) {
+        TokenResponse issued = client.post().uri("/auth/token").header("X-API-Key", key)
+                .exchange().expectStatus().isOk().expectBody(TokenResponse.class).returnResult().getResponseBody();
+        assertThat(issued).isNotNull();
+        TokenResponse rotated = client.post().uri("/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("refreshToken", issued.getRefreshToken()))
+                .exchange().expectStatus().isOk().expectBody(TokenResponse.class).returnResult().getResponseBody();
+        assertThat(rotated).isNotNull();
+        assertThat(rotated.getScopes()).isEqualTo(issued.getScopes());
+        return new Session(client, HttpHeaders.AUTHORIZATION, "Bearer " + rotated.getAccessToken());
+    }
+
+    private static void assertSeparatePermissions(Session status, Session report, String runId) {
+        assertStatus(status, runId, "alpha", "finished");
+        status.assertDenied(REPORT, runId, "zap:report:read");
+        assertThat(bytes(report.call(REPORT, Map.of("runId", runId))))
+                .isEqualTo("peer report".getBytes(StandardCharsets.UTF_8));
+        report.assertDenied(STATUS, runId, "zap:scan:read");
     }
 
     private static void assertStatus(Session reader, String runId, String instance, String status) {

@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -29,7 +30,13 @@ public interface ScanHistoryStore {
     List<ScanHistoryEntry> entriesById(List<String> ids);
 
     /** Scoped scan targets, in bounded pages. Optional access rules may further restrict the rows. */
-    Stream<String> jobTargets(Set<String> requesters, String host, Predicate<ScanJob> access);
+    default Stream<String> jobTargets(String workspace, Set<String> requesters, String host, Predicate<ScanJob> access) {
+        return jobTargetsByPage(workspace, requesters, host, access == null ? null : page -> access);
+    }
+
+    /** Build the access predicate after each bounded page has left the JDBC connection. */
+    Stream<String> jobTargetsByPage(String workspace, Set<String> requesters, String host,
+                                    Function<List<ScanJob>, Predicate<ScanJob>> pageAccess);
 
     Stream<String> ledgerTargets(String workspace, String host, Predicate<ScanHistoryEntry> access);
 

@@ -38,8 +38,7 @@ public class RecordedRunMcpToolsService {
         List<String> reserved = List.of(
                 environment.getProperty("zap.report.directory", "/zap/wrk"),
                 environment.getProperty("zap.automation.local-directory", "/zap/wrk/automation"),
-                environment.getProperty("zap.openapi.content-import.local-directory", ""),
-                environment.getProperty("mcp.data.directory", ""));
+                environment.getProperty("zap.openapi.content-import.local-directory", ""));
         try {
             Path archive = root.toFile().getCanonicalFile().toPath();
             for (String configured : reserved) {

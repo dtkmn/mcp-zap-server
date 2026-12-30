@@ -20,7 +20,9 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import mcp.server.zap.core.configuration.ScanHistoryLedgerProperties;
 import mcp.server.zap.core.gateway.ArtifactRecord;
@@ -28,6 +30,8 @@ import mcp.server.zap.core.gateway.GatewayRecordFactory;
 import mcp.server.zap.core.gateway.TargetDescriptor;
 import mcp.server.zap.core.history.ScanHistoryQuery.Key;
 import mcp.server.zap.core.history.ScanHistoryStore.Candidate;
+import mcp.server.zap.core.model.ResolvedScanStatus;
+import mcp.server.zap.core.model.ScanEngineObservation;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
@@ -54,6 +58,7 @@ public class ScanHistoryLedgerService {
     private static final String TYPE_SCAN_RUN = "scan_run";
     private static final String TYPE_REPORT_ARTIFACT = "report_artifact";
     private static final int MAX_READ_BATCH = 500;
+    private static final int MIN_STATUS_BATCH = 32;
 
     private final ScanHistoryStore historyStore;
     private final ScanJobStore scanJobStore;
@@ -242,8 +247,14 @@ public class ScanHistoryLedgerService {
                     .append("   Operation: ").append(entry.operationKind()).append('\n')
                     .append("   Status: ").append(historyStatusLabel(entry)).append('\n')
                     .append("   Target: ").append(targetLabel(entry.target())).append('\n');
-            if (isUnconfirmedBrowserCrawl(entry)) {
-                output.append("   Crawl Outcome: unknown (ZAP reports stopped)\n");
+            if (isStoppedJob(entry)) {
+                String control = entry.metadata().get("queueControlState");
+                if (hasText(control)) output.append("   Queue Control State: ").append(control).append('\n');
+                output.append(isActiveScan(entry) ? "   Scan" : "   Crawl")
+                        .append(" Outcome: unknown (ZAP reports stopped)\n");
+                String progress = entry.metadata().get("lastKnownProgress");
+                output.append("   Progress: ").append(progress == null
+                        ? entry.metadata().getOrDefault("progress", "unknown") : progress + "%").append('\n');
             }
             if (hasText(entry.backendReference())) {
                 output.append("   Backend Reference: ").append(entry.backendReference()).append('\n');
@@ -356,7 +367,7 @@ public class ScanHistoryLedgerService {
                 .append("- Evidence entries reviewed: ").append(entries.size()).append('\n')
                 .append("- Scan evidence included: ").append(yesNo(entries.stream().anyMatch(this::isScanEvidence))).append('\n')
                 .append("- Report evidence included: ").append(yesNo(entries.stream().anyMatch(this::isReportArtifact))).append('\n')
-                .append("- Finished queued scans: ").append(entries.stream().filter(this::isTerminalScanJob).count()).append('\n')
+                .append("- Terminal queued scans: ").append(entries.stream().filter(this::isTerminalScanJob).count()).append('\n')
                 .append("- Unfinished queued scans: ").append(entries.stream().filter(this::isNonTerminalScanJob).count()).append('\n');
 
         appendCustomerAcceptanceChecklist(output, entries, limit, coverage);
@@ -423,8 +434,8 @@ public class ScanHistoryLedgerService {
         String workspace = currentWorkspaceId();
         var requesters = clientWorkspaceResolver.requesterIdsForWorkspace(workspace);
         // A job match can satisfy an access check without reading the legacy scan ledger.
-        Supplier<Stream<String>> queued = () -> historyStore.jobTargets(requesters, host,
-                hasCustomAccessRules() ? this::canReadJobTarget : null);
+        Supplier<Stream<String>> queued = () -> historyStore.jobTargetsByPage(workspace, requesters, host,
+                hasCustomAccessRules() ? this::jobTargetAccess : null);
         Supplier<Stream<String>> stored = () -> historyStore.ledgerTargets(workspace, host,
                 scanHistoryAccessBoundary == null ? null : this::canReadEntry);
         return Stream.of(queued, stored).flatMap(Supplier::get).filter(this::hasText);
@@ -508,13 +519,14 @@ public class ScanHistoryLedgerService {
         if (entries.stream().noneMatch(this::isReportArtifact)) {
             warnings.add("No report artifact entries were included; generate a report before attaching this to a release or pilot handoff.");
         }
-        long nonTerminalScanJobs = entries.stream().filter(this::isNonTerminalScanJob).filter(entry -> !isTrackingLost(entry)).count();
+        long nonTerminalScanJobs = entries.stream().filter(this::isAwaitingCompletion).count();
         if (nonTerminalScanJobs > 0) {
             warnings.add(nonTerminalScanJobs + " queued scan job(s) are not terminal; wait for completion or use a tighter filter before final sign-off.");
         }
         if (entries.stream().anyMatch(this::isTrackingLost)) {
             warnings.add(ScanJob.TRACKING_LOST_MESSAGE);
         }
+        addStoppedWarnings(entries, warnings);
         if (entries.size() >= limit) {
             warnings.add("Evidence entry count reached the export limit; increase limit if the reviewer needs the full evidence window.");
         }
@@ -531,8 +543,15 @@ public class ScanHistoryLedgerService {
     }
 
     private boolean isNonTerminalScanJob(ScanHistoryEntry entry) {
-        return TYPE_SCAN_JOB.equalsIgnoreCase(entry.evidenceType())
-                && !isTerminalStatus(entry.status());
+        return TYPE_SCAN_JOB.equalsIgnoreCase(entry.evidenceType()) && !isTerminalScanJob(entry);
+    }
+
+    private boolean isAwaitingCompletion(ScanHistoryEntry entry) {
+        return isNonTerminalScanJob(entry) && !isTrackingLost(entry) && !isHeldStop(entry);
+    }
+
+    private boolean isHeldStop(ScanHistoryEntry entry) {
+        return isStoppedJob(entry) && entry.metadata().containsKey("queueControlState");
     }
 
     private boolean isTrackingLost(ScanHistoryEntry entry) {
@@ -554,7 +573,7 @@ public class ScanHistoryLedgerService {
 
     private boolean isTerminalScanJob(ScanHistoryEntry entry) {
         return TYPE_SCAN_JOB.equalsIgnoreCase(entry.evidenceType())
-                && isTerminalStatus(entry.status());
+                && isTerminalStatus(entry.status()) && !isHeldStop(entry);
     }
 
     private boolean isFailedOrCancelledScanJob(ScanHistoryEntry entry) {
@@ -682,7 +701,7 @@ public class ScanHistoryLedgerService {
             notes.add("Some targets only have direct scan launch evidence; terminal queued completion is not proven for: "
                     + String.join(", ", coverage.directOnlyScanTargetLabels()) + ".");
         }
-        long unfinishedJobs = entries.stream().filter(this::isNonTerminalScanJob).filter(entry -> !isTrackingLost(entry)).count();
+        long unfinishedJobs = entries.stream().filter(this::isAwaitingCompletion).count();
         if (unfinishedJobs > 0) {
             notes.add(unfinishedJobs + " queued scan job(s) are not finished; wait for completion or document the caveat.");
         }
@@ -693,9 +712,7 @@ public class ScanHistoryLedgerService {
         if (failedOrCancelledJobs > 0) {
             notes.add(failedOrCancelledJobs + " queued scan job(s) ended failed or cancelled; do not present this as clean evidence without explanation.");
         }
-        if (entries.stream().anyMatch(this::isUnconfirmedBrowserCrawl)) {
-            notes.add("Browser crawl completion is unconfirmed: ZAP reports stopped without an outcome; review crawl coverage.");
-        }
+        addStoppedWarnings(entries, notes);
         if (entries.size() >= limit) {
             notes.add("The handoff reached the export limit; narrow the target filter or increase the limit before final packaging.");
         }
@@ -830,8 +847,11 @@ public class ScanHistoryLedgerService {
             } else if (hasText(progress) && !trackingLost) {
                 output.append(", progress ").append(progress).append('%');
             }
-            if (isUnconfirmedBrowserCrawl(entry)) {
-                output.append(", crawl outcome unknown (ZAP reports stopped)");
+            if (isStoppedJob(entry)) {
+                if ("unknown".equals(entry.metadata().get("progress"))) output.append(", progress unknown");
+                output.append(isActiveScan(entry) ? ", scan" : ", crawl")
+                        .append(" outcome unknown (ZAP reports stopped)");
+                if (isHeldStop(entry)) output.append(", queue slot still held");
             }
             if ("true".equalsIgnoreCase(entry.metadata().get("authenticated"))) {
                 output.append(trackingLost ? " Authenticated." : ", authenticated");
@@ -854,10 +874,29 @@ public class ScanHistoryLedgerService {
                 .append(", recorded ").append(entry.recordedAt()).append('\n');
     }
 
-    private boolean isUnconfirmedBrowserCrawl(ScanHistoryEntry entry) {
+    private boolean isStoppedJob(ScanHistoryEntry entry) {
         return TYPE_SCAN_JOB.equals(entry.evidenceType())
-                && ("ajax_spider".equals(entry.operationKind()) || "client_spider".equals(entry.operationKind()))
-                && ("stopped".equals(entry.status()) || "succeeded".equals(entry.status()));
+                && ("stopped".equals(entry.status()) || ("succeeded".equals(entry.status()) && isBrowserCrawl(entry)));
+    }
+
+    private boolean isActiveScan(ScanHistoryEntry entry) {
+        return "active_scan".equals(entry.operationKind()) || "active_scan_as_user".equals(entry.operationKind());
+    }
+
+    private boolean isBrowserCrawl(ScanHistoryEntry entry) {
+        return "ajax_spider".equals(entry.operationKind()) || "client_spider".equals(entry.operationKind());
+    }
+
+    private void addStoppedWarnings(List<ScanHistoryEntry> entries, List<String> warnings) {
+        if (entries.stream().anyMatch(this::isHeldStop)) {
+            warnings.add("A stopped run still holds its queue slot pending reconciliation.");
+        }
+        if (entries.stream().filter(this::isStoppedJob).anyMatch(this::isBrowserCrawl)) {
+            warnings.add("Browser crawl completion is unconfirmed. ZAP reports a stop without an outcome. Review crawl coverage.");
+        }
+        if (entries.stream().filter(this::isStoppedJob).anyMatch(entry -> !isBrowserCrawl(entry))) {
+            warnings.add("A scan stopped with an unconfirmed outcome. Verify coverage before sign-off.");
+        }
     }
 
     private String formatOperation(String value) {
@@ -991,10 +1030,7 @@ public class ScanHistoryLedgerService {
     private ScanHistoryEntry loadEntry(String entryId) {
         if (entryId.startsWith("job:")) {
             String jobId = entryId.substring("job:".length());
-            return scanJobStore.load(jobId)
-                    .filter(this::canReadJob)
-                    .map(this::fromScanJob)
-                    .orElse(null);
+            return projectJobs(scanJobStore.load(jobId).stream()).findFirst().orElse(null);
         }
         return historyStore.load(entryId)
                 .filter(this::canReadEntry)
@@ -1046,27 +1082,33 @@ public class ScanHistoryLedgerService {
     private Page readPage(ScanHistoryQuery query, int limit, Key after, boolean paginate) {
         pruneExpired();
         var requesters = clientWorkspaceResolver.requesterIdsForWorkspace(query.workspaceId());
-        int batch = Math.min(limit, MAX_READ_BATCH);
-        // Read one extra key for the next cursor, leaving full rows for the selected page only.
+        boolean filterProjectedStatus = "stopped".equalsIgnoreCase(query.status())
+                || "running".equalsIgnoreCase(query.status())
+                || "start_outcome_unknown".equalsIgnoreCase(query.status())
+                || "tracking_lost".equalsIgnoreCase(query.status())
+                || "succeeded".equalsIgnoreCase(query.status());
+        // A status filter can discard many candidates. Keep small pages batched even for limit=1.
+        int minimum = filterProjectedStatus ? MIN_STATUS_BATCH : 1;
+        int batch = Math.clamp(limit, minimum, MAX_READ_BATCH);
+        // Ordinary pages can establish a next cursor from one extra key without loading its row.
         var keys = historyStore.candidates(query, requesters, after, batch + (paginate ? 1 : 0))
                 .filter(candidate -> matchesTarget(query, candidate))
                 .map(Candidate::key)
                 .iterator();
 
         var entries = new ArrayList<ScanHistoryEntry>();
-        boolean checkAccess = hasCustomAccessRules();
+        boolean checkLookahead = hasCustomAccessRules() || filterProjectedStatus;
         int take = batch;
         while (keys.hasNext()) {
-            // A custom access rule may veto a whole batch, including the lookahead row.
-            if (entries.size() == limit && !checkAccess) return new Page(entries, true);
+            // Access rules and terminal observations can both disqualify the lookahead row.
+            if (entries.size() == limit && !checkLookahead) return new Page(entries, true);
             var visible = loadVisibleBatch(query, keys, take);
             for (var entry : visible) {
                 if (entries.size() == limit) return new Page(entries, paginate);
                 entries.add(entry);
             }
             if (!paginate && entries.size() == limit) return new Page(entries, false);
-            // Probe one more row for access. If denied, resume bounded reads through hidden rows.
-            take = visible.isEmpty() ? batch : Math.clamp((long) limit - entries.size(), 1, batch);
+            take = visible.isEmpty() ? batch : Math.clamp(limit - entries.size(), minimum, batch);
         }
         return new Page(entries, false);
     }
@@ -1084,9 +1126,7 @@ public class ScanHistoryLedgerService {
         var jobIds = keys.stream().filter(Key::isJob).map(Key::jobId).toList();
         var storedIds = keys.stream().filter(key -> !key.isJob()).map(Key::id).toList();
         var visible = new HashMap<Key, ScanHistoryEntry>();
-        historyStore.jobsById(jobIds).stream()
-                .filter(this::canReadJob)
-                .map(this::fromScanJob)
+        projectJobs(historyStore.jobsById(jobIds).stream())
                 .filter(this::canReadEntry)
                 .forEach(entry -> visible.put(Key.of(entry), entry));
         historyStore.entriesById(storedIds).stream()
@@ -1096,14 +1136,22 @@ public class ScanHistoryLedgerService {
         return keys.stream().map(visible::get).filter(Objects::nonNull).filter(entry -> matches(query, entry)).toList();
     }
 
-    private ScanHistoryEntry fromScanJob(ScanJob job) {
+    private Stream<ScanHistoryEntry> projectJobs(Stream<ScanJob> candidates) {
+        var jobs = candidates.filter(this::canReadJob).toList();
+        if (jobs.isEmpty()) return Stream.empty();
+        var observations = scanJobStore.loadTerminalObservations(jobs);
+        Instant now = Instant.now();
+        return jobs.stream().map(job -> fromScanJob(job, observations.get(job.getId()), now));
+    }
+
+    private ScanHistoryEntry fromScanJob(ScanJob job, ScanEngineObservation observation, Instant now) {
         String clientId = hasText(job.getRequesterId()) ? job.getRequesterId() : "anonymous";
         String targetUrl = job.getParameters().get("targetUrl");
         TargetDescriptor target = gatewayRecordFactory.optionalTarget(targetUrl, TargetDescriptor.Kind.WEB);
         Map<String, String> metadata = new LinkedHashMap<>();
         metadata.put("attempts", Integer.toString(job.getAttempts()));
         metadata.put("maxAttempts", Integer.toString(job.getMaxAttempts()));
-        if (job.getStatus() == ScanJobStatus.TRACKING_LOST && job.getLaunchAttempt() != null) {
+        if (job.isReconcilableHold()) {
             metadata.put("launchAttemptId", job.getLaunchAttempt().id());
             metadata.put("reconciliationVersion", Long.toString(job.getLaunchAttempt().resolutionVersion()));
         }
@@ -1113,15 +1161,19 @@ public class ScanHistoryLedgerService {
             metadata.put("confirmedStoppedBy", confirmation.operatorId());
             metadata.put("confirmationReason", confirmation.reason());
         }
+        ResolvedScanStatus resolved = ResolvedScanStatus.resolve(job, observation, now);
+        boolean stopped = resolved.status() == ResolvedScanStatus.DisplayStatus.STOPPED;
+        Integer progress = stopped ? resolved.progressPercent() : job.getLastKnownProgressPercent();
         if (job.getType() == ScanJobType.AJAX_SPIDER) {
             metadata.put("progress", "unavailable");
-        } else if (!job.trackingWasLost() || job.getLastKnownProgress() > 0) {
-            metadata.put("lastKnownProgress", Integer.toString(job.getLastKnownProgress()));
+        } else if (progress == null) {
+            metadata.put("progress", "unknown");
+        } else {
+            metadata.put("lastKnownProgress", progress.toString());
         }
-        boolean unconfirmedStopped = job.getStatus() == ScanJobStatus.STOPPED
-                || (job.getType().hasUnconfirmedNativeStop() && job.getStatus() == ScanJobStatus.SUCCEEDED);
-        if (unconfirmedStopped) {
-            metadata.put("crawlOutcome", "unknown (ZAP reports stopped)");
+        if (stopped) {
+            if (job.isReconcilableHold()) metadata.put("queueControlState", job.getStatus().name());
+            metadata.put(job.getType().isActiveFamily() ? "scanOutcome" : "crawlOutcome", "unknown (ZAP reports stopped)");
         }
         if (job.getQueuePosition() > 0) {
             metadata.put("queuePosition", Integer.toString(job.getQueuePosition()));
@@ -1129,7 +1181,7 @@ public class ScanHistoryLedgerService {
         if (job.getIdempotencyKey() != null) {
             metadata.put("idempotencyKey", job.getIdempotencyKey());
         }
-        if (job.getLastError() != null && !job.getLastError().isBlank()) {
+        if (!stopped && job.getLastError() != null && !job.getLastError().isBlank()) {
             metadata.put("lastError", truncate(job.getLastError(), 300));
         }
         if (job.getType().name().endsWith("_AS_USER")
@@ -1137,9 +1189,7 @@ public class ScanHistoryLedgerService {
             metadata.put("authenticated", "true");
         }
         String operation = job.getType().name().toLowerCase(Locale.ROOT);
-        String status = unconfirmedStopped
-                ? ScanJobStatus.STOPPED.name().toLowerCase(Locale.ROOT)
-                : job.getStatus().name().toLowerCase(Locale.ROOT);
+        String status = stopped ? "stopped" : job.getStatus().name().toLowerCase(Locale.ROOT);
         return new ScanHistoryEntry(
                 "job:" + job.getId(),
                 effectiveRecordedAt(job),
@@ -1155,7 +1205,8 @@ public class ScanHistoryLedgerService {
                 null,
                 null,
                 clientId,
-                clientWorkspaceResolver.resolveWorkspaceId(clientId),
+                job.getRoutingIntent() == null ? clientWorkspaceResolver.resolveWorkspaceId(clientId)
+                        : job.getRoutingIntent().workspaceId(),
                 enrichedMetadata(TYPE_SCAN_JOB, operation, status, target, metadata)
         );
     }
@@ -1186,13 +1237,17 @@ public class ScanHistoryLedgerService {
         return scanJobAccessBoundary != null || scanHistoryAccessBoundary != null;
     }
 
-    private boolean canReadJobTarget(ScanJob job) {
-        // A job supplies history evidence only if both rules allow it.
-        return canReadJob(job) && (scanHistoryAccessBoundary == null || canReadEntry(fromScanJob(job)));
+    private Predicate<ScanJob> jobTargetAccess(List<ScanJob> page) {
+        if (scanHistoryAccessBoundary == null) return this::canReadJob;
+        // Apply the same history veto as a detail read, with one observation lookup for the page.
+        var allowed = projectJobs(page.stream()).filter(this::canReadEntry)
+                .map(ScanHistoryEntry::id).collect(Collectors.toSet());
+        return job -> allowed.contains("job:" + job.getId());
     }
 
     private boolean canReadJob(ScanJob job) {
-        if (job == null) {
+        if (job == null || (job.getRoutingIntent() != null
+                && !job.getRoutingIntent().workspaceId().equals(currentWorkspaceId()))) {
             return false;
         }
         if (scanJobAccessBoundary != null) {

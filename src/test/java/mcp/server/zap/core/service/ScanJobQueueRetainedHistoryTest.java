@@ -1,27 +1,30 @@
 package mcp.server.zap.core.service;
 
-import java.nio.file.Path;
-import java.sql.DriverManager;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
+import mcp.server.zap.core.service.queue.ScanJobRouting;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.model.ScanEngineObservation;
 import mcp.server.zap.core.model.ScanJob;
+import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
-import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
+import mcp.server.zap.core.service.queue.ScanJobClaimToken;
 import mcp.server.zap.core.service.queue.ScanJobLaunchSafety;
+import mcp.server.zap.core.service.queue.ScanJobStartTarget;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -34,28 +37,37 @@ class ScanJobQueueRetainedHistoryTest {
     private static final Instant CREATED = Instant.parse("2026-01-01T00:00:00Z");
 
     @Test
-    void queueTickAndStatusLeaveTenThousandFinishedJobsInStorage(@TempDir Path temp) throws Exception {
-        Path database = temp.toRealPath().resolve("state/scan-jobs.sqlite");
-        try (var store = new SqliteScanJobStore(database, JsonMapper.builder().build());
-             var connection = DriverManager.getConnection("jdbc:sqlite:" + database.toUri());
-             var sql = connection.createStatement();
-             var safety = new ScanJobLaunchSafety(store)) {
+    void queueTickAndStatusLeaveTenThousandFinishedJobsInStorage() throws Exception {
+        var store = TestPostgresJobStore.freshStore();
+        try (var safety = new ScanJobLaunchSafety(store, mock(ScanJobRouting.class))) {
             store.upsertAll(IntStream.range(0, 10_000).mapToObj(i -> {
                 ScanJob archived = job("archived-" + i);
                 archived.markSucceeded(100);
                 return archived;
             }).toList());
             // A terminal row from another version makes even one full-table deserialization observable.
-            sql.executeUpdate("UPDATE scan_jobs SET job_type = 'UNKNOWN_TO_THIS_VERSION' WHERE job_id = 'archived-0'");
+            try (var connection = TestPostgresJobStore.dataSource().getConnection();
+                 var sql = connection.createStatement()) {
+                sql.executeUpdate("UPDATE scan_jobs SET job_type = 'UNKNOWN_TO_THIS_VERSION' WHERE job_id = 'archived-0'");
+            }
             ActiveScanService engine = mock(ActiveScanService.class);
             when(engine.getActiveScanProgressPercent("7")).thenReturn(41, 100);
             var queue = queue(store, engine);
             try {
                 queue.configureLaunchSafety(safety);
                 ScanJob running = job("job-7");
-                running.beginLaunch(new ScanJob.LaunchAttempt("attempt-7", "controller", CREATED, 0));
-                running.markRunning("7");
+                running.claim("single-node", Instant.now(), Instant.now().plusSeconds(60));
                 store.upsertAll(List.of(running));
+                var target = new ScanJobStartTarget(running.getId(), running.getType(),
+                        running.getParameters(), ScanJobClaimToken.from(running));
+                var launch = safety.newAttempt(target);
+                try {
+                    launch.beforeDispatch();
+                    launch.accepted("7");
+                } finally {
+                    launch.finished();
+                }
+                ScanJob.LaunchAttempt acceptedAttempt = store.loadStrict("job-7").orElseThrow().getLaunchAttempt();
 
                 queue.processQueueOnceForTesting();
                 assertThat(queue.getScanJobStatus("job-7")).contains("Status: RUNNING", "Progress: 41%");
@@ -69,12 +81,9 @@ class ScanJobQueueRetainedHistoryTest {
                 queue.processQueueOnceForTesting(); // The idle path must also leave archived records alone.
                 assertThat(store.listUnfinished()).isEmpty();
                 assertThat(queue.getScanJobStatus("job-7")).contains("Status: SUCCEEDED");
-                assertThat(queue.completedReportJob("job-7").getLaunchAttempt()).isEqualTo(running.getLaunchAttempt());
+                assertThat(queue.completedReportJob("job-7").getLaunchAttempt()).isEqualTo(acceptedAttempt);
                 verify(engine, times(2)).getActiveScanProgressPercent("7");
-                try (var result = sql.executeQuery("SELECT count(*) FROM scan_jobs WHERE status = 'SUCCEEDED'")) {
-                    assertThat(result.next()).isTrue();
-                    assertThat(result.getInt(1)).isEqualTo(10_001);
-                }
+                assertThat(store.countByStatus(ScanJobStatus.SUCCEEDED)).isEqualTo(10_001L);
             } finally {
                 queue.shutdownExecutor();
             }
@@ -142,6 +151,10 @@ class ScanJobQueueRetainedHistoryTest {
         when(store.loadEngineObservation(bound)).thenReturn(Optional.of(new ScanEngineObservation(
                 instance, session, run, "clientSpider", "7", ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN,
                 42, null, 1, CREATED, CREATED, "observer")));
+        when(store.updateLaunchAttempt(eq("bound"), eq("bound"), eq(0L), any())).thenAnswer(call -> {
+            UnaryOperator<ScanJob> correction = call.getArgument(3);
+            return Optional.of(correction.apply(bound));
+        });
         try {
             queue.setScanJobAccessBoundary(job -> true);
             assertThat(queue.getScanJobStatus("old"))
@@ -153,6 +166,9 @@ class ScanJobQueueRetainedHistoryTest {
             verify(store).loadStrict("old");
             verify(store).loadStrict("bound");
             verify(store).loadEngineObservation(bound);
+            verify(store).updateLaunchAttempt(eq("bound"), eq("bound"), eq(0L), any());
+            assertThat(bound.getStatus()).isEqualTo(ScanJobStatus.STOPPED);
+            assertThat(bound.getLastKnownProgress()).isEqualTo(42);
             verifyNoMoreInteractions(store);
 
             clearInvocations(store);
@@ -168,6 +184,29 @@ class ScanJobQueueRetainedHistoryTest {
     private static void assertReportHidden(ScanJobQueueService queue) {
         assertThatThrownBy(() -> queue.completedReportJob("source"))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("No scan job found for ID: source");
+    }
+
+    @Test
+    void matchingStopBlocksAnExportEvenBeforeTheFirstStatusRead() {
+        var store = TestPostgresJobStore.freshStore();
+        var engine = mock(ActiveScanService.class);
+        var queue = queue(store, engine);
+        try {
+            var job = job("conflict");
+            job.beginLaunch(new ScanJob.LaunchAttempt("attempt", "issuer", CREATED, 0)
+                    .withAcceptanceOrigin(new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())));
+            job.markRunning("7");
+            job.markSucceeded(100);
+            store.upsertAll(List.of(job));
+            TestPostgresJobStore.saveObservation(job, ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN, 35);
+            assertThatThrownBy(() -> queue.completedReportJob(job.getId()))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("successfully completed");
+            assertThat(queue.cancelScanJob(job.getId())).contains("already terminal with status STOPPED");
+            assertThat(queue.getScanJobStatus(job.getId())).contains("Status: STOPPED", "Progress: 35%");
+            verifyNoInteractions(engine);
+        } finally {
+            queue.shutdownExecutor();
+        }
     }
 
     @Test

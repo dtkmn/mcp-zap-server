@@ -14,6 +14,7 @@ import mcp.gateway.core.context.GatewayExecutionContext;
 import mcp.gateway.core.protection.McpAbuseProtectionDecision;
 import mcp.gateway.spring.webflux.McpAdapterRejectionReason;
 import mcp.server.zap.core.gateway.GatewayCoreAuditAdapter;
+import mcp.server.zap.core.service.authz.ToolScopeRegistry;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -254,11 +255,10 @@ public class ObservabilityService {
         if (normalizedTool.startsWith("zap_policy_")) {
             return "policy_engine";
         }
-        if (normalizedTool.startsWith("zap_active_scan_")
-                || normalizedTool.startsWith("zap_attack_")
-                || normalizedTool.startsWith("zap_crawl_")
-                || normalizedTool.startsWith("zap_spider_")
-                || normalizedTool.startsWith("zap_ajax_spider")
+        if (normalizedTool.equals(ToolScopeRegistry.OPERATION_STATUS)
+                || normalizedTool.equals(ToolScopeRegistry.OPERATION_STOP)
+                || normalizedTool.equals("zap_attack_start")
+                || normalizedTool.equals("zap_crawl_start")
                 || normalizedTool.startsWith("zap_passive_scan_")) {
             return "scan";
         }

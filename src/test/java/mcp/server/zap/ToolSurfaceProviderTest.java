@@ -12,7 +12,6 @@ import mcp.server.zap.core.configuration.ToolAuthorizationProperties;
 import mcp.server.zap.core.service.AddonMaintenanceMcpToolsService;
 import mcp.server.zap.core.service.AuthSessionMcpToolsService;
 import mcp.server.zap.core.service.SecurityMcpToolsService;
-import mcp.server.zap.core.service.PassiveReplayMcpToolsService;
 import mcp.server.zap.core.service.PassiveScanMcpToolsService;
 import mcp.server.zap.core.service.ScanHistoryMcpToolsService;
 import mcp.server.zap.core.service.RecordedRunMcpToolsService;
@@ -64,7 +63,7 @@ class ToolSurfaceProviderTest {
         Set<String> callbacks = names(provider(recordedRuns("", true, "api-key", ToolAuthorizationProperties.Mode.ENFORCE)));
         ToolScopeRegistry registry = new ToolScopeRegistry();
         assertThat(callbacks).containsExactlyInAnyOrderElementsOf(EXPECTED);
-        assertThat(registry.getToolRegistry().names()).hasSize(EXPECTED.size() + 4).contains("zap_passive_scan_replay")
+        assertThat(registry.getToolRegistry().names()).hasSize(EXPECTED.size() + 3)
                 .containsAll(EXPECTED).contains("zap_scan_job_reconcile", "zap_recorded_run_status", "zap_recorded_run_report_chunk")
                 .doesNotContain("zap_scan_job_reconciliation_status");
         assertThat(registry.getToolRegistry().descriptorsForSurface(McpToolSurface.EXPERT)).isEmpty();
@@ -117,8 +116,7 @@ class ToolSurfaceProviderTest {
         return new McpServerApplication().toolCallbackProvider(
                 mock(SecurityMcpToolsService.class), mock(AuthSessionMcpToolsService.class),
                 mock(PassiveScanMcpToolsService.class), mock(ScanHistoryMcpToolsService.class),
-                mock(AddonMaintenanceMcpToolsService.class), reconciliation, recordedRuns,
-                new PassiveReplayMcpToolsService(new MockEnvironment(), mock(ToolAuthorizationService.class)));
+                mock(AddonMaintenanceMcpToolsService.class), reconciliation, recordedRuns);
     }
 
     private Set<String> names(ToolCallbackProvider provider) {

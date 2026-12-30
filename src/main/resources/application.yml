@@ -105,11 +105,6 @@ mcp:
 
 # ZAP Configuration
 zap:
-  passive:
-    experimental-rust:
-      enabled: ${ZAP_EXPERIMENTAL_RUST_PASSIVE_ENABLED:false}
-      executable: ${ZAP_EXPERIMENTAL_RUST_PASSIVE_EXECUTABLE:}
-      sha256: ${ZAP_EXPERIMENTAL_RUST_PASSIVE_SHA256:}
   observations:
     directory: ${ZAP_OBSERVATIONS_DIRECTORY:}
   addons:

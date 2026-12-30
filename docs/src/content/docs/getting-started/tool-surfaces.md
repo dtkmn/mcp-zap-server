@@ -5,7 +5,7 @@ description: "Use MCP tools for scans, policy inspection, authentication, findin
 ---
 MCP ZAP Server **v0.20.0** queues crawls and active scans in PostgreSQL.
 The base catalog contains **26 tools**, or **27** when operator reconciliation is enabled.
-Optional recorded runs and passive replay add their own tools.
+Optional recorded runs add their own tools.
 [Update older clients and policy bundles](../tool-migration/#status-and-stop-in-v0200) before switching.
 
 ## Scan and Authentication Tools
@@ -16,7 +16,6 @@ Optional recorded runs and passive replay add their own tools.
 - `zap_operation_status`, `zap_operation_stop`
 - `zap_auth_session_prepare`, `zap_auth_session_validate`
 - `zap_passive_scan_status`, `zap_passive_scan_wait`
-- [`zap_passive_scan_replay`](../../scanning/passive-scan/#experimental-rust-replay) (experimental, disabled by default, invented exchanges only)
 
 Use the Operation ID returned by `zap_crawl_start` or `zap_attack_start` to check progress or stop that operation. Admission can precede the native scan start. Check status before treating it as running. See [Scan Execution](../../scanning/scan-execution-modes/).
 

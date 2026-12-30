@@ -153,7 +153,6 @@ Common scopes:
 | `zap:scan:attack:run` | Start an active scan |
 | `zap:scan:policy:read` | List configured ZAP active-scan policies and inspect their current rule settings; does not start scans or change rules |
 | `zap:scan:read` | Read the originating client and workspace's import receipts, crawl and active-scan status with `zap_operation_status`, passive backlog, queue job state, scan history evidence, evidence handoff summaries and the caller's published run status |
-| `zap:scan:passive:replay` | Evaluate an invented HTTP exchange with [experimental Rust replay](../../scanning/passive-scan/#experimental-rust-replay) when enabled |
 | `zap:scan:stop` | Request cancellation of a crawl or active scan with `zap_operation_stop` |
 | `zap:scan:queue:reconcile` | Confirm a tracking-lost scan has stopped and release its slot (approved operator, exact grant) |
 | `zap:auth:session:write` | Prepare authentication sessions |

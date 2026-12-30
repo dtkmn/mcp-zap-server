@@ -5,7 +5,6 @@ import java.util.List;
 import mcp.server.zap.core.bootstrap.PostgresLocalBootstrapper;
 import mcp.server.zap.core.service.SecurityMcpToolsService;
 import mcp.server.zap.core.service.AuthSessionMcpToolsService;
-import mcp.server.zap.core.service.PassiveReplayMcpToolsService;
 import mcp.server.zap.core.service.PassiveScanMcpToolsService;
 import mcp.server.zap.core.service.ScanHistoryMcpToolsService;
 import mcp.server.zap.core.service.RecordedRunMcpToolsService;
@@ -35,8 +34,7 @@ public class McpServerApplication {
                                                      ScanHistoryMcpToolsService scanHistoryMcpToolsService,
                                                      AddonMaintenanceMcpToolsService addonMaintenanceMcpToolsService,
                                                      ScanJobReconciliationMcpToolsService reconciliation,
-                                                     RecordedRunMcpToolsService recordedRuns,
-                                                     PassiveReplayMcpToolsService passiveReplay) {
+                                                     RecordedRunMcpToolsService recordedRuns) {
         List<Object> tools = new ArrayList<>(List.of(securityMcpToolsService, authSessionMcpToolsService,
                 passiveScanMcpToolsService, scanHistoryMcpToolsService, addonMaintenanceMcpToolsService));
         if (reconciliation.isEnabled()) {
@@ -44,9 +42,6 @@ public class McpServerApplication {
         }
         if (recordedRuns.isEnabled()) {
             tools.add(recordedRuns);
-        }
-        if (passiveReplay.isEnabled()) {
-            tools.add(passiveReplay);
         }
         return MethodToolCallbackProvider.builder()
                 .toolObjects(tools.toArray())

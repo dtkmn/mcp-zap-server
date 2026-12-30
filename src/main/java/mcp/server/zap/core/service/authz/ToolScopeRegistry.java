@@ -18,7 +18,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class ToolScopeRegistry {
     public static final String TOOLS_LIST_ACTION = McpToolAuthorizer.TOOLS_LIST_ACTION;
-    public static final String PASSIVE_REPLAY = "zap_passive_scan_replay";
     public static final String OPERATION_STATUS = "zap_operation_status";
     public static final String OPERATION_STOP = "zap_operation_stop";
     public static final String RECONCILE_SCOPE = "zap:scan:queue:reconcile";
@@ -55,8 +54,7 @@ public class ToolScopeRegistry {
         register(rules, "zap_auth_session_validate", "zap:auth:test");
         register(rules, "zap_report_generate", "zap:report:generate");
 
-        // Live backlog reads and the separately gated offline tool
-        register(rules, PASSIVE_REPLAY, "zap:scan:passive:replay");
+        // Passive analysis status
         register(rules, "zap_passive_scan_status", "zap:scan:read");
         register(rules, "zap_passive_scan_wait", "zap:scan:read");
 

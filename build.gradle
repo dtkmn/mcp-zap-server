@@ -209,9 +209,6 @@ tasks.register('cleanStandalonePolicyMetadataExtensionOutput', Delete) {
 
 tasks.named('test') {
     inputs.file('bin/self-serve-doctor.sh')
-    // Changing the optional engine must invalidate the default (no Rust) test result.
-    inputs.file(providers.environmentVariable('MCP_TEST_RUST_PASSIVE_EXECUTABLE').filter { !it.isEmpty() })
-            .optional().withPropertyName('rustPassiveTestExecutable')
     inputs.files(
             fileTree('examples/policy-bundles') { include '*.json' }
     )

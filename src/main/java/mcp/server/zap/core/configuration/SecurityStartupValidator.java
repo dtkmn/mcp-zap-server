@@ -3,14 +3,15 @@ package mcp.server.zap.core.configuration;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -18,6 +19,7 @@ import java.util.Set;
  * explicit local/dev overrides to stay lightweight.
  */
 @Component
+@Lazy(false)
 public class SecurityStartupValidator implements InitializingBean {
     private static final Logger log = LoggerFactory.getLogger(SecurityStartupValidator.class);
 
@@ -71,6 +73,10 @@ public class SecurityStartupValidator implements InitializingBean {
             );
         }
 
+        // The JWT token endpoint can consume registered clients independently of the MCP filter.
+        List<ApiKeyProperties.ApiKeyClient> clients = apiKeyProperties.getApiKeys();
+        validateClientWorkspaces(clients);
+
         SecurityConfig.SecurityMode mode = resolveMode();
         if (!securityEnabled || mode == SecurityConfig.SecurityMode.NONE) {
             return;
@@ -80,26 +86,23 @@ public class SecurityStartupValidator implements InitializingBean {
             return;
         }
 
-        List<String> configuredKeys = apiKeyProperties.getApiKeys().stream()
-                .map(ApiKeyProperties.ApiKeyClient::getKey)
-                .filter(Objects::nonNull)
-                .map(String::trim)
-                .filter(key -> !key.isEmpty())
-                .distinct()
+        var configuredClients = clients.stream()
+                .filter(client -> ApiKeyProperties.hasApiKey(client.getKey()))
                 .toList();
 
-        if (configuredKeys.isEmpty()) {
+        if (configuredClients.isEmpty()) {
             throw new IllegalStateException(
                     "MCP security mode '" + securityModeConfig + "' requires at least one API key. "
                             + "Set MCP_API_KEY or mcp.server.auth.apiKeys[].key."
             );
         }
 
-        List<String> placeholderKeys = configuredKeys.stream()
-                .filter(this::isPlaceholderApiKey)
-                .toList();
+        if (configuredClients.stream().anyMatch(client -> client.getClientId().isBlank())) {
+            throw new IllegalStateException(
+                    "Each configured key in mcp.server.auth.apiKeys requires a nonblank clientId.");
+        }
 
-        if (placeholderKeys.isEmpty()) {
+        if (configuredClients.stream().noneMatch(client -> isPlaceholderApiKey(client.getKey().trim()))) {
             validateJwtConfiguration(mode);
             return;
         }
@@ -118,12 +121,26 @@ public class SecurityStartupValidator implements InitializingBean {
 
         throw new IllegalStateException(message + ". Placeholder API keys require explicit opt-in and "
                 + "one or more deployment profiles chosen only from local, dev, and test. "
-                + "The sqlite and postgres storage profiles may accompany them.");
+                + "The postgres storage profile may accompany them.");
+    }
+
+    private static void validateClientWorkspaces(List<ApiKeyProperties.ApiKeyClient> clients) {
+        var workspaces = new HashMap<String, String>();
+        for (var client : clients) {
+            String workspace = client.effectiveWorkspaceId();
+            String previous = workspaces.putIfAbsent(client.getClientId(), workspace);
+            if (previous != null && !previous.equals(workspace)) {
+                throw new IllegalStateException(
+                        "Conflicting workspaceId assignments for the same clientId in mcp.server.auth.apiKeys. "
+                                + "Use one workspace per clientId or assign distinct client IDs. "
+                                + "A missing or blank workspaceId defaults to the clientId.");
+            }
+        }
     }
 
     private boolean hasOnlyPlaceholderProfiles() {
         var deploymentProfiles = Arrays.stream(environment.getActiveProfiles())
-                .filter(profile -> !"sqlite".equals(profile) && !"postgres".equals(profile))
+                .filter(profile -> !"postgres".equals(profile))
                 .toList();
         return !deploymentProfiles.isEmpty() && PLACEHOLDER_PROFILES.containsAll(deploymentProfiles);
     }

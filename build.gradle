@@ -47,6 +47,8 @@ java {
 }
 
 sourceSets {
+    // The server and companion compile the same wire format into their own artifacts.
+    main.java.srcDir 'src/main/report'
     sampleExtension {
         java {
             srcDir 'examples/extensions/policy-metadata-extension/src/main/java'
@@ -92,7 +94,6 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework:spring-aop'
     implementation 'org.aspectj:aspectjweaver'
-    implementation 'io.arconia:arconia-data-jdbc-sqlite:0.33.0'
     implementation('org.zaproxy:zap-clientapi:1.17.0') {
         exclude group: 'org.jdom', module: 'jdom'
     }
@@ -101,7 +102,6 @@ dependencies {
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
     runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
     runtimeOnly 'org.postgresql:postgresql'
-    runtimeOnly 'org.xerial:sqlite-jdbc'
 
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
@@ -209,6 +209,9 @@ tasks.register('cleanStandalonePolicyMetadataExtensionOutput', Delete) {
 
 tasks.named('test') {
     inputs.file('bin/self-serve-doctor.sh')
+    // Changing the optional engine must invalidate the default (no Rust) test result.
+    inputs.file(providers.environmentVariable('MCP_TEST_RUST_PASSIVE_EXECUTABLE').filter { !it.isEmpty() })
+            .optional().withPropertyName('rustPassiveTestExecutable')
     inputs.files(
             fileTree('examples/policy-bundles') { include '*.json' }
     )

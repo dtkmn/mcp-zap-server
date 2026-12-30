@@ -343,6 +343,12 @@ if [[ "${SKIP_DOCKER}" -eq 0 ]]; then
     else
       fail "Local zap container is not running. Start it with ./bin/bootstrap-local.sh --start."
     fi
+
+    if grep -qx 'postgres' <<<"${running_services}"; then
+      pass "Local postgres container is running"
+    else
+      fail "Local postgres container is not running. Start it with ./bin/bootstrap-local.sh --start."
+    fi
   fi
 fi
 
@@ -400,7 +406,8 @@ if [[ "${mcp_reachable}" -eq 1 && -n "${MCP_API_KEY}" ]]; then
       pass "tools/list succeeded through the real MCP endpoint"
       required_tools=(
         zap_crawl_start
-        zap_crawl_status
+        zap_operation_status
+        zap_operation_stop
         zap_passive_scan_wait
         zap_passive_scan_status
         zap_findings_summary

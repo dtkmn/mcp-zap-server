@@ -550,8 +550,10 @@ class ScanHistoryLedgerServiceTest {
         job.confirmTrackingLostStopped(new ScanJob.StopConfirmation("operator", "Verified the original execution ended"));
         scanJobStore.upsertAll(List.of(job));
 
+        Instant completedAt = scanJobStore.loadStrict(job.getId()).orElseThrow().getCompletedAt();
+        assertThat(completedAt).isNotNull();
         assertThat(service.getHistoryEntry("job:job-7"))
-                .contains("Status: cancelled", "Recorded At: " + job.getCompletedAt(), "confirmedStoppedBy: operator",
+                .contains("Status: cancelled", "Recorded At: " + completedAt + "\n", "confirmedStoppedBy: operator",
                         "confirmationReason: Verified the original execution ended", "scanOutcome: unknown")
                 .doesNotContain("lastKnownProgress", "launchAttemptId", "reconciliationVersion");
     }

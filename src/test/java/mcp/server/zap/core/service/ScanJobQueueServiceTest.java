@@ -48,6 +48,7 @@ import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -1247,7 +1248,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void restoredWorkerHoldsLegacyAjaxCancellationWithoutResettingItsDeadline() {
-        Instant now = Instant.now();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         ScanJob pending = runningAjaxJob("cancel-restored", now.minusSeconds(90));
         pending.requestCancellation(now.minusSeconds(30), now.plusSeconds(60));
         pending.scheduleCancellationRetry(now.minusSeconds(1), "Stop request failed");

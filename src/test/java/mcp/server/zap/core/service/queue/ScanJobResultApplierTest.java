@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -259,7 +260,7 @@ class ScanJobResultApplierTest {
         Instant firstClaimAt = Instant.now().minusSeconds(90);
         job.claim("node-a", firstClaimAt, firstClaimAt.plusSeconds(30));
         ScanJobPollTarget staleTarget = pollTarget(job);
-        Instant reclaimedAt = Instant.now().minusSeconds(5);
+        Instant reclaimedAt = postgresNow().minusSeconds(5);
         job.claim("node-a", reclaimedAt, reclaimedAt.plusSeconds(60));
         store.upsertAll(List.of(job));
 
@@ -317,7 +318,7 @@ class ScanJobResultApplierTest {
         ScanJob job = runningJob("job-renewed-result", ScanJobType.ACTIVE_SCAN, 3, "active-1");
         ScanJobPollTarget dispatchedTarget = pollTarget(job);
         store.upsertAll(List.of(job));
-        Instant renewedAt = Instant.now();
+        Instant renewedAt = postgresNow();
         Instant renewedUntil = renewedAt.plusSeconds(90);
         store.renewClaims(
                 "node-a",
@@ -345,7 +346,7 @@ class ScanJobResultApplierTest {
         ScanJob job = queuedClaimedJob("job-renewed-start", ScanJobType.ACTIVE_SCAN, 3, "node-a");
         ScanJobClaimToken dispatchedToken = ScanJobClaimToken.from(job);
         store.upsertAll(List.of(job));
-        Instant renewedAt = Instant.now();
+        Instant renewedAt = postgresNow();
         Instant renewedUntil = renewedAt.plusSeconds(90);
         store.renewClaims(
                 "node-a",
@@ -489,7 +490,7 @@ class ScanJobResultApplierTest {
         PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = runningJob("ajax-pending-poll", ScanJobType.AJAX_SPIDER, 2, "ajax-spider:1");
         ScanJobPollResult stalePoll = ScanJobPollResult.success(pollTarget(job), 100);
-        Instant now = Instant.now();
+        Instant now = postgresNow();
         job.requestCancellation(now, now.plusSeconds(30));
         job.scheduleCancellationRetry(now.plusSeconds(1), "Stop not yet accepted");
         store.upsertAll(List.of(job));
@@ -529,7 +530,7 @@ class ScanJobResultApplierTest {
         PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = queuedClaimedJob("ajax-cancel-ambiguous", ScanJobType.AJAX_SPIDER, 2, "node-a");
         ScanJobStartResult failed = ScanJobStartResult.failure(startTarget(job), "dispatch timed out");
-        Instant now = Instant.now();
+        Instant now = postgresNow();
         job.beginLaunch(new ScanJob.LaunchAttempt("unknown-attempt", "controller", now, 0));
         job.markLaunchUnknown("dispatch timed out");
         job.requestCancellation(now, now.plusSeconds(30));
@@ -615,8 +616,12 @@ class ScanJobResultApplierTest {
         );
     }
 
+    private static Instant postgresNow() {
+        return Instant.now().truncatedTo(ChronoUnit.MICROS);
+    }
+
     private ScanJob runningJob(String id, ScanJobType type, int maxAttempts, String scanId) {
-        Instant claimAt = Instant.now().minusSeconds(5);
+        Instant claimAt = postgresNow().minusSeconds(5);
         ScanJob job = new ScanJob(
                 id,
                 type,

@@ -55,12 +55,17 @@ class JwtServiceTest {
         String clientId = "test-client";
 
         // When
-        String token = jwtService.generateRefreshToken(clientId);
+        String token = jwtService.generateRefreshToken(clientId, "shared",
+                List.of(" mcp:tools:list ", "ZAP:REPORT:READ", "zap:report:read"));
 
         // Then
         assertThat(token).isNotNull().isNotEmpty();
         assertThat(jwtService.getClientIdFromToken(token)).isEqualTo(clientId);
         assertThat(jwtService.getTokenType(token)).isEqualTo("refresh");
+        var claims = jwtService.validateToken(token).getClaims();
+        assertThat(claims).containsEntry("grant_workspace", "shared")
+                .containsEntry("grant_scopes", List.of("mcp:tools:list", "zap:report:read"))
+                .containsOnlyKeys("sub", "iss", "iat", "exp", "jti", "type", "grant_workspace", "grant_scopes");
     }
 
     @Test
@@ -140,9 +145,9 @@ class JwtServiceTest {
     }
 
     @Test
-    void testGetScopesFromTokenWithNoScopes() {
+    void refreshGrantDoesNotSupplyAccessTokenScopes() {
         // Given
-        String token = jwtService.generateRefreshToken("test-client");
+        String token = jwtService.generateRefreshToken("test-client", "shared", List.of("*"));
 
         // When
         List<String> scopes = jwtService.getScopesFromToken(token);

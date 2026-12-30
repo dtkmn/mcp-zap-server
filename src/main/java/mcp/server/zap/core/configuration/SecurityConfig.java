@@ -34,9 +34,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -102,7 +100,8 @@ public class SecurityConfig {
     private static final String API_KEY_HEADER = "X-API-Key";
     private static final String AUTHORIZATION_HEADER = "Authorization";
     private static final List<String> PUBLIC_AUTH_PATHS = List.of("/auth/token", "/auth/refresh", "/auth/revoke");
-    private static final List<String> PUBLIC_ACTUATOR_PATHS = List.of("/actuator/health", "/actuator/info");
+    private static final List<String> PUBLIC_ACTUATOR_PATHS = List.of(
+            "/actuator/health", "/actuator/health/readiness", "/actuator/info");
 
     public SecurityConfig(JwtProperties jwtProperties,
                          ApiKeyProperties apiKeyProperties,
@@ -146,7 +145,8 @@ public class SecurityConfig {
         http
             .csrf(csrf -> csrf.disable())  // Disable CSRF for API-only server (MCP protocol doesn't support CSRF)
             .authorizeExchange(exchanges -> exchanges
-                .pathMatchers("/actuator/health", "/actuator/info", "/auth/token", "/auth/refresh", "/auth/revoke").permitAll()
+                .pathMatchers(PUBLIC_ACTUATOR_PATHS.toArray(String[]::new)).permitAll()
+                .pathMatchers(PUBLIC_AUTH_PATHS.toArray(String[]::new)).permitAll()
                 .anyExchange().authenticated()
             )
             .addFilterAt(authEndpointRateLimitFilter(), SecurityWebFiltersOrder.FIRST)
@@ -340,7 +340,7 @@ public class SecurityConfig {
                         "failure",
                         "revoked_token",
                         clientId,
-                        resolveWorkspaceId(clientId),
+                        apiKeyProperties.resolveWorkspaceId(clientId),
                         RequestLogContext.correlationId(exchange)
                 );
                 return unauthorizedResponse(exchange, "Token has been revoked");
@@ -393,9 +393,7 @@ public class SecurityConfig {
                                               org.springframework.web.server.WebFilterChain chain,
                                               String authMethod) {
         // Check configured API keys
-        Optional<ApiKeyProperties.ApiKeyClient> clientOpt = apiKeyProperties.getApiKeys().stream()
-                .filter(client -> client.getKey().equals(apiKey))
-                .findFirst();
+        Optional<ApiKeyProperties.ApiKeyClient> clientOpt = apiKeyProperties.findByApiKey(apiKey);
 
         if (clientOpt.isEmpty()) {
             log.warn("Invalid API key provided for {}", exchange.getRequest().getPath());
@@ -434,7 +432,7 @@ public class SecurityConfig {
             SecurityContext context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(authentication);
             String clientId = authentication.getName();
-            String workspaceId = resolveWorkspaceId(clientId);
+            String workspaceId = apiKeyProperties.resolveWorkspaceId(clientId);
             SecurityContextHolder.setContext(context);
             RequestIdentityHolder.set(clientId, workspaceId);
             exchange.getAttributes().put(RequestLogContext.CLIENT_ID_ATTRIBUTE, clientId);
@@ -457,33 +455,11 @@ public class SecurityConfig {
         });
     }
 
-    private String resolveWorkspaceId(String clientId) {
-        if (clientId == null || clientId.isBlank()) {
-            return "default-workspace";
-        }
-
-        return apiKeyProperties.getApiKeys().stream()
-                .filter(client -> client != null && clientId.equals(client.getClientId()))
-                .map(ApiKeyProperties.ApiKeyClient::getWorkspaceId)
-                .filter(workspaceId -> workspaceId != null && !workspaceId.isBlank())
-                .map(String::trim)
-                .findFirst()
-                .orElse(clientId.trim());
-    }
-
     private Collection<? extends GrantedAuthority> buildAuthorities(List<String> scopes) {
         List<GrantedAuthority> authorities = new ArrayList<>();
         authorities.add(new SimpleGrantedAuthority("ROLE_USER"));
 
-        LinkedHashSet<String> normalizedScopes = new LinkedHashSet<>();
-        if (scopes != null) {
-            scopes.stream()
-                    .filter(scope -> scope != null && !scope.isBlank())
-                    .map(scope -> scope.trim().toLowerCase(Locale.ROOT))
-                    .forEach(normalizedScopes::add);
-        }
-
-        for (String scope : normalizedScopes) {
+        for (String scope : ApiKeyProperties.normalizedScopes(scopes)) {
             authorities.add(new SimpleGrantedAuthority("SCOPE_" + scope));
         }
         return authorities;

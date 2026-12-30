@@ -1,6 +1,7 @@
 package mcp.server.zap.core.service;
 
 import lombok.extern.slf4j.Slf4j;
+import mcp.server.zap.core.configuration.ApiKeyProperties;
 import mcp.server.zap.core.configuration.JwtProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -13,7 +14,9 @@ import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -23,6 +26,8 @@ import java.util.UUID;
 @Service
 @ConditionalOnProperty(prefix = "mcp.server.auth.jwt", name = "enabled", havingValue = "true")
 public class JwtService {
+    private static final String GRANT_WORKSPACE = "grant_workspace";
+    private static final String GRANT_SCOPES = "grant_scopes";
 
     private final JwtProperties jwtProperties;
     private final JwtEncoder jwtEncoder;
@@ -94,13 +99,11 @@ public class JwtService {
         return jwtEncoder.encode(parameters).getTokenValue();
     }
 
-    /**
-     * Generate a refresh token for a client.
-     *
-     * @param clientId Client identifier
-     * @return JWT refresh token
-     */
-    public String generateRefreshToken(String clientId) {
+    /** Keep the original grant separate from the access token's scopes claim. */
+    public String generateRefreshToken(String clientId, String workspaceId, List<String> scopes) {
+        if (!canonicalId(clientId) || !canonicalId(workspaceId)) {
+            throw new IllegalArgumentException("A refresh token requires a client and workspace");
+        }
         Instant now = clock.instant();
         Instant expiry = now.plusSeconds(jwtProperties.getRefreshTokenExpiry());
 
@@ -111,6 +114,8 @@ public class JwtService {
                 .expiresAt(expiry)
                 .id(UUID.randomUUID().toString())
                 .claim("type", "refresh")
+                .claim(GRANT_WORKSPACE, workspaceId)
+                .claim(GRANT_SCOPES, List.copyOf(ApiKeyProperties.normalizedScopes(scopes)))
                 .build();
 
         JwtEncoderParameters parameters = JwtEncoderParameters.from(
@@ -119,6 +124,35 @@ public class JwtService {
         );
 
         return jwtEncoder.encode(parameters).getTokenValue();
+    }
+
+    public record RefreshGrant(String clientId, String workspaceId, List<String> scopes) {}
+
+    /** Read only the exact claim shapes emitted by this issuer. Never infer a missing grant. */
+    public Optional<RefreshGrant> refreshGrant(Jwt token) {
+        var claims = token.getClaims();
+        if (!"refresh".equals(claims.get("type"))
+                || !(claims.get("sub") instanceof String clientId) || !canonicalId(clientId)
+                || !(claims.get(GRANT_WORKSPACE) instanceof String workspaceId) || !canonicalId(workspaceId)
+                || !(claims.get(GRANT_SCOPES) instanceof List<?> rawScopes)) {
+            return Optional.empty();
+        }
+        var scopes = new ArrayList<String>(rawScopes.size());
+        for (Object value : rawScopes) {
+            if (!(value instanceof String scope)) {
+                return Optional.empty();
+            }
+            scopes.add(scope);
+        }
+        var normalized = List.copyOf(ApiKeyProperties.normalizedScopes(scopes));
+        if (!normalized.equals(scopes)) {
+            return Optional.empty();
+        }
+        return Optional.of(new RefreshGrant(clientId, workspaceId, normalized));
+    }
+
+    private static boolean canonicalId(String value) {
+        return value != null && !value.isBlank() && value.equals(value.trim());
     }
 
     /**

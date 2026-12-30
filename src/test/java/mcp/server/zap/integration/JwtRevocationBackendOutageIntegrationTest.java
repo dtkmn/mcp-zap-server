@@ -83,7 +83,7 @@ class JwtRevocationBackendOutageIntegrationTest {
     @ValueSource(booleans = {true, false})
     void refreshOutageReturns503WithoutIssuingTokenPair(boolean failFast) {
         Fixture fixture = unavailableFixture(failFast);
-        String refreshToken = fixture.jwtService.generateRefreshToken(CLIENT_ID);
+        String refreshToken = fixture.jwtService.generateRefreshToken(CLIENT_ID, CLIENT_ID, List.of("mcp:tools:list"));
 
         fixture.client.post().uri("/auth/refresh")
                 .header(RequestLogContext.CORRELATION_ID_HEADER, CORRELATION_ID)

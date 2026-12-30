@@ -65,9 +65,7 @@ public class AuthController {
         }
 
         // Find matching client
-        Optional<ApiKeyProperties.ApiKeyClient> clientOpt = apiKeyProperties.getApiKeys().stream()
-                .filter(client -> client.getKey().equals(apiKey))
-                .findFirst();
+        Optional<ApiKeyProperties.ApiKeyClient> clientOpt = apiKeyProperties.findByApiKey(apiKey);
 
         if (clientOpt.isEmpty()) {
             log.warn("Invalid API key provided for token generation");
@@ -76,23 +74,22 @@ public class AuthController {
         }
 
         ApiKeyProperties.ApiKeyClient client = clientOpt.get();
-        
-        // Generate tokens
-        String accessToken = jwtService.generateAccessToken(client.getClientId(), client.getScopes());
-        String refreshToken = jwtService.generateRefreshToken(client.getClientId());
-        
+        TokenResponse response = issueTokens(client.getClientId(), client.effectiveWorkspaceId(), client.getScopes());
         log.info("Generated token pair");
-        
-        TokenResponse response = TokenResponse.builder()
+        return ResponseEntity.ok(response);
+    }
+
+    private TokenResponse issueTokens(String clientId, String workspaceId, List<String> scopes) {
+        String accessToken = jwtService.generateAccessToken(clientId, scopes);
+        String refreshToken = jwtService.generateRefreshToken(clientId, workspaceId, scopes);
+        return TokenResponse.builder()
                 .accessToken(accessToken)
                 .refreshToken(refreshToken)
                 .tokenType("Bearer")
                 .expiresIn(jwtService.getSecondsUntilExpiration(accessToken))
-                .clientId(client.getClientId())
-                .scopes(client.getScopes())
+                .clientId(clientId)
+                .scopes(scopes)
                 .build();
-        
-        return ResponseEntity.ok(response);
     }
 
     /**
@@ -107,7 +104,6 @@ public class AuthController {
             // Validate refresh token
             String refreshToken = request.getRefreshToken();
             Jwt jwt = jwtService.validateToken(refreshToken);
-            String clientId = jwt.getSubject();
             String tokenType = jwt.getClaimAsString("type");
             String tokenId = jwt.getId();
             Instant expiresAt = jwt.getExpiresAt();
@@ -122,17 +118,12 @@ public class AuthController {
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
             }
             
-            // Find client to get scopes
-            Optional<ApiKeyProperties.ApiKeyClient> clientOpt = apiKeyProperties.getApiKeys().stream()
-                    .filter(client -> client.getClientId().equals(clientId))
-                    .findFirst();
-            
-            if (clientOpt.isEmpty()) {
-                log.warn("Client not found for refresh token");
+            var grant = jwtService.refreshGrant(jwt)
+                    .filter(g -> apiKeyProperties.hasActiveGrant(g.clientId(), g.workspaceId(), g.scopes()));
+            if (grant.isEmpty()) {
+                log.warn("Refresh token grant unavailable");
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
             }
-            
-            ApiKeyProperties.ApiKeyClient client = clientOpt.get();
 
             // Refresh token is one-time-use: consume current token before issuing the next one.
             if (!tokenBlacklistService.consumeTokenForOneTimeUse(tokenId, expiresAt)) {
@@ -143,21 +134,10 @@ public class AuthController {
             // Consumption can wait on the backend; the submitted token must still be valid.
             jwtService.validateToken(refreshToken);
             
-            // Rotation: issue a new token pair.
-            String newAccessToken = jwtService.generateAccessToken(client.getClientId(), client.getScopes());
-            String newRefreshToken = jwtService.generateRefreshToken(client.getClientId());
-            
+            // Rotate the signed grant, independent of which equivalent credential is active.
+            var original = grant.get();
+            TokenResponse response = issueTokens(original.clientId(), original.workspaceId(), original.scopes());
             log.info("Refreshed access token");
-            
-            TokenResponse response = TokenResponse.builder()
-                    .accessToken(newAccessToken)
-                    .refreshToken(newRefreshToken)
-                    .tokenType("Bearer")
-                    .expiresIn(jwtService.getSecondsUntilExpiration(newAccessToken))
-                    .clientId(client.getClientId())
-                    .scopes(client.getScopes())
-                    .build();
-            
             return ResponseEntity.ok(response);
             
         } catch (TokenRevocationUnavailableException _) {

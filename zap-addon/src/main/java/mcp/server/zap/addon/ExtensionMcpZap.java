@@ -4,12 +4,15 @@ import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.parosproxy.paros.Constant;
@@ -39,6 +42,7 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
     private final AtomicReference<RetainedReportApi> apiRef = new AtomicReference<>();
     private RetainedReportApi api;
     private CrawlObservationTracker observationTracker;
+    private PostgresReportWriter reportWriter;
 
     public ExtensionMcpZap() {
         super("ExtensionMcpZap");
@@ -89,12 +93,13 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
         }
         ObservationPostgresConfig config = configOpt.get();
         PostgresObservationWriter writer = new PostgresObservationWriter(config);
+        reportWriter = new PostgresReportWriter(config);
         LOGGER.log(Level.INFO, "MCP ZAP observation writer enabled (table={0}, pollIntervalMs={1})",
                 new Object[]{ObservationPostgresConfig.OBSERVATION_TABLE, config.pollIntervalMs()});
         return new CrawlObservationTracker(
                 instanceId,
                 writer.asSink(),
-                new ZapNumericScanBinder(apiRef),
+                new ZapNumericScanBinder(apiRef, reportWriter),
                 new AjaxRunAttribution(),
                 config.pollIntervalMs()
         );
@@ -106,9 +111,11 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
      */
     private static final class ZapNumericScanBinder implements NumericScanHandle.Binder {
         private final AtomicReference<RetainedReportApi> apiRef;
+        private final PostgresReportWriter reports;
 
-        private ZapNumericScanBinder(AtomicReference<RetainedReportApi> apiRef) {
+        private ZapNumericScanBinder(AtomicReference<RetainedReportApi> apiRef, PostgresReportWriter reports) {
             this.apiRef = apiRef;
+            this.reports = reports;
         }
 
         @Override
@@ -143,20 +150,18 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
             if (accepted == null || accepted.getScanId() != scanId) {
                 return null;
             }
-            return () -> {
-                if (lookupExtension(EXT_SPIDER) != extension) {
-                    return NumericScanHandle.Snapshot.invalid();
-                }
-                GenericScanner2 current = controller.getScan(scanId);
-                if (current != accepted || accepted.getScanId() != scanId) {
-                    return NumericScanHandle.Snapshot.invalid();
-                }
-                boolean stopped = accepted.isStopped() && !accepted.isRunning();
-                RetainedReportApi reportApi = apiRef.get();
-                boolean confirmedCompleted = stopped && reportApi != null
-                        && reportApi.isSpiderCompletedUninterrupted(accepted);
-                return NumericScanHandle.Snapshot.active(stopped, accepted.getProgress(), confirmedCompleted);
-            };
+            return NumericScanHandle.crawl(
+                    () -> lookupExtension(EXT_SPIDER) == extension && controller.getScan(scanId) == accepted
+                            && accepted.getScanId() == scanId,
+                    accepted::isStopped, accepted::isRunning, accepted::getProgress,
+                    () -> {
+                        RetainedReportApi reportApi = apiRef.get();
+                        return reportApi != null && reportApi.isSpiderCompletedUninterrupted(accepted);
+                    },
+                    () -> {
+                        RetainedReportApi reportApi = apiRef.get();
+                        return reportApi != null && reportApi.requestSpiderStop(accepted);
+                    });
         }
 
         private NumericScanHandle bindActiveScan(int scanId) {
@@ -168,20 +173,24 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
             if (accepted == null || accepted.getScanId() != scanId) {
                 return null;
             }
-            return () -> {
-                if (lookupExtension(ExtensionActiveScan.class) != extension) {
-                    return NumericScanHandle.Snapshot.invalid();
-                }
-                ActiveScan current = extension.getScan(scanId);
-                if (current != accepted || accepted.getScanId() != scanId) {
-                    return NumericScanHandle.Snapshot.invalid();
-                }
-                boolean stopped = accepted.getState() == ActiveScan.State.FINISHED;
+            NumericScanHandle live = NumericScanHandle.activeScan(
+                    () -> lookupExtension(ExtensionActiveScan.class) == extension
+                            && extension.getScan(scanId) == accepted && accepted.getScanId() == scanId,
+                    () -> accepted.getState() == ActiveScan.State.FINISHED,
+                    () -> accepted.getTimeFinished() != null, accepted::getProgress,
+                    () -> {
+                        RetainedReportApi reportApi = apiRef.get();
+                        return reportApi != null && reportApi.isActiveScanCompletedUninterrupted(accepted);
+                    },
+                    () -> {
+                        RetainedReportApi reportApi = apiRef.get();
+                        return reportApi != null && reportApi.requestActiveScanStop(accepted);
+                    });
+            return new NumericScanHandle.Reportable(live, sample -> reports.submit(sample, live, () -> {
                 RetainedReportApi reportApi = apiRef.get();
-                boolean confirmedCompleted = stopped && accepted.getTimeFinished() != null
-                        && reportApi != null && reportApi.isActiveScanCompletedUninterrupted(accepted);
-                return NumericScanHandle.Snapshot.active(stopped, accepted.getProgress(), confirmedCompleted);
-            };
+                if (reportApi == null) throw new IOException("Companion unloaded");
+                return reportApi.renderStored(sample, accepted);
+            }));
         }
 
         private NumericScanHandle bindClientSpiderScan(int scanId) {
@@ -200,21 +209,14 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
             if (!(raw instanceof GenericScanner2 accepted) || accepted.getScanId() != scanId) {
                 return null;
             }
-            return () -> {
-                if (lookupExtension(EXT_CLIENT) != extension) {
-                    return NumericScanHandle.Snapshot.invalid();
-                }
-                Object current;
+            return NumericScanHandle.clientCrawl(() -> {
                 try {
-                    current = getScanMethod.invoke(extension, scanId);
+                    return lookupExtension(EXT_CLIENT) == extension && getScanMethod.invoke(extension, scanId) == accepted
+                            && accepted.getScanId() == scanId;
                 } catch (ReflectiveOperationException | RuntimeException failure) {
-                    return NumericScanHandle.Snapshot.invalid();
+                    return false;
                 }
-                if (current != accepted || accepted.getScanId() != scanId) {
-                    return NumericScanHandle.Snapshot.invalid();
-                }
-                return NumericScanHandle.Snapshot.active(accepted.isStopped(), accepted.getProgress(), false);
-            };
+            }, accepted::isStopped, accepted::isRunning, accepted::getProgress, accepted::stopScan);
         }
 
         private static Extension lookupExtension(String name) {
@@ -254,6 +256,10 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
             observationTracker.close();
             observationTracker = null;
         }
+        if (reportWriter != null) {
+            reportWriter.close();
+            reportWriter = null;
+        }
         super.unload();
     }
 
@@ -271,22 +277,9 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
 
     RetainedReport renderRetained(int scanId, List<Integer> ids) throws DatabaseException, IOException {
         if (scanId < 0) throw new IllegalArgumentException("Invalid scan ID");
-        var table = getModel().getDb().getTableAlert();
         var root = new AlertNode(-1, "Retained findings");
         var groups = new LinkedHashMap<FindingKey, AlertNode>();
-        var seen = new HashSet<Integer>();
-        for (int id : ids) {
-            if (id < 0 || !seen.add(id)) {
-                throw new IllegalArgumentException("Invalid or repeated occurrence");
-            }
-            var row = table.read(id);
-            if (row == null || row.getAlertId() != id || row.getSourceId() != Alert.Source.ACTIVE.getId()) {
-                throw new IllegalStateException("Missing or unrelated occurrence");
-            }
-            var alert = new Alert(row);
-            if (alert.getMessage() == null || alert.getUri().isBlank() || alert.getRisk() < 0) {
-                throw new IllegalStateException("Incomplete or excluded occurrence");
-            }
+        var seen = visitOccurrences(ids, alert -> {
             // One rule can emit distinct findings, and different rules can share a name.
             var group = groups.computeIfAbsent(new FindingKey(alert), key -> {
                 var parent = node(alert);
@@ -294,7 +287,7 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
                 return parent;
             });
             group.add(node(alert));
-        }
+        });
 
         var data = new ReportData("retained");
         data.setTitle("Retained findings");
@@ -311,6 +304,40 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
             Files.deleteIfExists(file);
             throw failure;
         }
+    }
+
+    StoredReport renderStored(int scanId, List<Integer> ids) throws DatabaseException, IOException {
+        // Even with empty URIs and one-digit IDs every projected occurrence exceeds 80 bytes.
+        if (ids.size() > RetainedReport.MAX_BYTES / 80) throw new StoredReport.TooLarge();
+        var groups = new LinkedHashMap<FindingKey, StoredReport.Finding>();
+        var seen = visitOccurrences(ids, alert -> {
+            if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("Companion unloaded");
+            var finding = groups.computeIfAbsent(new FindingKey(alert),
+                    key -> new StoredReport.Finding(key.ruleId(), new ArrayList<>()));
+            finding.instances().add(new StoredReport.Occurrence(alert.getAlertId(), alert.getHistoryId(),
+                    alert.getSourceHistoryId(), alert.getUri(), alert.getRisk()));
+        });
+        return new StoredReport(scanId, groups.values(), seen);
+    }
+
+    private Set<Integer> visitOccurrences(List<Integer> ids, Consumer<Alert> visitor) throws DatabaseException {
+        var table = getModel().getDb().getTableAlert();
+        var seen = new HashSet<Integer>();
+        for (int id : ids) {
+            if (id < 0 || !seen.add(id)) {
+                throw new IllegalArgumentException("Invalid or repeated occurrence");
+            }
+            var row = table.read(id);
+            if (row == null || row.getAlertId() != id || row.getSourceId() != Alert.Source.ACTIVE.getId()) {
+                throw new IllegalStateException("Missing or unrelated occurrence");
+            }
+            var alert = new Alert(row);
+            if (alert.getMessage() == null || alert.getUri().isBlank() || alert.getRisk() < 0) {
+                throw new IllegalStateException("Incomplete or excluded occurrence");
+            }
+            visitor.accept(alert);
+        }
+        return seen;
     }
 
     private record FindingKey(int ruleId, String alertRef, String name, int risk, int confidence) {

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.core.StreamReadFeature;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -14,6 +15,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Set;
+import mcp.server.zap.report.RetainedReportFormat;
 
 /** The checksum binds MCP's copy to the exact bytes checked against ZAP's saved occurrences. */
 record RetainedReport(Path file, String sha256) {
@@ -32,14 +34,36 @@ record RetainedReport(Path file, String sha256) {
         } catch (NoSuchAlgorithmException unavailable) {
             throw new IllegalStateException(unavailable);
         }
-        try (var input = new DigestInputStream(Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS), digest);
-             var json = JSON.createParser(input)) {
+        try (var input = new DigestInputStream(Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS), digest)) {
+            validate(input, scanId, remaining, false);
+        }
+        return new RetainedReport(file, HexFormat.of().formatHex(digest.digest()));
+    }
+
+    static void validateStored(InputStream input, int scanId, Set<Integer> remaining) throws IOException {
+        validate(input, scanId, remaining, true);
+    }
+
+    private static void validate(InputStream input, int scanId, Set<Integer> remaining, boolean stored)
+            throws IOException {
+        try (var json = JSON.createParser(input)) {
             require(json.nextToken() == JsonToken.START_OBJECT);
             boolean scan = false;
             boolean findings = false;
+            boolean version = false;
+            boolean scope = false;
             while (json.nextToken() != JsonToken.END_OBJECT) {
                 switch (json.currentName()) {
                     case "scanId" -> scan = integer(json) == scanId;
+                    case "schemaVersion" -> {
+                        require(stored && integer(json) == RetainedReportFormat.SCHEMA_VERSION);
+                        version = true;
+                    }
+                    case "scope" -> {
+                        require(stored && json.nextToken() == JsonToken.VALUE_STRING
+                                && RetainedReportFormat.SCOPE.equals(json.getText()));
+                        scope = true;
+                    }
                     case "findings" -> {
                         require(json.nextToken() == JsonToken.START_ARRAY);
                         while (json.nextToken() != JsonToken.END_ARRAY) {
@@ -50,9 +74,9 @@ record RetainedReport(Path file, String sha256) {
                     default -> throw new IOException("Unexpected retained report field");
                 }
             }
+            require(!stored || (version && scope));
             require(scan && findings && remaining.isEmpty() && json.nextToken() == null);
         }
-        return new RetainedReport(file, HexFormat.of().formatHex(digest.digest()));
     }
 
     private static void finding(JsonParser json, Set<Integer> remaining) throws IOException {

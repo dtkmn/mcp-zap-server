@@ -18,7 +18,8 @@ import org.postgresql.Driver;
 final class PostgresObservationWriter implements AutoCloseable {
 
     interface ObservationSink extends AutoCloseable {
-        void write(ObservationSample sample) throws SQLException;
+        /** True only if this observation was accepted and committed. */
+        boolean write(ObservationSample sample) throws SQLException;
 
         @Override
         default void close() {}
@@ -33,6 +34,11 @@ final class PostgresObservationWriter implements AutoCloseable {
     private static final String SOCKET_TIMEOUT_SECONDS = "2";
     private static final String LOGIN_TIMEOUT_SECONDS = "2";
     static final String UPSERT_SQL = buildUpsertSql();
+    private static final String MATCH_COMMITTED_SQL = "SELECT 1 FROM " + ObservationPostgresConfig.OBSERVATION_TABLE
+            + " WHERE instance_id = ? AND session_id = ? AND observation_run_id = ? AND component = ?"
+            + " AND native_scan_id = ? AND engine_state = ? AND progress_percent IS NOT DISTINCT FROM ?"
+            + " AND activity_count IS NOT DISTINCT FROM ? AND observed_seq = ? AND source_observed_at = ?"
+            + " AND recorded_by_role = SESSION_USER";
 
     private final ObservationPostgresConfig config;
     private final ConnectionFactory connectionFactory;
@@ -90,8 +96,8 @@ final class PostgresObservationWriter implements AutoCloseable {
     ObservationSink asSink() {
         return new ObservationSink() {
             @Override
-            public void write(ObservationSample sample) throws SQLException {
-                PostgresObservationWriter.this.write(sample);
+            public boolean write(ObservationSample sample) throws SQLException {
+                return PostgresObservationWriter.this.write(sample);
             }
 
             @Override
@@ -101,41 +107,45 @@ final class PostgresObservationWriter implements AutoCloseable {
         };
     }
 
-    synchronized void write(ObservationSample sample) throws SQLException {
+    synchronized boolean write(ObservationSample sample) throws SQLException {
         if (closed) {
-            return;
+            return false;
         }
         Objects.requireNonNull(sample, "sample");
         Connection conn = ensureConnection();
         try (PreparedStatement statement = conn.prepareStatement(UPSERT_SQL)) {
-            statement.setQueryTimeout(2);
-            statement.setString(1, sample.instanceId());
-            statement.setString(2, sample.sessionId());
-            statement.setString(3, sample.observationRunId());
-            statement.setString(4, sample.component());
-            if (sample.nativeScanId() == null) {
-                statement.setNull(5, Types.VARCHAR);
-            } else {
-                statement.setString(5, sample.nativeScanId());
+            bind(statement, sample);
+            int rows = statement.executeUpdate();
+            if (rows != 0 || !"ascan".equals(sample.component())
+                    || sample.engineState() != ObservationSample.EngineState.FINISHED) {
+                return rows == 1;
             }
-            statement.setString(6, sample.engineState().name());
-            if (sample.progressPercent() == null) {
-                statement.setNull(7, Types.INTEGER);
-            } else {
-                statement.setInt(7, sample.progressPercent());
+            // A retry after a lost acknowledgement cannot overwrite a terminal observation.
+            // Only the identical sample already recorded by this login can authorize a report.
+            try (PreparedStatement check = conn.prepareStatement(MATCH_COMMITTED_SQL)) {
+                bind(check, sample);
+                try (var result = check.executeQuery()) {
+                    return result.next();
+                }
             }
-            if (sample.activityCount() == null) {
-                statement.setNull(8, Types.INTEGER);
-            } else {
-                statement.setInt(8, sample.activityCount());
-            }
-            statement.setLong(9, sample.observedSeq());
-            statement.setObject(10, OffsetDateTime.ofInstant(sample.sourceObservedAt(), ZoneOffset.UTC));
-            statement.executeUpdate();
         } catch (SQLException failure) {
             closeQuietly();
             throw failure;
         }
+    }
+
+    private static void bind(PreparedStatement statement, ObservationSample sample) throws SQLException {
+        statement.setQueryTimeout(2);
+        statement.setString(1, sample.instanceId());
+        statement.setString(2, sample.sessionId());
+        statement.setString(3, sample.observationRunId());
+        statement.setString(4, sample.component());
+        statement.setString(5, sample.nativeScanId());
+        statement.setString(6, sample.engineState().name());
+        statement.setObject(7, sample.progressPercent(), Types.INTEGER);
+        statement.setObject(8, sample.activityCount(), Types.INTEGER);
+        statement.setLong(9, sample.observedSeq());
+        statement.setObject(10, OffsetDateTime.ofInstant(sample.sourceObservedAt(), ZoneOffset.UTC));
     }
 
     private Connection ensureConnection() throws SQLException {
@@ -143,6 +153,12 @@ final class PostgresObservationWriter implements AutoCloseable {
             return connection;
         }
         closeQuietly();
+        connection = openConnection(config, connectionFactory, SOCKET_TIMEOUT_SECONDS, "mcpzap-observer");
+        return connection;
+    }
+
+    static Connection openConnection(ObservationPostgresConfig config, ConnectionFactory connectionFactory,
+                                     String socketTimeout, String appName) throws SQLException {
         Properties props = new Properties();
         if (!config.username().isEmpty()) {
             props.setProperty("user", config.username());
@@ -151,14 +167,18 @@ final class PostgresObservationWriter implements AutoCloseable {
             props.setProperty("password", config.password());
         }
         props.setProperty("connectTimeout", CONNECT_TIMEOUT_SECONDS);
-        props.setProperty("socketTimeout", SOCKET_TIMEOUT_SECONDS);
+        props.setProperty("socketTimeout", socketTimeout);
         props.setProperty("loginTimeout", LOGIN_TIMEOUT_SECONDS);
         props.setProperty("tcpKeepAlive", "true");
-        props.setProperty("ApplicationName", "mcpzap-observer");
+        props.setProperty("ApplicationName", appName);
         Connection opened = connectionFactory.open(config.url(), props);
-        opened.setAutoCommit(true);
-        connection = opened;
-        return opened;
+        try {
+            opened.setAutoCommit(true);
+            return opened;
+        } catch (SQLException failure) {
+            opened.close();
+            throw failure;
+        }
     }
 
     private void closeQuietly() {

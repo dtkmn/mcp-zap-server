@@ -2,7 +2,6 @@ package mcp.server.zap.addon;
 
 import java.util.Map;
 import java.util.WeakHashMap;
-import java.util.function.Predicate;
 
 /**
  * Per-session event-backed lifecycle tracker for native numeric ZAP scans (Active Scan and HTTP Spider).
@@ -17,6 +16,7 @@ final class ScanCompletionTracker {
     }
 
     private final Map<Object, Entry> entries = new WeakHashMap<>();
+    private final ThreadLocal<Object> requestedStop = new ThreadLocal<>();
     private int lastId = -1;
     private boolean active = true;
 
@@ -34,9 +34,34 @@ final class ScanCompletionTracker {
         }
     }
 
+    // HTTP Spider can publish scan.completed inside stopScan(). Only scan.stopped on
+    // this invocation's thread and for this very object proves the stop won the race.
+    boolean requestStop(Object scan, Runnable stop) {
+        if (requestedStop.get() != null || !isUninterrupted(scan) || isCompletedUninterrupted(scan)) {
+            return false;
+        }
+        requestedStop.set(scan);
+        try {
+            stop.run();
+            return requestedStop.get() == null;
+        } catch (RuntimeException uncertain) {
+            // ZAP can throw after setting the stop flag and before publishing scan.stopped.
+            // A later scan.completed cannot then prove an uninterrupted run.
+            synchronized (this) {
+                entries.remove(scan);
+            }
+            throw uncertain;
+        } finally {
+            requestedStop.remove();
+        }
+    }
+
     synchronized void onStopped(Object scan) {
         if (!active || scan == null) {
             return;
+        }
+        if (requestedStop.get() == scan) {
+            requestedStop.remove();
         }
         Entry entry = entries.computeIfAbsent(scan, ignored -> new Entry());
         entry.uninterrupted = false;
@@ -53,21 +78,14 @@ final class ScanCompletionTracker {
         }
     }
 
-    synchronized void onSafeMode(Predicate<Object> alreadyFinished) {
+    synchronized void onSafeMode() {
         if (!active) {
             return;
         }
-        for (Map.Entry<Object, Entry> pair : entries.entrySet()) {
-            Object scan = pair.getKey();
-            Entry entry = pair.getValue();
-            if (scan == null || entry == null || entry.completed) {
-                continue;
+        for (Entry entry : entries.values()) {
+            if (!entry.completed) {
+                entry.uninterrupted = false;
             }
-            if (alreadyFinished != null && alreadyFinished.test(scan)) {
-                continue;
-            }
-            entry.uninterrupted = false;
-            entry.completed = false;
         }
     }
 

@@ -21,7 +21,7 @@ import java.util.logging.Logger;
 import mcp.server.zap.addon.ObservationSample.EngineState;
 
 /**
- * Asynchronous, observation-only progress publisher running inside the ZAP JVM.
+ * Asynchronous progress publisher with exact-run cancellation inside the ZAP JVM.
  *
  * Design guarantees:
  * - Sampling ({@code mcpzap-observation-sampler}) and DB delivery ({@code mcpzap-observation-writer})
@@ -76,19 +76,23 @@ final class CrawlObservationTracker implements AutoCloseable {
         final String nativeScanId;
         final NumericScanHandle numericHandle;
         final AjaxRunAttribution.AjaxRunHandle ajaxHandle;
+        final boolean preserveReport;
 
         long nextSeq = 1L;
         Instant lastSourceObservedAt;
         Integer lastProgress;
         ObservationSample pendingSample;
         long lastFlushedSeq;
+        boolean stopAttempted;
+        boolean stopAccepted;
         boolean terminal;
         Instant terminalSince;
         int terminalFlushAttempts;
 
         TrackedRun(String sessionId, BooleanSupplier sessionActive, String observationRunId,
                    String component, String nativeScanId,
-                   NumericScanHandle numericHandle, AjaxRunAttribution.AjaxRunHandle ajaxHandle) {
+                   NumericScanHandle numericHandle, AjaxRunAttribution.AjaxRunHandle ajaxHandle,
+                   boolean preserveReport) {
             this.sessionId = sessionId;
             this.sessionActive = sessionActive;
             this.observationRunId = observationRunId;
@@ -96,6 +100,7 @@ final class CrawlObservationTracker implements AutoCloseable {
             this.nativeScanId = nativeScanId;
             this.numericHandle = numericHandle;
             this.ajaxHandle = ajaxHandle;
+            this.preserveReport = preserveReport;
         }
     }
 
@@ -159,7 +164,8 @@ final class CrawlObservationTracker implements AutoCloseable {
                                             String sessionId,
                                             BooleanSupplier sessionActive,
                                             CrawlStartReceipt receipt,
-                                            AjaxRunAttribution.AjaxRunHandle ajaxHandle) {
+                                            AjaxRunAttribution.AjaxRunHandle ajaxHandle,
+                                            boolean preserveReport) {
         if (tracker == null || !sessionActive.getAsBoolean()) {
             if (ajaxHandle != null) {
                 ajaxHandle.abort();
@@ -177,7 +183,7 @@ final class CrawlObservationTracker implements AutoCloseable {
                 return null;
             }
             if (receipt.scanId() != null) {
-                return tracker.registerNumericCrawl(sessionId, sessionActive, component, receipt.scanId());
+                return tracker.registerNumericCrawl(sessionId, sessionActive, component, receipt.scanId(), preserveReport);
             }
             return null;
         } catch (RuntimeException failure) {
@@ -190,13 +196,17 @@ final class CrawlObservationTracker implements AutoCloseable {
         }
     }
 
+    String registerNumericCrawl(String sessionId, BooleanSupplier sessionActive, String component, String nativeScanId) {
+        return registerNumericCrawl(sessionId, sessionActive, component, nativeScanId, false);
+    }
+
     /**
-     * Bind the exact accepted native HTTP/Client Spider scan object and enqueue initial observation.
+     * Bind the exact accepted numeric scan object and enqueue its initial observation.
      * Isolates all optional telemetry failures: returns null (omitting observationRunId) rather than
      * throwing after native acceptance.
      */
     String registerNumericCrawl(String sessionId, BooleanSupplier sessionActive,
-                                String component, String nativeScanId) {
+                                String component, String nativeScanId, boolean preserveReport) {
         try {
             if (closed.get() || !sessionActive.getAsBoolean()) {
                 return null;
@@ -210,7 +220,8 @@ final class CrawlObservationTracker implements AutoCloseable {
                 return null;
             }
             String runId = UUID.randomUUID().toString();
-            TrackedRun run = new TrackedRun(sessionId, sessionActive, runId, component, nativeScanId, handle, null);
+            TrackedRun run = new TrackedRun(sessionId, sessionActive, runId, component, nativeScanId, handle, null,
+                    preserveReport);
             synchronized (run) {
                 applyNumericSnapshotLocked(run, initial);
             }
@@ -247,7 +258,8 @@ final class CrawlObservationTracker implements AutoCloseable {
                 return null;
             }
             String runId = handle.observationRunId();
-            TrackedRun run = new TrackedRun(handle.sessionId(), sessionActive, runId, "ajaxSpider", null, null, handle);
+            TrackedRun run = new TrackedRun(handle.sessionId(), sessionActive, runId, "ajaxSpider", null, null, handle,
+                    false);
             synchronized (run) {
                 recordSampleLocked(run, EngineState.RUNNING, null);
             }
@@ -286,6 +298,30 @@ final class CrawlObservationTracker implements AutoCloseable {
         }
         evictExpiredOrExcessTerminalRuns();
         requestImmediateFlush();
+    }
+
+    /** The same run monitor serializes stop, repeat requests, and terminal sampling. */
+    boolean requestCrawlStop(String expectedInstance, String sessionId, String observationRunId,
+                             String component, String nativeScanId) {
+        if (!instanceId.equals(expectedInstance) || observationRunId == null
+                || !("spider".equals(component) || "clientSpider".equals(component) || "ascan".equals(component))) {
+            return false;
+        }
+        TrackedRun run = runs.get(observationRunId);
+        if (run == null || !run.sessionId.equals(sessionId) || !run.component.equals(component)
+                || !run.nativeScanId.equals(nativeScanId)) {
+            return false;
+        }
+        synchronized (run) {
+            if (closed.get() || runs.get(observationRunId) != run || run.terminal || run.stopAttempted
+                    || !run.sessionActive.getAsBoolean()) {
+                return false;
+            }
+            // A missing acknowledgement can follow a real stop. Never deliver it twice.
+            run.stopAttempted = true;
+            run.stopAccepted = run.numericHandle.requestStop();
+            return run.stopAccepted;
+        }
     }
 
     void invalidateSession(String sessionId) {
@@ -418,7 +454,7 @@ final class CrawlObservationTracker implements AutoCloseable {
                 continue;
             }
             try {
-                sink.write(toWrite);
+                boolean committed = sink.write(toWrite);
                 writes++;
                 synchronized (sinkBackoffLock) {
                     sharedConsecutiveFailures = 0;
@@ -428,6 +464,18 @@ final class CrawlObservationTracker implements AutoCloseable {
                     run.lastFlushedSeq = Math.max(run.lastFlushedSeq, toWrite.observedSeq());
                     if (run.terminal && run.pendingSample.observedSeq() <= run.lastFlushedSeq) {
                         retireRun(run);
+                    }
+                }
+                if (committed && run.preserveReport && toWrite.engineState() == EngineState.FINISHED
+                        && "ascan".equals(toWrite.component())
+                        && run.numericHandle instanceof NumericScanHandle.Reportable bound) {
+                    // A local reference keeps the original binding alive even after tracker retirement.
+                    try {
+                        if (!closed.get() && run.sessionActive.getAsBoolean()) {
+                            bound.onCommittedFinish().accept(toWrite);
+                        }
+                    } catch (RuntimeException failure) {
+                        logThrottledWarning("Unable to schedule completed report", failure);
                     }
                 }
             } catch (SQLException | RuntimeException failure) {
@@ -497,6 +545,10 @@ final class CrawlObservationTracker implements AutoCloseable {
     private void applyNumericSnapshotLocked(TrackedRun run, NumericScanHandle.Snapshot snapshot) {
         int bounded = Math.max(0, Math.min(100, snapshot.progressPercent()));
         if (run.lastProgress != null) {
+            // Cleanup can drive the native percentage to 100 even when work was interrupted.
+            if (run.stopAttempted && bounded == 100 && !snapshot.confirmedCompleted()) {
+                bounded = run.lastProgress;
+            }
             bounded = Math.max(run.lastProgress, bounded);
         }
         if (snapshot.stopped()) {
@@ -506,9 +558,13 @@ final class CrawlObservationTracker implements AutoCloseable {
                     && !"ajaxSpider".equals(run.component)
                     && snapshot.confirmedCompleted()
                     && bounded >= 100;
-            EngineState terminalState = canConfirmFinished
-                    ? EngineState.FINISHED
-                    : EngineState.STOPPED_OUTCOME_UNKNOWN;
+            EngineState terminalState = EngineState.STOPPED_OUTCOME_UNKNOWN;
+            if (canConfirmFinished) {
+                terminalState = EngineState.FINISHED;
+            } else if ("spider".equals(run.component) && run.stopAccepted && !snapshot.confirmedCompleted()) {
+                // Only HTTP Spider can attribute an explicit stop to this call via its synchronous event.
+                terminalState = EngineState.CANCELLED;
+            }
             recordSampleLocked(run, terminalState, bounded);
         } else {
             int runningProgress = Math.min(99, bounded);

@@ -9,7 +9,7 @@ plugins {
     id 'jacoco'
 }
 
-version = '0.3.0'
+version = '0.4.0'
 def channel = 'alpha'
 def reportsVersion = '0.46.0'
 def postgresqlVersion = '42.7.15'
@@ -56,6 +56,8 @@ def sha256Of = { InputStream stream ->
     new DigestInputStream(stream, sha).transferTo(OutputStream.nullOutputStream())
     return sha.digest().encodeHex().toString()
 }
+
+sourceSets.main.java.srcDir rootProject.file('src/main/report')
 
 def host = configurations.zapDistribution
 def bundled = configurations.addonBundledLibs
@@ -149,6 +151,8 @@ tasks.named('jacocoTestReport') {
 
 sonar {
     properties {
+        // The root project already indexes the shared report format.
+        property 'sonar.sources', file('src/main/java')
         property 'sonar.coverage.jacoco.xmlReportPaths',
                 layout.buildDirectory.file('reports/jacoco/test/jacocoTestReport.xml').get().asFile.absolutePath
         // ExtensionMcpZap and RetainedReportApi run inside ZAP's JVM against host-provided runtime jars

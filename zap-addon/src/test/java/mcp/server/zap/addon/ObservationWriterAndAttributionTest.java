@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
@@ -29,6 +30,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
@@ -39,11 +41,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntSupplier;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import mcp.server.zap.addon.ObservationSample.EngineState;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ObservationWriterAndAttributionTest {
     private static final String INSTANCE_ID = "66a3079e-2efd-4864-8d84-f387ee595bc6";
@@ -126,6 +132,12 @@ class ObservationWriterAndAttributionTest {
                 INSTANCE_ID, SESSION_ID, runId, "passiveScan", "1", EngineState.RUNNING, 50, null, 1, now));
         assertThrows(IllegalArgumentException.class, () -> new ObservationSample(
                 INSTANCE_ID, SESSION_ID, runId, "ajaxSpider", null, EngineState.FINISHED, null, null, 1, now));
+        assertThrows(IllegalArgumentException.class, () -> new ObservationSample(
+                INSTANCE_ID, SESSION_ID, runId, "ajaxSpider", null, EngineState.CANCELLED, null, null, 1, now));
+        assertThrows(IllegalArgumentException.class, () -> new ObservationSample(
+                INSTANCE_ID, SESSION_ID, runId, "ascan", "1", EngineState.CANCELLED, 35, null, 1, now));
+        assertThrows(IllegalArgumentException.class, () -> new ObservationSample(
+                INSTANCE_ID, SESSION_ID, runId, "clientSpider", "7", EngineState.CANCELLED, 35, null, 1, now));
         var activeSample = new ObservationSample(
                 INSTANCE_ID, SESSION_ID, runId, "ascan", "1", EngineState.FINISHED, 100, null, 1, now);
         assertEquals("ascan", activeSample.component());
@@ -279,8 +291,319 @@ class ObservationWriterAndAttributionTest {
         assertEquals(0, attribution.activeHandleCount());
     }
 
+    private static CrawlObservationTracker manualTracker(NumericScanHandle handle, List<ObservationSample> written) {
+        return new CrawlObservationTracker(INSTANCE_ID, written::add, (component, id) -> handle,
+                new AjaxRunAttribution(), Clock.systemUTC(), 2000L, 3000L, 16, false);
+    }
+
     @Test
-    void nativeObjectReplacementBecomesMissingNeverRecycledIdProgressAndFailClosedOnUnbound() {
+    void enablingAutomaticSavingMidRunCannotRetroactivelyAdmitPreviouslyExcludedReports() {
+        var reports = new ArrayList<ObservationSample>();
+        var observed = new ArrayList<ObservationSample>();
+        var finished = new AtomicBoolean(false);
+        NumericScanHandle live = () -> NumericScanHandle.Snapshot.active(
+                finished.get(), finished.get() ? 100 : 42, finished.get());
+        try (var tracker = manualTracker(new NumericScanHandle.Reportable(live, reports::add), observed)) {
+            var requests = List.of(Map.<String, String>of(), Map.of("preserveReport", "false"),
+                    Map.of("preserveReport", "true"));
+            var ids = new ArrayList<String>();
+            for (var request : requests) {
+                String number = Integer.toString(7 + ids.size());
+                var receipt = CrawlStartReceipt.capture("ascan", INSTANCE_ID, SESSION_ID, () -> true, () -> number);
+                String runId = CrawlObservationTracker.attachOptionalObservation(
+                        tracker, "ascan", SESSION_ID, () -> true, receipt, null,
+                        StartGuard.preserveReport(request, true, "ascan"));
+                assertNotNull(runId);
+                ids.add(runId);
+            }
+            tracker.tickSafe();
+            assertTrue(reports.isEmpty());
+            assertEquals(3, observed.size());
+            // All three now finish with the same accepting writer. Only the last launch opted in.
+            finished.set(true);
+            tracker.tickSafe();
+            assertEquals(3, observed.stream().filter(s -> s.engineState() == EngineState.FINISHED).count());
+            assertEquals(List.of(ids.get(2)), reports.stream().map(ObservationSample::observationRunId).toList());
+        }
+    }
+
+    @Test
+    void schedulesOnlyCommittedUninterruptedActiveFinishesAndNeverRetriesAnObservationForAReportFailure() {
+        var clock = new MutableClock(Instant.parse("2026-12-20T12:00:00Z"));
+        var reports = new ArrayList<ObservationSample>();
+        var observed = new ArrayList<ObservationSample>();
+        var attempts = new AtomicInteger();
+        var completed = new AtomicBoolean(true);
+        var session = new AtomicBoolean(true);
+        NumericScanHandle live = () -> NumericScanHandle.Snapshot.active(true, 100, completed.get());
+        var bound = new NumericScanHandle.Reportable(live, sample -> {
+            reports.add(sample);
+            throw new java.util.concurrent.RejectedExecutionException();
+        });
+        try (var tracker = new CrawlObservationTracker(INSTANCE_ID, sample -> {
+            if (attempts.incrementAndGet() == 1) throw new SQLException("outage");
+            if ("8".equals(sample.nativeScanId())) return false;
+            if ("11".equals(sample.nativeScanId())) session.set(false);
+            return observed.add(sample);
+        }, (component, id) -> bound, new AjaxRunAttribution(), clock, 2000L, 3000L, 16, false)) {
+            String id = tracker.registerNumericCrawl(SESSION_ID, session::get, "ascan", "7", true);
+            assertEquals(0, tracker.flushPendingSafe());
+            assertTrue(reports.isEmpty());
+            clock.advance(Duration.ofSeconds(4));
+            assertEquals(1, tracker.flushPendingSafe());
+            assertEquals(0, tracker.trackedRunCount());
+            assertEquals(List.of(observed.get(0)), reports);
+            assertEquals(id, reports.get(0).observationRunId());
+            // The observation was refused, was a crawl, was interrupted, or lost its session during commit.
+            tracker.registerNumericCrawl(SESSION_ID, session::get, "ascan", "8", true);
+            tracker.tickSafe();
+            tracker.registerNumericCrawl(SESSION_ID, session::get, "spider", "9", true);
+            tracker.tickSafe();
+            completed.set(false);
+            tracker.registerNumericCrawl(SESSION_ID, session::get, "ascan", "10", true);
+            tracker.tickSafe();
+            completed.set(true);
+            tracker.registerNumericCrawl(SESSION_ID, session::get, "ascan", "11", true);
+            tracker.tickSafe();
+            assertEquals(6, attempts.get());
+            assertEquals(EngineState.STOPPED_OUTCOME_UNKNOWN, observed.get(2).engineState());
+            assertEquals(1, reports.size());
+            assertEquals(0, tracker.trackedRunCount());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"spider", "clientSpider", "ascan"})
+    void onlyAnExactLiveRunCanStopAndConcurrentRequestsInvokeNativeStopOnce(String component) throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        AtomicBoolean sessionActive = new AtomicBoolean(true);
+        NumericScanHandle handle = NumericScanHandle.crawl(() -> true, () -> false, () -> true,
+                () -> 35, () -> false, () -> calls.incrementAndGet() > 0);
+        try (var tracker = manualTracker(handle, new ArrayList<>())) {
+            String run = tracker.registerNumericCrawl(SESSION_ID, sessionActive::get, component, "7");
+            String other = "spider".equals(component) ? "ascan" : "spider";
+            String otherRun = tracker.registerNumericCrawl(SESSION_ID, sessionActive::get, other, "7");
+            assertFalse(tracker.requestCrawlStop(SESSION_ID, SESSION_ID, run, component, "7"));
+            assertFalse(tracker.requestCrawlStop(INSTANCE_ID, INSTANCE_ID, run, component, "7"));
+            assertFalse(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, INSTANCE_ID, component, "7"));
+            assertFalse(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, run, other, "7"));
+            assertFalse(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, otherRun, component, "7"));
+            assertFalse(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, run, component, "8"));
+            assertFalse(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, run, "ajaxSpider", null));
+            assertEquals(0, calls.get());
+
+            CyclicBarrier start = new CyclicBarrier(2);
+            ExecutorService workers = Executors.newFixedThreadPool(2);
+            try {
+                List<Future<Boolean>> requests = new ArrayList<>();
+                for (int i = 0; i < 2; i++) {
+                    requests.add(workers.submit(() -> {
+                        start.await(3, TimeUnit.SECONDS);
+                        return tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, run, component, "7");
+                    }));
+                }
+                assertTrue(requests.get(0).get(5, TimeUnit.SECONDS) ^ requests.get(1).get(5, TimeUnit.SECONDS));
+            } finally {
+                workers.shutdownNow();
+            }
+            tracker.sampleAllSafe();
+            assertEquals(EngineState.RUNNING, tracker.latestSampleForTest(run).engineState());
+
+            String next = tracker.registerNumericCrawl(SESSION_ID, sessionActive::get, component, "8");
+            sessionActive.set(false);
+            assertFalse(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, next, component, "8"));
+            tracker.invalidateSession(SESSION_ID);
+            assertFalse(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, next, component, "8"));
+            assertEquals(1, calls.get());
+        }
+    }
+
+    @Test
+    void httpCancellationNeedsTheSynchronousStopEventAndATerminalObservation() {
+        Object scan = new Object();
+        ScanCompletionTracker events = new ScanCompletionTracker();
+        events.onStarted(scan, 7);
+        AtomicBoolean stopped = new AtomicBoolean();
+        List<ObservationSample> written = new ArrayList<>();
+        NumericScanHandle handle = NumericScanHandle.crawl(() -> true, stopped::get, () -> !stopped.get(),
+                () -> stopped.get() ? 100 : 35, () -> events.isCompletedUninterrupted(scan),
+                () -> events.requestStop(scan, () -> {
+                    events.onCompleted(scan); // SpiderThread calls the completion listener during stop.
+                    events.onStopped(scan);
+                }));
+        try (var tracker = manualTracker(handle, written)) {
+            String run = tracker.registerNumericCrawl(SESSION_ID, () -> true, "spider", "7");
+            assertTrue(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, run, "spider", "7"));
+            tracker.tickSafe();
+            assertEquals(EngineState.RUNNING, written.get(0).engineState());
+            stopped.set(true);
+            tracker.tickSafe();
+            assertEquals(EngineState.CANCELLED, written.get(1).engineState());
+            assertEquals(35, written.get(1).progressPercent());
+            assertEquals(run, written.get(1).observationRunId());
+            assertFalse(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, run, "spider", "7"));
+        }
+    }
+
+    @Test
+    void activeStopWaitsForTheCompletionCallbackAndPreservesTheLastMeasuredPercentage() {
+        Object scan = new Object();
+        ScanCompletionTracker events = new ScanCompletionTracker();
+        events.onStarted(scan, 7);
+        AtomicBoolean finishedFlag = new AtomicBoolean();
+        AtomicBoolean callback = new AtomicBoolean();
+        List<ObservationSample> written = new ArrayList<>();
+        NumericScanHandle handle = NumericScanHandle.activeScan(() -> true, finishedFlag::get, callback::get,
+                () -> finishedFlag.get() ? 100 : 35, () -> events.isCompletedUninterrupted(scan),
+                () -> events.requestStop(scan, () -> {
+                    finishedFlag.set(true);
+                    events.onStopped(scan);
+                }));
+        try (var tracker = manualTracker(handle, written)) {
+            String run = tracker.registerNumericCrawl(SESSION_ID, () -> true, "ascan", "7");
+            assertTrue(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, run, "ascan", "7"));
+            assertFalse(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, run, "ascan", "7"));
+            tracker.tickSafe();
+            assertEquals(EngineState.RUNNING, written.get(0).engineState());
+            assertEquals(35, written.get(0).progressPercent());
+
+            // ZAP publishes scan.completed before the scannerComplete callback sets the finish time.
+            events.onCompleted(scan);
+            tracker.tickSafe();
+            assertEquals(EngineState.RUNNING, written.get(1).engineState());
+            assertFalse(events.isCompletedUninterrupted(scan));
+            callback.set(true);
+            tracker.tickSafe();
+            assertEquals(EngineState.STOPPED_OUTCOME_UNKNOWN, written.get(2).engineState());
+            assertEquals(35, written.get(2).progressPercent());
+            assertEquals(run, written.get(2).observationRunId());
+            assertFalse(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, run, "ascan", "7"));
+        }
+    }
+
+    @Test
+    void ambiguousActiveStopCannotBeRetriedOrTurnCleanupIntoSuccess() {
+        Object scan = new Object();
+        ScanCompletionTracker events = new ScanCompletionTracker();
+        events.onStarted(scan, 7);
+        AtomicBoolean finished = new AtomicBoolean();
+        AtomicInteger deliveries = new AtomicInteger();
+        NumericScanHandle handle = NumericScanHandle.activeScan(() -> true, finished::get, finished::get,
+                () -> finished.get() ? 100 : 35, () -> events.isCompletedUninterrupted(scan),
+                () -> events.requestStop(scan, () -> {
+                    deliveries.incrementAndGet();
+                    throw new IllegalStateException("Lost acknowledgement");
+                }));
+        try (var tracker = manualTracker(handle, new ArrayList<>())) {
+            String run = tracker.registerNumericCrawl(SESSION_ID, () -> true, "ascan", "7");
+            assertThrows(IllegalStateException.class,
+                    () -> tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, run, "ascan", "7"));
+            assertFalse(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, run, "ascan", "7"));
+            assertEquals(1, deliveries.get());
+            tracker.sampleAllSafe();
+            assertEquals(EngineState.RUNNING, tracker.latestSampleForTest(run).engineState());
+            events.onCompleted(scan);
+            finished.set(true);
+            tracker.sampleAllSafe();
+            assertFalse(events.isCompletedUninterrupted(scan));
+            assertEquals(EngineState.STOPPED_OUTCOME_UNKNOWN, tracker.latestSampleForTest(run).engineState());
+            assertEquals(35, tracker.latestSampleForTest(run).progressPercent());
+        }
+    }
+
+    @Test
+    void unrelatedStopEventCannotConfirmThisRequestAndCompletedCrawlCannotBeStopped() {
+        Object scan = new Object();
+        ScanCompletionTracker events = new ScanCompletionTracker();
+        events.onStarted(scan, 7);
+        assertFalse(events.requestStop(scan, () -> CompletableFuture.runAsync(() -> events.onStopped(scan))
+                .orTimeout(3, TimeUnit.SECONDS).join()));
+
+        Object finished = new Object();
+        events.onStarted(finished, 8);
+        events.onCompleted(finished);
+        assertFalse(events.requestStop(finished, () -> {
+            throw new AssertionError("Completed crawl must never receive a stop");
+        }));
+        assertTrue(events.isCompletedUninterrupted(finished));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"spider", "ascan"})
+    void naturalCompletionWinningInsideTheStopCallStaysFinished(String component) {
+        Object scan = new Object();
+        ScanCompletionTracker events = new ScanCompletionTracker();
+        events.onStarted(scan, 7);
+        AtomicBoolean finished = new AtomicBoolean();
+        IntSupplier progress = () -> finished.get() ? 100 : 35;
+        BooleanSupplier completed = () -> events.isCompletedUninterrupted(scan);
+        BooleanSupplier stop = () -> events.requestStop(scan, () -> {
+            finished.set(true);
+            events.onCompleted(scan);
+            events.onStopped(new Object());
+        });
+        NumericScanHandle handle = "ascan".equals(component)
+                ? NumericScanHandle.activeScan(() -> true, finished::get, finished::get, progress, completed, stop)
+                : NumericScanHandle.crawl(() -> true, finished::get, () -> !finished.get(), progress, completed, stop);
+        try (var tracker = manualTracker(handle, new ArrayList<>())) {
+            String run = tracker.registerNumericCrawl(SESSION_ID, () -> true, component, "7");
+            assertFalse(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, run, component, "7"));
+            tracker.sampleAllSafe();
+            assertEquals(EngineState.FINISHED, tracker.latestSampleForTest(run).engineState());
+        }
+    }
+
+    @Test
+    void clientStopDuringNaturalCleanupAndUserStopHaveIdenticalPublicFlags() {
+        for (boolean naturalFinishWon : List.of(false, true)) {
+            // Client Spider claims shutdown before cleaning up, but exposes finished only afterwards.
+            AtomicReference<String> cleanupOwner = new AtomicReference<>(naturalFinishWon ? "natural" : null);
+            AtomicBoolean stopped = new AtomicBoolean();
+            AtomicBoolean finished = new AtomicBoolean();
+            AtomicInteger calls = new AtomicInteger();
+            NumericScanHandle handle = NumericScanHandle.clientCrawl(() -> true,
+                    () -> stopped.get() || finished.get(), () -> !finished.get(), () -> stopped.get() ? 100 : 35,
+                    () -> {
+                        calls.incrementAndGet();
+                        stopped.set(true);
+                        cleanupOwner.compareAndSet(null, "request");
+                    });
+            try (var tracker = manualTracker(handle, new ArrayList<>())) {
+                String run = tracker.registerNumericCrawl(SESSION_ID, () -> true, "clientSpider", "7");
+                assertTrue(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, run, "clientSpider", "7"));
+                assertFalse(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, run, "clientSpider", "7"));
+                assertEquals(1, calls.get());
+                assertEquals(naturalFinishWon ? "natural" : "request", cleanupOwner.get());
+                tracker.sampleAllSafe();
+                assertEquals(EngineState.RUNNING, tracker.latestSampleForTest(run).engineState());
+                assertEquals(35, tracker.latestSampleForTest(run).progressPercent());
+                finished.set(true);
+                tracker.sampleAllSafe();
+                assertEquals(EngineState.STOPPED_OUTCOME_UNKNOWN, tracker.latestSampleForTest(run).engineState());
+                assertEquals(35, tracker.latestSampleForTest(run).progressPercent());
+            }
+        }
+    }
+
+    @Test
+    void clientNaturalFinishRequiresNoStopRequestAndRejectsLateStops() {
+        AtomicBoolean finished = new AtomicBoolean();
+        NumericScanHandle handle = NumericScanHandle.clientCrawl(() -> true, finished::get, () -> !finished.get(),
+                () -> finished.get() ? 100 : 35, () -> {
+                    throw new AssertionError("Must not invoke stopScan on a finished crawl");
+                });
+        try (var tracker = manualTracker(handle, new ArrayList<>())) {
+            String run = tracker.registerNumericCrawl(SESSION_ID, () -> true, "clientSpider", "7");
+            finished.set(true);
+            assertFalse(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, run, "clientSpider", "7"));
+            tracker.sampleAllSafe();
+            assertEquals(EngineState.STOPPED_OUTCOME_UNKNOWN, tracker.latestSampleForTest(run).engineState());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"spider", "ascan"})
+    void nativeObjectReplacementBecomesMissingNeverRecycledIdProgressAndFailClosedOnUnbound(String kind) {
         MutableClock clock = new MutableClock(Instant.parse("2026-12-20T12:00:00Z"));
         List<ObservationSample> written = new ArrayList<>();
 
@@ -295,13 +618,13 @@ class ObservationWriterAndAttributionTest {
                 return null; // Unbindable native object must fail closed.
             }
             FakeScan bound = slot7.get();
-            return () -> {
-                FakeScan current = slot7.get();
-                if (current != bound) {
-                    return NumericScanHandle.Snapshot.invalid();
-                }
-                return NumericScanHandle.Snapshot.active(current.stopped(), current.progress());
+            BooleanSupplier stillBound = () -> slot7.get() == bound;
+            BooleanSupplier stop = () -> {
+                throw new AssertionError("A recycled native ID must not reach the stop callback");
             };
+            return "ascan".equals(component)
+                    ? NumericScanHandle.activeScan(stillBound, bound::stopped, () -> false, bound::progress, () -> false, stop)
+                    : NumericScanHandle.crawl(stillBound, bound::stopped, () -> true, bound::progress, () -> false, stop);
         };
 
         try (CrawlObservationTracker tracker = new CrawlObservationTracker(
@@ -309,9 +632,9 @@ class ObservationWriterAndAttributionTest {
                 new AjaxRunAttribution(clock, Duration.ofSeconds(5)),
                 clock, 2000L, 3000L, 16, false)) {
 
-            assertNull(tracker.registerNumericCrawl(SESSION_ID, () -> true, "spider", "missing"));
+            assertNull(tracker.registerNumericCrawl(SESSION_ID, () -> true, kind, "missing"));
 
-            String runId = tracker.registerNumericCrawl(SESSION_ID, () -> true, "spider", "7");
+            String runId = tracker.registerNumericCrawl(SESSION_ID, () -> true, kind, "7");
             assertNotNull(runId);
             tracker.flushPendingSafe();
             assertEquals(1, written.size());
@@ -321,6 +644,7 @@ class ObservationWriterAndAttributionTest {
             // Replace slot 7 with a BRAND-NEW scan object at 90% progress (recycled numeric ID!).
             clock.advance(Duration.ofSeconds(2));
             slot7.set(new FakeScan(90, false));
+            assertFalse(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, runId, kind, "7"));
             tracker.tickSafe();
 
             assertEquals(2, written.size());
@@ -339,7 +663,7 @@ class ObservationWriterAndAttributionTest {
             if (dbDown.get()) {
                 throw new SQLException("simulated DB outage");
             }
-            written.add(sample);
+            return written.add(sample);
         };
         AtomicReference<NumericScanHandle.Snapshot> spiderSnap =
                 new AtomicReference<>(NumericScanHandle.Snapshot.active(false, 0));
@@ -511,7 +835,7 @@ class ObservationWriterAndAttributionTest {
             if (failSink.get()) {
                 throw new SQLException("DB down");
             }
-            flushedRunIds.add(sample.observationRunId());
+            return flushedRunIds.add(sample.observationRunId());
         };
 
         AtomicInteger progressVal = new AtomicInteger(10);
@@ -623,6 +947,9 @@ class ObservationWriterAndAttributionTest {
         AtomicReference<Properties> seenProps = new AtomicReference<>();
         AtomicInteger closedConnections = new AtomicInteger();
         AtomicInteger executeCalls = new AtomicInteger();
+        AtomicInteger acceptedRows = new AtomicInteger(1);
+        AtomicInteger confirmations = new AtomicInteger();
+        AtomicBoolean exactMatch = new AtomicBoolean(false);
         AtomicBoolean failExecute = new AtomicBoolean(false);
 
         PreparedStatement ps = (PreparedStatement) Proxy.newProxyInstance(
@@ -634,7 +961,12 @@ class ObservationWriterAndAttributionTest {
                         if (failExecute.get()) {
                             throw new SQLException("boom");
                         }
-                        yield 1;
+                        yield acceptedRows.get();
+                    }
+                    case "executeQuery" -> {
+                        confirmations.incrementAndGet();
+                        yield Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{ResultSet.class},
+                                (result, call, params) -> "next".equals(call.getName()) ? exactMatch.get() : null);
                     }
                     case "close" -> null;
                     default -> null;
@@ -664,16 +996,26 @@ class ObservationWriterAndAttributionTest {
             seenProps.set(props);
             return conn;
         })) {
-            writer.write(sample);
+            assertTrue(writer.write(sample));
             assertEquals("2", seenProps.get().getProperty("connectTimeout"));
             assertEquals("2", seenProps.get().getProperty("socketTimeout"));
             assertEquals("2", seenProps.get().getProperty("loginTimeout"));
             assertEquals("mcpzap-observer", seenProps.get().getProperty("ApplicationName"));
             assertEquals(1, executeCalls.get());
 
+            acceptedRows.set(0);
+            assertFalse(writer.write(sample));
+            assertEquals(0, confirmations.get());
+            var terminal = new ObservationSample(INSTANCE_ID, SESSION_ID, sample.observationRunId(),
+                    "ascan", "7", EngineState.FINISHED, 100, null, 2L, sample.sourceObservedAt());
             failExecute.set(true);
-            assertThrows(SQLException.class, () -> writer.write(sample));
+            assertThrows(SQLException.class, () -> writer.write(terminal));
             assertEquals(1, closedConnections.get());
+            failExecute.set(false);
+            assertFalse(writer.write(terminal), "An unrelated existing row must not authorize projection");
+            exactMatch.set(true);
+            assertTrue(writer.write(terminal), "An exact committed retry authorizes the report");
+            assertEquals(2, confirmations.get());
         }
     }
 
@@ -782,7 +1124,7 @@ class ObservationWriterAndAttributionTest {
         AtomicInteger admittedAjax = new AtomicInteger();
         try (CrawlObservationTracker tracker = new CrawlObservationTracker(
                 INSTANCE_ID,
-                sample -> {},
+                sample -> true,
                 (c, id) -> () -> NumericScanHandle.Snapshot.active(false, 10),
                 attribution,
                 clock, 2000L, 3000L, 16, false)) {
@@ -842,7 +1184,7 @@ class ObservationWriterAndAttributionTest {
                 INSTANCE_ID,
                 sample -> {
                     if (failDb.get()) throw new SQLException("outage");
-                    written.add(sample);
+                    return written.add(sample);
                 },
                 (c, id) -> null,
                 attribution,
@@ -906,14 +1248,14 @@ class ObservationWriterAndAttributionTest {
         // 1) Binder throws RuntimeException after acceptance -> omit observationRunId, preserve receipt.
         try (CrawlObservationTracker throwingBinderTracker = new CrawlObservationTracker(
                 INSTANCE_ID,
-                sample -> {},
+                sample -> true,
                 (c, id) -> {
                     throw new IllegalStateException("simulated ZAP extension error");
                 },
                 new AjaxRunAttribution(clock, Duration.ofSeconds(5)),
                 clock, 2000L, 3000L, 16, false)) {
             String obsId = CrawlObservationTracker.attachOptionalObservation(
-                    throwingBinderTracker, "spider", SESSION_ID, () -> true, receipt, null);
+                    throwingBinderTracker, "spider", SESSION_ID, () -> true, receipt, null, false);
             assertNull(obsId);
             assertEquals("7", receipt.scanId());
             assertEquals(INSTANCE_ID, receipt.instanceId());
@@ -924,14 +1266,14 @@ class ObservationWriterAndAttributionTest {
         // 2) Initial handle.poll() throws RuntimeException after acceptance -> omit observationRunId, preserve receipt.
         try (CrawlObservationTracker throwingPollTracker = new CrawlObservationTracker(
                 INSTANCE_ID,
-                sample -> {},
+                sample -> true,
                 (c, id) -> () -> {
                     throw new IllegalStateException("simulated native poll crash");
                 },
                 new AjaxRunAttribution(clock, Duration.ofSeconds(5)),
                 clock, 2000L, 3000L, 16, false)) {
             String obsId = CrawlObservationTracker.attachOptionalObservation(
-                    throwingPollTracker, "spider", SESSION_ID, () -> true, receipt, null);
+                    throwingPollTracker, "spider", SESSION_ID, () -> true, receipt, null, false);
             assertNull(obsId);
             assertEquals("7", receipt.scanId());
             assertEquals(0, throwingPollTracker.trackedRunCount());
@@ -959,7 +1301,7 @@ class ObservationWriterAndAttributionTest {
         assertFalse(tracker.isCompletedUninterrupted(stopped));
 
         tracker.onStarted(safeModeInterrupted, 3);
-        tracker.onSafeMode(null);
+        tracker.onSafeMode();
         tracker.onCompleted(safeModeInterrupted);
         assertFalse(tracker.isUninterrupted(safeModeInterrupted));
         assertFalse(tracker.isCompletedUninterrupted(safeModeInterrupted));

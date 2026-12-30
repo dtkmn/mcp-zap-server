@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -16,6 +18,52 @@ import org.junit.jupiter.api.Test;
 class CrawlStartReceiptTest {
     private static final String INSTANCE_ID = "66a3079e-2efd-4864-8d84-f387ee595bc6";
     private static final String SESSION_ID = "9a53656c-e6cd-4a31-863f-79064cb1f6bd";
+
+    @Test
+    void guardedStartRejectsIncompleteOrStaleIdentityBeforeForwarding() {
+        for (var request : List.of(
+                Map.of("instanceId", INSTANCE_ID),
+                Map.of("sessionId", SESSION_ID),
+                Map.of("instanceId", "", "sessionId", ""),
+                Map.of("instanceId", INSTANCE_ID, "sessionId", SESSION_ID + " "),
+                Map.of("instanceId", SESSION_ID, "sessionId", SESSION_ID),
+                Map.of("instanceId", INSTANCE_ID, "sessionId", INSTANCE_ID))) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> StartGuard.forwardedKeys(request, INSTANCE_ID, SESSION_ID));
+        }
+        var guarded = Map.of("instanceId", INSTANCE_ID, "sessionId", SESSION_ID);
+        assertThrows(IllegalArgumentException.class,
+                () -> StartGuard.forwardedKeys(guarded, null, SESSION_ID));
+    }
+
+    @Test
+    void onlyUnguardedOrExactlyMatchingStartsExposeNativeParameters() {
+        var legacy = Map.of("contextId", "1", "userId", "7");
+        var guarded = Map.of("contextId", "1", "userId", "7", "instanceId", INSTANCE_ID, "sessionId", SESSION_ID);
+        for (var request : List.of(legacy, guarded)) {
+            assertEquals(Set.of("contextId", "userId"),
+                    StartGuard.forwardedKeys(request, INSTANCE_ID, SESSION_ID));
+        }
+    }
+
+    @Test
+    void reportConsentIsConsumedOnlyByManagedActiveStartsAndNeverForwarded() {
+        var guarded = Map.of("instanceId", INSTANCE_ID, "sessionId", SESSION_ID,
+                "contextId", "1", "preserveReport", "true");
+        var unguarded = Map.of("contextId", "1", "preserveReport", "true");
+        for (var request : List.of(guarded, unguarded)) {
+            assertEquals(Set.of("contextId"), StartGuard.forwardedKeys(request, INSTANCE_ID, SESSION_ID));
+            assertFalse(StartGuard.preserveReport(request, false, "ascan"));
+            for (var crawler : List.of("spider", "clientSpider", "ajaxSpider")) {
+                assertFalse(StartGuard.preserveReport(request, true, crawler));
+            }
+        }
+        assertTrue(StartGuard.preserveReport(guarded, true, "ascan"));
+        for (String disabled : List.of("false", "1", "True", "true ", "")) {
+            assertFalse(StartGuard.preserveReport(Map.of("preserveReport", disabled), true, "ascan"));
+        }
+        assertFalse(StartGuard.preserveReport(Map.of(), true, "ascan"));
+    }
 
     @Test
     void permitsOnlySupportedCrawlStartActions() {

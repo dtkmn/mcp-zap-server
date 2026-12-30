@@ -20,6 +20,7 @@ record ObservationSample(
     enum EngineState {
         RUNNING(false),
         FINISHED(true),
+        CANCELLED(true),
         STOPPED_OUTCOME_UNKNOWN(true),
         MISSING(true);
 
@@ -49,6 +50,9 @@ record ObservationSample(
         if (("clientSpider".equals(component) || "ajaxSpider".equals(component))
                 && engineState == EngineState.FINISHED) {
             throw new IllegalArgumentException(component + " reports a stop without confirming the crawl outcome");
+        }
+        if (engineState == EngineState.CANCELLED && !"spider".equals(component)) {
+            throw new IllegalArgumentException("Only HTTP Spider supports confirmed cancellation");
         }
         if (observedSeq <= 0) {
             throw new IllegalArgumentException("observedSeq must be positive");

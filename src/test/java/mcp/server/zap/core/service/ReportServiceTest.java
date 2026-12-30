@@ -455,7 +455,7 @@ public class ReportServiceTest {
         var original = completed(UUID.randomUUID(), "default-workspace");
         assertThatThrownBy(() -> service.savedReportPath(original)).hasMessageContaining("No saved report");
         var attempt = original.getLaunchAttempt();
-        Instant publishedAt = Instant.parse("2025-01-02T03:04:05Z");
+        Instant publishedAt = Instant.parse("2025-01-02T03:04:05.123456789Z");
         original.restoreLaunchAttempt(attempt.withReport(new ScanJob.ReportBinding(attempt.report().sessionId(),
                 "default-workspace", hash, publishedAt)));
         Path directory = Files.createDirectories(testDirectory.resolve("workspaces/default-workspace"));
@@ -602,6 +602,9 @@ public class ReportServiceTest {
         assertEquals(original.getLaunchAttempt().report().workspaceId(), entry.workspaceId());
         assertEquals(original.getId(), entry.metadata().get("jobId"));
         assertEquals(attempt.report().sha256(), entry.metadata().get("sha256"));
+        assertEquals(attempt.report().publishedAt(), entry.recordedAt());
+        assertTrue(ledger.listHistory("report_artifact", null, null, 2, attempt.report().publishedAt().toString(),
+                null, null).contains("Artifact: " + path));
         assertEquals(path, entry.artifactLocation());
         assertEquals(path, service.retainedReport(saved));
         var chunk = service.readReportChunk(path, 0L, json.length(), attempt.report().sha256());

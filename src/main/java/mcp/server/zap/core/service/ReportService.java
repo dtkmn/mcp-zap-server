@@ -49,6 +49,7 @@ import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.HashSet;
 import java.util.ArrayList;
@@ -278,7 +279,8 @@ public class ReportService {
                     scanId, UUID.fromString(staging.getFileName().toString()));
             Path raw = staging.resolve("report.json");
             validateRetainedReport(root, raw, scanId, hash, true);
-            Instant publishedAt = Instant.now();
+            // Use the history row's precision before hashing and pinning the report metadata.
+            Instant publishedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
             Path prepared = staging.resolve("published.json");
             hash = addRetainedMetadata(root, raw, prepared, hash, job, publishedAt);
             return pinRetainedReport(job, root, prepared, pending, hash, publishedAt);

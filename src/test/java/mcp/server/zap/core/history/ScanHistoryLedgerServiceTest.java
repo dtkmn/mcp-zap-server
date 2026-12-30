@@ -102,7 +102,8 @@ class ScanHistoryLedgerServiceTest {
     @Test
     void cursorOrdersEqualTimesAcrossJobsAndReportsEvenWhenNewerHistoryArrives() {
         var tool = new ScanHistoryMcpToolsService(service);
-        Instant at = Instant.now().minusSeconds(60);
+        // Keep the tie within retention and exactly representable by PostgreSQL and the ISO filter.
+        Instant at = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.SECONDS).plus(1, ChronoUnit.MICROS);
         scanJobStore.upsertAll(List.of(
                 new ScanJob("7", ScanJobType.SPIDER_SCAN, Map.of(), at, 1, "client-a", null),
                 new ScanJob("8", ScanJobType.SPIDER_SCAN, Map.of(), at, 1, "client-a", null)));
@@ -110,7 +111,8 @@ class ScanHistoryLedgerServiceTest {
             historyStore.append(new ScanHistoryEntry(id, at, "report_artifact", "report", "generated", "zap",
                     null, "artifact", null, null, null, "/reports/7.html", null, "client-a", "client-a", Map.of()));
         }
-        String from = at.atOffset(ZoneOffset.ofHours(10)).toString();
+        var boundary = at.atOffset(ZoneOffset.ofHours(10));
+        String from = boundary.toString();
         var callback = Arrays.stream(MethodToolCallbackProvider.builder().toolObjects(tool).build().getToolCallbacks())
                 .filter(item -> "zap_scan_history_list".equals(item.getToolDefinition().name())).findFirst().orElseThrow();
         var initial = Map.of("limit", 1, "from", from);
@@ -124,6 +126,9 @@ class ScanHistoryLedgerServiceTest {
         String last = tool.listHistory(null, null, null, 1, from, null, nextCursor(second));
         assertThat(last).contains("1. hist_7 ").doesNotContain("Next cursor:");
         assertThat(tool.listHistory(null, null, null, 2, null, from, null)).contains("Entries Returned: 0");
+        String afterTie = boundary.plusNanos(1).toString();
+        assertThat(tool.listHistory(null, null, null, 2, afterTie, null, null))
+                .contains("Entries Returned: 1", "Artifact: /new.html");
 
         assertThatThrownBy(() -> service.listHistory(null, "queued", null, 1, from, null, firstCursor))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cursor");
@@ -551,11 +556,13 @@ class ScanHistoryLedgerServiceTest {
         scanJobStore.upsertAll(List.of(job));
 
         Instant completedAt = scanJobStore.loadStrict(job.getId()).orElseThrow().getCompletedAt();
-        assertThat(completedAt).isNotNull();
+        assertThat(completedAt).isNotNull().isEqualTo(job.getCompletedAt());
         assertThat(service.getHistoryEntry("job:job-7"))
                 .contains("Status: cancelled", "Recorded At: " + completedAt + "\n", "confirmedStoppedBy: operator",
                         "confirmationReason: Verified the original execution ended", "scanOutcome: unknown")
                 .doesNotContain("lastKnownProgress", "launchAttemptId", "reconciliationVersion");
+        assertThat(service.listHistory("scan_job", null, null, 1, job.getCompletedAt().toString(), null, null))
+                .contains("1. job:job-7 [scan_job]");
     }
 
     @Test

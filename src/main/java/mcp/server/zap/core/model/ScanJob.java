@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -1090,6 +1091,11 @@ public class ScanJob {
         this.lastError = errorMessage;
     }
 
+    // The first status response and PostgreSQL history must expose the same inclusive cutoff.
+    private static Instant completionTime() {
+        return Instant.now().truncatedTo(ChronoUnit.MICROS);
+    }
+
     /**
      * Transition to SUCCEEDED and mark completion metadata.
      */
@@ -1097,7 +1103,7 @@ public class ScanJob {
         this.status = ScanJobStatus.SUCCEEDED;
         recordProgress(Math.max(100, progress));
         this.lastError = null;
-        this.completedAt = Instant.now();
+        this.completedAt = completionTime();
         this.nextAttemptAt = null;
         this.cancelNextAttemptAt = null;
         this.queuePosition = 0;
@@ -1112,7 +1118,7 @@ public class ScanJob {
         this.status = ScanJobStatus.STOPPED;
         recordProgress(progress == null ? null : Math.clamp(progress, 0, 100));
         this.lastError = null;
-        this.completedAt = Instant.now();
+        this.completedAt = completionTime();
         this.nextAttemptAt = null;
         this.cancelNextAttemptAt = null;
         this.queuePosition = 0;
@@ -1125,7 +1131,7 @@ public class ScanJob {
     public void markFailed(String errorMessage) {
         this.status = ScanJobStatus.FAILED;
         this.lastError = errorMessage;
-        this.completedAt = Instant.now();
+        this.completedAt = completionTime();
         this.nextAttemptAt = null;
         this.queuePosition = 0;
         clearClaim();
@@ -1138,7 +1144,7 @@ public class ScanJob {
         this.status = ScanJobStatus.CANCELLED;
         this.cancelNextAttemptAt = null;
         this.lastError = null;
-        this.completedAt = Instant.now();
+        this.completedAt = completionTime();
         this.nextAttemptAt = null;
         this.queuePosition = 0;
         clearClaim();

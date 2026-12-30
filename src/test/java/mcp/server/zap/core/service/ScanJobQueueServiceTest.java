@@ -1537,9 +1537,11 @@ public class ScanJobQueueServiceTest {
         String reconciled = queue.confirmTrackingLostStopped(
                 held.getId(), held.getLaunchAttempt().id(), held.getLaunchAttempt().resolutionVersion(),
                 "operator", "Checked old scan");
-        assertThat(reconciled).contains("Status: CANCELLED", "Confirmed stopped by: operator");
-        assertEquals(ScanJobStatus.CANCELLED, store.load(running.getId()).orElseThrow().getStatus());
-        assertEquals(1L, store.load(running.getId()).orElseThrow().getLaunchAttempt().resolutionVersion());
+        ScanJob cancelled = store.load(running.getId()).orElseThrow();
+        assertThat(reconciled).contains("Status: CANCELLED", "Confirmed stopped by: operator",
+                "Completed: " + cancelled.getCompletedAt() + "\n");
+        assertEquals(ScanJobStatus.CANCELLED, cancelled.getStatus());
+        assertEquals(1L, cancelled.getLaunchAttempt().resolutionVersion());
         verify(activeScanService, never()).stopActiveScanJob(any());
     }
 
@@ -1581,12 +1583,13 @@ public class ScanJobQueueServiceTest {
                 held.getId(), "attempt-auto", 0L, "operator", "Should reject already-finished"));
 
         String settledDetail = queue.getScanJobStatus(held.getId());
+        ScanJob settled = store.load(held.getId()).orElseThrow();
         assertThat(settledDetail)
                 .contains("Status: SUCCEEDED\nOutcome: CONFIRMED_COMPLETE", "Progress: 100%",
-                        "Engine Observation State: FINISHED")
+                        "Engine Observation State: FINISHED", "Completed: " + settled.getCompletedAt() + "\n")
                 .doesNotContain("Queue Control State: START_OUTCOME_UNKNOWN", "Controller Restrictions:");
-        assertEquals(ScanJobStatus.SUCCEEDED, store.load(held.getId()).orElseThrow().getStatus());
-        assertEquals(1L, store.load(held.getId()).orElseThrow().getLaunchAttempt().resolutionVersion());
+        assertEquals(ScanJobStatus.SUCCEEDED, settled.getStatus());
+        assertEquals(1L, settled.getLaunchAttempt().resolutionVersion());
     }
 
     @Test

@@ -3,7 +3,8 @@ package mcp.server.zap.core.service.queue;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobType;
-import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
+import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -19,7 +20,7 @@ class ScanJobClaimManagerTest {
 
     @Test
     void claimsQueuedWorkAndSuppressesDuplicateStartTargetsWhileInFlight() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = new ScanJob(
                 "job-queued",
                 ScanJobType.ACTIVE_SCAN,
@@ -47,7 +48,7 @@ class ScanJobClaimManagerTest {
 
     @Test
     void renewsOnlyJobsOwnedByCurrentWorkerAndMarkedInFlight() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = new ScanJob(
                 "job-renew",
                 ScanJobType.SPIDER_SCAN,
@@ -79,7 +80,7 @@ class ScanJobClaimManagerTest {
 
     @Test
     void recordsOnlyConfirmedRenewedClaims() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = new ScanJob(
                 "job-expired-renewal",
                 ScanJobType.SPIDER_SCAN,
@@ -110,7 +111,7 @@ class ScanJobClaimManagerTest {
 
     @Test
     void expiredClaimCanBeRedispatchedAfterInFlightTargetReleased() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = new ScanJob(
                 "job-expired",
                 ScanJobType.SPIDER_SCAN,
@@ -145,7 +146,7 @@ class ScanJobClaimManagerTest {
 
     @Test
     void recoversExpiredRunningClaimAsPollTargetWithoutStartingDuplicateWork() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         Instant createdAt = Instant.parse("2026-05-06T00:00:00Z");
         Instant now = Instant.parse("2026-05-06T00:01:00Z");
         ScanJob runningJob = new ScanJob(

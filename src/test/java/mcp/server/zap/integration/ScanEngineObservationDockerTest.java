@@ -2,6 +2,8 @@ package mcp.server.zap.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.mock;
 
 import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Connection;
@@ -14,20 +16,30 @@ import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import mcp.server.zap.core.configuration.ScanJobStoreProperties;
 import mcp.server.zap.core.model.ScanEngineObservation;
 import mcp.server.zap.core.model.ScanEngineObservation.EngineState;
 import mcp.server.zap.core.model.ScanJob;
+import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
+import mcp.server.zap.core.service.queue.ScanJobLaunchSafety;
+import mcp.server.zap.core.service.queue.ScanJobRouting;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -112,8 +124,10 @@ class ScanEngineObservationDockerTest {
             stmt.execute("GRANT USAGE, CREATE ON SCHEMA public TO " + MIGRATOR_ROLE);
         }
 
-        // Run Flyway V1..V12 strictly as the non-superuser MIGRATOR_ROLE so migrator owns all tables & SECURITY DEFINER functions.
+        // Flyway borrows a third connection for beforeMigrate while holding its two migration
+        // connections. Only the non-superuser migrator needs this. Runtime pools stay at two.
         migratorPool = dataSource(MIGRATOR_ROLE, TEST_PASS);
+        migratorPool.setMaximumPoolSize(3);
         Flyway.configure()
                 .dataSource(migratorPool)
                 .locations("classpath:db/postgresql")
@@ -347,6 +361,33 @@ class ScanEngineObservationDockerTest {
     }
 
     @Test
+    void onlyHttpSpiderCanRecordConfirmedCancellationAndItCannotBeOverwritten() throws Exception {
+        UUID session = UUID.randomUUID();
+        UUID run = UUID.randomUUID();
+        Instant start = Instant.parse("2026-12-20T12:00:01Z");
+        try (Connection writer = openRole(OBSERVER_A)) {
+            assertThat(upsert(writer, INSTANCE_A, session, run, "spider", "7",
+                    "RUNNING", 35, null, 1L, start)).isEqualTo(1);
+            assertThat(upsert(writer, INSTANCE_A, session, run, "spider", "7",
+                    "CANCELLED", 35, null, 2L, start.plusSeconds(1))).isEqualTo(1);
+            assertThat(upsert(writer, INSTANCE_A, session, run, "spider", "7",
+                    "FINISHED", 100, null, 3L, start.plusSeconds(2))).isZero();
+            for (String component : List.of("clientSpider", "ajaxSpider", "ascan")) {
+                boolean ajax = component.equals("ajaxSpider");
+                assertThatThrownBy(() -> upsert(writer, INSTANCE_A, session, UUID.randomUUID(),
+                        component, ajax ? null : "7", "CANCELLED", ajax ? null : 35, null, 1L, start))
+                        .isInstanceOf(SQLException.class)
+                        .hasMessageContaining("scan_engine_observations_state_chk")
+                        .extracting(e -> ((SQLException) e).getSQLState()).isEqualTo("23514");
+            }
+        }
+        ScanJob job = job(ScanJobType.SPIDER_SCAN, "7", INSTANCE_A, session, run, start);
+        ScanEngineObservation result = runtimeStore.loadEngineObservationStrict(job).orElseThrow();
+        assertThat(result.engineState()).isEqualTo(EngineState.CANCELLED);
+        assertThat(result.progressPercent()).isEqualTo(35);
+    }
+
+    @Test
     void loadsMatchingObservationsSeparatelyForHttpClientAjaxAndActiveScanRejectsMismatchesAndFailsSoftOnPermissionLoss() throws Exception {
         UUID sessionId = UUID.randomUUID();
         UUID httpRun = UUID.randomUUID();
@@ -399,12 +440,161 @@ class ScanEngineObservationDockerTest {
         assertThat(runtimeStore.loadEngineObservation(job(ScanJobType.SPIDER_SCAN, "4", INSTANCE_A, sessionId, null, now))).isEmpty();
 
         assertThat(noObsStore.loadEngineObservation(httpJob)).isEmpty();
+        // A decision to issue a stop cannot proceed on a read that failed for lack of permission.
+        assertThatThrownBy(() -> noObsStore.loadEngineObservationStrict(httpJob))
+                .hasRootCauseInstanceOf(SQLException.class);
+        httpJob.markSucceeded(100);
+        assertThatThrownBy(() -> noObsStore.loadEngineObservation(httpJob))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("Unable to verify the recorded scan outcome");
 
         try (Connection conn = migratorPool.getConnection();
              Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM scan_jobs")) {
             assertThat(rs.next()).isTrue();
             assertThat(rs.getInt(1)).isZero();
+        }
+    }
+
+    @Test
+    void aHiddenStopCannotCertifySuccessEvenWhenTheLoginHasSelectPermission() throws Exception {
+        UUID session = UUID.randomUUID();
+        UUID run = UUID.randomUUID();
+        Instant start = Instant.now().minusSeconds(10);
+        ScanJob saved = job(ScanJobType.ACTIVE_SCAN, "7", INSTANCE_A, session, run, start);
+        saved.markSucceeded(100);
+        // The authorized reader really can see the instance, even before there is a sample.
+        assertThat(runtimeStore.loadEngineObservationStrict(saved)).isEmpty();
+        try (Connection writer = openRole(OBSERVER_A)) {
+            assertThat(upsert(writer, INSTANCE_A, session, run, "ascan", "7",
+                    "STOPPED_OUTCOME_UNKNOWN", 35, null, 1, Instant.now())).isOne();
+        }
+
+        assertThatThrownBy(() -> unregisteredRuntimeStore.loadEngineObservation(saved))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("Unable to verify the recorded scan outcome");
+        assertThatThrownBy(() -> unregisteredRuntimeStore.loadEngineObservationStrict(saved))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("observation access");
+        assertThat(runtimeStore.loadEngineObservation(saved)).isPresent().get().satisfies(sample -> {
+            assertThat(sample.engineState()).isEqualTo(EngineState.STOPPED_OUTCOME_UNKNOWN);
+            assertThat(sample.progressPercent()).isEqualTo(35);
+        });
+    }
+
+    @Test
+    void operatorCannotReleaseTrackingLostWithInvisibleOrUnreadableEvidence() throws Exception {
+        UUID session = UUID.randomUUID();
+        UUID run = UUID.randomUUID();
+        ScanJob held = job(ScanJobType.ACTIVE_SCAN, "7", INSTANCE_A, session, run, Instant.now());
+        held.markTrackingLost();
+        runtimeStore.upsertAll(List.of(held));
+        try (Connection writer = openRole(OBSERVER_A)) {
+            assertThat(upsert(writer, INSTANCE_A, session, run, "ascan", "7", "RUNNING", 70, null, 1, Instant.now()))
+                    .isEqualTo(1);
+        }
+        assertThat(runtimeStore.loadEngineObservationStrict(held)).isPresent();
+        // Both logins can update jobs. One lacks SELECT, the other sees zero rows under RLS.
+        assertThatThrownBy(() -> reconcile(noObsStore, held))
+                .isInstanceOf(IllegalStateException.class).hasRootCauseInstanceOf(SQLException.class)
+                .hasMessageNotContaining("SELECT").hasMessageNotContaining("scan_engine_observations");
+        assertThatThrownBy(() -> reconcile(unregisteredRuntimeStore, held))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("observation access");
+        assertThat(runtimeStore.loadStrict(held.getId()).orElseThrow().getStatus())
+                .isEqualTo(ScanJobStatus.TRACKING_LOST);
+
+        // Same run and native numbers on another instance do not veto an independent recovery.
+        ScanJob unrelated = job(ScanJobType.ACTIVE_SCAN, "7", INSTANCE_B, session, run, Instant.now());
+        unrelated.markTrackingLost();
+        runtimeStore.upsertAll(List.of(unrelated));
+        assertThat(reconcile(runtimeStore, unrelated).getStatus()).isEqualTo(ScanJobStatus.CANCELLED);
+    }
+
+    @Test
+    void conflictingNativeIdentityForTheSameRunCannotMasqueradeAsAnAbsentObservation() throws Exception {
+        UUID session = UUID.randomUUID();
+        UUID run = UUID.randomUUID();
+        ScanJob held = job(ScanJobType.SPIDER_SCAN, "7", INSTANCE_A, session, run, Instant.now());
+        held.markTrackingLost();
+        runtimeStore.upsertAll(List.of(held));
+        try (Connection writer = openRole(OBSERVER_A)) {
+            assertThat(upsert(writer, INSTANCE_A, session, run, "spider", "8", "RUNNING", 70, null, 1, Instant.now()))
+                    .isEqualTo(1);
+        }
+        assertThatThrownBy(() -> reconcile(runtimeStore, held))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("does not match");
+        assertThat(runtimeStore.loadStrict(held.getId()).orElseThrow().getStatus())
+                .isEqualTo(ScanJobStatus.TRACKING_LOST);
+    }
+
+    @Test
+    void reconciliationCannotCommitIndependentlyOfAnOuterQueueTransaction() {
+        ScanJob held = job(ScanJobType.SPIDER_SCAN, "7", INSTANCE_A, UUID.randomUUID(), UUID.randomUUID(), Instant.now());
+        held.markTrackingLost();
+        runtimeStore.upsertAll(List.of(held));
+
+        var outer = new TransactionTemplate(new DataSourceTransactionManager(runtimePool));
+        outer.executeWithoutResult(status -> {
+            assertThatThrownBy(() -> reconcile(runtimeStore, held))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("existing queue transaction");
+            status.setRollbackOnly();
+        });
+        assertThat(runtimeStore.loadStrict(held.getId()).orElseThrow().getStatus()).isEqualTo(ScanJobStatus.TRACKING_LOST);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TRANSACTION_READ_COMMITTED", "TRANSACTION_REPEATABLE_READ", "TRANSACTION_SERIALIZABLE"})
+    void operatorSeesRunningSampleCommittedWhileWaitingForTheJobLock(String isolation) throws Exception {
+        UUID session = UUID.randomUUID();
+        UUID run = UUID.randomUUID();
+        ScanJob held = job(ScanJobType.SPIDER_SCAN, "7", INSTANCE_A, session, run, Instant.now());
+        held.markTrackingLost();
+        runtimeStore.upsertAll(List.of(held));
+        try (var operatorPool = dataSource(RUNTIME_ROLE, TEST_PASS);
+             var executor = Executors.newVirtualThreadPerTaskExecutor();
+             Connection blocker = runtimePool.getConnection();
+             Statement lock = blocker.createStatement();
+             Connection writer = openRole(OBSERVER_A)) {
+            operatorPool.setTransactionIsolation(isolation);
+            operatorPool.setMaximumPoolSize(1);
+            var operatorStore = new PostgresScanJobStore(operatorPool,
+                    new ScanJobStoreProperties().getPostgres(), new ObjectMapper());
+            assertSessionIsolation(operatorPool, isolation);
+            blocker.setAutoCommit(false);
+            lock.execute("SELECT job_id FROM scan_jobs FOR UPDATE");
+            var decision = executor.submit(() -> reconcile(operatorStore, held));
+            try {
+                await().atMost(5, TimeUnit.SECONDS).until(() -> {
+                    try (ResultSet rs = lock.executeQuery("""
+                            SELECT EXISTS (SELECT FROM pg_locks
+                            WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))
+                            """)) {
+                        return rs.next() && rs.getBoolean(1);
+                    }
+                });
+                assertThat(upsert(writer, INSTANCE_A, session, run, "spider", "7", "RUNNING", 70, null, 1, Instant.now()))
+                        .isEqualTo(1);
+            } finally {
+                blocker.rollback();
+            }
+            assertThatThrownBy(() -> decision.get(5, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(IllegalStateException.class).hasMessageContaining("still RUNNING");
+            assertSessionIsolation(operatorPool, isolation);
+        }
+        assertThat(runtimeStore.loadStrict(held.getId()).orElseThrow().stopConfirmation()).isNull();
+    }
+
+    private static void assertSessionIsolation(HikariDataSource pool, String isolation) throws SQLException {
+        try (Connection connection = pool.getConnection();
+             Statement query = connection.createStatement();
+             ResultSet result = query.executeQuery("SHOW transaction_isolation")) {
+            assertThat(result.next()).isTrue();
+            assertThat(result.getString(1)).isEqualToIgnoringCase(isolation.substring("TRANSACTION_".length()).replace('_', ' '));
+        }
+    }
+
+    private static ScanJob reconcile(PostgresScanJobStore store, ScanJob job) {
+        try (var safety = new ScanJobLaunchSafety(store, mock(ScanJobRouting.class))) {
+            return safety.confirmTrackingLostStopped(job.getId(), job.getLaunchAttempt().id(), 0,
+                    new ScanJob.StopConfirmation("operator", "Confirmed stopped"), ignored -> {});
         }
     }
 

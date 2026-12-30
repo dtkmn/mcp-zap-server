@@ -20,6 +20,7 @@ public record ResolvedScanStatus(
         QUEUED,
         STARTING,
         RUNNING,
+        UNKNOWN,
         SUCCEEDED,
         FINISHED,
         STOPPED,
@@ -71,18 +72,44 @@ public record ResolvedScanStatus(
                 && !observation.hasFutureTimestamp(reference);
         boolean freshRunningObs = matchedObservation
                 && observation.isCurrentRunning(reference, ScanEngineObservation.DEFAULT_STALE_AFTER);
-        boolean terminalObsFinished = matchedObservation
+        boolean terminalObsFinished = matchedObservation && job.followsCrawlStop(observation)
                 && observation.engineState() == ScanEngineObservation.EngineState.FINISHED;
-        boolean terminalObsStopped = matchedObservation
+        boolean terminalObsStopped = matchedObservation && job.followsCrawlStop(observation)
                 && observation.engineState() == ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN;
 
         ScanJobStatus jobStatus = job.getStatus();
+        // A native percentage can jump to 100 when the engine stops early. A stop is
+        // conclusive about execution ending, never about successful completion or its cause.
+        if (terminalObsStopped && (jobStatus == ScanJobStatus.TRACKING_LOST
+                || jobStatus == ScanJobStatus.START_OUTCOME_UNKNOWN)) {
+            ControlState hold = jobStatus == ScanJobStatus.TRACKING_LOST
+                    ? ControlState.TRACKING_LOST : ControlState.HELD_OWNERSHIP_UNRESOLVED;
+            return new ResolvedScanStatus(DisplayStatus.STOPPED, Outcome.UNCONFIRMED, hold,
+                    observation.progressPercent(), ajax ? ProgressMode.UNAVAILABLE_AJAX : ProgressMode.PERCENTAGE,
+                    true);
+        }
+        if (terminalObsStopped && (jobStatus == ScanJobStatus.SUCCEEDED || jobStatus == ScanJobStatus.STOPPED
+                || (jobStatus == ScanJobStatus.RUNNING && !job.isCancellationRequested()))) {
+            return new ResolvedScanStatus(DisplayStatus.STOPPED, Outcome.UNCONFIRMED,
+                    jobStatus.isTerminal() ? ControlState.RELEASED : ControlState.OWNED,
+                    observation.progressPercent(), ajax ? ProgressMode.UNAVAILABLE_AJAX : ProgressMode.PERCENTAGE,
+                    false);
+        }
         if (jobStatus.isTerminal()) {
             return resolveTerminal(job, observation, ajax, terminalObsFinished || terminalObsStopped);
         }
 
         if (jobStatus == ScanJobStatus.TRACKING_LOST) {
-            Integer lastKnown = job.getLastKnownProgress() > 0 ? job.getLastKnownProgress() : null;
+            // A matching heartbeat describes execution without restoring queue ownership.
+            if (freshRunningObs) {
+                return new ResolvedScanStatus(DisplayStatus.RUNNING, Outcome.NONE, ControlState.TRACKING_LOST,
+                        observation.progressPercent(), ProgressMode.PERCENTAGE, true);
+            }
+            Integer lastKnown = job.getLastKnownProgressPercent();
+            if (matchedObservation && observation.engineState() == ScanEngineObservation.EngineState.RUNNING
+                    && observation.progressPercent() != null) {
+                lastKnown = observation.progressPercent();
+            }
             return new ResolvedScanStatus(
                     DisplayStatus.TRACKING_LOST,
                     Outcome.UNCONFIRMED,
@@ -94,11 +121,29 @@ public record ResolvedScanStatus(
         }
 
         if (jobStatus == ScanJobStatus.START_OUTCOME_UNKNOWN) {
-            return resolveHeld(job, observation, ajax, freshRunningObs, terminalObsFinished, terminalObsStopped);
+            return resolveHeld(job, observation, ajax, freshRunningObs, terminalObsFinished);
         }
 
         ControlState control = activeControlState(job, jobStatus == ScanJobStatus.QUEUED
                 ? ControlState.QUEUED : ControlState.OWNED);
+
+        if (jobStatus == ScanJobStatus.RUNNING && job.hasObservationRun()
+                && (!job.isCancellationRequested() || job.awaitingCompanionStop())) {
+            if (freshRunningObs) {
+                return new ResolvedScanStatus(DisplayStatus.RUNNING, Outcome.NONE, control,
+                        observation.progressPercent(), ajax ? ProgressMode.UNAVAILABLE_AJAX : ProgressMode.PERCENTAGE, false);
+            }
+            if (!terminalObsFinished) {
+                Integer lastKnown = matchedObservation && observation.engineState() == ScanEngineObservation.EngineState.RUNNING
+                        ? observation.progressPercent() : null;
+                if (lastKnown == null && job.getLastKnownProgress() < 100) {
+                    lastKnown = job.getLastKnownProgressPercent();
+                }
+                return new ResolvedScanStatus(DisplayStatus.UNKNOWN, Outcome.UNCONFIRMED, control,
+                        ajax ? null : lastKnown, ajax ? ProgressMode.UNAVAILABLE_AJAX : ProgressMode.LAST_KNOWN_OR_UNKNOWN,
+                        false);
+            }
+        }
 
         if (jobStatus == ScanJobStatus.STARTING) {
             return new ResolvedScanStatus(
@@ -118,7 +163,7 @@ public record ResolvedScanStatus(
                 display,
                 Outcome.NONE,
                 control,
-                ajax ? null : job.getLastKnownProgress(),
+                ajax ? null : job.getLastKnownProgressPercent(),
                 ajax ? ProgressMode.UNAVAILABLE_AJAX : ProgressMode.PERCENTAGE,
                 false
         );
@@ -146,7 +191,7 @@ public record ResolvedScanStatus(
                     DisplayStatus.SUCCEEDED,
                     Outcome.CONFIRMED_COMPLETE,
                     ControlState.RELEASED,
-                    job.getLastKnownProgress(),
+                    job.getLastKnownProgressPercent(),
                     ProgressMode.PERCENTAGE,
                     false
             );
@@ -154,7 +199,7 @@ public record ResolvedScanStatus(
         if (jobStatus == ScanJobStatus.CANCELLED) {
             Outcome outcome = job.stopConfirmation() != null ? Outcome.UNCONFIRMED : Outcome.CANCELLED;
             if (job.trackingWasLost()) {
-                Integer lastKnown = job.getLastKnownProgress() > 0 ? job.getLastKnownProgress() : null;
+                Integer lastKnown = job.getLastKnownProgressPercent();
                 return new ResolvedScanStatus(
                         DisplayStatus.CANCELLED,
                         outcome,
@@ -178,7 +223,7 @@ public record ResolvedScanStatus(
                 DisplayStatus.FAILED,
                 Outcome.FAILED,
                 ControlState.RELEASED,
-                ajax ? null : job.getLastKnownProgress(),
+                ajax ? null : job.getLastKnownProgressPercent(),
                 ajax ? ProgressMode.UNAVAILABLE_AJAX : ProgressMode.PERCENTAGE,
                 false
         );
@@ -188,8 +233,7 @@ public record ResolvedScanStatus(
                                                   ScanEngineObservation observation,
                                                   boolean ajax,
                                                   boolean freshRunningObs,
-                                                  boolean terminalObsFinished,
-                                                  boolean terminalObsStopped) {
+                                                  boolean terminalObsFinished) {
         if (terminalObsFinished && !job.getType().hasUnconfirmedNativeStop()) {
             Integer pct = observation.progressPercent();
             return new ResolvedScanStatus(
@@ -201,28 +245,7 @@ public record ResolvedScanStatus(
                     true
             );
         }
-        if (terminalObsStopped) {
-            if (ajax) {
-                return new ResolvedScanStatus(
-                        DisplayStatus.STOPPED,
-                        Outcome.UNCONFIRMED,
-                        ControlState.HELD_OWNERSHIP_UNRESOLVED,
-                        null,
-                        ProgressMode.UNAVAILABLE_AJAX,
-                        true
-                );
-            }
-            Integer pct = observation.progressPercent();
-            return new ResolvedScanStatus(
-                    DisplayStatus.STOPPED,
-                    Outcome.UNCONFIRMED,
-                    ControlState.HELD_OWNERSHIP_UNRESOLVED,
-                    pct,
-                    pct != null ? ProgressMode.PERCENTAGE : ProgressMode.UNKNOWN_HELD,
-                    true
-            );
-        }
-        if (freshRunningObs && !job.isCancellationRequested()) {
+        if (freshRunningObs) {
             if (ajax) {
                 return new ResolvedScanStatus(
                         DisplayStatus.RUNNING,
@@ -263,7 +286,7 @@ public record ResolvedScanStatus(
         if (hasTerminalObservation && observation.progressPercent() != null) {
             return observation.progressPercent();
         }
-        return job.getLastKnownProgress();
+        return job.getLastKnownProgressPercent();
     }
 
     private static ControlState activeControlState(ScanJob job, ControlState defaultState) {

@@ -1,5 +1,6 @@
 package mcp.server.zap.core.service.queue;
 
+import mcp.server.zap.core.exception.QueueRoutingException;
 import mcp.server.zap.core.model.ResolvedScanStatus;
 import mcp.server.zap.core.model.ResolvedScanStatus.DisplayStatus;
 import mcp.server.zap.core.model.ResolvedScanStatus.Outcome;
@@ -7,23 +8,24 @@ import mcp.server.zap.core.model.ScanEngineObservation;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
+import mcp.server.zap.report.RetainedReportFormat;
 
 import java.time.Instant;
 
 public class ScanJobResponseFormatter {
+    public static final String ORIGINAL_REPORT_PATH_ONLY = "Report lookup: original file path only";
 
     public String formatSubmission(ScanJob job, boolean idempotentReplay, Instant now) {
-        ResolvedScanStatus resolved = ResolvedScanStatus.resolve(job, null, now);
-        StringBuilder sb = new StringBuilder();
-        sb.append("Scan job accepted")
-                .append('\n')
-                .append("Job ID: ").append(job.getId()).append('\n')
-                .append("Type: ").append(job.getType()).append('\n')
-                .append("Status: ").append(formatPrimaryStatus(job, resolved)).append('\n');
-        if (resolved.outcome() != Outcome.NONE) {
-            sb.append("Outcome: ").append(resolved.outcome().name()).append('\n');
+        return formatSubmission(job, idempotentReplay, now, null);
+    }
+
+    public String formatSubmission(ScanJob job, boolean idempotentReplay, Instant now, ScanEngineObservation observation) {
+        ResolvedScanStatus resolved = ResolvedScanStatus.resolve(job, observation, now);
+        String title = resolved.status() == DisplayStatus.FAILED ? "Scan job failed" : "Scan job accepted";
+        StringBuilder sb = statusHeader(title, job, resolved, observation, now, null);
+        if (job.hasObservationRun()) {
+            sb.append('\n').append(formatProgress(resolved));
         }
-        sb.append("Attempts: ").append(job.getAttempts()).append('/').append(job.getMaxAttempts());
 
         if (job.getStatus() == ScanJobStatus.QUEUED && job.getQueuePosition() > 0) {
             sb.append('\n').append("Queue Position: ").append(job.getQueuePosition());
@@ -34,7 +36,7 @@ public class ScanJobResponseFormatter {
         }
 
         appendEngineWaitDetail(sb, job);
-        appendCancellationDetail(sb, job);
+        appendCancellationDetail(sb, job, resolved);
 
         if (hasText(job.getZapScanId())) {
             sb.append('\n').append(formatScanIdentifier(job));
@@ -46,6 +48,10 @@ public class ScanJobResponseFormatter {
             sb.append('\n').append("Idempotency Key: ").append(job.getIdempotencyKey());
         }
 
+        if (job.getStatus() == ScanJobStatus.FAILED && job.getLastError() != null
+                && job.getLastError().startsWith(QueueRoutingException.PREFIX)) {
+            sb.append('\n').append("Last Error: ").append(job.getLastError());
+        }
         if (idempotentReplay) {
             sb.append('\n').append("Admission: existing job returned for idempotent retry");
         }
@@ -53,20 +59,24 @@ public class ScanJobResponseFormatter {
         return sb.toString();
     }
 
+    public String formatAlreadyTerminal(ScanJob job, Instant now, ScanEngineObservation observation) {
+        ResolvedScanStatus resolved = ResolvedScanStatus.resolve(job, observation, now);
+        String title = "Scan job " + job.getId() + " is already terminal with status " + resolved.status() + ".";
+        StringBuilder output = statusHeader(title, job, resolved, observation, now, null).append('\n').append(formatProgress(resolved));
+        appendStopEvidence(output, job, observation, now);
+        return output.toString();
+    }
+
     public String formatJobDetail(ScanJob job, int queuePosition, Instant now) {
         return formatJobDetail(job, queuePosition, now, null);
     }
 
     static final String HELD_CONTROLLER_RESTRICTIONS =
-            "Controller ownership is unresolved; capacity remains held and this replica cannot adopt, "
-                    + "cancel, or confirm completion of this scan.";
+            "Capacity remains held. This replica cannot take over the original worker.";
 
-    public String formatJobDetail(ScanJob job, int queuePosition, Instant now, ScanEngineObservation observation) {
-        ResolvedScanStatus resolved = ResolvedScanStatus.resolve(job, observation, now);
-        boolean terminalObservedWhileHeld = resolved.projectedFromObservation()
-                && (resolved.status() == DisplayStatus.FINISHED || resolved.status() == DisplayStatus.STOPPED);
-        StringBuilder sb = new StringBuilder();
-        sb.append("Scan job details")
+    private StringBuilder statusHeader(String title, ScanJob job, ResolvedScanStatus resolved,
+                                       ScanEngineObservation observation, Instant now, String reportStatus) {
+        StringBuilder sb = new StringBuilder(title)
                 .append('\n')
                 .append("Job ID: ").append(job.getId()).append('\n')
                 .append("Type: ").append(job.getType()).append('\n')
@@ -78,7 +88,75 @@ public class ScanJobResponseFormatter {
             sb.append("Queue Control State: ").append(formatHeldControlState(job)).append('\n')
                     .append("Controller Restrictions: ").append(HELD_CONTROLLER_RESTRICTIONS).append('\n');
         }
-        sb.append("Attempts: ").append(job.getAttempts()).append('/').append(job.getMaxAttempts()).append('\n')
+        appendStopControl(sb, job, resolved, observation, now);
+        if (reportStatus != null) {
+            // A manual file export remains independent of the automatic saving decision.
+            var attempt = job.getLaunchAttempt();
+            boolean file = attempt != null && attempt.report() != null
+                    && attempt.report().storage() == ScanJob.ReportStorage.FILE;
+            sb.append(file ? "Automatic report saving: " : "Report status: ").append(reportStatus).append('\n');
+        } else if (requiresOriginalReportPath(job)) {
+            sb.append(ORIGINAL_REPORT_PATH_ONLY).append('\n');
+        }
+        if ("AVAILABLE".equals(reportStatus)) {
+            sb.append("Report scope: ").append(RetainedReportFormat.SCOPE).append('\n');
+        }
+        return sb.append("Attempts: ").append(job.getAttempts()).append('/').append(job.getMaxAttempts());
+    }
+
+    private static boolean requiresOriginalReportPath(ScanJob job) {
+        // Older jobs can still have a pinned file receipt. Preserve any recorded report decision.
+        var attempt = job.getLaunchAttempt();
+        return job.getStatus() == ScanJobStatus.SUCCEEDED && job.getRoutingIntent() == null
+                && (attempt == null || (attempt.acceptanceOrigin() == null
+                        && attempt.report() == null && attempt.reportSkipReason() == null));
+    }
+
+    private void appendStopControl(StringBuilder sb, ScanJob job, ResolvedScanStatus resolved,
+                                   ScanEngineObservation observation, Instant now) {
+        String label = job.getType().isActiveFamily() ? "Scan Stop" : "Crawl Stop";
+        ScanJob.LaunchAttempt attempt = job.getLaunchAttempt();
+        if (job.needsObservedStop() && resolved.status() != DisplayStatus.STOPPED
+                && resolved.status() != DisplayStatus.FINISHED) {
+            sb.append(label).append(": ");
+            if (!job.hasBoundRunForStop()) {
+                sb.append("unavailable (no verified, individually addressable run)");
+            } else if (job.isCancellationPending()) {
+                sb.append("pending");
+            } else if (attempt.crawlStop() != null) {
+                sb.append("unconfirmed");
+            } else if (observation != null && observation.isCurrentRunningFor(job, now, ScanEngineObservation.DEFAULT_STALE_AFTER)) {
+                sb.append(job.isCancellationRequested() ? "unconfirmed" : "available");
+            } else {
+                sb.append("unavailable (no fresh observation of the original run)");
+            }
+            sb.append('\n');
+        }
+        if (attempt != null && attempt.crawlStop() != null) {
+            sb.append(label).append(" Delivery: ").append(attempt.crawlStop().acknowledged()
+                    ? "acknowledged" : "unconfirmed").append('\n');
+        }
+    }
+
+    private void appendStopEvidence(StringBuilder sb, ScanJob job, ScanEngineObservation observation, Instant now) {
+        if (job.getStatus() == ScanJobStatus.STOPPED && job.requiresCompanionStop()
+                && job.getCancelRequestedAt() != null && job.hasBoundRunForStop()) {
+            sb.append("\nCancellation Requested: ").append(job.getCancelRequestedAt());
+            if (observation != null && observation.isVerifiedStopFor(job, now) && job.followsCrawlStop(observation)) {
+                sb.append("\nThe companion confirmed this ").append(job.getType().isActiveFamily() ? "scan" : "crawl")
+                        .append(" stopped. The cause remains unconfirmed.");
+            }
+        }
+    }
+
+    public String formatJobDetail(ScanJob job, int queuePosition, Instant now, ScanEngineObservation observation) {
+        return formatJobDetail(job, queuePosition, now, observation, null);
+    }
+
+    public String formatJobDetail(ScanJob job, int queuePosition, Instant now, ScanEngineObservation observation,
+                                  String reportStatus) {
+        ResolvedScanStatus resolved = ResolvedScanStatus.resolve(job, observation, now);
+        StringBuilder sb = statusHeader("Scan job details", job, resolved, observation, now, reportStatus).append('\n')
                 .append(formatProgress(resolved)).append('\n')
                 .append("Submitted: ").append(job.getCreatedAt());
 
@@ -89,10 +167,13 @@ public class ScanJobResponseFormatter {
             sb.append('\n').append("Completed: ").append(job.getCompletedAt());
         }
         ScanJob.LaunchAttempt attempt = job.getLaunchAttempt();
-        if (attempt != null && job.getStatus() == ScanJobStatus.TRACKING_LOST) {
+        if (attempt != null
+                && (job.getStatus() == ScanJobStatus.TRACKING_LOST
+                        || (job.getStatus() == ScanJobStatus.START_OUTCOME_UNKNOWN && !resolved.projectedFromObservation()))) {
             sb.append('\n').append("Launch Attempt ID: ").append(attempt.id())
                     .append('\n').append("Reconciliation Version: ").append(attempt.resolutionVersion());
         }
+        appendStopEvidence(sb, job, observation, now);
         ScanJob.StopConfirmation confirmation = job.stopConfirmation();
         if (confirmation != null) {
             sb.append("\nFinal scan result: unknown")
@@ -121,13 +202,14 @@ public class ScanJobResponseFormatter {
         if (hasText(job.getIdempotencyKey())) {
             sb.append('\n').append("Idempotency Key: ").append(job.getIdempotencyKey());
         }
-        // The stored launch diagnostic predates an observed terminal state. Keep the hold visible separately.
-        if (!terminalObservedWhileHeld && hasText(job.getLastError()) && !isWaitingForEngine(job)
+        // The stored launch diagnostic predates this verified observation.
+        if (!resolved.projectedFromObservation() && resolved.status() != DisplayStatus.STOPPED
+                && hasText(job.getLastError()) && !isWaitingForEngine(job)
                 && job.getStatus() != ScanJobStatus.TRACKING_LOST) {
             sb.append('\n').append("Last Error: ").append(job.getLastError());
         }
         appendEngineWaitDetail(sb, job);
-        appendCancellationDetail(sb, job);
+        appendCancellationDetail(sb, job, resolved);
         if (isDeadLetterJob(job)) {
             sb.append('\n').append("Dead Letter: true");
         }
@@ -156,7 +238,7 @@ public class ScanJobResponseFormatter {
         if (resolved.status() == DisplayStatus.TRACKING_LOST) {
             return DisplayStatus.TRACKING_LOST.name() + "\n" + ScanJob.TRACKING_LOST_MESSAGE;
         }
-        if (resolved.projectedFromObservation()) {
+        if (resolved.projectedFromObservation() || job.awaitingCompanionStop()) {
             return resolved.status().name();
         }
         if (job.isCancellationRequested()) {
@@ -170,7 +252,7 @@ public class ScanJobResponseFormatter {
     }
 
     private String formatHeldControlState(ScanJob job) {
-        if (job.isCancellationRequested()) {
+        if (job.getStatus() != ScanJobStatus.TRACKING_LOST && job.isCancellationRequested()) {
             return job.getStatus().name() + (job.isCancellationPending()
                     ? " (cancellation pending)" : " (cancellation unconfirmed; automatic stop retries ended)");
         }
@@ -179,7 +261,8 @@ public class ScanJobResponseFormatter {
 
     private String formatProgress(ResolvedScanStatus resolved) {
         return switch (resolved.progressMode()) {
-            case PERCENTAGE -> "Progress: " + resolved.progressPercent() + "%";
+            case PERCENTAGE -> resolved.progressPercent() == null
+                    ? "Progress: unknown" : "Progress: " + resolved.progressPercent() + "%";
             case UNAVAILABLE_AJAX -> "Progress: unavailable (ZAP does not report a percentage)";
             case UNKNOWN_HELD -> "Progress: unknown (possible execution remains held)";
             case LAST_KNOWN_OR_UNKNOWN -> "Last known progress: "
@@ -192,12 +275,20 @@ public class ScanJobResponseFormatter {
                 && !job.isCancellationRequested();
     }
 
-    private void appendCancellationDetail(StringBuilder output, ScanJob job) {
+    private void appendCancellationDetail(StringBuilder output, ScanJob job, ResolvedScanStatus resolved) {
         if (job.isCancellationRequested()) {
             output.append('\n').append("Cancellation Requested: ").append(job.getCancelRequestedAt());
-            if (job.getStatus() == ScanJobStatus.TRACKING_LOST) return;
+            if (job.getStatus() == ScanJobStatus.TRACKING_LOST && !job.isCancellationPending()) return;
             output.append('\n').append("Cancellation Retry Deadline: ").append(job.getCancelDeadlineAt());
-            if (job.getCancelNextAttemptAt() != null) {
+            if (resolved.status() == DisplayStatus.STOPPED || resolved.status() == DisplayStatus.FINISHED) return;
+            if (job.usesObservedStop()) {
+                String subject = job.getType().isActiveFamily() ? "scan" : "crawl";
+                if (job.getLaunchAttempt().crawlStop() != null) {
+                    output.append("\nAwaiting confirmation from the original ").append(subject).append('.');
+                } else if (job.isCancellationPending()) {
+                    output.append("\nWaiting for a fresh observation and permission to stop the original ").append(subject).append('.');
+                }
+            } else if (job.getCancelNextAttemptAt() != null) {
                 output.append('\n').append("Next Stop Attempt: ").append(job.getCancelNextAttemptAt());
             }
         }
@@ -242,6 +333,7 @@ public class ScanJobResponseFormatter {
         return switch (observation.engineState()) {
             case RUNNING -> "RUNNING";
             case FINISHED -> "FINISHED";
+            case CANCELLED -> "CANCELLED";
             case STOPPED_OUTCOME_UNKNOWN -> "STOPPED (outcome unconfirmed)";
             case MISSING -> "unavailable (native scan removed or replaced)";
         };

@@ -26,6 +26,7 @@ public record ScanEngineObservation(
         RUNNING(false),
         FINISHED(true),
         STOPPED_OUTCOME_UNKNOWN(true),
+        CANCELLED(true),
         MISSING(true);
 
         private final boolean terminal;
@@ -56,6 +57,9 @@ public record ScanEngineObservation(
         if (activityCount != null && activityCount < 0) {
             throw new IllegalArgumentException("activityCount must not be negative");
         }
+        if (engineState == EngineState.CANCELLED && !"spider".equals(component)) {
+            throw new IllegalArgumentException("Only a bound HTTP Spider crawl can confirm cancellation");
+        }
         if (("clientSpider".equals(component) || "ajaxSpider".equals(component))
                 && engineState == EngineState.FINISHED) {
             throw new IllegalArgumentException(component + " cannot assert confirmed FINISHED completion");
@@ -76,6 +80,10 @@ public record ScanEngineObservation(
 
     public boolean isTerminal() {
         return engineState.isTerminal();
+    }
+
+    public boolean isVerifiedStopFor(ScanJob job, Instant now) {
+        return engineState == EngineState.STOPPED_OUTCOME_UNKNOWN && matches(job) && !hasFutureTimestamp(now);
     }
 
     /** Require exact instance, session, observationRunId, component, and native scan ID agreement. */
@@ -129,6 +137,12 @@ public record ScanEngineObservation(
         Duration sourceAge = Duration.between(sourceObservedAt, reference);
         Duration dbAge = Duration.between(dbRecordedAt, reference);
         return sourceAge.compareTo(threshold) <= 0 && dbAge.compareTo(threshold) <= 0;
+    }
+
+    /** A recent heartbeat vetoes release even if skew or buffering makes it unsuitable for display. */
+    public boolean blocksStopConfirmation(ScanJob job, Instant databaseTime) {
+        return engineState == EngineState.RUNNING && matches(job)
+                && Duration.between(dbRecordedAt, databaseTime).compareTo(DEFAULT_STALE_AFTER) <= 0;
     }
 
     /** True only when this observation matches the job's exact accepted tuple and is fresh non-future RUNNING. */

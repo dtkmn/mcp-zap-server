@@ -202,6 +202,35 @@ class ScanJobResponseFormatterTest {
     }
 
     @Test
+    void aStaleSampleAndAStopWithNoPercentageNeverInheritNativeHundred() {
+        Instant now = Instant.parse("2026-05-06T00:00:00Z");
+        var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        var job = new ScanJob("late", ScanJobType.ACTIVE_SCAN, Map.of(), now.minusSeconds(90), 1);
+        job.beginLaunch(new ScanJob.LaunchAttempt("attempt", "issuer", now.minusSeconds(60), 0)
+                .withAcceptanceOrigin(origin));
+        job.markRunning("7");
+        var stale = new ScanEngineObservation(origin.instanceId(), origin.sessionId(), origin.observationRunId(),
+                "ascan", "7", ScanEngineObservation.EngineState.RUNNING, 35, null, 1,
+                now.minusSeconds(30), now, "observer");
+        assertThat(formatter.formatJobDetail(job, 0, now, stale))
+                .contains("Status: UNKNOWN", "Last known progress: 35%", "Engine Observed At: " + now.minusSeconds(30))
+                .doesNotContain("Status: RUNNING", "TRACKING_LOST", "CONFIRMED_COMPLETE");
+        assertThat(formatter.formatSubmission(job, true, now, stale))
+                .contains("Status: UNKNOWN", "Outcome: UNCONFIRMED", "Last known progress: 35%")
+                .doesNotContain("Status: RUNNING", "Progress: 35%");
+        job.markSucceeded(100);
+        var stopped = new ScanEngineObservation(origin.instanceId(), origin.sessionId(), origin.observationRunId(),
+                "ascan", "7", ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN,
+                null, null, 2, now.minusSeconds(10), now, "observer");
+        assertThat(formatter.formatJobDetail(job, 0, now, stopped))
+                .contains("Status: STOPPED\nOutcome: UNCONFIRMED", "Progress: unknown")
+                .doesNotContain("null%", "100%", "possible execution remains held");
+        assertThat(formatter.formatSubmission(job, true, now, stopped))
+                .contains("Status: STOPPED", "Progress: unknown")
+                .doesNotContain("Progress: 0%", "Progress: 100%");
+    }
+
+    @Test
     void clientStopUsesOnlyMatchingTerminalEvidenceAndKeepsTheQueueProgressSeparate() {
         Instant now = Instant.parse("2026-05-06T00:00:00Z");
         var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
@@ -224,10 +253,18 @@ class ScanJobResponseFormatterTest {
             assertThat(response).contains("\nStatus: START_OUTCOME_UNKNOWN", "Last Error: Native launch outcome is unknown")
                     .doesNotContain("\nStatus: STOPPED", "\nProgress: 42%", "Queue Control State:");
         }
-        assertThat(formatter.formatJobDetail(job, 0, now, stopped))
-                .contains("\nStatus: STOPPED\nOutcome: UNCONFIRMED\nQueue Control State: START_OUTCOME_UNKNOWN",
-                        "\nProgress: 42%\n", "Controller Restrictions: " + ScanJobResponseFormatter.HELD_CONTROLLER_RESTRICTIONS)
-                .doesNotContain("TIMED_OUT", "SUCCEEDED", "launch outcome is unknown", "\nStatus: START_OUTCOME_UNKNOWN");
+        for (String response : List.of(formatter.formatSubmission(job, true, now, anotherRun),
+                formatter.formatSubmission(job, true, now.minusSeconds(1), stopped))) {
+            assertThat(response).contains("\nStatus: START_OUTCOME_UNKNOWN")
+                    .doesNotContain("\nStatus: STOPPED", "\nProgress: 42%", "Queue Control State:");
+        }
+        for (String response : List.of(formatter.formatJobDetail(job, 0, now, stopped),
+                formatter.formatSubmission(job, true, now, stopped))) {
+            assertThat(response)
+                    .contains("\nStatus: STOPPED\nOutcome: UNCONFIRMED\nQueue Control State: START_OUTCOME_UNKNOWN",
+                            "\nProgress: 42%\n", "Controller Restrictions: " + ScanJobResponseFormatter.HELD_CONTROLLER_RESTRICTIONS)
+                    .doesNotContain("TIMED_OUT", "SUCCEEDED", "launch outcome is unknown", "\nStatus: START_OUTCOME_UNKNOWN");
+        }
         assertEquals(ScanJobStatus.START_OUTCOME_UNKNOWN, job.getStatus());
         assertEquals("Native launch outcome is unknown", job.getLastError());
 
@@ -252,27 +289,71 @@ class ScanJobResponseFormatterTest {
                 .doesNotContain("Status: STOPPED", "Crawl Status:");
     }
 
-    @Test
-    void clientCancellationAndStopEvidenceRemainSeparate() {
+    @ParameterizedTest
+    @EnumSource(value = ScanJobType.class, mode = EnumSource.Mode.EXCLUDE, names = "AJAX_SPIDER")
+    void companionCancellationAndStopEvidenceRemainSeparate(ScanJobType type) {
         Instant now = Instant.parse("2026-05-06T00:00:00Z");
         var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
-        var job = new ScanJob("cancel", ScanJobType.CLIENT_SPIDER, Map.of(), now.minusSeconds(60), 1);
+        var job = new ScanJob("cancel", type, Map.of(), now.minusSeconds(60), 1);
+        String stop = type.isActiveFamily() ? "Scan Stop: " : "Crawl Stop: ";
+        String component = ScanEngineObservation.expectedComponent(type);
         job.beginLaunch(new ScanJob.LaunchAttempt("attempt", "issuer", now.minusSeconds(55), 0)
                 .withAcceptanceOrigin(origin));
         job.markRunning("7");
         job.requestCancellation(now.minusSeconds(10), now.plusSeconds(20));
         assertThat(formatter.formatJobDetail(job, 0, now))
-                .contains("\nStatus: RUNNING (cancellation pending)").doesNotContain("Status: STOPPED", "Outcome:");
+                .contains("\nStatus: UNKNOWN\nOutcome: UNCONFIRMED\n", stop + "pending")
+                .doesNotContain("Status: STOPPED", "Next Stop Attempt:");
+        var running = new ScanEngineObservation(origin.instanceId(), origin.sessionId(), origin.observationRunId(),
+                component, "7", ScanEngineObservation.EngineState.RUNNING,
+                30, null, 1, now.minusSeconds(3), now, "observer");
+        assertThat(formatter.formatJobDetail(job, 0, now, running))
+                .contains("\nStatus: RUNNING\n", "\nProgress: 30%\n", stop + "pending",
+                        "Cancellation Retry Deadline: 2026-05-06T00:00:20Z")
+                .doesNotContain("Outcome:", "Queue Control State:", "Next Stop Attempt:");
 
+        // A historical cancellation already committed by a previous version stays readable.
         job.markCancelled();
         assertThat(formatter.formatJobDetail(job, 0, now))
                 .contains("\nStatus: CANCELLED\nOutcome: CANCELLED\n");
         var stopped = new ScanEngineObservation(origin.instanceId(), origin.sessionId(), origin.observationRunId(),
-                "clientSpider", "7", ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN,
+                component, "7", ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN,
                 30, null, 2, now.minusSeconds(2), now, "observer");
         assertThat(formatter.formatJobDetail(job, 0, now, stopped))
                 .contains("\nStatus: CANCELLED\nOutcome: CANCELLED\n", "\nProgress: 30%\n",
                         "Engine Observation State: STOPPED (outcome unconfirmed)");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ScanJobType.class, mode = EnumSource.Mode.EXCLUDE, names = "AJAX_SPIDER")
+    void aNativeNumberWithoutAReceiptCannotOfferAStop(ScanJobType type) {
+        Instant now = Instant.parse("2026-05-06T00:00:00Z");
+        var job = new ScanJob("older-run", type, Map.of(), now.minusSeconds(60), 1);
+        job.markRunning("7");
+        String label = type.isActiveFamily() ? "Scan Stop" : "Crawl Stop";
+        for (String view : List.of(formatter.formatSubmission(job, true, now), formatter.formatJobDetail(job, 0, now))) {
+            assertThat(view).contains("Status: RUNNING", label + ": unavailable")
+                    .doesNotContain(label + ": available", label + " Delivery:");
+        }
+    }
+
+    @Test
+    void aPersistedDeliveryWithoutACancellationTimestampNeverOffersASecondStop() {
+        Instant now = Instant.parse("2026-05-06T00:00:00Z");
+        var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        var job = new ScanJob("held", ScanJobType.ACTIVE_SCAN, Map.of(), now.minusSeconds(60), 1);
+        job.beginLaunch(new ScanJob.LaunchAttempt("attempt", "issuer", now.minusSeconds(55), 0)
+                .withAcceptanceOrigin(origin));
+        job.markRunning("7");
+        job.markTrackingLost();
+        job.restoreLaunchAttempt(new ScanJob.LaunchAttempt("attempt", "issuer", now.minusSeconds(55), 1,
+                null, null, origin, new ScanJob.CrawlStop(1, false)));
+        var running = new ScanEngineObservation(origin.instanceId(), origin.sessionId(), origin.observationRunId(),
+                ScanEngineObservation.expectedComponent(job.getType()), "7", ScanEngineObservation.EngineState.RUNNING,
+                30, null, 2, now.minusSeconds(3), now, "observer");
+        assertThat(formatter.formatJobDetail(job, 0, now, running))
+                .contains("Scan Stop: unconfirmed", "Scan Stop Delivery: unconfirmed")
+                .doesNotContain("Scan Stop: available", "Cancellation Requested:");
     }
 
     @Test
@@ -355,8 +436,9 @@ class ScanJobResponseFormatterTest {
                         "Engine Observed At: 2026-12-20T12:00:28Z",
                         "Engine Observation Recorded At: 2026-12-20T12:00:29Z",
                         "Engine Observation Freshness: fresh",
-                        "Last Error: Launch owner is no longer live; ownership of its native scan ID is unknown")
-                .doesNotContain("Status: START_OUTCOME_UNKNOWN", "Progress: unknown (possible execution remains held)");
+                        "Crawl Stop: available")
+                .doesNotContain("Status: START_OUTCOME_UNKNOWN", "Progress: unknown (possible execution remains held)",
+                        "Last Error: Launch owner");
         // Persistent job state must remain untouched.
         assertEquals(ScanJobStatus.START_OUTCOME_UNKNOWN, httpHeld.getStatus());
 
@@ -390,6 +472,11 @@ class ScanJobResponseFormatterTest {
                 instanceId, sessionId, runId, "ajaxSpider", null,
                 ScanEngineObservation.EngineState.RUNNING, null, null, 7L,
                 now.minusSeconds(2), now.minusSeconds(1), "mcp_zap_observer");
+        assertThat(formatter.formatSubmission(ajaxHeld, true, now, ajaxRunningObs))
+                .contains("Status: RUNNING", "Queue Control State: START_OUTCOME_UNKNOWN",
+                        "Controller Restrictions: " + ScanJobResponseFormatter.HELD_CONTROLLER_RESTRICTIONS,
+                        "Progress: unavailable")
+                .doesNotContain("%");
         assertThat(formatter.formatJobDetail(ajaxHeld, 0, now, ajaxRunningObs))
                 .contains("Status: RUNNING",
                         "Queue Control State: START_OUTCOME_UNKNOWN",
@@ -419,7 +506,7 @@ class ScanJobResponseFormatterTest {
                         "Engine Observation State: RUNNING",
                         "Engine Observation Progress: 53%",
                         "Engine Observation Freshness: fresh")
-                .doesNotContain("\nStatus: START_OUTCOME_UNKNOWN");
+                .doesNotContain("\nStatus: START_OUTCOME_UNKNOWN", "Launch Attempt ID:", "Reconciliation Version:");
 
         // 2) Client Spider terminal observation retains truthful STOPPED/UNCONFIRMED semantics and never asserts RUNNING/SUCCEEDED.
         ScanEngineObservation clientTerminalObs = new ScanEngineObservation(
@@ -538,7 +625,7 @@ class ScanJobResponseFormatterTest {
                 .contains("Status: CANCELLED")
                 .doesNotContain("Status: RUNNING", "Queue Control State:");
 
-        // 3d) Held job with pending cancellation keeps cancellation status instead of promoting plain RUNNING.
+        // A pending stop keeps the verified running state and the queue hold visible at the same time.
         ScanJob heldCancelling = new ScanJob("http-held-cancel", ScanJobType.SPIDER_SCAN, Map.of(), now.minusSeconds(40), 2);
         heldCancelling.beginLaunch(new ScanJob.LaunchAttempt("attempt-c", "mcp-a", now.minusSeconds(39), 0)
                 .withAcceptanceOrigin(new ScanJob.AcceptanceOrigin(instanceId, sessionId, runId)));
@@ -547,8 +634,9 @@ class ScanJobResponseFormatterTest {
         heldCancelling.requestCancellation(now.minusSeconds(5), now.plusSeconds(30));
         heldCancelling.scheduleCancellationRetry(now.plusSeconds(2), "Waiting for confirmation");
         assertThat(formatter.formatJobDetail(heldCancelling, 0, now, httpObs))
-                .contains("Status: START_OUTCOME_UNKNOWN (cancellation pending)")
-                .doesNotContain("Status: RUNNING", "Queue Control State:");
+                .contains("Status: RUNNING\nQueue Control State: START_OUTCOME_UNKNOWN (cancellation pending)",
+                        "Crawl Stop: pending", "Progress: 68%")
+                .doesNotContain("Status: CANCELLED", "Last Error: Launch owner");
 
         // 4) Replaced/removed native numeric scan (MISSING) becomes unavailable, never surfacing recycled progress or RUNNING.
         ScanEngineObservation missingObs = new ScanEngineObservation(
@@ -566,6 +654,8 @@ class ScanJobResponseFormatterTest {
         assertThat(formatter.formatJobDetail(httpHeld, 0, now, null))
                 .contains("Status: START_OUTCOME_UNKNOWN",
                         "Progress: unknown (possible execution remains held)",
+                        "Launch Attempt ID: attempt-1",
+                        "Reconciliation Version: 0",
                         "Engine Observation Run ID: " + runId,
                         "Engine Observation: unavailable (no matching observation sample recorded yet)")
                 .doesNotContain("Status: RUNNING", "Queue Control State:");

@@ -1,12 +1,16 @@
 package mcp.server.zap.core.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.relational.core.mapping.Column;
+import org.springframework.data.relational.core.mapping.InsertOnlyProperty;
 
 /**
  * Mutable queue job state used by scan orchestration and persistence.
@@ -25,6 +29,9 @@ public class ScanJob {
     private int maxAttempts;
     private String requesterId;
     private String idempotencyKey;
+    @InsertOnlyProperty
+    @Column("routing_intent_json")
+    private RoutingIntent routingIntent;
 
     private ScanJobStatus status;
     @Column("attempt_count")
@@ -41,6 +48,8 @@ public class ScanJob {
     private Instant cancelNextAttemptAt;
     private int cancelAttemptCount;
     private int lastKnownProgress;
+    // Before V17 zero meant either "no measurement" or a real 0%. Nonzero values are unambiguous.
+    private boolean zeroProgressMeasured;
     private int queuePosition;
     private String claimOwnerId;
     private String claimFenceId;
@@ -54,12 +63,64 @@ public class ScanJob {
         this.updatedAt = Instant.now();
     }
 
+    @JsonIgnore
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
+    /** The verified destination at admission. Only an acknowledgement establishes acceptance. */
+    public record RoutingIntent(UUID instanceId, UUID sessionId, UUID authSessionId, String workspaceId) {
+        public RoutingIntent {
+            if (instanceId == null || sessionId == null || workspaceId == null || workspaceId.isBlank()) {
+                throw new IllegalArgumentException("Routing requires a ZAP instance, session and workspace");
+            }
+        }
+    }
+
+    @JsonIgnore
+    public RoutingIntent getRoutingIntent() {
+        return routingIntent;
+    }
+
+    /** Copy a job's original intent, including null on rows admitted before routing was recorded. */
+    public ScanJob restoreRoutingIntent(RoutingIntent intent) {
+        if (routingIntent != null && !routingIntent.equals(intent)) {
+            throw new IllegalStateException("The queued job's routing intent is immutable");
+        }
+        routingIntent = intent;
+        return this;
+    }
+
+    /** Delivery acknowledgement is separate from the later terminal observation. */
+    public record CrawlStop(long afterSeq, boolean acknowledged) {
+        public CrawlStop {
+            if (afterSeq <= 0) throw new IllegalArgumentException("A stop requires a running observation");
+        }
+    }
+
+    /** Why automatic saving was skipped at dispatch. A missing reason says nothing about older attempts. */
+    public enum ReportSkipReason { DISABLED, POLICY_LOOKUP_FAILED }
+
     /** A receipt fence for one native start, independent of the renewable worker lease. */
     @JsonIgnoreProperties("engineIncarnation")
     public record LaunchAttempt(String id, String controllerId, Instant dispatchedAt, long resolutionVersion,
                                 StopConfirmation stopConfirmation,
                                 @JsonInclude(JsonInclude.Include.NON_NULL) ReportBinding report,
-                                @JsonInclude(JsonInclude.Include.NON_NULL) AcceptanceOrigin acceptanceOrigin) {
+                                @JsonInclude(JsonInclude.Include.NON_NULL) AcceptanceOrigin acceptanceOrigin,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) CrawlStop crawlStop,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) ReportSkipReason reportSkipReason) {
+        public LaunchAttempt(String id, String controllerId, Instant dispatchedAt, long resolutionVersion,
+                             StopConfirmation stopConfirmation, ReportBinding report, AcceptanceOrigin acceptanceOrigin,
+                             CrawlStop crawlStop) {
+            this(id, controllerId, dispatchedAt, resolutionVersion, stopConfirmation, report, acceptanceOrigin,
+                    crawlStop, null);
+        }
+
+        public LaunchAttempt(String id, String controllerId, Instant dispatchedAt, long resolutionVersion,
+                             StopConfirmation stopConfirmation, ReportBinding report, AcceptanceOrigin acceptanceOrigin) {
+            this(id, controllerId, dispatchedAt, resolutionVersion, stopConfirmation, report, acceptanceOrigin, null);
+        }
+
         public LaunchAttempt(String id, String controllerId, Instant dispatchedAt, long resolutionVersion,
                              StopConfirmation stopConfirmation, ReportBinding report) {
             this(id, controllerId, dispatchedAt, resolutionVersion, stopConfirmation, report, null);
@@ -71,14 +132,25 @@ public class ScanJob {
         }
 
         public LaunchAttempt withReport(ReportBinding binding) {
-            return new LaunchAttempt(id, controllerId, dispatchedAt, resolutionVersion, stopConfirmation, binding, acceptanceOrigin);
+            return new LaunchAttempt(id, controllerId, dispatchedAt, resolutionVersion, stopConfirmation,
+                    binding, acceptanceOrigin, crawlStop, reportSkipReason);
         }
 
         public LaunchAttempt withAcceptanceOrigin(AcceptanceOrigin origin) {
-            if (acceptanceOrigin != null && !acceptanceOrigin.equals(origin)) {
-                throw new IllegalStateException("The accepting instance and session are immutable");
+            return withAcceptanceOrigin(origin, reportSkipReason);
+        }
+
+        public LaunchAttempt withAcceptanceOrigin(AcceptanceOrigin origin, ReportSkipReason skipReason) {
+            if (acceptanceOrigin != null && (!acceptanceOrigin.equals(origin) || reportSkipReason != skipReason)) {
+                throw new IllegalStateException("The accepting instance, session and report decision are immutable");
             }
-            return new LaunchAttempt(id, controllerId, dispatchedAt, resolutionVersion, stopConfirmation, report, origin);
+            return new LaunchAttempt(id, controllerId, dispatchedAt, resolutionVersion, stopConfirmation,
+                    report, origin, crawlStop, skipReason);
+        }
+
+        private LaunchAttempt withResolution(long version, StopConfirmation confirmation, CrawlStop stop) {
+            return new LaunchAttempt(id, controllerId, dispatchedAt, version, confirmation,
+                    report, acceptanceOrigin, stop, reportSkipReason);
         }
 
         public LaunchAttempt(String id, String controllerId, Instant dispatchedAt, long resolutionVersion) {
@@ -86,6 +158,14 @@ public class ScanJob {
         }
 
         public LaunchAttempt {
+            if (reportSkipReason != null && (acceptanceOrigin == null
+                    || (report != null && report.storage() == ReportStorage.POSTGRESQL))) {
+                throw new IllegalArgumentException("A skipped automatic save requires acceptance without a PostgreSQL report");
+            }
+            if (crawlStop != null && (acceptanceOrigin == null
+                    || acceptanceOrigin.observationRunId() == null)) {
+                throw new IllegalArgumentException("A crawl stop reservation requires a bound observation");
+            }
             if (id == null || id.isBlank() || controllerId == null || controllerId.isBlank()
                     || dispatchedAt == null || resolutionVersion < 0) {
                 throw new IllegalArgumentException("A launch attempt requires its immutable identity and dispatch time");
@@ -104,14 +184,26 @@ public class ScanJob {
         }
 
         public AcceptanceOrigin {
-            java.util.Objects.requireNonNull(instanceId, "instanceId");
-            java.util.Objects.requireNonNull(sessionId, "sessionId");
+            Objects.requireNonNull(instanceId, "instanceId");
+            Objects.requireNonNull(sessionId, "sessionId");
         }
     }
 
-    /** Null on older receipts. Pin the content hash once, on the first successful export. */
+    /** A missing storage field identifies a historical file receipt. Never reinterpret it on upgrade. */
+    public enum ReportStorage { FILE, POSTGRESQL }
+
+    public boolean hasDatabaseReport() {
+        return launchAttempt != null && launchAttempt.report() != null
+                && launchAttempt.report().storage() == ReportStorage.POSTGRESQL;
+    }
+
     public record ReportBinding(UUID sessionId, String workspaceId, String sha256, Instant publishedAt,
-                                @JsonInclude(JsonInclude.Include.NON_NULL) UUID instanceId) {
+                                @JsonInclude(JsonInclude.Include.NON_NULL) UUID instanceId,
+                                ReportStorage storage) {
+        public ReportBinding(UUID sessionId, String workspaceId, String sha256, Instant publishedAt, UUID instanceId) {
+            this(sessionId, workspaceId, sha256, publishedAt, instanceId, ReportStorage.FILE);
+        }
+
         public ReportBinding(UUID sessionId, String workspaceId) {
             this(sessionId, workspaceId, null, null, null);
         }
@@ -125,7 +217,9 @@ public class ScanJob {
         }
 
         public ReportBinding {
+            if (storage == null) storage = ReportStorage.FILE;
             if (sessionId == null || workspaceId == null || workspaceId.isBlank()
+                    || (storage == ReportStorage.POSTGRESQL && instanceId == null)
                     || (sha256 == null) != (publishedAt == null)
                     || (sha256 != null && !sha256.matches("[0-9a-f]{64}"))) {
                 throw new IllegalArgumentException("Invalid retained report binding");
@@ -151,6 +245,11 @@ public class ScanJob {
         return launchAttempt;
     }
 
+    /** Keep the accepting instance, session and observation run together on every follow-up. */
+    public AcceptanceOrigin acceptanceOrigin() {
+        return launchAttempt == null ? null : launchAttempt.acceptanceOrigin();
+    }
+
     public StopConfirmation stopConfirmation() {
         return launchAttempt != null ? launchAttempt.stopConfirmation() : null;
     }
@@ -159,9 +258,77 @@ public class ScanJob {
         return status == ScanJobStatus.TRACKING_LOST || stopConfirmation() != null;
     }
 
+    /** True when this job is held in an ambiguous state eligible for operator stop reconciliation. */
+    public boolean isReconcilableHold() {
+        return (status == ScanJobStatus.TRACKING_LOST || status == ScanJobStatus.START_OUTCOME_UNKNOWN)
+                && launchAttempt != null;
+    }
+
     /** Restore launch metadata without treating an incomplete launch as retryable work. */
     public ScanJob restoreLaunchAttempt(LaunchAttempt launchAttempt) {
         this.launchAttempt = launchAttempt;
+        return this;
+    }
+
+    public boolean hasObservationRun() {
+        return launchAttempt != null && launchAttempt.acceptanceOrigin() != null
+                && launchAttempt.acceptanceOrigin().observationRunId() != null;
+    }
+
+    /** Only the deprecated, singleton AJAX lifecycle has a separate native stop. */
+    public boolean requiresCompanionStop() {
+        return type != ScanJobType.AJAX_SPIDER;
+    }
+
+    public boolean awaitingCompanionStop() {
+        return status == ScanJobStatus.RUNNING && requiresCompanionStop() && isCancellationRequested();
+    }
+
+    /** Only an acknowledged, individually addressable run supports a guarded stop. */
+    public boolean hasBoundRunForStop() {
+        return type != ScanJobType.AJAX_SPIDER && hasVerifiedNativeRun();
+    }
+
+    public boolean hasVerifiedNativeRun() {
+        if (!hasObservationRun() || "legacy-unverified".equals(launchAttempt.controllerId())) return false;
+        AcceptanceOrigin origin = acceptanceOrigin();
+        if (routingIntent != null && (!routingIntent.instanceId().equals(origin.instanceId())
+                || !routingIntent.sessionId().equals(origin.sessionId()))) return false;
+        try {
+            int nativeId = Integer.parseInt(zapScanId);
+            return nativeId >= 0 && Integer.toString(nativeId).equals(zapScanId);
+        } catch (NumberFormatException _) {
+            return false;
+        }
+    }
+
+    /** Apply a terminal sample from this exact receipt while the running row is locked. */
+    public boolean applyObservedEnd(ScanEngineObservation sample, Instant now) {
+        if (status != ScanJobStatus.RUNNING || awaitingCompanionStop() || sample == null || !sample.matches(this)
+                || !followsCrawlStop(sample) || sample.hasFutureTimestamp(now)) return false;
+        if (sample.engineState() == ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN) {
+            markStopped(sample.progressPercent());
+            return true;
+        }
+        if (sample.engineState() == ScanEngineObservation.EngineState.FINISHED && !type.hasUnconfirmedNativeStop()) {
+            markSucceeded(100);
+            return true;
+        }
+        return false;
+    }
+
+    public boolean needsStopCorrection(ScanEngineObservation sample, Instant now) {
+        return sample != null && sample.isVerifiedStopFor(this, now) && followsCrawlStop(sample)
+                && (status == ScanJobStatus.SUCCEEDED || (status == ScanJobStatus.STOPPED
+                && !Objects.equals(getLastKnownProgressPercent(), sample.progressPercent())));
+    }
+
+    /** Correct only a terminal result. Preserve its position in history, launch receipt and pinned bytes. */
+    public ScanJob correctObservedStop(ScanEngineObservation sample, Instant now) {
+        if (needsStopCorrection(sample, now)) {
+            status = ScanJobStatus.STOPPED;
+            recordProgress(sample.progressPercent());
+        }
         return this;
     }
 
@@ -169,7 +336,7 @@ public class ScanJob {
         if (status != ScanJobStatus.QUEUED || launchAttempt != null || isCancellationRequested()) {
             throw new IllegalStateException("Only an uncancelled queued job can begin a native launch");
         }
-        launchAttempt = java.util.Objects.requireNonNull(attempt);
+        launchAttempt = Objects.requireNonNull(attempt);
         status = ScanJobStatus.STARTING;
         attempts += 1;
         startedAt = attempt.dispatchedAt();
@@ -222,15 +389,145 @@ public class ScanJob {
         clearClaim();
     }
 
-    /** Retire the held receipt after explicit operator confirmation, preserving its original controller and progress. */
+    /** Retire a held TRACKING_LOST or START_OUTCOME_UNKNOWN receipt after explicit operator confirmation. */
     public void confirmTrackingLostStopped(StopConfirmation confirmation) {
-        if (status != ScanJobStatus.TRACKING_LOST || launchAttempt == null) {
-            throw new IllegalStateException("Only a TRACKING_LOST job with a saved launch attempt can be confirmed stopped");
+        if (!isReconcilableHold()) {
+            throw new IllegalStateException(
+                    "Only a TRACKING_LOST or START_OUTCOME_UNKNOWN job with a saved launch attempt can be confirmed stopped");
         }
-        launchAttempt = new LaunchAttempt(launchAttempt.id(), launchAttempt.controllerId(), launchAttempt.dispatchedAt(),
-                launchAttempt.resolutionVersion() + 1, java.util.Objects.requireNonNull(confirmation),
-                launchAttempt.report(), launchAttempt.acceptanceOrigin());
+        launchAttempt = launchAttempt.withResolution(launchAttempt.resolutionVersion() + 1,
+                Objects.requireNonNull(confirmation), launchAttempt.crawlStop());
         markCancelled();
+    }
+
+    /** A delayed start without a scan number still records cancellation intent. */
+    public boolean needsObservedStop() {
+        return status == ScanJobStatus.TRACKING_LOST
+                || (status == ScanJobStatus.START_OUTCOME_UNKNOWN && zapScanId != null && !zapScanId.isBlank())
+                || (status == ScanJobStatus.RUNNING && requiresCompanionStop());
+    }
+
+    public boolean usesObservedStop() {
+        return needsObservedStop() && hasBoundRunForStop();
+    }
+
+    public boolean hasPendingCrawlStop() {
+        return isCancellationPending() && usesObservedStop();
+    }
+
+    public boolean matchesPendingCrawlStop(ScanJob expected) {
+        return hasPendingCrawlStop() && expected.hasPendingCrawlStop() && status == expected.status
+                && Objects.equals(claimOwnerId, expected.claimOwnerId) && Objects.equals(claimFenceId, expected.claimFenceId)
+                && id.equals(expected.id) && type == expected.type && Objects.equals(requesterId, expected.requesterId)
+                && Objects.equals(routingIntent, expected.routingIntent) && launchAttempt.equals(expected.launchAttempt)
+                && zapScanId.equals(expected.zapScanId) && cancelRequestedAt.equals(expected.cancelRequestedAt)
+                && cancelDeadlineAt.equals(expected.cancelDeadlineAt) && cancelNextAttemptAt.equals(expected.cancelNextAttemptAt);
+    }
+
+    /** The original controller needs its live lease. A held receipt needs the opposite. */
+    public boolean permitsCrawlStop(String controllerId, String workerId, Instant now) {
+        if (!hasPendingCrawlStop()) return false;
+        if (isReconcilableHold()) return !hasLiveClaim(now);
+        return launchAttempt.controllerId().equals(controllerId) && isClaimedBy(workerId)
+                && claimFenceId != null && hasLiveClaim(now);
+    }
+
+    /** Fence other deliveries and stale operator decisions before sending one bound stop. */
+    public void reserveCrawlStop(ScanEngineObservation running, String controllerId, String workerId, Instant now) {
+        if (!permitsCrawlStop(controllerId, workerId, now)
+                || launchAttempt.crawlStop() != null
+                || now.isBefore(cancelNextAttemptAt) || !now.isBefore(cancelDeadlineAt)
+                || !running.isCurrentRunningFor(this, now, ScanEngineObservation.DEFAULT_STALE_AFTER)) {
+            throw new IllegalStateException("A stop requires a current run with no prior delivery");
+        }
+        launchAttempt = launchAttempt.withResolution(launchAttempt.resolutionVersion() + 1, null,
+                new CrawlStop(running.observedSeq(), false));
+        deferCancellationAttempt(cancelDeadlineAt);
+    }
+
+    /** Undo only a proven pre-dispatch skip, never an unacknowledged network attempt. */
+    public ScanJob withdrawUnsentCrawlStop(LaunchAttempt reserved) {
+        if (usesObservedStop() && isCancellationRequested() && launchAttempt.equals(reserved)
+                && reserved.crawlStop() != null && !reserved.crawlStop().acknowledged()) {
+            launchAttempt = reserved.withResolution(reserved.resolutionVersion() + 1, null, null);
+            if (isCancellationPending()) deferCancellationAttempt(cancelRequestedAt);
+        }
+        return this;
+    }
+
+    public void acknowledgeCrawlStop() {
+        if (!hasPendingCrawlStop() || launchAttempt.crawlStop() == null) {
+            throw new IllegalStateException("The stop has no matching reservation");
+        }
+        launchAttempt = launchAttempt.withResolution(launchAttempt.resolutionVersion(), null,
+                new CrawlStop(launchAttempt.crawlStop().afterSeq(), true));
+    }
+
+    /** A terminal observation must follow the running sample used to reserve a stop. */
+    public boolean followsCrawlStop(ScanEngineObservation observation) {
+        return launchAttempt == null || launchAttempt.crawlStop() == null
+                || observation.observedSeq() > launchAttempt.crawlStop().afterSeq();
+    }
+
+    public boolean awaitsCompanionSettlement() {
+        return status == ScanJobStatus.START_OUTCOME_UNKNOWN
+                || (status == ScanJobStatus.TRACKING_LOST && hasObservationRun())
+                || (awaitingCompanionStop() && hasBoundRunForStop());
+    }
+
+    /** An explicit MISSING from the bound observer permits reconciliation, never a slot release. */
+    public boolean canApplyCompanionObservation(ScanEngineObservation observation, Instant now) {
+        if (observation == null || observation.hasFutureTimestamp(now)) return false;
+        if (observation.engineState() == ScanEngineObservation.EngineState.MISSING) {
+            return awaitingCompanionStop() && hasBoundRunForStop() && observation.matches(this)
+                    && followsCrawlStop(observation);
+        }
+        return canSettleFromCompanion(observation);
+    }
+
+    public boolean applyCompanionObservation(ScanEngineObservation observation, Instant now) {
+        if (!canApplyCompanionObservation(observation, now)) return false;
+        if (observation.engineState() == ScanEngineObservation.EngineState.MISSING) {
+            markTrackingLost();
+        } else {
+            settleFromCompanionObservation(observation);
+        }
+        return true;
+    }
+
+    /** Only terminal evidence for this receipt can release capacity. A missing run proves nothing. */
+    public boolean canSettleFromCompanion(ScanEngineObservation observation) {
+        if (!awaitsCompanionSettlement() || observation == null || !observation.matches(this)
+                || !followsCrawlStop(observation)) {
+            return false;
+        }
+        return switch (observation.engineState()) {
+            case FINISHED -> !type.hasUnconfirmedNativeStop();
+            case STOPPED_OUTCOME_UNKNOWN -> true;
+            case CANCELLED -> hasBoundRunForStop() && isCancellationRequested()
+                    && launchAttempt.crawlStop() != null;
+            case RUNNING, MISSING -> false;
+        };
+    }
+
+    public void settleFromCompanionObservation(ScanEngineObservation observation) {
+        if (!awaitsCompanionSettlement() || launchAttempt == null) {
+            throw new IllegalStateException("Only a held launch or a pending companion stop can auto-settle");
+        }
+        if (!canSettleFromCompanion(observation)) {
+            throw new IllegalArgumentException("Companion observation cannot settle this job's accepted receipt");
+        }
+        launchAttempt = launchAttempt.withResolution(launchAttempt.resolutionVersion() + 1,
+                launchAttempt.stopConfirmation(), launchAttempt.crawlStop());
+        switch (observation.engineState()) {
+            case FINISHED -> markSucceeded(100);
+            case STOPPED_OUTCOME_UNKNOWN -> markStopped(observation.progressPercent());
+            case CANCELLED -> {
+                recordProgress(observation.progressPercent());
+                markCancelled();
+            }
+            default -> throw new IllegalStateException("Expected a terminal companion observation");
+        }
     }
 
     /** An authoritative rejection proves that this particular native start was not accepted. */
@@ -278,7 +575,7 @@ public class ScanJob {
                 null,
                 null,
                 null,
-                0,
+                null,
                 0,
                 null,
                 null,
@@ -301,7 +598,7 @@ public class ScanJob {
                     Instant startedAt,
                     Instant completedAt,
                     Instant nextAttemptAt,
-                    int lastKnownProgress,
+                    Integer lastKnownProgress,
                     int queuePosition,
                     String claimOwnerId,
                     String claimFenceId,
@@ -321,7 +618,7 @@ public class ScanJob {
         this.startedAt = startedAt;
         this.completedAt = completedAt;
         this.nextAttemptAt = nextAttemptAt;
-        this.lastKnownProgress = lastKnownProgress;
+        recordProgress(lastKnownProgress);
         this.queuePosition = queuePosition;
         this.claimOwnerId = claimOwnerId;
         this.claimFenceId = claimFenceId;
@@ -360,7 +657,7 @@ public class ScanJob {
                                   Instant startedAt,
                                   Instant completedAt,
                                   Instant nextAttemptAt,
-                                  int lastKnownProgress,
+                                  Integer lastKnownProgress,
                                   int queuePosition,
                                   String claimOwnerId,
                                   String claimFenceId,
@@ -405,7 +702,7 @@ public class ScanJob {
                                   Instant startedAt,
                                   Instant completedAt,
                                   Instant nextAttemptAt,
-                                  int lastKnownProgress,
+                                  Integer lastKnownProgress,
                                   int queuePosition,
                                   String claimOwnerId,
                                   String claimFenceId,
@@ -436,7 +733,7 @@ public class ScanJob {
                                   Instant startedAt,
                                   Instant completedAt,
                                   Instant nextAttemptAt,
-                                  int lastKnownProgress,
+                                  Integer lastKnownProgress,
                                   int queuePosition,
                                   String claimOwnerId,
                                   String claimFenceId,
@@ -476,7 +773,7 @@ public class ScanJob {
                                   Instant startedAt,
                                   Instant completedAt,
                                   Instant nextAttemptAt,
-                                  int lastKnownProgress,
+                                  Integer lastKnownProgress,
                                   int queuePosition,
                                   String claimOwnerId,
                                   Instant claimHeartbeatAt,
@@ -520,7 +817,7 @@ public class ScanJob {
                                   Instant startedAt,
                                   Instant completedAt,
                                   Instant nextAttemptAt,
-                                  int lastKnownProgress,
+                                  Integer lastKnownProgress,
                                   int queuePosition) {
         return restore(
                 id,
@@ -637,11 +934,15 @@ public class ScanJob {
         return completedAt;
     }
 
-    /**
-     * Return latest observed progress percentage.
-     */
+    /** Numeric baseline for queue arithmetic. Use the nullable percentage for display and snapshots. */
+    @JsonIgnore
     public int getLastKnownProgress() {
         return lastKnownProgress;
+    }
+
+    @JsonProperty("lastKnownProgress")
+    public Integer getLastKnownProgressPercent() {
+        return lastKnownProgress != 0 || zeroProgressMeasured ? lastKnownProgress : null;
     }
 
     /**
@@ -692,7 +993,8 @@ public class ScanJob {
 
     /** Preserve an existing pending request; an explicit retry opens a new window after failure. */
     public void requestCancellation(Instant now, Instant deadline) {
-        if (isCancellationPending()) {
+        if (isCancellationPending() || (launchAttempt != null && launchAttempt.crawlStop() != null)) {
+            // Even after the deadline, replaying a possibly delivered stop cannot confirm cleanup.
             return;
         }
         this.cancelRequestedAt = now;
@@ -772,8 +1074,13 @@ public class ScanJob {
      * Update progress while preserving bounds [0,100].
      */
     public void updateProgress(int progress) {
-        this.lastKnownProgress = Math.max(0, Math.min(progress, 100));
+        recordProgress(Math.clamp(progress, 0, 100));
         this.lastError = null;
+    }
+
+    private void recordProgress(Integer progress) {
+        lastKnownProgress = progress == null ? 0 : progress;
+        zeroProgressMeasured = progress != null && progress == 0;
     }
 
     /**
@@ -788,10 +1095,11 @@ public class ScanJob {
      */
     public void markSucceeded(int progress) {
         this.status = ScanJobStatus.SUCCEEDED;
-        this.lastKnownProgress = Math.max(100, progress);
+        recordProgress(Math.max(100, progress));
         this.lastError = null;
         this.completedAt = Instant.now();
         this.nextAttemptAt = null;
+        this.cancelNextAttemptAt = null;
         this.queuePosition = 0;
         clearClaim();
     }
@@ -800,12 +1108,13 @@ public class ScanJob {
      * Transition to STOPPED when the native engine confirms the scan is no longer running
      * without proving natural completion, timeout, or external cancellation.
      */
-    public void markStopped(int progress) {
+    public void markStopped(Integer progress) {
         this.status = ScanJobStatus.STOPPED;
-        this.lastKnownProgress = Math.max(0, Math.min(progress, 100));
+        recordProgress(progress == null ? null : Math.clamp(progress, 0, 100));
         this.lastError = null;
         this.completedAt = Instant.now();
         this.nextAttemptAt = null;
+        this.cancelNextAttemptAt = null;
         this.queuePosition = 0;
         clearClaim();
     }
@@ -846,7 +1155,7 @@ public class ScanJob {
         this.startedAt = null;
         this.completedAt = null;
         this.nextAttemptAt = retryAt;
-        this.lastKnownProgress = 0;
+        recordProgress(null);
         this.queuePosition = 0;
         this.busyWaitStartedAt = null;
         this.busyWaitCount = 0;

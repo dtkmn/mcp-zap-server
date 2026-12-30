@@ -1,5 +1,6 @@
 package mcp.server.zap.core.service.queue;
 
+import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
 import mcp.server.zap.core.service.ActiveScanService;
@@ -32,13 +33,25 @@ public class ScanJobRuntimeExecutor {
     }
 
     public int readProgress(ScanJobType type, String scanId) {
+        return readProgress(type, scanId, null);
+    }
+
+    public int readProgress(ScanJobType type, String scanId, AcceptanceOrigin origin) {
         return switch (type) {
-            case ACTIVE_SCAN, ACTIVE_SCAN_AS_USER -> activeScanService.getActiveScanProgressPercent(scanId);
-            case SPIDER_SCAN, SPIDER_SCAN_AS_USER -> spiderScanService.getSpiderScanProgressPercent(scanId);
-            case CLIENT_SPIDER -> requireClientSpiderService().getClientSpiderProgressPercent(scanId);
+            case ACTIVE_SCAN, ACTIVE_SCAN_AS_USER -> origin == null
+                    ? activeScanService.getActiveScanProgressPercent(scanId)
+                    : activeScanService.getActiveScanProgressPercent(scanId, origin);
+            case SPIDER_SCAN, SPIDER_SCAN_AS_USER -> origin == null
+                    ? spiderScanService.getSpiderScanProgressPercent(scanId)
+                    : spiderScanService.getSpiderScanProgressPercent(scanId, origin);
+            case CLIENT_SPIDER -> origin == null
+                    ? requireClientSpiderService().getClientSpiderProgressPercent(scanId)
+                    : requireClientSpiderService().getClientSpiderProgressPercent(scanId, origin);
             // AJAX has no percentage: these values only signal the queue lifecycle.
             // A stopped crawler does not confirm a successful crawl.
-            case AJAX_SPIDER -> requireAjaxSpiderService().isAjaxSpiderRunning() ? 0 : 100;
+            case AJAX_SPIDER -> (origin == null
+                    ? requireAjaxSpiderService().isAjaxSpiderRunning()
+                    : requireAjaxSpiderService().isAjaxSpiderRunning(origin)) ? 0 : 100;
         };
     }
 
@@ -64,13 +77,11 @@ public class ScanJobRuntimeExecutor {
         };
     }
 
-    public void stopScan(ScanJobType type, String scanId) {
-        switch (type) {
-            case ACTIVE_SCAN, ACTIVE_SCAN_AS_USER -> activeScanService.stopActiveScanJob(scanId);
-            case SPIDER_SCAN, SPIDER_SCAN_AS_USER -> spiderScanService.stopSpiderScanJob(scanId);
-            case AJAX_SPIDER -> requireAjaxSpiderService().stopAjaxSpiderJob();
-            case CLIENT_SPIDER -> requireClientSpiderService().stopClientSpiderJob(scanId);
-        }
+    // Only the legacy singleton AJAX lifecycle can use a native stop. Numeric jobs
+    // require the exact companion run and cannot be stopped by this executor.
+    void stopAjaxSpider(AcceptanceOrigin origin) {
+        if (origin == null) requireAjaxSpiderService().stopAjaxSpiderJob();
+        else requireAjaxSpiderService().stopAjaxSpiderJob(origin);
     }
 
     private AjaxSpiderService requireAjaxSpiderService() {

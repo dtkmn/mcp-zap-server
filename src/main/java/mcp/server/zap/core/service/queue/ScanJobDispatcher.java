@@ -1,8 +1,11 @@
 package mcp.server.zap.core.service.queue;
 
 import lombok.extern.slf4j.Slf4j;
+import mcp.server.zap.core.exception.QueueRoutingException;
+import mcp.server.zap.core.exception.ZapApiException;
 import mcp.server.zap.core.gateway.EngineBusyException;
 import mcp.server.zap.core.gateway.ScanTrackingLostException;
+import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
 import mcp.server.zap.core.model.ScanJobType;
 
 import java.time.Instant;
@@ -103,28 +106,11 @@ public class ScanJobDispatcher implements AutoCloseable {
 
     public void executeStopRequest(ScanJobStopRequest stopRequest) {
         requireLaunchSafety().executeOwnedStop(stopRequest, () -> {
-            try {
-                runtimeExecutor.stopScan(stopRequest.type(), stopRequest.scanId());
-            } catch (RuntimeException stopFailure) {
-                throw checkTrackingAfterFailedStop(stopRequest, stopFailure);
-            }
-            if (runtimeExecutor.readProgress(stopRequest.type(), stopRequest.scanId()) < 100) {
+            runtimeExecutor.stopAjaxSpider(stopRequest.origin());
+            if (readProgress(stopRequest.type(), stopRequest.scanId(), stopRequest.origin()) < 100) {
                 throw new IllegalStateException("Stop request returned, but native termination is not yet confirmed");
             }
         });
-    }
-
-    private RuntimeException checkTrackingAfterFailedStop(ScanJobStopRequest request, RuntimeException stopFailure) {
-        if (request.type() == ScanJobType.AJAX_SPIDER) return stopFailure;
-        try {
-            runtimeExecutor.readProgress(request.type(), request.scanId());
-        } catch (RuntimeException statusFailure) {
-            if (statusFailure instanceof ScanTrackingLostException loss && Objects.equals(request.scanId(), loss.scanId())) {
-                return loss;
-            }
-        }
-        // A status read alone cannot acknowledge a failed STOP.
-        return stopFailure;
     }
 
     @Override
@@ -145,9 +131,15 @@ public class ScanJobDispatcher implements AutoCloseable {
         }
     }
 
+    private int readProgress(ScanJobType type, String scanId, AcceptanceOrigin origin) {
+        return origin == null
+                ? runtimeExecutor.readProgress(type, scanId)
+                : runtimeExecutor.readProgress(type, scanId, origin);
+    }
+
     private ScanJobPollResult executePollTarget(ScanJobPollTarget target) {
         try {
-            int progress = runtimeExecutor.readProgress(target.type(), target.scanId());
+            int progress = readProgress(target.type(), target.scanId(), target.origin());
             return ScanJobPollResult.success(target, progress);
         } catch (ScanTrackingLostException e) {
             if (target.type() == ScanJobType.AJAX_SPIDER || !Objects.equals(e.scanId(), target.scanId())) {
@@ -161,13 +153,22 @@ public class ScanJobDispatcher implements AutoCloseable {
 
     private ScanJobStartResult executeStartTarget(ScanJobStartTarget target, ScanJobLaunchSafety.StartAttempt attempt) {
         try {
+            attempt.verifyBeforePreparation();
             String scanId = runtimeExecutor.startScan(target, attempt);
             return ScanJobStartResult.success(target, scanId);
+        } catch (QueueRoutingException refusal) {
+            // If an unexpected exception arrives beyond the write-ahead barrier, retain the hold.
+            attempt.failed();
+            return ScanJobStartResult.refused(target, refusal.getMessage());
         } catch (EngineBusyException e) {
             attempt.rejected();
             return ScanJobStartResult.busy(target, e.getMessage());
         } catch (Exception e) {
-            attempt.failed();
+            if (e instanceof ZapApiException failure && !failure.mayHaveDispatched()) {
+                attempt.withheld();
+            } else {
+                attempt.failed();
+            }
             return ScanJobStartResult.failure(target, "Startup failed: " + e.getMessage());
         } finally {
             attempt.finished();

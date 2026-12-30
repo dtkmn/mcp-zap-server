@@ -1,6 +1,6 @@
 package mcp.server.zap.core.service.jobstore;
 
-import org.springframework.data.jdbc.core.dialect.JdbcPostgresDialect;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.relational.core.sql.SelectBuilder;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -35,11 +35,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
@@ -51,7 +54,22 @@ import static mcp.server.zap.core.service.jobstore.SpringScanJobRows.WHERE_UNFIN
 public class PostgresScanJobStore implements ScanJobStore {
     private static final int MAX_TRANSACTION_RETRIES = 3;
     private static final int AJAX_LIFECYCLE_LOCK_KEY = 0x4158414A;
-    private static final String OBSERVATION_TABLE = "scan_engine_observations";
+    private static final String SELECT_OBSERVATION = """
+            SELECT instance_id, session_id, observation_run_id, component, native_scan_id,
+                   engine_state, progress_percent, activity_count, observed_seq,
+                   source_observed_at, db_recorded_at, recorded_by_role
+            FROM scan_engine_observations
+            """;
+    private static final String OBSERVATION_BY_RUN = SELECT_OBSERVATION
+            + " WHERE instance_id = :instanceId AND session_id = :sessionId AND observation_run_id = :runId";
+    // RLS can hide a row without an SQL error. Check visibility and the database clock in
+    // the sample's snapshot. The statement starts after any wait for the job lock.
+    private static final String OBSERVATION_WITH_ACCESS = """
+            SELECT sample.*, permission.can_read, statement_timestamp() AS read_at
+            FROM (SELECT NOT row_security_active('scan_engine_observations')
+                         OR mcp_zap_observation_can_read(:instanceId) AS can_read) permission
+            LEFT JOIN (%s) sample ON TRUE
+            """.formatted(OBSERVATION_BY_RUN);
     private static final String UNIQUE_VIOLATION_SQLSTATE = "23505";
     private static final String SERIALIZATION_FAILURE_SQLSTATE = "40001";
     private static final String DEADLOCK_SQLSTATE = "40P01";
@@ -69,6 +87,7 @@ public class PostgresScanJobStore implements ScanJobStore {
     private final JdbcTemplate jdbc;
     private final JdbcClient queries;
     private final TransactionTemplate transactions;
+    private final TransactionTemplate reconciliationTransactions;
     private final SpringScanJobRows rows;
     private final ScanHistoryStore history;
     private final String tableName;
@@ -87,9 +106,11 @@ public class PostgresScanJobStore implements ScanJobStore {
         manager.setRollbackOnCommitFailure(true);
         this.transactions = new TransactionTemplate(manager);
         transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        this.rows = new SpringScanJobRows(tableName, historyTable, dataSource,
-                JdbcPostgresDialect.INSTANCE, objectMapper);
-        this.history = rows.historyStore(jdbc::execute);
+        // Repeatable snapshots can predate a wait for the job lock and hide a committed heartbeat.
+        this.reconciliationTransactions = new TransactionTemplate(manager, transactions);
+        reconciliationTransactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        this.rows = new SpringScanJobRows(tableName, historyTable, dataSource, objectMapper);
+        this.history = rows.historyStore();
     }
 
     @Override
@@ -599,12 +620,37 @@ public class PostgresScanJobStore implements ScanJobStore {
         }
     }
 
+    private static final class CallbackFailure extends RuntimeException {
+        private final RuntimeException original;
+
+        private CallbackFailure(RuntimeException original) {
+            super(original);
+            this.original = original;
+        }
+    }
+
     @Override
     public Optional<ScanJob> updateLaunchAttempt(String jobId, String attemptId, long resolutionVersion,
                                                  UnaryOperator<ScanJob> updater) {
+        return mutateLaunchAttempt(transactions, jobId, attemptId, resolutionVersion,
+                job -> Optional.of(updater.apply(job)));
+    }
+
+    @Override
+    public Optional<ScanJob> reconcileLaunchAttempt(String jobId, String attemptId, long resolutionVersion,
+                                                    ReceiptReconciliation reconciliation) {
+        if (TransactionSynchronizationManager.hasResource(jdbc.getDataSource())) {
+            throw new IllegalStateException("Reconcile the held receipt outside an existing queue transaction");
+        }
+        return mutateLaunchAttempt(reconciliationTransactions, jobId, attemptId, resolutionVersion,
+                job -> reconciliation.apply(job) ? Optional.of(job) : Optional.empty());
+    }
+
+    private Optional<ScanJob> mutateLaunchAttempt(TransactionTemplate transaction, String jobId, String attemptId,
+                                                  long resolutionVersion, Function<ScanJob, Optional<ScanJob>> updater) {
         // Start receipts can straddle an engine side effect. Never replay this callback.
         try {
-            return inTransaction(connection -> {
+            ConnectionCallback<Optional<ScanJob>> mutation = connection -> {
                 lockTableForQueueMutation(connection);
                 ScanJob current = loadByIdForUpdate(connection, jobId).orElse(null);
                 ScanJob.LaunchAttempt launch = current == null ? null : current.getLaunchAttempt();
@@ -612,42 +658,137 @@ public class PostgresScanJobStore implements ScanJobStore {
                         || launch.resolutionVersion() != resolutionVersion) {
                     return Optional.empty();
                 }
-                ScanJob updated = Objects.requireNonNull(updater.apply(current));
-                normalizeQueuePositionTransition(updated);
-                rows.upsert(updated);
-                return Optional.of(updated);
-            });
+                Optional<ScanJob> updated;
+                try {
+                    updated = Objects.requireNonNull(updater.apply(current));
+                } catch (RuntimeException callbackFailure) {
+                    throw new CallbackFailure(callbackFailure);
+                }
+                if (updated.isPresent()) {
+                    normalizeQueuePositionTransition(updated.get());
+                    rows.upsert(updated.get());
+                }
+                return updated;
+            };
+            return transaction.execute(status -> jdbc.execute(mutation));
+        } catch (CallbackFailure callbackFailure) {
+            throw callbackFailure.original;
         } catch (RuntimeException failure) {
             throw new IllegalStateException("Postgres launch-receipt update failed; ownership remains unresolved", failure);
         }
     }
 
     @Override
-    public Optional<ScanEngineObservation> loadEngineObservation(ScanJob job) {
-        if (job == null) {
-            return Optional.empty();
+    public Optional<ScanJob> updateObservedCrawlStop(ScanJob expected, Consumer<ScanJob> update) {
+        // Only the reservation, final receipt validation and acknowledgement use this
+        // lock. Never invoke ZAP in the transaction or replay the callback.
+        return inTransaction(connection -> {
+            lockTableForRowMutation(connection);
+            ScanJob job = loadByIdForUpdate(connection, expected.getId()).orElse(null);
+            if (job == null || !job.matchesPendingCrawlStop(expected)) return Optional.empty();
+            update.accept(job);
+            if (job.getStatus() != expected.getStatus()) {
+                throw new IllegalStateException("A stop delivery cannot release capacity or transfer ownership");
+            }
+            rows.upsert(job);
+            return Optional.of(job);
+        });
+    }
+
+    @Override
+    public Map<String, ScanEngineObservation> loadTerminalObservations(Collection<ScanJob> jobs) {
+        Map<String, ScanJob> byId = new HashMap<>();
+        List<Object[]> origins = new ArrayList<>();
+        for (ScanJob job : jobs) {
+            if (!job.hasObservationRun()) continue;
+            if (job.getStatus() != ScanJobStatus.SUCCEEDED && job.getStatus() != ScanJobStatus.STOPPED
+                    && !(job.getStatus() == ScanJobStatus.RUNNING && !job.isCancellationRequested())
+                    && !job.isReconcilableHold()) continue;
+            var origin = job.getLaunchAttempt().acceptanceOrigin();
+            byId.put(job.getId(), job);
+            origins.add(new Object[]{job.getId(), origin.instanceId().toString(), origin.sessionId().toString(),
+                    origin.observationRunId().toString()});
         }
-        ScanJob.LaunchAttempt attempt = job.getLaunchAttempt();
-        if (attempt == null || attempt.acceptanceOrigin() == null
-                || attempt.acceptanceOrigin().observationRunId() == null
-                || ScanEngineObservation.expectedComponent(job.getType()) == null) {
-            return Optional.empty();
-        }
-        ScanJob.AcceptanceOrigin origin = attempt.acceptanceOrigin();
+        if (origins.isEmpty()) return Map.of();
+        // Check the authorized receipts, current control rows and RLS visibility in one snapshot.
+        // A hidden observation must never silently turn a stopped run back into a success.
+        String sql = """
+                WITH requested(job_id, instance_id, session_id, observation_run_id) AS (VALUES :origins)
+                SELECT requested.job_id, control.status, control.updated_at, sample.*,
+                       NOT row_security_active('scan_engine_observations')
+                           OR mcp_zap_observation_can_read(requested.instance_id) AS can_read
+                FROM requested
+                LEFT JOIN %s control ON control.job_id = requested.job_id
+                LEFT JOIN scan_engine_observations sample
+                  ON sample.instance_id = requested.instance_id AND sample.session_id = requested.session_id
+                 AND sample.observation_run_id = requested.observation_run_id
+                 AND sample.engine_state = 'STOPPED_OUTCOME_UNKNOWN'
+                """.formatted(tableName);
+        return queries.sql(sql).param("origins", origins).query(rs -> {
+            Map<String, ScanEngineObservation> matches = new HashMap<>();
+            while (rs.next()) {
+                if (!rs.getBoolean("can_read")) {
+                    throw new IllegalStateException("Cannot verify observation access for scan history");
+                }
+                var job = byId.get(rs.getString("job_id"));
+                boolean observed = rs.getString("observation_run_id") != null;
+                if (!job.getStatus().name().equals(rs.getString("status"))
+                        || (observed && !readInstant(rs, "updated_at").equals(job.getUpdatedAt()))) {
+                    throw new IllegalStateException("Scan job changed during history lookup. Retry the request.");
+                }
+                if (!observed) continue;
+                var sample = mapEngineObservation(rs);
+                if (sample.matches(job)) matches.put(job.getId(), sample);
+            }
+            return matches;
+        });
+    }
+
+    @Override
+    public Optional<ScanEngineObservation> loadEngineObservationStrict(ScanJob job) {
+        if (job == null || !job.hasObservationRun()) return Optional.empty();
+        return Optional.ofNullable(readVisibleObservation(job).sample())
+                .filter(observation -> observation.matches(job));
+    }
+
+    @Override
+    public ObservationRead readForReconciliation(ScanJob job) {
         try {
-            return queries.sql("SELECT instance_id, session_id, observation_run_id, component, native_scan_id, "
-                            + "engine_state, progress_percent, activity_count, observed_seq, "
-                            + "source_observed_at, db_recorded_at, recorded_by_role "
-                            + "FROM " + OBSERVATION_TABLE
-                            + " WHERE instance_id = :instanceId AND session_id = :sessionId"
-                            + " AND observation_run_id = :runId")
-                    .param("instanceId", origin.instanceId().toString())
-                    .param("sessionId", origin.sessionId().toString())
-                    .param("runId", origin.observationRunId().toString())
-                    .query((rs, rowNum) -> mapEngineObservation(rs))
-                    .optional()
-                    .filter(observation -> observation.matches(job));
+            var read = readVisibleObservation(job);
+            if (read.sample() != null && !read.sample().matches(job)) {
+                throw new IllegalStateException("Companion observation does not match the held job");
+            }
+            return read;
+        } catch (DataAccessException | IllegalArgumentException failure) {
+            throw new IllegalStateException("Cannot read the held job's companion observation", failure);
+        }
+    }
+
+    private ObservationRead readVisibleObservation(ScanJob job) {
+        ScanJob.AcceptanceOrigin origin = job.getLaunchAttempt().acceptanceOrigin();
+        return queries.sql(OBSERVATION_WITH_ACCESS)
+                .param("instanceId", origin.instanceId().toString())
+                .param("sessionId", origin.sessionId().toString())
+                .param("runId", origin.observationRunId().toString())
+                .query((rs, rowNum) -> {
+                    if (!rs.getBoolean("can_read")) {
+                        throw new IllegalStateException("Cannot verify observation access for the scan job");
+                    }
+                    ScanEngineObservation sample = rs.getString("observation_run_id") == null
+                            ? null : mapEngineObservation(rs);
+                    return new ObservationRead(sample, readInstant(rs, "read_at"));
+                }).single();
+    }
+
+    @Override
+    public Optional<ScanEngineObservation> loadEngineObservation(ScanJob job) {
+        try {
+            return loadEngineObservationStrict(job);
         } catch (Exception e) {
+            if (job.getStatus() == ScanJobStatus.SUCCEEDED) {
+                // A failed read cannot certify a historical result or authorize a report export.
+                throw new IllegalStateException("Unable to verify the recorded scan outcome", e);
+            }
             log.warn("Failed to load engine observation for job {} (continuing with control-plane status only): {}",
                     job.getId(), e.getMessage());
             return Optional.empty();

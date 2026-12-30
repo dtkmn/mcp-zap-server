@@ -30,9 +30,11 @@ public class ScanJobReconciliationMcpToolsService {
                 && launchSafety.getTrackingLostOperatorClientIds().stream().anyMatch(StringUtils::hasText);
     }
 
-    @Tool(name = "zap_scan_job_reconcile", description = "Operator-only. Record that the original execution of a "
-            + "TRACKING_LOST job has been independently confirmed stopped. Marks that job CANCELLED and releases "
-            + "its queue slot. The scan result remains unknown. Sends no request to ZAP.")
+    @Tool(name = "zap_scan_job_reconcile", description = "Operator-only. Use after independently confirming that a "
+            + "TRACKING_LOST or START_OUTCOME_UNKNOWN job has stopped. A recent RUNNING observation blocks release. "
+            + "A verified final result resolves TRACKING_LOST directly. For START_OUTCOME_UNKNOWN with a final "
+            + "result, check status instead. Otherwise manual confirmation records CANCELLED with an unknown "
+            + "outcome and releases the slot. Sends no request to ZAP.")
     public String reconcile(
             @ToolParam(description = "MCP job ID from the held job's status") String jobId,
             @ToolParam(description = "Launch attempt ID from that job's status") String launchAttemptId,

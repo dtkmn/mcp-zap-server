@@ -5,18 +5,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
+import mcp.server.zap.core.gateway.EngineScanExecution;
 import mcp.server.zap.core.gateway.GatewayRecordFactory;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
 import mcp.server.zap.core.gateway.ZapEngineAdapter;
+import mcp.server.zap.core.model.ScanEngineObservation;
+import mcp.server.zap.core.model.ScanEngineObservation.EngineState;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.auth.bootstrap.AuthSessionService;
 import mcp.server.zap.core.service.authz.ToolActionAvailability;
-import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.queue.leadership.SingleNodeQueueLeadershipCoordinator;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,7 +31,7 @@ import org.mockito.Answers;
 import org.mockito.stubbing.Answer;
 
 /** Scan requests through real queue admission, launch ownership and storage, with a fake native engine. */
-class QueuedScanIntegrationTest {
+abstract class QueuedScanIntegrationTest {
     private static final String TARGET = "https://example.invalid";
 
     @RegisterExtension
@@ -39,12 +42,14 @@ class QueuedScanIntegrationTest {
     private ScanWorkflowService scanWorkflow;
     private final AtomicInteger nativeStarts = new AtomicInteger();
     private final AtomicInteger nativeStops = new AtomicInteger();
+    private final EngineScanExecution companion = mock(EngineScanExecution.class);
+    private final ScanJob.AcceptanceOrigin origin =
+            new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
     private final AtomicBoolean lostReply = new AtomicBoolean();
     private final AtomicBoolean terminated = new AtomicBoolean();
 
-    protected ScanJobStore newStore() throws Exception {
-        return SqliteScanJobStore.inMemory();
-    }
+    protected abstract ScanJobStore newStore() throws Exception;
+    protected abstract void observe(ScanJob job, EngineState state);
 
     @BeforeEach
     void setUpScanQueue() throws Exception {
@@ -59,8 +64,10 @@ class QueuedScanIntegrationTest {
                 });
                 int start = nativeStarts.incrementAndGet();
                 if (lostReply.get()) throw new IllegalStateException("Fake engine accepted START but reply was lost");
-                String id = "native-" + start;
-                launch.accepted(id);
+                boolean ajax = invocation.getMock() instanceof AjaxSpiderService;
+                String id = ajax ? "native-" + start : Integer.toString(start);
+                if (ajax) launch.accepted(id);
+                else launch.accepted(id, origin);
                 return id;
             }
             String method = invocation.getMethod().getName();
@@ -85,11 +92,12 @@ class QueuedScanIntegrationTest {
                 mock(UrlValidationService.class), limits,
                 new ScanJobQueueService.RetryPolicy(3, 0, 0, 1),
                 new ScanJobQueueService.RetryPolicy(3, 0, 0, 1), false, store,
-                new SingleNodeQueueLeadershipCoordinator()));
+                new SingleNodeQueueLeadershipCoordinator()), companion);
         ToolActionAvailability actions = mock(ToolActionAvailability.class);
         when(actions.canCall(org.mockito.ArgumentMatchers.anyString())).thenReturn(true);
-        scanWorkflow = new ScanWorkflowService(spider, ajax, client, active, queue,
-                mock(AuthSessionService.class), new ZapEngineAdapter(), new GatewayRecordFactory(), actions);
+        scanWorkflow = new ScanWorkflowService(queue,
+                mock(AuthSessionService.class), new ZapEngineAdapter(), new GatewayRecordFactory(), actions,
+                TestOperationSupport.ids(), mock(ApiImportReceipts.class));
     }
 
     @ParameterizedTest
@@ -101,15 +109,33 @@ class QueuedScanIntegrationTest {
         ScanJob job = onlyJob();
         assertThat(job.getType()).isEqualTo(kind.type);
         assertThat(job.getStatus()).isEqualTo(ScanJobStatus.RUNNING);
-        assertThat(job.getZapScanId()).isEqualTo("native-1");
+        boolean ajax = kind == Kind.BROWSER;
+        assertThat(job.getZapScanId()).isEqualTo(ajax ? "native-1" : "1");
         assertThat(job.getLaunchAttempt()).isNotNull();
+        var deliveries = new AtomicInteger();
+        if (!ajax) {
+            assertThat(job.acceptanceOrigin()).isEqualTo(origin);
+            observe(job, EngineState.RUNNING);
+            when(companion.prepareObservedCrawlStop(ScanEngineObservation.expectedComponent(kind.type), "1", origin))
+                    .thenReturn(deliveries::incrementAndGet);
+        }
         String operationId = operationId(response);
-        assertThat(status(kind, operationId)).contains("RUNNING").doesNotContainIgnoringCase("deprecated");
-        assertThat(stop(kind, operationId)).doesNotContainIgnoringCase("deprecated");
+        assertThat(scanWorkflow.getOperationStatus(operationId)).contains("RUNNING").doesNotContainIgnoringCase("deprecated");
+        assertThat(scanWorkflow.stopOperation(operationId)).doesNotContainIgnoringCase("deprecated");
+        boolean attributed = kind == Kind.HTTP || kind == Kind.AUTO;
+        if (!ajax) {
+            assertThat(deliveries).hasValue(1);
+            assertThat(scanWorkflow.getOperationStatus(operationId)).contains("Status: RUNNING", "Stop Delivery: acknowledged");
+            assertThat(store.listUnfinished()).hasSize(1);
+            observe(job, attributed ? EngineState.CANCELLED : EngineState.STOPPED_OUTCOME_UNKNOWN);
+        }
         queue.processQueueOnceForTesting();
-        assertThat(store.load(job.getId()).orElseThrow().getStatus()).isEqualTo(ScanJobStatus.CANCELLED);
+        ScanJobStatus end = ajax || attributed ? ScanJobStatus.CANCELLED : ScanJobStatus.STOPPED;
+        assertThat(store.load(job.getId()).orElseThrow().getStatus()).isEqualTo(end);
+        assertThat(scanWorkflow.getOperationStatus(operationId)).contains("Operation ID: " + operationId, "Status: " + end);
         assertThat(nativeStarts).hasValue(1);
-        assertThat(nativeStops.get()).isPositive();
+        assertThat(nativeStops).hasValue(ajax ? 1 : 0);
+        assertThat(deliveries).hasValue(ajax ? 0 : 1);
     }
 
     @ParameterizedTest
@@ -123,14 +149,14 @@ class QueuedScanIntegrationTest {
         assertThat(job.getZapScanId()).isNull();
         String attempt = job.getLaunchAttempt().id();
         String handle = operationId(response);
-        assertThat(status(kind, handle)).contains("START_OUTCOME_UNKNOWN").doesNotContainIgnoringCase("deprecated");
+        assertThat(scanWorkflow.getOperationStatus(handle)).contains("START_OUTCOME_UNKNOWN").doesNotContainIgnoringCase("deprecated");
         String heldReplay = start(kind, "uncertain");
         assertThat(heldReplay)
                 .contains("Admission: existing job returned for idempotent retry",
                         "START_OUTCOME_UNKNOWN",
                         "Do not submit a replacement or retry this operation while ownership is unresolved");
         assertBrowserDeprecationWarning(kind, heldReplay);
-        assertThat(stop(kind, handle)).doesNotContainIgnoringCase("deprecated");
+        assertThat(scanWorkflow.stopOperation(handle)).doesNotContainIgnoringCase("deprecated");
         String replayedAfterStop = start(kind, "uncertain");
         assertThat(replayedAfterStop)
                 .contains("Admission: existing job returned for idempotent retry",
@@ -162,10 +188,10 @@ class QueuedScanIntegrationTest {
         assertThat(replayed).contains("Admission: existing job returned for idempotent retry");
         ScanJob job = onlyJob();
         assertThat(job.getType()).isEqualTo(ScanJobType.AJAX_SPIDER);
-        assertThat(status(Kind.BROWSER, operationId(first)))
+        assertThat(scanWorkflow.getOperationStatus(operationId(first)))
                 .contains("Job ID: " + job.getId(), "RUNNING")
                 .doesNotContainIgnoringCase("deprecated");
-        assertThat(status(Kind.BROWSER, operationId(replayed)))
+        assertThat(scanWorkflow.getOperationStatus(operationId(replayed)))
                 .contains("Job ID: " + job.getId(), "RUNNING")
                 .doesNotContainIgnoringCase("deprecated");
         assertThatThrownBy(() -> scanWorkflow.startCrawl(TARGET, "client", "ajax-migrate-key", null))
@@ -185,8 +211,10 @@ class QueuedScanIntegrationTest {
         String second = scanWorkflow.startAttack(TARGET, "false", "policy-a", "same", null);
         ScanJob job = onlyJob();
         assertThat(job.getParameters()).containsEntry("recurse", "false").containsEntry("policy", "policy-a");
-        assertThat(status(Kind.ATTACK, operationId(first))).contains("RUNNING");
-        assertThat(status(Kind.ATTACK, operationId(second))).contains("RUNNING");
+        assertThat(scanWorkflow.getOperationStatus(operationId(first))).contains("Status: UNKNOWN", "Scan Stop: unavailable");
+        observe(job, EngineState.RUNNING);
+        assertThat(scanWorkflow.getOperationStatus(operationId(first))).contains("RUNNING");
+        assertThat(scanWorkflow.getOperationStatus(operationId(second))).contains("RUNNING");
         assertThatThrownBy(() -> scanWorkflow.startAttack(TARGET, "false", "policy-b", "same", null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("different queued scan request");
@@ -197,14 +225,6 @@ class QueuedScanIntegrationTest {
     private String start(Kind kind, String key) {
         return kind == Kind.ATTACK ? scanWorkflow.startAttack(TARGET, "true", null, key, null)
                 : scanWorkflow.startCrawl(TARGET, kind.name().toLowerCase(java.util.Locale.ROOT), key, null);
-    }
-
-    private String status(Kind kind, String handle) {
-        return kind == Kind.ATTACK ? scanWorkflow.getAttackStatus(handle) : scanWorkflow.getCrawlStatus(handle);
-    }
-
-    private String stop(Kind kind, String handle) {
-        return kind == Kind.ATTACK ? scanWorkflow.stopAttack(handle) : scanWorkflow.stopCrawl(handle);
     }
 
     private void assertBrowserDeprecationWarning(Kind kind, String response) {

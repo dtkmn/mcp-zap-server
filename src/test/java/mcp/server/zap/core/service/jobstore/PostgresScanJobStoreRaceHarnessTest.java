@@ -2,6 +2,7 @@ package mcp.server.zap.core.service.jobstore;
 
 import com.zaxxer.hikari.HikariDataSource;
 import tools.jackson.databind.ObjectMapper;
+import mcp.server.zap.core.service.queue.ScanJobRouting;
 import mcp.server.zap.core.configuration.ScanJobStoreProperties;
 import mcp.server.zap.core.configuration.TokenRevocationStoreProperties;
 import mcp.server.zap.core.gateway.TargetDescriptor;
@@ -54,6 +55,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
+import static org.mockito.Mockito.mock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -348,7 +350,7 @@ class PostgresScanJobStoreRaceHarnessTest {
         assertTrue(store.loadStrict("missing-job").isEmpty());
         assertThrows(IllegalStateException.class, () -> store.loadStrict("future-job"));
         assertTrue(store.load("future-job").isEmpty());
-        try (var safety = new ScanJobLaunchSafety(store)) {
+        try (var safety = new ScanJobLaunchSafety(store, mock(ScanJobRouting.class))) {
             assertThrows(IllegalStateException.class, safety::recover);
         }
     }
@@ -392,7 +394,7 @@ class PostgresScanJobStoreRaceHarnessTest {
     }
 
     @Test
-    void readinessRequiresCancellationRetryMigration() throws Exception {
+    void readinessRequiresCurrentMigrationsAndPreservesOlderJobsAndMeasuredProgress() throws Exception {
         String schema = "before_cancellation_retry";
         String url = POSTGRES.getJdbcUrl() + (POSTGRES.getJdbcUrl().contains("?") ? "&" : "?")
                 + "currentSchema=" + schema;
@@ -421,8 +423,38 @@ class PostgresScanJobStoreRaceHarnessTest {
             assertTrue(error.getMessage().contains("cancel_next_attempt_at"));
             assertTrue(error.getMessage().contains("cancel_attempt_count"));
 
+            migration.target("14").load().migrate();
+            var jdbc = new JdbcTemplate(source);
+            jdbc.update("""
+                    INSERT INTO scan_jobs (job_id, job_type, parameters_json, status, attempt_count, max_attempts,
+                                           created_at, last_known_progress, updated_at)
+                    VALUES ('legacy', 'SPIDER_SCAN', '{}', 'QUEUED', 0, 1, now(), 0, now()),
+                           ('legacy-stopped', 'SPIDER_SCAN', '{}', 'STOPPED', 1, 1, now(), 24, now())
+                    """);
+            var missingIntent = assertThrows(IllegalStateException.class, validator::afterPropertiesSet);
+            assertTrue(NestedExceptionUtils.getMostSpecificCause(missingIntent).getMessage().contains("routing_intent_json"));
+
+            migration.target("16").load().migrate();
+            var missingProgress = assertThrows(IllegalStateException.class, validator::afterPropertiesSet);
+            assertTrue(NestedExceptionUtils.getMostSpecificCause(missingProgress).getMessage().contains("zero_progress_measured"));
+
             migration.target("latest").load().migrate();
             assertDoesNotThrow(validator::afterPropertiesSet);
+            ScanJob legacy = store.loadStrict("legacy").orElseThrow();
+            assertEquals(ScanJobStatus.QUEUED, legacy.getStatus());
+            assertNull(legacy.getRoutingIntent());
+            assertNull(legacy.getLaunchAttempt());
+            assertNull(legacy.getLastKnownProgressPercent());
+            assertEquals(24, store.loadStrict("legacy-stopped").orElseThrow().getLastKnownProgressPercent());
+
+            // A real zero differs from the old default even when the integer itself has not changed.
+            legacy.markRunning("7");
+            legacy.updateProgress(0);
+            store.upsertAll(List.of(legacy));
+            assertEquals(0, store.loadStrict("legacy").orElseThrow().getLastKnownProgressPercent());
+            legacy.markStopped(null);
+            store.upsertAll(List.of(legacy));
+            assertNull(store.loadStrict("legacy").orElseThrow().getLastKnownProgressPercent());
         } finally {
             try (Connection connection = DriverManager.getConnection(
                     POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
@@ -575,7 +607,7 @@ class PostgresScanJobStoreRaceHarnessTest {
         }
         store.upsertAll(List.of(source, cleanup));
 
-        try (var safety = new ScanJobLaunchSafety(store)) {
+        try (var safety = new ScanJobLaunchSafety(store, mock(ScanJobRouting.class))) {
             var failure = assertThrows(IllegalStateException.class, safety::recover);
             assertTrue(NestedExceptionUtils.getMostSpecificCause(failure).getMessage().contains("unfinished legacy cleanup"));
             assertEquals(status, store.loadStrict("cleanup").orElseThrow().getStatus());

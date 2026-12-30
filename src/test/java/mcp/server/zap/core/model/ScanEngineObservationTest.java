@@ -109,6 +109,11 @@ class ScanEngineObservationTest {
                 EngineState.RUNNING, 40, null, 2L, NOW.minusSeconds(25), NOW.minusSeconds(1), "mcp_zap_observer");
         assertThat(bufferedStale.formatFreshness(NOW, Duration.ofSeconds(15)))
                 .isEqualTo("stale (25s since source sample)");
+        ScanJob job = jobWithOrigin(ScanJobType.SPIDER_SCAN, "1", instanceId, sessionId, runId);
+        assertThat(bufferedStale.isCurrentRunningFor(job, NOW, Duration.ofSeconds(15))).isFalse();
+        Instant cutoff = bufferedStale.dbRecordedAt().plus(ScanEngineObservation.DEFAULT_STALE_AFTER);
+        assertThat(bufferedStale.blocksStopConfirmation(job, cutoff)).isTrue();
+        assertThat(bufferedStale.blocksStopConfirmation(job, cutoff.plusNanos(1))).isFalse();
 
         // Terminal sample without significant flush lag.
         var terminal = new ScanEngineObservation(

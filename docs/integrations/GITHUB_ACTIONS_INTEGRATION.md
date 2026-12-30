@@ -50,10 +50,20 @@ Artifacts emitted into the configured output directory include:
 - `webhook-delivery.json` when the optional callback step is enabled
 - copied report artifacts under `reports/` when the generated report file can be mapped back to the runner workspace
 
-The v0.20.0 stack uses a private PostgreSQL service and a `postgres-data`
-volume. Keep database files and credentials out of uploaded artifacts.
-On persistent runners, review [Moving to PostgreSQL](../src/content/docs/operations/scan-queue-retry-policy.md#moving-to-postgresql)
-before replacing an older stack.
+With `start-stack: true`, the v0.20.0 GitHub Action uses a private PostgreSQL
+database on `tmpfs`. Its data lasts until the database container stops. A second
+invocation can generate new passwords and start fresh, even in the same job.
+Pass `current-findings.json` to the next step as `baseline-file`. The report
+workspace and baseline files are separate from the database.
+
+To retain database records, explicitly mount a dedicated volume at
+`/var/lib/postgresql/data` on the `postgres` service in `compose-override-file`
+and reuse that database's credentials. The action leaves existing volumes
+intact. Keep database files and credentials out of uploaded artifacts.
+
+To reuse an Operation ID across runs, set `start-stack: false` and connect
+to an existing deployment with the original database, signing secret, client
+identity and workspace. The bundled stack uses a process-local signing key.
 
 ## Default Use Case
 

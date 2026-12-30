@@ -22,7 +22,9 @@ services:
       retries: 20
       start_period: 5s
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      # Each invocation can generate new passwords. Baselines live in the runner workspace.
+      - type: tmpfs
+        target: /var/lib/postgresql/data
 
   bootstrap:
     image: ${MCP_SERVER_IMAGE}
@@ -145,6 +147,3 @@ networks:
     enable_ipv6: false
     driver_opts:
       com.docker.network.bridge.inhibit_ipv4: "true"
-
-volumes:
-  postgres-data:

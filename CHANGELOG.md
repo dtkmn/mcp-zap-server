@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Repeated [GitHub Action](docs/integrations/GITHUB_ACTIONS_INTEGRATION.md) runs now start with a fresh PostgreSQL database by default. Pass the baseline file between steps. To retain database records, mount a dedicated volume and reuse its credentials.
 - The local source launcher builds a single image for PostgreSQL setup and MCP. Release installers and clients check the matching image, and a completed setup container no longer counts as a duplicate scanner.
 - The bundled PostgreSQL setup refuses to replace an existing MCP runtime login or assign a second writer to the same ZAP instance. Reuse the original login names on upgrade. If conflicting grants already exist, a database administrator must resolve them. To register another instance, provide its own persistent instance ID and a separate observer login.
 - With a custom WebFlux base path, the health endpoint remains public and authentication requests still count toward the rate limit.

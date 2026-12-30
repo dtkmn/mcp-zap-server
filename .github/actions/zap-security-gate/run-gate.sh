@@ -164,6 +164,11 @@ cleanup() {
   local status=$?
   if [[ "${start_stack}" == "true" ]]; then
     if [[ "${status}" -ne 0 ]]; then
+      # Bootstrap can exit before MCP starts. Do not print database or setup logs.
+      if docker compose "${compose_args[@]}" -p "${project_name}" logs --no-color --tail=100 bootstrap 2>/dev/null |
+          grep -F 'PostgreSQL setup failed (SQL state 28P01)' >/dev/null; then
+        echo "PostgreSQL bootstrap authentication failed (28P01). For persistent storage, restore the original database credentials." >&2
+      fi
       docker compose "${compose_args[@]}" -p "${project_name}" logs --no-color --tail=200 zap mcp-server || true
     fi
     docker compose "${compose_args[@]}" -p "${project_name}" down --remove-orphans || true

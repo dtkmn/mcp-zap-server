@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 import unittest
 
 
@@ -71,8 +72,35 @@ class ComposeAutomationConfigurationTest(unittest.TestCase):
                           "ZAP_REPORT_STORAGE_BUDGET_MIB": "512"}
                 config = render_config(source, *overlays, **settings, **policy)
                 self.assert_private_listener(config, targets)
+                if source == actions:
+                    self.assert_database_mount(config, "tmpfs")
+                else:
+                    self.assert_database_mount(config, "volume", "postgres-data")
                 for name, value in policy.items():
                     self.assertEqual(config["services"]["mcp-server"]["environment"][name], value)
+
+    def assert_database_mount(self, config, expected_type, source=None):
+        mounts = [mount for mount in config["services"]["postgres"]["volumes"]
+                  if mount["target"] == "/var/lib/postgresql/data"]
+        self.assertEqual([mount["type"] for mount in mounts], [expected_type])
+        self.assertEqual(mounts[0].get("source"), source)
+
+    def test_actions_override_replaces_the_temporary_database_mount(self):
+        # Compose must replace the temporary mount by target, not append a second mount.
+        action = ROOT / ".github/actions/zap-security-gate/docker-compose.ci.yml"
+        with tempfile.TemporaryDirectory() as directory:
+            overlay = Path(directory) / "database.yml"
+            overlay.write_text("""services:
+  postgres:
+    volumes:
+      - retained:/var/lib/postgresql/data
+volumes:
+  retained: {}
+""")
+            config = render_config(action, overlay, LOCAL_ZAP_WORKSPACE_FOLDER=directory,
+                                   MCP_SERVER_IMAGE="example.invalid/mcp-zap-server:fixture",
+                                   MCP_API_KEY="fixture", ZAP_API_KEY="fixture")
+        self.assert_database_mount(config, "volume", "retained")
 
     def assert_private_listener(self, config, targets):
         services = config["services"]
@@ -105,6 +133,7 @@ class ComposeAutomationConfigurationTest(unittest.TestCase):
             self.assertEqual([str(p["published"]) for s in services.values() for p in s.get("ports", [])], ["7456"])
             self.assertFalse(services["postgres"].get("ports"))
         with self.subTest(check="private database network"):
+            self.assert_database_mount(config, "volume", "postgres-data")
             db_network = config["networks"]["mcp-db"]
             self.assertTrue(db_network["internal"])
             self.assertFalse(db_network.get("enable_ipv6", False))

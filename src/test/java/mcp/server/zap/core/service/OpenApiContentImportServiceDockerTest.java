@@ -151,11 +151,10 @@ class OpenApiContentImportServiceDockerTest {
         String target = allowedBase + "/selected-v" + version.replace('.', '-') + "-" + format;
         String response = service.importContent(serialize(definition(version), format), target);
 
-        assertTrue(response.contains("completed with no reported import warnings"), response);
-        assertEquals(List.of(), LAST_IMPORT_RESULT.get().values());
         awaitImportedUrls(target, "/root-pets", "/path-pets", "/operation-pets");
         assertCompletedImportIsPrivateAndClean(response);
         assertForbiddenWasNotContacted();
+        assertCompletedImportReceipt(response);
     }
 
     @ParameterizedTest(name = "{0} accepts an internal cyclic schema without changing destinations")
@@ -181,11 +180,10 @@ class OpenApiContentImportServiceDockerTest {
         String target = allowedBase + "/cyclic-v" + version.replace('.', '-');
         String result = service.importContent(serialize(definition, format), target);
 
-        assertTrue(result.startsWith("OpenAPI content import"), result);
-        assertFalse(result.contains("unconfirmed"), result);
         awaitImportedUrls(target, "/recursive-nodes");
         assertCompletedImportIsPrivateAndClean(result);
         assertForbiddenWasNotContacted();
+        assertCompletedImportReceipt(result);
     }
 
     @Test
@@ -248,7 +246,9 @@ class OpenApiContentImportServiceDockerTest {
         properties.setEnabled(true);
         properties.setLocalDirectory(STAGING_ROOT.toString());
         properties.setZapDirectory(zapDirectory);
-        return new OpenApiContentImportService(engine, policy, properties, new ClientWorkspaceResolver(clients));
+        var owner = new ClientWorkspaceResolver(clients);
+        return new OpenApiContentImportService(engine, policy, properties, owner,
+                TestOperationSupport.receipts(engine, new OperationIds(owner, "")));
     }
 
     private static class ObservedImportAccess extends ZapEngineApiImportAccess {
@@ -342,6 +342,17 @@ class OpenApiContentImportServiceDockerTest {
         return format.equals("yaml") ? new Yaml().dump(definition) : JSON.writeValueAsString(definition);
     }
 
+    private static void assertCompletedImportReceipt(String response) {
+        List<String> lines = response.lines().toList();
+        assertEquals(3, lines.size(), "Expected an Operation ID, status and import summary");
+        assertTrue(lines.getFirst().matches("Operation ID: zop_\\S+"), "Expected an import Operation ID");
+        assertEquals("Status: COMPLETED", lines.get(1));
+        assertTrue(lines.get(2).startsWith("OpenAPI content import completed with no reported import warnings."),
+                "Expected a successful OpenAPI import summary without warnings");
+        assertFalse(response.contains("unconfirmed"), "Expected a confirmed import");
+        assertEquals(List.of(), LAST_IMPORT_RESULT.get().values());
+    }
+
     private static void assertCompletedImportIsPrivateAndClean(String response) throws Exception {
         assertEquals(1, FILE_IMPORT_CALLS.get());
         assertNotNull(LAST_IMPORT_RESULT.get());
@@ -403,7 +414,11 @@ class OpenApiContentImportServiceDockerTest {
     private static Path createSharedRoot() {
         try {
             Path root = Files.createTempDirectory("zap-content-import-docker-").toRealPath();
-            Files.createDirectory(root.resolve("content-staging"), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwxr-x---")));
+            var stagingPermissions = PosixFilePermissions.fromString("rwxr-x---");
+            Path staging = Files.createDirectory(root.resolve("content-staging"),
+                    PosixFilePermissions.asFileAttribute(stagingPermissions));
+            // A restrictive umask can remove the group read and execute bits at creation.
+            Files.setPosixFilePermissions(staging, stagingPermissions);
             Files.createDirectory(root.resolve("zap-home"), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
             return root;
         } catch (Exception e) {

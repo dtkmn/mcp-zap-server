@@ -293,11 +293,10 @@ class McpHttpClient:
         except urllib.error.HTTPError as exc:
             error_body = exc.read().decode("utf-8", errors="replace")
             normalized_error_body = unwrap_mcp_body(error_body)
-            message = error_body
             try:
                 message = extract_error_message(json.loads(normalized_error_body))
             except json.JSONDecodeError:
-                pass
+                message = error_body
             raise RuntimeError(f"HTTP {exc.code} from MCP server: {message}") from exc
         except urllib.error.URLError as exc:
             if isinstance(exc.reason, TimeoutError):

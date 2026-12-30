@@ -4,13 +4,14 @@ import mcp.server.zap.core.gateway.NativeScanLaunch;
 
 import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.gateway.EngineScanExecution;
+import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
 import mcp.server.zap.core.gateway.EngineScanExecution.AuthenticatedSpiderScanRequest;
 import mcp.server.zap.core.gateway.EngineScanExecution.SpiderScanRequest;
 import org.springframework.stereotype.Service;
 
 
 /**
- * Queued spider execution and legacy native status and stop operations.
+ * Queued HTTP spider execution.
  */
 @Service
 public class SpiderScanService {
@@ -28,32 +29,6 @@ public class SpiderScanService {
         this.engineScanExecution = engineScanExecution;
         this.urlValidationService = urlValidationService;
         this.scanLimitProperties = scanLimitProperties;
-    }
-
-    public String getSpiderScanStatus(String scanId) {
-        String normalizedScanId = requireText(scanId, "scanId");
-        int progress = getSpiderScanProgressPercent(normalizedScanId);
-        boolean completed = progress >= 100;
-        return String.format(
-                "Direct spider scan status:%n" +
-                        "Scan ID: %s%n" +
-                        "Progress: %d%%%n" +
-                        "Completed: %s%n" +
-                        "%s",
-                normalizedScanId,
-                progress,
-                completed ? "yes" : "no",
-                completed
-                        ? "Run 'zap_passive_scan_wait' before reading findings or generating reports."
-                        : ""
-        );
-    }
-
-    public String stopSpiderScan(String scanId) {
-        String normalizedScanId = requireText(scanId, "scanId");
-        stopSpiderScanJob(normalizedScanId);
-        return "Direct spider scan stopped.\n"
-                + "Scan ID: " + normalizedScanId;
     }
 
     /**
@@ -129,10 +104,24 @@ public String startSpiderScanAsUserJob(String contextId,
     }
 
     /**
+     * Read current spider progress from the ZAP instance that accepted the scan.
+     */
+    public int getSpiderScanProgressPercent(String scanId, AcceptanceOrigin origin) {
+        return engineScanExecution.readSpiderProgressPercent(scanId, origin);
+    }
+
+    /**
      * Stop a running spider scan.
      */
     public void stopSpiderScanJob(String scanId) {
         engineScanExecution.stopSpiderScan(scanId);
+    }
+
+    /**
+     * Stop a running spider scan on the ZAP instance that accepted it.
+     */
+    public void stopSpiderScanJob(String scanId, AcceptanceOrigin origin) {
+        engineScanExecution.stopSpiderScan(scanId, origin);
     }
 
     /**

@@ -1,14 +1,17 @@
 package mcp.server.zap.core.service;
 
+import java.util.UUID;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.gateway.EngineAjaxSpiderExecution;
 import mcp.server.zap.core.gateway.EngineAjaxSpiderExecution.AjaxSpiderScanRequest;
 import mcp.server.zap.core.gateway.EngineAjaxSpiderExecution.AjaxSpiderStatus;
 import mcp.server.zap.core.gateway.EngineBusyException;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
+import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobType;
-import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
+import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.queue.ScanJobClaimToken;
 import org.junit.jupiter.api.BeforeEach;
@@ -368,7 +371,7 @@ class AjaxSpiderServiceTest {
     }
 
     private void setStoredJobs(ScanJob... jobs) {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         store.upsertAll(List.of(jobs));
         service.setScanJobStore(store);
     }
@@ -388,31 +391,15 @@ class AjaxSpiderServiceTest {
     }
 
     @Test
-    void getAjaxSpiderStatusFormatsGatewayStatus() {
-        when(ajaxSpiderExecution.readAjaxSpiderStatus()).thenReturn(new AjaxSpiderStatus("running", "3", true));
+    void runningStateAndStopForwardAcceptanceOrigin() {
+        var origin = new AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        when(ajaxSpiderExecution.readAjaxSpiderStatus(origin))
+                .thenReturn(new AjaxSpiderStatus("running", "3", true), new AjaxSpiderStatus("stopped", "3", false));
 
-        String result = service.getAjaxSpiderStatus();
+        assertThat(service.isAjaxSpiderRunning(origin)).isTrue();
+        service.stopAjaxSpiderJob(origin);
+        assertThat(service.isAjaxSpiderRunning(origin)).isFalse();
 
-        assertThat(result)
-                .contains("AJAX Spider Status: running")
-                .contains("Pages/URLs discovered: 3")
-                .contains("Scan is in progress...");
-        assertThat(service.isAjaxSpiderRunning()).isTrue();
-    }
-
-    @Test
-    void stoppedCrawlDoesNotClaimSuccessfulCompletion() {
-        when(ajaxSpiderExecution.readAjaxSpiderStatus()).thenReturn(new AjaxSpiderStatus("stopped", "2", false));
-
-        service.stopAjaxSpider();
-        String result = service.getAjaxSpiderStatus();
-
-        assertThat(result)
-                .contains("AJAX Spider Status: stopped")
-                .contains("Pages/URLs discovered: 2")
-                .contains("ZAP does not distinguish completion from cancellation or failure")
-                .doesNotContain("Scan completed", "100%");
-        assertThat(service.isAjaxSpiderRunning()).isFalse();
-        verify(ajaxSpiderExecution).stopAjaxSpider();
+        verify(ajaxSpiderExecution).stopAjaxSpider(origin);
     }
 }

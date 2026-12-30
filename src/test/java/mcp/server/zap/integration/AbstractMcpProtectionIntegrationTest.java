@@ -2,7 +2,9 @@ package mcp.server.zap.integration;
 
 import mcp.server.zap.core.configuration.ZapInitializationProperties;
 import tools.jackson.databind.ObjectMapper;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -14,8 +16,8 @@ import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.zaproxy.clientapi.core.ApiResponse;
 import org.zaproxy.clientapi.core.ApiResponseElement;
+import org.zaproxy.clientapi.core.ApiResponseSet;
 import org.zaproxy.clientapi.core.ClientApi;
-import org.zaproxy.clientapi.core.ClientApiException;
 import org.zaproxy.clientapi.gen.Ascan;
 import org.zaproxy.clientapi.gen.Core;
 import org.zaproxy.clientapi.gen.Network;
@@ -23,6 +25,8 @@ import org.zaproxy.clientapi.gen.Network;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 
 public abstract class AbstractMcpProtectionIntegrationTest {
@@ -111,16 +115,25 @@ public abstract class AbstractMcpProtectionIntegrationTest {
         @Bean
         @Primary
         ClientApi mockZapClientApi(ZapInitializationProperties initializationProperties) throws Exception {
-            ClientApi clientApi = new ClientApi("localhost", 0) {
-                @Override
-                public ApiResponse callApi(String requestMethod, String component, String type, String method,
-                                           Map<String, String> params) throws ClientApiException {
-                    if ("mcpzap".equals(component)) {
-                        throw new ClientApiException("Missing companion", "no_implementor", null);
-                    }
-                    return super.callApi(requestMethod, component, type, method, params);
-                }
-            };
+            String instance = UUID.randomUUID().toString();
+            String session = UUID.randomUUID().toString();
+            AtomicInteger scanCounter = new AtomicInteger();
+            ClientApi clientApi = mock(ClientApi.class);
+            Map<String, ApiResponse> identity = Map.of(
+                    "instanceId", new ApiResponseElement("instanceId", instance),
+                    "sessionId", new ApiResponseElement("sessionId", session));
+            when(clientApi.callApi("POST", "mcpzap", "action", "reportContext", Map.of()))
+                    .thenReturn(new ApiResponseSet("reportContext", identity));
+            when(clientApi.callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("scanStart"), anyMap()))
+                    .thenAnswer(invocation -> {
+                        Map<String, String> request = invocation.getArgument(4);
+                        assertThat(request).containsEntry("instanceId", instance).containsEntry("sessionId", session);
+                        Map<String, ApiResponse> response = new LinkedHashMap<>(identity);
+                        String scanId = Integer.toString(scanCounter.incrementAndGet());
+                        response.put("result", new ApiResponseElement("result", scanId));
+                        response.put("scanId", new ApiResponseElement("scanId", scanId));
+                        return new ApiResponseSet("scanStart", response);
+                    });
 
             Core core = mock(Core.class);
             when(core.version()).thenReturn(new ApiResponseElement("version", "2.17.0"));
@@ -136,24 +149,6 @@ public abstract class AbstractMcpProtectionIntegrationTest {
             clientApi.network = network;
 
             Ascan ascan = mock(Ascan.class);
-            AtomicInteger scanCounter = new AtomicInteger(0);
-            when(ascan.scan(
-                    nullable(String.class),
-                    nullable(String.class),
-                    nullable(String.class),
-                    nullable(String.class),
-                    nullable(String.class),
-                    nullable(String.class)))
-                    .thenAnswer(invocation -> new ApiResponseElement("scan", "scan-" + scanCounter.incrementAndGet()));
-            when(ascan.scanAsUser(
-                    nullable(String.class),
-                    nullable(String.class),
-                    nullable(String.class),
-                    nullable(String.class),
-                    nullable(String.class),
-                    nullable(String.class),
-                    nullable(String.class)))
-                    .thenAnswer(invocation -> new ApiResponseElement("scan", "scan-user-" + scanCounter.incrementAndGet()));
             when(ascan.status(nullable(String.class)))
                     .thenReturn(new ApiResponseElement("status", "0"));
             clientApi.ascan = ascan;

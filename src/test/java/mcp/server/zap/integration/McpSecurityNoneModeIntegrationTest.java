@@ -95,10 +95,10 @@ class McpSecurityNoneModeIntegrationTest {
                 .map(callback -> callback.getToolDefinition().name())
                 .toList();
 
-        assertThat(advertisedNames).hasSize(28)
+        assertThat(advertisedNames).hasSize(26)
                 .containsExactlyInAnyOrderElementsOf(registeredNames)
                 .containsExactlyInAnyOrderElementsOf(activeToolRegistry.names())
-                .contains("zap_passive_scan_status")
+                .contains("zap_passive_scan_status", "zap_operation_status", "zap_operation_stop")
                 .doesNotContain(UNKNOWN_TOOL, DISABLED_TOOL, "zap_scan_job_reconcile", "zap_scan_job_reconciliation_status")
                 .doesNotContainAnyElementsOf(RetiredExpertTools.NAMES);
     }

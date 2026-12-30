@@ -2,6 +2,7 @@ package mcp.server.zap.integration;
 
 import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
+import java.util.Map;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -13,6 +14,7 @@ import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.zaproxy.clientapi.core.ClientApi;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -66,7 +68,7 @@ class McpRuntimePolicyDryRunIntegrationTest extends AbstractMcpRuntimePolicyInte
         assertThat(result.getStatus().value()).isEqualTo(200);
         assertThat(normalizeResponseBody(result.getResponseBody()))
                 .contains("Active scan started")
-                .contains("Scan ID: scan-");
+                .containsPattern("ZAP Scan ID: [1-9][0-9]*");
 
         JsonNode event = findAuditEvent(
                 actuator(POLICY_API_KEY, "/actuator/auditevents").getResponseBody(),
@@ -89,10 +91,12 @@ class McpRuntimePolicyDryRunIntegrationTest extends AbstractMcpRuntimePolicyInte
                 .contains("outcome=\"dry_run_deny\"");
         assertThat(prometheus.getResponseBody()).doesNotContain(SECRET_TOKEN);
 
-        ArgumentCaptor<String> startedTarget = ArgumentCaptor.forClass(String.class);
-        verify(zap.ascan, times(1)).scan(startedTarget.capture(), nullable(String.class), nullable(String.class),
+        ArgumentCaptor<Map<String, String>> started = ArgumentCaptor.captor();
+        verify(zap, times(1)).callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("scanStart"), started.capture());
+        assertThat(started.getValue()).containsEntry("url", targetUrl)
+                .containsEntry("component", "ascan").containsEntry("action", "scan");
+        verify(zap.ascan, never()).scan(nullable(String.class), nullable(String.class), nullable(String.class),
                 nullable(String.class), nullable(String.class), nullable(String.class));
-        assertThat(startedTarget.getValue()).isEqualTo(targetUrl);
         verify(zap.ascan, never()).scanAsUser(nullable(String.class), nullable(String.class), nullable(String.class),
                 nullable(String.class), nullable(String.class), nullable(String.class), nullable(String.class));
     }

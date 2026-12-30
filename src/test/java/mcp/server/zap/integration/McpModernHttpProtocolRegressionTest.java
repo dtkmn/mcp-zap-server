@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import mcp.server.zap.RetiredExpertTools;
 import mcp.server.zap.core.service.ZapInitializationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -80,7 +81,9 @@ class McpModernHttpProtocolRegressionTest {
         authenticated("server/discover")
                 .jsonPath("$.result.supportedVersions").value((List<String> versions) -> assertThat(versions).contains(VERSION));
         authenticated("tools/list")
-                .jsonPath("$.result.tools[*].name").value((List<String> tools) -> assertThat(tools).contains(STATUS));
+                .jsonPath("$.result.tools[*].name").value((List<String> tools) -> assertThat(tools)
+                        .contains(STATUS, "zap_operation_status", "zap_operation_stop")
+                        .doesNotContainAnyElementsOf(RetiredExpertTools.NAMES));
         authenticated("tools/call")
                 .jsonPath("$.result.content[0].text").value(String.class, text -> assertThat(text).contains("Records remaining: 0"));
         verify(zap.pscan).recordsToScan();

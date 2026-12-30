@@ -2,6 +2,7 @@ package mcp.server.zap.integration;
 
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -62,6 +63,7 @@ import static org.mockito.Mockito.when;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class McpCrawlCompatibilityIntegrationTest extends AbstractMcpProtectionIntegrationTest {
     private static final String KEY = "crawl-fixture-owner-key";
+    private static final List<String> LIFECYCLE_TOOLS = List.of("zap_operation_status", "zap_operation_stop");
     private static final String TARGET = "https://crawl-fixture.invalid";
     private static final String WARNING = "Deprecation warning: strategy=browser (AJAX Spider) is deprecated for new crawls.";
     // Fixed samples copied from the service compatibility tests, not encoded by the code under test.
@@ -112,7 +114,7 @@ class McpCrawlCompatibilityIntegrationTest extends AbstractMcpProtectionIntegrat
             assertThat(reply).startsWith("Crawl accepted.").contains("Strategy: browser")
                     .containsOnlyOnce(WARNING).contains("do not replace accepted or held work");
             String id = operationId(reply);
-            String status = success(callTool(KEY, session, "zap_crawl_status", Map.of("operationId", id)));
+            String status = success(callTool(KEY, session, "zap_operation_status", Map.of("operationId", id)));
             assertThat(status).contains("Operation ID: " + id, "Job ID: browser-wire").doesNotContain(WARNING);
         }
         verify(queue, times(2)).queueAjaxSpiderScan(TARGET, "browser-key");
@@ -141,7 +143,7 @@ class McpCrawlCompatibilityIntegrationTest extends AbstractMcpProtectionIntegrat
         String started = success(callTool(KEY, session, "zap_crawl_start", arguments));
         assertThat(started).contains("Strategy: " + (client ? "client" : "http")).doesNotContain(WARNING);
         String id = operationId(started);
-        for (String tool : new String[]{"zap_crawl_status", "zap_crawl_stop"}) {
+        for (String tool : LIFECYCLE_TOOLS) {
             assertThat(success(callTool(KEY, session, tool, Map.of("operationId", id))))
                     .contains("Operation ID: " + id, "Job ID: " + job).doesNotContain(WARNING);
         }
@@ -154,26 +156,55 @@ class McpCrawlCompatibilityIntegrationTest extends AbstractMcpProtectionIntegrat
     }
 
     @Test
-    void fixedQueuedAndDirectIdsKeepTheirOriginalStatusAndStopRoutingAcrossSessions() throws Exception {
+    void fixedQueuedIdKeepsStatusAndStopWhileRetiredDirectIdIsRejectedAcrossSessions() throws Exception {
         when(queue.getScanJobStatus("queued-browser-job-1")).thenReturn("Job ID: queued-browser-job-1\nStatus: RUNNING");
         when(queue.cancelScanJob("queued-browser-job-1")).thenReturn("Job ID: queued-browser-job-1\nStatus: CANCELLED");
-        when(ajax.getAjaxSpiderStatus()).thenReturn("AJAX Spider Status: stopped");
-        when(ajax.stopAjaxSpider()).thenReturn("AJAX legacy stop");
-        for (String id : new String[]{QUEUED_ID, DIRECT_ID}) {
-            // Fresh MCP sessions authenticate the same owner; no new crawl creates these fixed IDs.
-            for (String tool : new String[]{"zap_crawl_status", "zap_crawl_stop"}) {
-                String response = success(callTool(KEY, initializeSession(KEY), tool, Map.of("operationId", id)));
-                assertThat(response).contains("Operation ID: " + id, "Strategy: browser")
-                        .contains("Execution Mode: " + (id.equals(QUEUED_ID) ? "queue" : "direct"))
-                        .doesNotContain(WARNING);
-            }
+        // Fresh MCP sessions authenticate the same owner; no new crawl creates these fixed IDs.
+        for (String tool : LIFECYCLE_TOOLS) {
+            String response = success(callTool(KEY, initializeSession(KEY), tool, Map.of("operationId", QUEUED_ID)));
+            assertThat(response).contains("Operation ID: " + QUEUED_ID, "Strategy: browser", "Execution Mode: queue")
+                    .doesNotContain(WARNING);
+            assertThat(response).contains(tool.endsWith("_stop") ? "Status: CANCELLED" : "Status: RUNNING");
+            JsonNode result = envelope(callTool(KEY, initializeSession(KEY), tool, Map.of("operationId", DIRECT_ID))).path("result");
+            assertThat(result.path("isError").asBoolean()).isTrue();
+            assertThat(content(result)).contains("Direct operation IDs were retired in v0.20.0");
         }
         verify(queue).getScanJobStatus("queued-browser-job-1");
         verify(queue).cancelScanJob("queued-browser-job-1");
-        verify(ajax).getAjaxSpiderStatus();
-        verify(ajax).stopAjaxSpider();
-        verifyNoMoreInteractions(queue, ajax);
-        verifyNoInteractions(clientSpider, httpSpider);
+        verifyNoMoreInteractions(queue);
+        verifyNoInteractions(ajax, clientSpider, httpSpider);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"zap:scan:read", "zap:scan:stop"})
+    void statusAndStopPermissionsAreIndependent(String scope) throws Exception {
+        var owner = apiKeys.getApiKeys().getFirst();
+        List<String> original = owner.getScopes();
+        try {
+            owner.setScopes(List.of("mcp:tools:list", scope));
+            String session = initializeSession(KEY);
+            boolean reader = scope.equals("zap:scan:read");
+            String job = "queued-browser-job-1";
+            String allowed = reader ? "zap_operation_status" : "zap_operation_stop";
+            String denied = reader ? "zap_operation_stop" : "zap_operation_status";
+            Map<String, Object> args = Map.of("operationId", QUEUED_ID);
+            var rejection = callTool(KEY, session, denied, args);
+            assertThat(rejection.getStatus().value()).isEqualTo(403);
+            assertThat(rejection.getResponseBody()).contains("insufficient_scope",
+                    reader ? "zap:scan:stop" : "zap:scan:read");
+            verifyNoInteractions(queue);
+
+            if (reader) when(queue.getScanJobStatus(job)).thenReturn("Status: RUNNING");
+            else when(queue.cancelScanJob(job)).thenReturn("Status: CANCELLED");
+            assertThat(success(callTool(KEY, session, allowed, args)))
+                    .contains(QUEUED_ID, reader ? "Status: RUNNING" : "Status: CANCELLED").doesNotContain(denied);
+            if (reader) verify(queue).getScanJobStatus(job);
+            else verify(queue).cancelScanJob(job);
+            verifyNoMoreInteractions(queue);
+            verifyNoInteractions(ajax, clientSpider, httpSpider);
+        } finally {
+            owner.setScopes(original);
+        }
     }
 
     @Test
@@ -194,7 +225,7 @@ class McpCrawlCompatibilityIntegrationTest extends AbstractMcpProtectionIntegrat
         when(queue.getScanJobStatus("queued-browser-job-1"))
                 .thenReturn(new ScanJobResponseFormatter().formatJobDetail(job, 0, now, observation));
 
-        String status = success(callTool(KEY, initializeSession(KEY), "zap_crawl_status", Map.of("operationId", QUEUED_ID)));
+        String status = success(callTool(KEY, initializeSession(KEY), "zap_operation_status", Map.of("operationId", QUEUED_ID)));
         assertThat(status).contains("Operation ID: " + QUEUED_ID,
                         "\nStatus: RUNNING\nQueue Control State: START_OUTCOME_UNKNOWN\nController Restrictions:",
                         "this replica cannot adopt, cancel, or confirm completion of this scan",
@@ -229,7 +260,7 @@ class McpCrawlCompatibilityIntegrationTest extends AbstractMcpProtectionIntegrat
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"zap_crawl_start", "zap_crawl_status", "zap_crawl_stop"})
+    @ValueSource(strings = {"zap_crawl_start", "zap_operation_status", "zap_operation_stop"})
     void missingScopeDeniesBeforeDispatch(String tool) throws Exception {
         String key = "crawl-fixture-list-key";
         Map<String, Object> arguments = tool.equals("zap_crawl_start")
@@ -241,7 +272,7 @@ class McpCrawlCompatibilityIntegrationTest extends AbstractMcpProtectionIntegrat
     }
 
     private void assertInvisible(String key, String id) throws Exception {
-        for (String tool : new String[]{"zap_crawl_status", "zap_crawl_stop"}) {
+        for (String tool : LIFECYCLE_TOOLS) {
             JsonNode result = envelope(callTool(key, initializeSession(key), tool, Map.of("operationId", id))).path("result");
             assertThat(result.path("isError").asBoolean()).isTrue();
             assertThat(content(result)).contains("operationId is not visible to the current requester");

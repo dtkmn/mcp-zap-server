@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -22,12 +23,14 @@ import mcp.server.zap.core.gateway.EnginePassiveScanAccess;
 import mcp.server.zap.core.gateway.EnginePassiveScanAccess.PassiveScanSnapshot;
 import mcp.server.zap.core.gateway.EngineScanExecution;
 import mcp.server.zap.core.gateway.EngineAjaxSpiderExecution;
+import mcp.server.zap.core.model.ScanEngineObservation.EngineState;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.SpiderScanService;
 import mcp.server.zap.core.service.authz.ToolAuthorizationService;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
 import mcp.server.zap.core.service.protection.McpAbuseProtectionService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +39,7 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -127,8 +131,7 @@ class McpToolVisibilityIntegrationTest {
     private static final String DISABLED_TOOL = "zap_spider_status";
     private static final String ACTIVE_TOOL = "zap_passive_scan_status";
 
-    @LocalServerPort
-    private int port;
+    private WebTestClient http;
 
     @Autowired
     private ToolCallbackProvider toolCallbackProvider;
@@ -170,7 +173,8 @@ class McpToolVisibilityIntegrationTest {
     private EngineAjaxSpiderExecution ajaxExecution;
 
     @BeforeEach
-    void resetGovernanceAndStubEngine() {
+    void resetGovernanceAndStubEngine(@LocalServerPort int port) {
+        http = WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
         restoreGovernanceModes();
         when(passiveScanAccess.loadPassiveScanSnapshot()).thenReturn(new PassiveScanSnapshot(0, 0, false));
     }
@@ -228,20 +232,6 @@ class McpToolVisibilityIntegrationTest {
         );
     }
 
-    @Test
-    void allRetiredExpertAliasesStayUnavailableWithWildcardAndStaleExpertConfiguration() throws Exception {
-        String key = "visibility-admin-key";
-        String session = initializeSession(key);
-        protectionProperties.setEnabled(true);
-        clearInvocations(authorizationService, protectionService, passiveScanAccess, spiderScanService);
-        for (String retired : RetiredExpertTools.NAMES) {
-            assertUnknownToolResponse(call(key, session, retired, "retired-alias"), "retired-alias");
-        }
-        verify(authorizationService, never()).authorize(anyCollection(), any(GatewayToolExecutionContext.class));
-        verify(protectionService, never()).evaluate(any(GatewayToolExecutionContext.class));
-        verifyNoInteractions(passiveScanAccess, spiderScanService);
-    }
-
     @ParameterizedTest(name = "Retired expert alias stays unavailable: {0}, protection={1}")
     @MethodSource("governanceModes")
     void retiredExpertAliasStaysUnavailableAcrossGovernanceModesWithWildcard(
@@ -252,7 +242,12 @@ class McpToolVisibilityIntegrationTest {
         protectionProperties.setEnabled(protectionEnabled);
         clearInvocations(authorizationService, protectionService, passiveScanAccess, spiderScanService);
 
-        assertUnknownToolResponse(call(key, session, "zap_active_scan_start", "retired-alias"), "retired-alias");
+        // Check every retired name with enforcement on, and one representative in each other mode.
+        var aliases = mode == ToolAuthorizationProperties.Mode.ENFORCE && protectionEnabled
+                ? RetiredExpertTools.NAMES : List.of("zap_active_scan_start");
+        for (String alias : aliases) {
+            assertUnknownToolResponse(call(key, session, alias, "retired-alias"), "retired-alias");
+        }
 
         verify(authorizationService, never()).authorize(anyCollection(), any(GatewayToolExecutionContext.class));
         verify(protectionService, never()).evaluate(any(GatewayToolExecutionContext.class));
@@ -272,7 +267,7 @@ class McpToolVisibilityIntegrationTest {
         List<String> activeNames = Arrays.stream(toolCallbackProvider.getToolCallbacks())
                 .map(callback -> callback.getToolDefinition().name())
                 .toList();
-        assertThat(activeNames).hasSize(29).contains(ACTIVE_TOOL, RECONCILE, "zap_scan_policies_list", "zap_scan_policy_view")
+        assertThat(activeNames).hasSize(27).contains(ACTIVE_TOOL, RECONCILE, "zap_scan_policies_list", "zap_scan_policy_view")
                 .doesNotContain(UNKNOWN_TOOL, DISABLED_TOOL,
                         "zap_scan_job_reconciliation_status");
         assertThat(mcpActiveToolRegistry.names()).containsExactlyInAnyOrderElementsOf(activeNames);
@@ -291,6 +286,13 @@ class McpToolVisibilityIntegrationTest {
         for (JsonNode tool : envelope.path("result").path("tools")) {
             String name = tool.path("name").asString();
             advertisedNames.add(name);
+            if ("zap_operation_status".equals(name) || "zap_operation_stop".equals(name)) {
+                JsonNode schema = tool.path("inputSchema");
+                assertThat(schema.path("properties").propertyNames()).as(name).containsExactly("operationId");
+                assertThat(schema.path("properties").path("operationId").path("type").asString()).as(name).isEqualTo("string");
+                assertThat(schema.path("required").values()).extracting(JsonNode::asString).containsExactly("operationId");
+                assertThat(schema.path("additionalProperties").asBoolean(true)).as(name).isFalse();
+            }
             if (RECONCILE.equals(name)) {
                 JsonNode schema = tool.path("inputSchema");
                 assertThat(schema.path("properties").propertyNames())
@@ -298,7 +300,9 @@ class McpToolVisibilityIntegrationTest {
                 assertThat(schema.path("additionalProperties").asBoolean(true)).isFalse();
             }
         }
-        assertThat(advertisedNames).hasSize(29).contains(ACTIVE_TOOL, RECONCILE, "zap_scan_policies_list", "zap_scan_policy_view")
+        assertThat(advertisedNames).hasSize(27)
+                .contains(ACTIVE_TOOL, RECONCILE, "zap_scan_policies_list", "zap_scan_policy_view",
+                        "zap_operation_status", "zap_operation_stop")
                 .doesNotContain(DISABLED_TOOL, UNKNOWN_TOOL,
                         "zap_scan_job_reconciliation_status");
         assertThat(advertisedNames).containsExactlyInAnyOrderElementsOf(mcpActiveToolRegistry.names());
@@ -398,6 +402,47 @@ class McpToolVisibilityIntegrationTest {
         verifyNoInteractions(passiveScanAccess, spiderScanService, scanExecution, ajaxExecution);
     }
 
+    @Test
+    void approvedOperatorCannotOverrideTheCompanionsRunningObservation() throws Exception {
+        ScanJob held = saveTrackingLostScan7("visibility-unapproved",
+                new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
+        String session = initializeSession(OPERATOR_KEY);
+        TestPostgresJobStore.saveObservation(held, EngineState.RUNNING, 70);
+        clearInvocations(passiveScanAccess, spiderScanService, scanExecution, ajaxExecution);
+
+        var response = callWithArguments(OPERATOR_KEY, session, RECONCILE, confirmation(held));
+        assertThat(response.getStatus().value()).isEqualTo(200);
+        JsonNode result = responseEnvelope(response).path("result");
+        assertThat(result.path("isError").asBoolean()).isTrue();
+        assertThat(result.path("content").path(0).path("text").asString()).contains("still RUNNING");
+        ScanJob saved = scanJobStore.loadStrict(held.getId()).orElseThrow();
+        assertThat(saved.getStatus()).isEqualTo(ScanJobStatus.TRACKING_LOST);
+        assertThat(saved.getLaunchAttempt()).isEqualTo(held.getLaunchAttempt());
+        verifyNoInteractions(passiveScanAccess, spiderScanService, scanExecution, ajaxExecution);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = EngineState.class, names = {"FINISHED", "STOPPED_OUTCOME_UNKNOWN"})
+    void operatorAndHistoryReportTheVerifiedResultWithoutManualAttribution(EngineState evidence) throws Exception {
+        ScanJob held = saveTrackingLostScan7("visibility-unapproved",
+                new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()));
+        String session = initializeSession(OPERATOR_KEY);
+        boolean finished = evidence == EngineState.FINISHED;
+        TestPostgresJobStore.saveObservation(held, evidence, finished ? 100 : 35);
+        clearInvocations(passiveScanAccess, spiderScanService, scanExecution, ajaxExecution);
+
+        String reply = toolText(callWithArguments(OPERATOR_KEY, session, RECONCILE, confirmation(held)));
+        String history = toolText(callWithArguments(OPERATOR_KEY, session, "zap_scan_history_get",
+                Map.of("entryId", "job:" + held.getId())));
+        String status = finished ? "Status: SUCCEEDED" : "Status: STOPPED";
+        assertThat(reply).contains(status, finished ? "Progress: 100%" : "Progress: 35%")
+                .doesNotContain("Confirmed stopped by:", "Final scan result: unknown", "CANCELLED");
+        assertThat(history).contains(finished ? "Status: succeeded\n" : "Status: stopped\n")
+                .doesNotContain("confirmedStoppedBy", "confirmationReason", "reconciliationVersion",
+                        CONFIRMATION_REASON, "Tracking lost");
+        verifyNoInteractions(passiveScanAccess, spiderScanService, scanExecution, ajaxExecution);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"visibility-unapproved", "visibility-admin", "visibility-reader"})
     void exactScopeAndAllowlistedOperatorAreBothRequired(String client) throws Exception {
@@ -406,9 +451,12 @@ class McpToolVisibilityIntegrationTest {
         assertConfirmationDenied(key, initializeSession(key), held, confirmation(held));
     }
 
-    @Test
-    void operatorCannotReleaseAnotherWorkspacesHold() throws Exception {
-        ScanJob held = saveTrackingLostScan7("visibility-reader");
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void operatorCannotReleaseAnotherWorkspacesHold(boolean hasResult) throws Exception {
+        ScanJob held = saveTrackingLostScan7("visibility-reader", hasResult
+                ? new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID()) : null);
+        if (hasResult) TestPostgresJobStore.saveObservation(held, EngineState.FINISHED, 100);
         assertConfirmationDenied(OPERATOR_KEY, initializeSession(OPERATOR_KEY), held, confirmation(held));
     }
 
@@ -435,9 +483,14 @@ class McpToolVisibilityIntegrationTest {
     }
 
     private ScanJob saveTrackingLostScan7(String requester) {
+        return saveTrackingLostScan7(requester, null);
+    }
+
+    private ScanJob saveTrackingLostScan7(String requester, ScanJob.AcceptanceOrigin origin) {
         ScanJob job = new ScanJob("job-" + UUID.randomUUID(), ScanJobType.ACTIVE_SCAN, Map.of(), Instant.now(),
                 3, requester, null);
-        job.beginLaunch(new ScanJob.LaunchAttempt("attempt-" + UUID.randomUUID(), "controller", Instant.now(), 2));
+        job.beginLaunch(new ScanJob.LaunchAttempt("attempt-" + UUID.randomUUID(), "controller", Instant.now(), 2)
+                .withAcceptanceOrigin(origin));
         job.markRunning("7");
         job.updateProgress(42);
         job.markTrackingLost();
@@ -463,6 +516,13 @@ class McpToolVisibilityIntegrationTest {
         if (response.getStatus().value() != 403) {
             assertThat(response.getStatus().value()).isEqualTo(200);
             assertThat(responseEnvelope(response).path("result").path("isError").asBoolean()).isTrue();
+        }
+        if (job.hasObservationRun()) {
+            var origin = job.getLaunchAttempt().acceptanceOrigin();
+            String body = response.getResponseBody();
+            assertThat(body == null ? "" : body.toLowerCase(Locale.ROOT))
+                    .doesNotContain("succeeded", "finished", "tracking_lost", origin.instanceId().toString(),
+                            origin.sessionId().toString(), origin.observationRunId().toString());
         }
         ScanJob saved = scanJobStore.load(job.getId()).orElseThrow();
         assertThat(saved.getStatus()).isEqualTo(ScanJobStatus.TRACKING_LOST);
@@ -863,9 +923,7 @@ class McpToolVisibilityIntegrationTest {
 
     private EntityExchangeResult<String> post(String apiKey, String sessionId, Map<String, Object> payload,
                                              String correlationId) throws Exception {
-        WebTestClient.RequestBodySpec request = WebTestClient.bindToServer()
-                .baseUrl("http://localhost:" + port).build()
-                .post().uri("/mcp")
+        WebTestClient.RequestBodySpec request = http.post().uri("/mcp")
                 .header("X-API-Key", apiKey)
                 .header("X-Correlation-Id", correlationId)
                 .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE + "," + MediaType.TEXT_EVENT_STREAM_VALUE)

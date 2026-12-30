@@ -12,6 +12,7 @@ import mcp.server.zap.core.configuration.ToolAuthorizationProperties;
 import mcp.server.zap.core.service.AddonMaintenanceMcpToolsService;
 import mcp.server.zap.core.service.AuthSessionMcpToolsService;
 import mcp.server.zap.core.service.SecurityMcpToolsService;
+import mcp.server.zap.core.service.PassiveReplayMcpToolsService;
 import mcp.server.zap.core.service.PassiveScanMcpToolsService;
 import mcp.server.zap.core.service.ScanHistoryMcpToolsService;
 import mcp.server.zap.core.service.RecordedRunMcpToolsService;
@@ -34,17 +35,15 @@ class ToolSurfaceProviderTest {
             "zap_addon_update",
             "zap_addon_update_status",
             "zap_attack_start",
-            "zap_attack_status",
-            "zap_attack_stop",
             "zap_auth_session_prepare",
             "zap_auth_session_validate",
             "zap_crawl_start",
-            "zap_crawl_status",
-            "zap_crawl_stop",
             "zap_findings_details",
             "zap_findings_diff",
             "zap_findings_snapshot",
             "zap_findings_summary",
+            "zap_operation_status",
+            "zap_operation_stop",
             "zap_passive_scan_status",
             "zap_passive_scan_wait",
             "zap_report_generate",
@@ -64,8 +63,8 @@ class ToolSurfaceProviderTest {
     void defaultToolSurfaceOmitsOptInTools() {
         Set<String> callbacks = names(provider(recordedRuns("", true, "api-key", ToolAuthorizationProperties.Mode.ENFORCE)));
         ToolScopeRegistry registry = new ToolScopeRegistry();
-        assertThat(callbacks).hasSize(28).containsExactlyInAnyOrderElementsOf(EXPECTED);
-        assertThat(registry.getToolRegistry().names()).hasSize(EXPECTED.size() + 3)
+        assertThat(callbacks).containsExactlyInAnyOrderElementsOf(EXPECTED);
+        assertThat(registry.getToolRegistry().names()).hasSize(EXPECTED.size() + 4).contains("zap_passive_scan_replay")
                 .containsAll(EXPECTED).contains("zap_scan_job_reconcile", "zap_recorded_run_status", "zap_recorded_run_report_chunk")
                 .doesNotContain("zap_scan_job_reconciliation_status");
         assertThat(registry.getToolRegistry().descriptorsForSurface(McpToolSurface.EXPERT)).isEmpty();
@@ -75,7 +74,8 @@ class ToolSurfaceProviderTest {
     void advertisesRecordedReadsOnlyWithConfiguredStorageAndEnforcedAuthentication(@TempDir Path root) {
         for (String mode : Set.of("api-key", "jwt")) {
             var enabled = recordedRuns(root.toString(), true, mode, ToolAuthorizationProperties.Mode.ENFORCE);
-            assertThat(names(provider(enabled))).hasSize(30).contains("zap_recorded_run_status", "zap_recorded_run_report_chunk");
+            assertThat(names(provider(enabled))).hasSize(EXPECTED.size() + 2).containsAll(EXPECTED)
+                    .contains("zap_recorded_run_status", "zap_recorded_run_report_chunk");
         }
         assertThat(recordedRuns(root.toString(), false, "api-key", ToolAuthorizationProperties.Mode.ENFORCE).isEnabled()).isFalse();
         assertThat(recordedRuns(root.toString(), true, "none", ToolAuthorizationProperties.Mode.ENFORCE).isEnabled()).isFalse();
@@ -85,8 +85,8 @@ class ToolSurfaceProviderTest {
     }
 
     @Test
-    void retiredExpertAliasesAreNeitherRegisteredNorDescribed() {
-        assertThat(RetiredExpertTools.NAMES).hasSize(53);
+    void retiredNamesAreNeitherRegisteredNorDescribed() {
+        assertThat(RetiredExpertTools.NAMES).hasSize(57);
         assertThat(names(provider(mock(RecordedRunMcpToolsService.class)))).doesNotContainAnyElementsOf(RetiredExpertTools.NAMES);
         assertThat(new ToolScopeRegistry().getToolRegistry().names()).doesNotContainAnyElementsOf(RetiredExpertTools.NAMES);
     }
@@ -117,7 +117,8 @@ class ToolSurfaceProviderTest {
         return new McpServerApplication().toolCallbackProvider(
                 mock(SecurityMcpToolsService.class), mock(AuthSessionMcpToolsService.class),
                 mock(PassiveScanMcpToolsService.class), mock(ScanHistoryMcpToolsService.class),
-                mock(AddonMaintenanceMcpToolsService.class), reconciliation, recordedRuns);
+                mock(AddonMaintenanceMcpToolsService.class), reconciliation, recordedRuns,
+                new PassiveReplayMcpToolsService(new MockEnvironment(), mock(ToolAuthorizationService.class)));
     }
 
     private Set<String> names(ToolCallbackProvider provider) {

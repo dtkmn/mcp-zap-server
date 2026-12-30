@@ -13,6 +13,10 @@ import java.sql.Statement;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
+import mcp.server.zap.core.gateway.ZapEngineReportAccess;
+import mcp.server.zap.core.configuration.ApiKeyProperties;
+import mcp.server.zap.core.service.queue.ScanJobRouting;
 import mcp.server.zap.core.configuration.ScanJobStoreProperties;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.gateway.GatewayRecordFactory;
@@ -33,7 +37,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -208,8 +211,8 @@ class CompanionUnifiedStatusHandoverDockerTest {
         zapClient.core.accessUrl("http://e2e-target/fast.html", "true");
         zapClient.core.accessUrl("http://e2e-target/attack-params.html?a=1&b=2&c=3", "true");
 
-        // 1) Natural Active Scan completion while Pod A goes offline -> Pod B reads FINISHED + CONFIRMED_COMPLETE.
-        McpReplica podA = createReplica("pod-a-ascan-complete");
+        // 1) Natural Active Scan completion while Pod A goes offline -> Pod B auto-settles to SUCCEEDED and frees capacity.
+        McpReplica podA = createReplica("pod-a-ascan-complete", 1, 5);
         String fastOpId;
         String fastJobId;
         try {
@@ -228,29 +231,41 @@ class CompanionUnifiedStatusHandoverDockerTest {
             podA.close();
         }
 
-        // Force lease expiry so Pod B fences the orphaned job into START_OUTCOME_UNKNOWN.
+        // Force lease expiry so Pod B takes over; once companion publishes FINISHED, Pod B auto-settles and frees slot.
         expireClaim(fastJobId);
-        McpReplica podB = createReplica("pod-b-ascan-complete");
+        McpReplica podB = createReplica("pod-b-ascan-complete", 1, 5);
         try {
-            podB.launchSafety.refreshHolds();
-            assertThat(runtimeStore.loadStrict(fastJobId).orElseThrow().getStatus())
-                    .isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
-
             await().atMost(Duration.ofSeconds(60)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
-                String status = podB.workflow.getAttackStatus(fastOpId);
-                assertThat(status)
-                        .contains("Status: FINISHED\nOutcome: CONFIRMED_COMPLETE\nQueue Control State: START_OUTCOME_UNKNOWN",
-                                "Progress: 100%",
-                                "Engine Observation State: FINISHED",
-                                "Controller Restrictions:")
-                        .doesNotContain("Status: SUCCEEDED", "\nStatus: START_OUTCOME_UNKNOWN");
+                podB.queue.processQueue();
+                ScanJob settled = runtimeStore.loadStrict(fastJobId).orElseThrow();
+                assertThat(settled.getStatus()).isEqualTo(ScanJobStatus.SUCCEEDED);
+                assertThat(settled.getCompletedAt()).isNotNull();
+                assertThat(settled.getLastKnownProgress()).isEqualTo(100);
+                assertThat(settled.getLaunchAttempt().resolutionVersion()).isEqualTo(1);
+            });
+
+            String status = podB.workflow.getOperationStatus(fastOpId);
+            assertThat(status)
+                    .contains("Status: SUCCEEDED\nOutcome: CONFIRMED_COMPLETE",
+                            "Progress: 100%",
+                            "Engine Observation State: FINISHED")
+                    .doesNotContain("Queue Control State: START_OUTCOME_UNKNOWN",
+                            "Controller Restrictions:", "\nStatus: START_OUTCOME_UNKNOWN");
+
+            // Confirm the single active-scan slot was truly released by running a follow-up scan on Pod B.
+            String nextStarted = podB.workflow.startAttack("http://e2e-target/fast.html", "false", FAST_POLICY, null, null);
+            String nextJobId = extractLine(nextStarted, "Job ID: ");
+            await().atMost(Duration.ofSeconds(60)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
+                podB.queue.processQueue();
+                assertThat(runtimeStore.loadStrict(nextJobId).orElseThrow().getStatus())
+                        .isEqualTo(ScanJobStatus.SUCCEEDED);
             });
         } finally {
             podB.close();
         }
 
-        // 2) Active Scan stopped externally mid-run -> companion records STOPPED_OUTCOME_UNKNOWN (never FINISHED).
-        McpReplica podA2 = createReplica("pod-a-ascan-stop");
+        // 2) Active Scan running across handover holds capacity & rejects premature reconcile; external stop auto-settles to STOPPED and unblocks waiting job.
+        McpReplica podA2 = createReplica("pod-a-ascan-stop", 1, 5);
         String slowOpId;
         String slowJobId;
         String nativeScanId;
@@ -269,17 +284,52 @@ class CompanionUnifiedStatusHandoverDockerTest {
         }
 
         expireClaim(slowJobId);
-        zapClient.ascan.stop(nativeScanId);
-        McpReplica podB2 = createReplica("pod-b-ascan-stop");
+        McpReplica podB2 = createReplica("pod-b-ascan-stop", 1, 5);
         try {
             podB2.launchSafety.refreshHolds();
-            await().atMost(Duration.ofSeconds(45)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
-                String status = podB2.workflow.getAttackStatus(slowOpId);
-                assertThat(status)
-                        .contains("Status: STOPPED\nOutcome: UNCONFIRMED\nQueue Control State: START_OUTCOME_UNKNOWN",
-                                "Engine Observation State: STOPPED (outcome unconfirmed)",
+            ScanJob heldWhileRunning = runtimeStore.loadStrict(slowJobId).orElseThrow();
+            assertThat(heldWhileRunning.getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
+
+            // Queue a follower scan while slot 1/1 is held by the running scan.
+            String followerStarted = podB2.workflow.startAttack("http://e2e-target/fast.html", "false", FAST_POLICY, null, null);
+            String followerJobId = extractLine(followerStarted, "Job ID: ");
+            assertThat(runtimeStore.loadStrict(followerJobId).orElseThrow().getStatus()).isEqualTo(ScanJobStatus.QUEUED);
+
+            // While companion reports RUNNING, operator reconciliation MUST be refused.
+            await().atMost(Duration.ofSeconds(15)).pollInterval(Duration.ofMillis(300)).untilAsserted(() -> {
+                String liveStatus = podB2.workflow.getOperationStatus(slowOpId);
+                assertThat(liveStatus)
+                        .contains("Status: RUNNING\nQueue Control State: START_OUTCOME_UNKNOWN",
+                                "Engine Observation State: RUNNING",
                                 "Controller Restrictions:")
-                        .doesNotContain("Status: FINISHED", "Status: SUCCEEDED", "CONFIRMED_COMPLETE");
+                        .doesNotContain("Launch Attempt ID:");
+            });
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> podB2.queue.confirmTrackingLostStopped(
+                    slowJobId, heldWhileRunning.getLaunchAttempt().id(),
+                    heldWhileRunning.getLaunchAttempt().resolutionVersion(), "operator", "Premature"))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("still RUNNING");
+            assertThat(runtimeStore.loadStrict(followerJobId).orElseThrow().getStatus()).isEqualTo(ScanJobStatus.QUEUED);
+
+            // Now stop the scan externally in ZAP -> companion writes STOPPED_OUTCOME_UNKNOWN -> Pod B auto-settles to STOPPED and dispatches follower!
+            zapClient.ascan.stop(nativeScanId);
+            await().atMost(Duration.ofSeconds(45)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
+                podB2.queue.processQueue();
+                assertThat(runtimeStore.loadStrict(slowJobId).orElseThrow().getStatus())
+                        .isEqualTo(ScanJobStatus.STOPPED);
+            });
+
+            String stoppedStatus = podB2.workflow.getOperationStatus(slowOpId);
+            assertThat(stoppedStatus)
+                    .contains("Status: STOPPED\nOutcome: UNCONFIRMED",
+                            "Engine Observation State: STOPPED (outcome unconfirmed)")
+                    .doesNotContain("Queue Control State: START_OUTCOME_UNKNOWN",
+                            "Controller Restrictions:", "Status: FINISHED", "Status: SUCCEEDED", "CONFIRMED_COMPLETE");
+
+            await().atMost(Duration.ofSeconds(60)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
+                podB2.queue.processQueue();
+                assertThat(runtimeStore.loadStrict(followerJobId).orElseThrow().getStatus())
+                        .isEqualTo(ScanJobStatus.SUCCEEDED);
             });
         } finally {
             podB2.close();
@@ -310,13 +360,15 @@ class CompanionUnifiedStatusHandoverDockerTest {
         try {
             podB.launchSafety.refreshHolds();
             await().atMost(Duration.ofSeconds(45)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
-                String status = podB.workflow.getCrawlStatus(fastOpId);
+                String status = podB.workflow.getOperationStatus(fastOpId);
                 assertThat(status)
-                        .contains("Status: FINISHED\nOutcome: CONFIRMED_COMPLETE\nQueue Control State: START_OUTCOME_UNKNOWN",
+                        .contains("Status: SUCCEEDED\nOutcome: CONFIRMED_COMPLETE",
                                 "Progress: 100%",
-                                "Engine Observation State: FINISHED",
-                                "Controller Restrictions:")
-                        .doesNotContain("Status: SUCCEEDED", "\nStatus: START_OUTCOME_UNKNOWN");
+                                "Engine Observation State: FINISHED")
+                        .doesNotContain("Queue Control State: START_OUTCOME_UNKNOWN",
+                                "Controller Restrictions:", "\nStatus: START_OUTCOME_UNKNOWN");
+                assertThat(runtimeStore.loadStrict(fastJobId).orElseThrow().getStatus())
+                        .isEqualTo(ScanJobStatus.SUCCEEDED);
             });
         } finally {
             podB.close();
@@ -347,12 +399,14 @@ class CompanionUnifiedStatusHandoverDockerTest {
         try {
             podB2.launchSafety.refreshHolds();
             await().atMost(Duration.ofSeconds(45)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
-                String status = podB2.workflow.getCrawlStatus(slowOpId);
+                String status = podB2.workflow.getOperationStatus(slowOpId);
                 assertThat(status)
-                        .contains("Status: STOPPED\nOutcome: UNCONFIRMED\nQueue Control State: START_OUTCOME_UNKNOWN",
-                                "Engine Observation State: STOPPED (outcome unconfirmed)",
-                                "Controller Restrictions:")
-                        .doesNotContain("Status: FINISHED", "Status: SUCCEEDED", "CONFIRMED_COMPLETE");
+                        .contains("Status: STOPPED\nOutcome: UNCONFIRMED",
+                                "Engine Observation State: STOPPED (outcome unconfirmed)")
+                        .doesNotContain("Queue Control State: START_OUTCOME_UNKNOWN",
+                                "Controller Restrictions:", "Status: FINISHED", "Status: SUCCEEDED", "CONFIRMED_COMPLETE");
+                assertThat(runtimeStore.loadStrict(slowJobId).orElseThrow().getStatus())
+                        .isEqualTo(ScanJobStatus.STOPPED);
             });
         } finally {
             podB2.close();
@@ -374,7 +428,7 @@ class CompanionUnifiedStatusHandoverDockerTest {
                 assertThat(job.getStatus()).isEqualTo(ScanJobStatus.STOPPED);
             });
 
-            String status = podA.workflow.getCrawlStatus(opId);
+            String status = podA.workflow.getOperationStatus(opId);
             assertThat(status)
                     .contains("Status: STOPPED\nOutcome: UNCONFIRMED", "Progress: 100%",
                             "Accepted by ZAP instance: " + zapInstanceId)
@@ -405,12 +459,14 @@ class CompanionUnifiedStatusHandoverDockerTest {
         try {
             podB2.launchSafety.refreshHolds();
             await().atMost(Duration.ofSeconds(90)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
-                String status = podB2.workflow.getCrawlStatus(clientOpId);
+                String status = podB2.workflow.getOperationStatus(clientOpId);
                 assertThat(status)
-                        .contains("Status: STOPPED\nOutcome: UNCONFIRMED\nQueue Control State: START_OUTCOME_UNKNOWN",
-                                "Engine Observation State: STOPPED (outcome unconfirmed)",
-                                "Controller Restrictions:")
-                        .doesNotContain("Status: SUCCEEDED", "Status: FINISHED", "Crawl Status:");
+                        .contains("Status: STOPPED\nOutcome: UNCONFIRMED",
+                                "Engine Observation State: STOPPED (outcome unconfirmed)")
+                        .doesNotContain("Queue Control State: START_OUTCOME_UNKNOWN",
+                                "Controller Restrictions:", "Status: SUCCEEDED", "Status: FINISHED", "Crawl Status:");
+                assertThat(runtimeStore.loadStrict(clientJobId).orElseThrow().getStatus())
+                        .isEqualTo(ScanJobStatus.STOPPED);
             });
         } finally {
             podB2.close();
@@ -436,7 +492,7 @@ class CompanionUnifiedStatusHandoverDockerTest {
                 assertThat(obs.engineState()).isEqualTo(ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN);
             });
 
-            String status = podAjax.workflow.getCrawlStatus(ajaxOpId);
+            String status = podAjax.workflow.getOperationStatus(ajaxOpId);
             assertThat(status)
                     .contains("Status: STOPPED\nOutcome: UNCONFIRMED",
                             "Progress: unavailable (ZAP does not report a percentage)",
@@ -448,6 +504,48 @@ class CompanionUnifiedStatusHandoverDockerTest {
         }
     }
 
+    @Test
+    void wedgedStartOutcomeUnknownWithoutCompanionReceiptCanBeReconciledAndFreesSlot() throws Exception {
+        zapClient.core.accessUrl("http://e2e-target/fast.html", "true");
+        ScanJob wedged = new ScanJob("wedged-blind-start-e2e", mcp.server.zap.core.model.ScanJobType.ACTIVE_SCAN,
+                Map.of("targetUrl", "http://e2e-target/fast.html"), java.time.Instant.now(), 1);
+        wedged.beginLaunch(new ScanJob.LaunchAttempt("attempt-blind-e2e", "departed-controller",
+                java.time.Instant.now(), 0));
+        wedged.markLaunchUnknown("HTTP timeout before ZAP returned acceptance receipt");
+        runtimeStore.upsertAll(List.of(wedged));
+
+        McpReplica podB = createReplica("pod-b-reconcile", 1, 5);
+        try {
+            String waitingStarted = podB.workflow.startAttack("http://e2e-target/fast.html", "false", FAST_POLICY, null, null);
+            String waitingJobId = extractLine(waitingStarted, "Job ID: ");
+            podB.queue.processQueue();
+            assertThat(runtimeStore.loadStrict(waitingJobId).orElseThrow().getStatus()).isEqualTo(ScanJobStatus.QUEUED);
+
+            String heldDetail = podB.queue.getScanJobStatus(wedged.getId());
+            assertThat(heldDetail).contains(
+                    "Status: START_OUTCOME_UNKNOWN",
+                    "Launch Attempt ID: attempt-blind-e2e",
+                    "Reconciliation Version: 0");
+
+            String reconciled = podB.queue.confirmTrackingLostStopped(
+                    wedged.getId(), "attempt-blind-e2e", 0L, "operator-e2e", "Verified ZAP has no active scan");
+            assertThat(reconciled).contains(
+                    "Status: CANCELLED",
+                    "Confirmed stopped by: operator-e2e",
+                    "Final scan result: unknown");
+            assertThat(runtimeStore.loadStrict(wedged.getId()).orElseThrow().getLaunchAttempt().resolutionVersion())
+                    .isEqualTo(1L);
+
+            await().atMost(Duration.ofSeconds(60)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
+                podB.queue.processQueue();
+                assertThat(runtimeStore.loadStrict(waitingJobId).orElseThrow().getStatus())
+                        .isEqualTo(ScanJobStatus.SUCCEEDED);
+            });
+        } finally {
+            podB.close();
+        }
+    }
+
     private static void expireClaim(String jobId) throws Exception {
         try (Connection conn = POSTGRES.createConnection(""); Statement stmt = conn.createStatement()) {
             stmt.executeUpdate("UPDATE scan_jobs SET claim_expires_at = NOW() - INTERVAL '30 seconds' WHERE job_id = '" + jobId + "'");
@@ -455,6 +553,10 @@ class CompanionUnifiedStatusHandoverDockerTest {
     }
 
     private static McpReplica createReplica(String nodeId) {
+        return createReplica(nodeId, 5, 5);
+    }
+
+    private static McpReplica createReplica(String nodeId, int maxConcurrentActive, int maxConcurrentSpider) {
         ScanLimitProperties limits = new ScanLimitProperties();
         limits.setMaxActiveScanDurationInMins(1);
         limits.setHostPerScan(2);
@@ -462,8 +564,8 @@ class CompanionUnifiedStatusHandoverDockerTest {
         limits.setSpiderThreadCount(2);
         limits.setMaxSpiderScanDurationInMins(1);
         limits.setSpiderMaxDepth(3);
-        limits.setMaxConcurrentActiveScans(5);
-        limits.setMaxConcurrentSpiderScans(5);
+        limits.setMaxConcurrentActiveScans(maxConcurrentActive);
+        limits.setMaxConcurrentSpiderScans(maxConcurrentSpider);
 
         UrlValidationService urlValidation = mock(UrlValidationService.class);
         ZapEngineScanExecution scanExec = new ZapEngineScanExecution(zapClient);
@@ -479,12 +581,15 @@ class CompanionUnifiedStatusHandoverDockerTest {
                 active, spider, ajax, client, urlValidation, limits,
                 retryPolicy, retryPolicy, false, runtimeStore,
                 new SingleNodeQueueLeadershipCoordinator());
-        ScanJobLaunchSafety safety = new ScanJobLaunchSafety(runtimeStore);
+        var clients = new ClientWorkspaceResolver(new ApiKeyProperties());
+        queue.setClientWorkspaceResolver(clients);
+        ScanJobLaunchSafety safety = new ScanJobLaunchSafety(runtimeStore, new ScanJobRouting(
+                new ZapEngineReportAccess(zapClient), mock(AuthSessionService.class), clients));
         queue.configureLaunchSafety(safety);
         ScanWorkflowService workflow = new ScanWorkflowService(
-                spider, ajax, client, active, queue, mock(AuthSessionService.class),
-                new ZapEngineAdapter(), new GatewayRecordFactory(), mock(ToolActionAvailability.class));
-        ReflectionTestUtils.setField(workflow, "operationSigningSecret", SHARED_SIGNING_SECRET);
+                queue, mock(AuthSessionService.class),
+                new ZapEngineAdapter(), new GatewayRecordFactory(), mock(ToolActionAvailability.class),
+                new OperationIds(clients, SHARED_SIGNING_SECRET), mock(ApiImportReceipts.class));
         return new McpReplica(queue, safety, workflow);
     }
 
@@ -514,7 +619,7 @@ class CompanionUnifiedStatusHandoverDockerTest {
                 return path;
             }
         }
-        Path fallback = Path.of("zap-addon/build/libs/mcpzap-alpha-0.3.0.zap").toAbsolutePath();
+        Path fallback = Path.of("zap-addon/build/libs/mcpzap-alpha-0.4.0.zap").toAbsolutePath();
         assertThat(fallback).isRegularFile();
         return fallback;
     }

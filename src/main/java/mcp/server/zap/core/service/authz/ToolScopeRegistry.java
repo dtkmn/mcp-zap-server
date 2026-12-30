@@ -18,6 +18,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class ToolScopeRegistry {
     public static final String TOOLS_LIST_ACTION = McpToolAuthorizer.TOOLS_LIST_ACTION;
+    public static final String PASSIVE_REPLAY = "zap_passive_scan_replay";
+    public static final String OPERATION_STATUS = "zap_operation_status";
+    public static final String OPERATION_STOP = "zap_operation_stop";
     public static final String RECONCILE_SCOPE = "zap:scan:queue:reconcile";
     public static final String RECORDED_STATUS = "zap_recorded_run_status";
     public static final String RECORDED_REPORT = "zap_recorded_run_report_chunk";
@@ -42,19 +45,18 @@ public class ToolScopeRegistry {
 
         // Target import, crawling, active scans, and reports
         register(rules, "zap_target_import", "zap:api:import");
+        register(rules, OPERATION_STATUS, "zap:scan:read");
+        register(rules, OPERATION_STOP, "zap:scan:stop");
         register(rules, "zap_crawl_start", List.of(SCAN_ADMISSION_CAPABILITY), "zap:scan:crawl:run");
-        register(rules, "zap_crawl_status", "zap:scan:read");
-        register(rules, "zap_crawl_stop", "zap:scan:stop");
         register(rules, "zap_attack_start", List.of(SCAN_ADMISSION_CAPABILITY), "zap:scan:attack:run");
-        register(rules, "zap_attack_status", "zap:scan:read");
-        register(rules, "zap_attack_stop", "zap:scan:stop");
         register(rules, "zap_scan_policies_list", "zap:scan:policy:read");
         register(rules, "zap_scan_policy_view", "zap:scan:policy:read");
         register(rules, "zap_auth_session_prepare", "zap:auth:session:write");
         register(rules, "zap_auth_session_validate", "zap:auth:test");
         register(rules, "zap_report_generate", "zap:report:generate");
 
-        // Passive analysis status
+        // Live backlog reads and the separately gated offline tool
+        register(rules, PASSIVE_REPLAY, "zap:scan:passive:replay");
         register(rules, "zap_passive_scan_status", "zap:scan:read");
         register(rules, "zap_passive_scan_wait", "zap:scan:read");
 

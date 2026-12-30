@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import mcp.server.zap.RetiredExpertTools;
 import mcp.server.zap.core.configuration.PolicyEnforcementProperties;
 import mcp.server.zap.core.service.authz.ToolScopeRegistry;
 import mcp.server.zap.extension.api.policy.PolicyEnforcementDecision;
@@ -15,6 +16,30 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class BasicPolicyBundleToolExecutionPolicyHookTest {
+
+    @Test
+    void obsoleteDenialsInvalidateTheBundleEvenWhenItsDefaultIsAllow() {
+        PolicyEnforcementProperties properties = new PolicyEnforcementProperties();
+        BasicPolicyBundleToolExecutionPolicyHook hook = hook(properties);
+        for (String retired : RetiredExpertTools.NAMES) {
+            properties.setBundle(policyBundle("allow", """
+                    {
+                      "id": "restricted",
+                      "description": "Restrict one tool.",
+                      "decision": "deny",
+                      "reason": "Reserved for operators.",
+                      "match": {"tools": ["%s"]}
+                    }
+                    """.formatted(retired)));
+            PolicyEnforcementDecision decision = hook.evaluate(new ToolExecutionPolicyContext(
+                    ToolScopeRegistry.OPERATION_STOP, null, "corr-obsolete-rule"));
+
+            assertThat(decision.denied()).as(retired).isTrue();
+            assertThat(decision.details()).containsEntry("validationValid", false);
+            assertThat(stringList(decision.details(), "validationErrors"))
+                    .anyMatch(error -> error.contains("unknown tool '" + retired + "'"));
+        }
+    }
 
     @Test
     void allowsToolExecutionWhenPolicyBundleMatchesAllowRule() {

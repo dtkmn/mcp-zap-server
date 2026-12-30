@@ -1,13 +1,10 @@
 package mcp.server.zap.core.service;
 
-import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.MessageDigest;
-import java.util.Base64;
+import static mcp.server.zap.core.service.authz.ToolScopeRegistry.OPERATION_STATUS;
+import static mcp.server.zap.core.service.authz.ToolScopeRegistry.OPERATION_STOP;
+import static mcp.server.zap.core.service.queue.ScanJobResponseFormatter.ORIGINAL_REPORT_PATH_ONLY;
+
 import java.util.Locale;
-import java.util.UUID;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import mcp.server.zap.core.gateway.EngineAdapter;
 import mcp.server.zap.core.gateway.EngineCapability;
 import mcp.server.zap.core.gateway.GatewayRecordFactory;
@@ -16,19 +13,15 @@ import mcp.server.zap.core.service.auth.bootstrap.AuthBootstrapKind;
 import mcp.server.zap.core.service.auth.bootstrap.AuthSessionService;
 import mcp.server.zap.core.service.auth.bootstrap.PreparedAuthSession;
 import mcp.server.zap.core.service.authz.ToolActionAvailability;
-import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
- * Orchestrates crawls and active scans without exposing MCP transport details.
+ * Orchestrates queued crawls and active scans without exposing MCP transport details.
  */
 @Service
 public class ScanWorkflowService {
-    private static final String PREFIX_OPERATION_ID = "zop_";
-    private static final byte[] PROCESS_OPERATION_SIGNING_SECRET =
-            UUID.randomUUID().toString().getBytes(StandardCharsets.UTF_8);
+    private static final String EXECUTION_MODE_QUEUE = "queue";
+    private static final String EXECUTION_MODE_DIRECT = "direct";
     private static final String STRATEGY_ACTIVE = "active";
     private static final String STRATEGY_AUTO = "auto";
     private static final String STRATEGY_BROWSER = "browser";
@@ -45,43 +38,27 @@ public class ScanWorkflowService {
     private static final String TRACKING_LOST_GUIDANCE = NEXT_ACTIONS_HEADER
             + "\n- Capacity remains reserved. Keep this operation ID for reference and report the unknown outcome to the requester.";
 
-    private final SpiderScanService spiderScanService;
-    private final AjaxSpiderService ajaxSpiderService;
-    private final ClientSpiderService clientSpiderService;
-    private final ActiveScanService activeScanService;
     private final ScanJobQueueService scanJobQueueService;
     private final AuthSessionService authSessionService;
     private final EngineAdapter engineAdapter;
     private final GatewayRecordFactory gatewayRecordFactory;
     private final ToolActionAvailability toolActionAvailability;
-    private ClientWorkspaceResolver clientWorkspaceResolver;
+    private final OperationIds operationIds;
+    private final ApiImportReceipts importReceipts;
 
-    @Value("${mcp.server.guided.operation-signing-secret:${JWT_SECRET:}}")
-    private String operationSigningSecret;
-
-    public ScanWorkflowService(SpiderScanService spiderScanService,
-                               AjaxSpiderService ajaxSpiderService,
-                               ClientSpiderService clientSpiderService,
-                               ActiveScanService activeScanService,
-                               ScanJobQueueService scanJobQueueService,
+    public ScanWorkflowService(ScanJobQueueService scanJobQueueService,
                                AuthSessionService authSessionService,
                                EngineAdapter engineAdapter,
                                GatewayRecordFactory gatewayRecordFactory,
-                               ToolActionAvailability toolActionAvailability) {
-        this.spiderScanService = spiderScanService;
-        this.ajaxSpiderService = ajaxSpiderService;
-        this.clientSpiderService = clientSpiderService;
-        this.activeScanService = activeScanService;
+                               ToolActionAvailability toolActionAvailability,
+                               OperationIds operationIds, ApiImportReceipts importReceipts) {
         this.scanJobQueueService = scanJobQueueService;
         this.authSessionService = authSessionService;
         this.engineAdapter = engineAdapter;
         this.gatewayRecordFactory = gatewayRecordFactory;
         this.toolActionAvailability = toolActionAvailability;
-    }
-
-    @Autowired(required = false)
-    void setClientWorkspaceResolver(ClientWorkspaceResolver clientWorkspaceResolver) {
-        this.clientWorkspaceResolver = clientWorkspaceResolver;
+        this.operationIds = operationIds;
+        this.importReceipts = importReceipts;
     }
 
     public String startCrawl(String targetUrl, String strategy, String idempotencyKey, String authSessionId) {
@@ -101,14 +78,6 @@ public class ScanWorkflowService {
         );
     }
 
-    public String getCrawlStatus(String operationId) {
-        return formatStatusMessage(operationId, OperationKind.CRAWL);
-    }
-
-    public String stopCrawl(String operationId) {
-        return formatStopMessage(operationId, OperationKind.CRAWL);
-    }
-
     public String startAttack(String targetUrl, String recurse, String policy, String idempotencyKey, String authSessionId) {
         String normalizedTargetUrl = requireText(targetUrl, "targetUrl");
         gatewayRecordFactory.requireCapability(engineAdapter, EngineCapability.ACTIVE_SCAN, "active scanning");
@@ -120,20 +89,37 @@ public class ScanWorkflowService {
         );
     }
 
-    public String getAttackStatus(String operationId) {
-        return formatStatusMessage(operationId, OperationKind.ATTACK);
+    public String getOperationStatus(String operationId) {
+        var verified = operationIds.verify(operationId);
+        if (ApiImportReceipts.KIND.equals(verified.kind())) {
+            return importReceipts.status(operationId, verified);
+        }
+        ScanOperation operation = requireScan(verified);
+        return formatLifecycleMessage("status", operationId, operation,
+                scanJobQueueService.getScanJobStatus(operation.backendId()));
+    }
+
+    public String stopOperation(String operationId) {
+        ScanOperation operation = requireScan(operationIds.verify(operationId));
+        String response = scanJobQueueService.cancelScanJob(operation.backendId());
+        String stop = extractLineValue(queueHeader(response), stopField(operation) + ":");
+        String action = switch (inferOperationState(response)) {
+            case TRACKING_LOST -> "stop unavailable";
+            case STOPPED, SUCCEEDED, FINISHED, FAILED -> "status";
+            case CANCELLED -> response.startsWith("Scan job " + operation.backendId() + " is already terminal ")
+                    ? "status" : "stop requested";
+            default -> (stop != null || heldQueueControl(response) == OperationState.TRACKING_LOST)
+                    && !"pending".equals(stop) ? "stop unavailable" : "stop requested";
+        };
+        return formatLifecycleMessage(action, operationId, operation, response);
     }
 
     ScanJob completedReportJob(String operationId) {
-        ScanOperation operation = decodeOperation(operationId, OperationKind.ATTACK);
-        if (operation.executionMode() != ScanExecutionMode.QUEUE) {
-            throw new IllegalArgumentException("A retained report requires a queued active scan operation");
+        ScanOperation operation = requireScan(operationIds.verify(operationId));
+        if (operation.kind() != OperationKind.ATTACK) {
+            throw new IllegalArgumentException("operationId belongs to a different scan operation");
         }
         return scanJobQueueService.completedReportJob(operation.backendId());
-    }
-
-    public String stopAttack(String operationId) {
-        return formatStopMessage(operationId, OperationKind.ATTACK);
     }
 
     private StartedOperation startCrawlOperation(String targetUrl,
@@ -150,7 +136,8 @@ public class ScanWorkflowService {
         String delegateResponse;
         if (preparedAuthSession != null && STRATEGY_CLIENT.equals(effectiveStrategy)) {
             delegateResponse = scanJobQueueService.queueClientSpiderScan(
-                    targetUrl, null, preparedAuthSession.contextName(), preparedAuthSession.zapUserName(), idempotencyKey
+                    targetUrl, null, preparedAuthSession.contextName(), preparedAuthSession.zapUserName(),
+                    idempotencyKey, preparedAuthSession.sessionId()
             );
         } else if (preparedAuthSession != null) {
             delegateResponse = scanJobQueueService.queueSpiderScanAsUser(
@@ -160,7 +147,8 @@ public class ScanWorkflowService {
                     null,
                     "true",
                     "false",
-                    idempotencyKey
+                    idempotencyKey,
+                    preparedAuthSession.sessionId()
             );
             effectiveStrategy = STRATEGY_HTTP;
         } else {
@@ -173,7 +161,6 @@ public class ScanWorkflowService {
         String note = queuedCrawlNote(requestedStrategy, effectiveStrategy, preparedAuthSession);
         return startedOperation(
                 OperationKind.CRAWL,
-                ScanExecutionMode.QUEUE,
                 effectiveStrategy,
                 extractValueByPrefix(delegateResponse, JOB_ID_PREFIX),
                 delegateResponse,
@@ -195,9 +182,9 @@ public class ScanWorkflowService {
             return null;
         }
         if (STRATEGY_CLIENT.equals(effectiveStrategy)) {
-            return "Authenticated crawl applied the prepared browser session via ZAP context/user routing.";
+            return "This crawl requires the prepared browser session.";
         }
-        return "Authenticated crawl applied the prepared form-login session via ZAP context/user routing.";
+        return "This crawl requires the prepared form-login session.";
     }
 
     private StartedOperation startAttackOperation(String targetUrl,
@@ -212,78 +199,47 @@ public class ScanWorkflowService {
                         targetUrl,
                         recurse,
                         policy,
-                        idempotencyKey
+                        idempotencyKey,
+                        preparedAuthSession.sessionId()
                 )
                 : scanJobQueueService.queueActiveScan(targetUrl, recurse, policy, idempotencyKey);
         return startedOperation(
                 OperationKind.ATTACK,
-                ScanExecutionMode.QUEUE,
                 STRATEGY_ACTIVE,
                 extractValueByPrefix(delegateResponse, JOB_ID_PREFIX),
                 delegateResponse,
                 preparedAuthSession != null
-                        ? "Authenticated active scan applied the prepared form-login session via ZAP context/user routing."
+                        ? "This active scan requires the prepared form-login session."
                         : null,
                 preparedAuthSession
         );
     }
 
     private StartedOperation startedOperation(OperationKind kind,
-                                              ScanExecutionMode executionMode,
                                               String strategy,
                                               String backendId,
                                               String delegateResponse,
                                               String note,
                                               PreparedAuthSession preparedAuthSession) {
         return new StartedOperation(
-                new ScanOperation(kind, executionMode, strategy, backendId),
+                new ScanOperation(kind, strategy, backendId),
                 delegateResponse,
                 note,
                 preparedAuthSession
         );
     }
 
-    private String getOperationStatus(ScanOperation operation) {
-        return switch (operation.kind()) {
-            case CRAWL -> switch (operation.executionMode()) {
-                case QUEUE -> scanJobQueueService.getScanJobStatus(operation.backendId());
-                case DIRECT -> switch (operation.strategy()) {
-                    case STRATEGY_CLIENT -> clientSpiderService.getClientSpiderStatus(operation.backendId());
-                    case STRATEGY_BROWSER -> ajaxSpiderService.getAjaxSpiderStatus();
-                    default -> spiderScanService.getSpiderScanStatus(operation.backendId());
-                };
-            };
-            case ATTACK -> operation.executionMode() == ScanExecutionMode.QUEUE
-                    ? scanJobQueueService.getScanJobStatus(operation.backendId())
-                    : activeScanService.getActiveScanStatus(operation.backendId());
-        };
-    }
-
-    private String stopOperation(ScanOperation operation) {
-        return switch (operation.kind()) {
-            case CRAWL -> switch (operation.executionMode()) {
-                case QUEUE -> scanJobQueueService.cancelScanJob(operation.backendId());
-                case DIRECT -> switch (operation.strategy()) {
-                    case STRATEGY_CLIENT -> clientSpiderService.stopClientSpider(operation.backendId());
-                    case STRATEGY_BROWSER -> ajaxSpiderService.stopAjaxSpider();
-                    default -> spiderScanService.stopSpiderScan(operation.backendId());
-                };
-            };
-            case ATTACK -> operation.executionMode() == ScanExecutionMode.QUEUE
-                    ? scanJobQueueService.cancelScanJob(operation.backendId())
-                    : activeScanService.stopActiveScan(operation.backendId());
-        };
-    }
-
     private String formatStartedOperation(String targetUrl, StartedOperation started) {
         String operationId = encodeOperation(started.operation());
         StringBuilder output = new StringBuilder();
-        boolean nativeStartConfirmed = inferOperationState(started.delegateResponse()) == OperationState.RUNNING
-                && !hasHeldQueueControl(started.delegateResponse());
+        OperationState state = inferOperationState(started.delegateResponse());
+        boolean nativeStartConfirmed = state == OperationState.RUNNING
+                && heldQueueControl(started.delegateResponse()) == null;
         output.append(started.operation().kind().displayName)
-                .append(nativeStartConfirmed ? " started.\n" : " accepted.\n")
+                .append(state == OperationState.FAILED ? " failed.\n"
+                        : nativeStartConfirmed ? " started.\n" : " accepted.\n")
                 .append("Operation ID: ").append(operationId).append('\n')
-                .append("Execution Mode: ").append(formatExecutionMode(started.operation().executionMode())).append('\n')
+                .append("Execution Mode: ").append(EXECUTION_MODE_QUEUE).append('\n')
                 .append("Strategy: ").append(started.operation().strategy()).append('\n')
                 .append("Target URL: ").append(targetUrl).append('\n');
         if (started.preparedAuthSession() != null) {
@@ -291,25 +247,13 @@ public class ScanWorkflowService {
                     .append("Context ID: ").append(started.preparedAuthSession().contextId()).append('\n')
                     .append("User ID: ").append(started.preparedAuthSession().userId()).append('\n');
         }
-        if (hasText(started.note())) {
+        if (hasText(started.note()) && (started.preparedAuthSession() == null || state != OperationState.FAILED)) {
             output.append("Note: ").append(started.note().trim()).append('\n');
         }
         output.append(nextActionsForStartedOperation(started, operationId))
                 .append('\n')
-                .append(sanitizeDelegateResponse(started.delegateResponse()));
+                .append(sanitizeDelegateResponse(started.operation(), started.delegateResponse()));
         return output.toString();
-    }
-
-    private String formatStatusMessage(String operationId, OperationKind expectedKind) {
-        ScanOperation operation = decodeOperation(operationId, expectedKind);
-        return formatLifecycleMessage("status", operationId, operation, getOperationStatus(operation));
-    }
-
-    private String formatStopMessage(String operationId, OperationKind expectedKind) {
-        ScanOperation operation = decodeOperation(operationId, expectedKind);
-        String response = stopOperation(operation);
-        String action = inferOperationState(response) == OperationState.TRACKING_LOST ? "stop unavailable" : "stop requested";
-        return formatLifecycleMessage(action, operationId, operation, response);
     }
 
     private String formatLifecycleMessage(String action,
@@ -319,12 +263,12 @@ public class ScanWorkflowService {
         return new StringBuilder()
                 .append(operation.kind().displayName).append(' ').append(action).append(".\n")
                 .append("Operation ID: ").append(operationId).append('\n')
-                .append("Execution Mode: ").append(formatExecutionMode(operation.executionMode())).append('\n')
+                .append("Execution Mode: ").append(EXECUTION_MODE_QUEUE).append('\n')
                 .append("Strategy: ").append(operation.strategy()).append('\n')
                 .append('\n')
                 .append(nextActionsForLifecycle(action, operation, operationId, delegateResponse))
                 .append('\n')
-                .append(sanitizeDelegateResponse(delegateResponse))
+                .append(sanitizeDelegateResponse(operation, delegateResponse))
                 .toString();
     }
 
@@ -332,11 +276,15 @@ public class ScanWorkflowService {
         ScanOperation operation = started.operation();
         String heldGuidance = nextActionsForUnsettledQueueOperation(operation, operationId, started.delegateResponse());
         if (heldGuidance != null) return heldGuidance;
-        String statusTool = statusToolFor(operation.kind());
-        String stopTool = stopToolFor(operation.kind());
+        OperationState state = inferOperationState(started.delegateResponse());
+        if (state == OperationState.SUCCEEDED || state == OperationState.STOPPED
+                || state == OperationState.FAILED || state == OperationState.CANCELLED) {
+            return nextActionsForStatus(operation, operationId, started.delegateResponse());
+        }
         StringBuilder output = new StringBuilder(NEXT_ACTIONS_HEADER).append('\n');
-        appendAction(output, statusTool, "- Poll: call " + statusTool + " with this operation ID: " + operationId);
-        appendAction(output, stopTool, "- Stop if needed: call " + stopTool + " with the same operation ID.");
+        appendAction(output, OPERATION_STATUS,
+                "- Poll: call " + OPERATION_STATUS + " with this operation ID: " + operationId);
+        appendStopIfNeeded(output);
         if (started.preparedAuthSession() != null
                 && started.preparedAuthSession().authKind() == AuthBootstrapKind.BROWSER) {
             appendAction(output, "zap_passive_scan_wait", "- When crawl stops: call zap_passive_scan_wait, then review crawl coverage.");
@@ -366,9 +314,8 @@ public class ScanWorkflowService {
         String heldGuidance = nextActionsForUnsettledQueueOperation(operation, operationId, delegateResponse);
         if (heldGuidance != null) return heldGuidance;
         if ("stop requested".equals(action)) {
-            if (operation.executionMode() == ScanExecutionMode.QUEUE
-                    && inferOperationState(delegateResponse) == OperationState.UNKNOWN) {
-                return nextActionsForUnconfirmedQueueStop(operation, operationId);
+            if (inferOperationState(delegateResponse) == OperationState.UNKNOWN) {
+                return nextActionsForUnconfirmedQueueStop(operationId);
             }
             return nextActionsForStoppedOperation(operation, operationId);
         }
@@ -385,14 +332,22 @@ public class ScanWorkflowService {
 
     private String nextActionsForUnsettledQueueOperation(ScanOperation operation, String operationId,
                                                         String delegateResponse) {
-        if (operation.executionMode() != ScanExecutionMode.QUEUE) return null;
         OperationState state = inferOperationState(delegateResponse);
         if (state == OperationState.TRACKING_LOST) return TRACKING_LOST_GUIDANCE;
-        boolean heldControl = hasHeldQueueControl(delegateResponse);
-        if (heldControl && (state == OperationState.RUNNING || state == OperationState.FINISHED
+        OperationState heldControl = heldQueueControl(delegateResponse);
+        String header = queueHeader(delegateResponse);
+        String field = stopField(operation);
+        String stop = extractLineValue(header, field + ":");
+        // An expired intent may be renewed only if delivery was never reserved.
+        boolean canRequest = ("available".equals(stop) || "unconfirmed".equals(stop))
+                && extractLineValue(header, field + " delivery:") == null;
+        if (heldControl != null
+                && (state == OperationState.RUNNING || state == OperationState.FINISHED
                 || state == OperationState.STOPPED || state == OperationState.UNKNOWN)) {
             StringBuilder output = new StringBuilder(NEXT_ACTIONS_HEADER).append('\n');
-            if (state == OperationState.RUNNING) {
+            if (heldControl == OperationState.TRACKING_LOST) {
+                output.append("- The ZAP companion still reports this run as RUNNING.\n");
+            } else if (state == OperationState.RUNNING) {
                 output.append("- ZAP companion observations show this scan is currently RUNNING, while queue controller ownership remains unresolved (Queue Control State: START_OUTCOME_UNKNOWN).\n");
             } else if (state == OperationState.FINISHED) {
                 output.append("- ZAP companion observations show this scan FINISHED in ZAP, while queue controller ownership remains unresolved (Queue Control State: START_OUTCOME_UNKNOWN).\n");
@@ -401,10 +356,35 @@ public class ScanWorkflowService {
             } else {
                 output.append("- Queue controller ownership remains unresolved (Queue Control State: START_OUTCOME_UNKNOWN).\n");
             }
-            output.append("- Capacity remains held; this replica cannot adopt, cancel, or confirm completion of this scan. Do not submit a replacement or retry this operation while control remains held.\n");
-            String statusTool = statusToolFor(operation.kind());
-            appendAction(output, statusTool, "- Check this same operation: call " + statusTool + " with operation ID: " + operationId);
+            if (state == OperationState.RUNNING && stop != null && !STRATEGY_BROWSER.equals(operation.strategy())) {
+                output.append("- Capacity remains held. Do not submit a replacement or retry this operation while control remains held.\n");
+                if ("pending".equals(stop)) {
+                    output.append("- A stop was requested. Wait for confirmation from the original run.\n");
+                } else if ("unconfirmed".equals(stop)) {
+                    output.append("- The previous stop is unconfirmed.\n");
+                }
+                if (canRequest) {
+                    String subject = operation.kind() == OperationKind.ATTACK ? "scan" : "crawl";
+                    appendAction(output, OPERATION_STOP,
+                            "- To stop this " + subject + ", call " + OPERATION_STOP + " with operation ID: " + operationId);
+                }
+            } else {
+                output.append("- Capacity remains held; this replica cannot adopt, cancel, or confirm completion of this scan. Do not submit a replacement or retry this operation while control remains held.\n");
+            }
+            appendStatusCheck(output, operationId);
             return finishNextActions(output);
+        }
+        if ((state == OperationState.RUNNING || state == OperationState.UNKNOWN) && stop != null && !canRequest) {
+            if (state == OperationState.RUNNING && stop.startsWith("unavailable")) {
+                StringBuilder output = new StringBuilder(NEXT_ACTIONS_HEADER).append('\n');
+                appendStatusCheck(output, operationId);
+                if (operation.kind() == OperationKind.CRAWL) {
+                    appendAction(output, "zap_passive_scan_wait",
+                            "- Once the crawl ends, call zap_passive_scan_wait before reviewing available evidence.");
+                }
+                return finishNextActions(output);
+            }
+            return nextActionsForUnconfirmedQueueStop(operationId);
         }
         if (!requiresQueueOutcomeGuidance(state)) return null;
         StringBuilder output = new StringBuilder(NEXT_ACTIONS_HEADER).append('\n');
@@ -416,16 +396,14 @@ public class ScanWorkflowService {
         } else {
             output.append("- Cancellation is not confirmed. Do not submit a replacement while the original scan may still be running.\n");
         }
-        String statusTool = statusToolFor(operation.kind());
-        appendAction(output, statusTool, "- Check this same operation: call " + statusTool + " with operation ID: " + operationId);
+        appendStatusCheck(output, operationId);
         return finishNextActions(output);
     }
 
-    private String nextActionsForUnconfirmedQueueStop(ScanOperation operation, String operationId) {
+    private String nextActionsForUnconfirmedQueueStop(String operationId) {
         StringBuilder output = new StringBuilder(NEXT_ACTIONS_HEADER).append('\n');
-        output.append("- Confirm termination before submitting a replacement; a stop request alone does not confirm native work has ended.\n");
-        String statusTool = statusToolFor(operation.kind());
-        appendAction(output, statusTool, "- Check this same operation: call " + statusTool + " with operation ID: " + operationId);
+        output.append("- Confirm termination before submitting a replacement. A stop request alone cannot confirm that work has ended.\n");
+        appendStatusCheck(output, operationId);
         return finishNextActions(output);
     }
 
@@ -436,12 +414,36 @@ public class ScanWorkflowService {
             // Browser crawler APIs confirm termination, not successful coverage.
             state = OperationState.STOPPED;
         }
-        String statusTool = statusToolFor(operation.kind());
-        String stopTool = stopToolFor(operation.kind());
         StringBuilder output = new StringBuilder(NEXT_ACTIONS_HEADER).append('\n');
+        if (state == OperationState.STOPPED) {
+            output.append("- The scan is no longer running and successful completion is unconfirmed.\n");
+        }
+        String header = queueHeader(delegateResponse);
+        if ((state == OperationState.SUCCEEDED || state == OperationState.STOPPED)
+                && header.lines().anyMatch(ORIGINAL_REPORT_PATH_ONLY::equals)) {
+            output.append("- This Operation ID has no linked report. A matching target alone cannot identify the original file.\n");
+            appendAction(output, "zap_scan_history_list",
+                    "- If a report was saved, check zap_scan_history_list with evidenceType=\"report_artifact\" for its Artifact path. Older entries may have expired.");
+            appendAction(output, "zap_report_read",
+                    "- If you know the original path, use zap_report_read with that reportPath to preview the file.");
+            appendAction(output, "zap_report_read_chunk",
+                    "- For the complete file, use zap_report_read_chunk with the original reportPath on every page.");
+            return finishNextActions(output);
+        }
         return switch (state) {
             case TRACKING_LOST -> TRACKING_LOST_GUIDANCE;
             case SUCCEEDED -> {
+                String reportStatus = extractLineValue(header, "report status:");
+                if (operation.kind() == OperationKind.ATTACK && reportStatus != null) {
+                    if ("AVAILABLE".equals(reportStatus)) {
+                        appendAction(output, "zap_report_read", "- Read the saved JSON with zap_report_read and this operation ID.");
+                        appendAction(output, "zap_report_read_chunk", "- For complete retrieval, use zap_report_read_chunk with the same operation ID on every page.");
+                    } else if ("PENDING_VERIFICATION".equals(reportStatus)
+                            || "TEMPORARILY_UNAVAILABLE".equals(reportStatus)) {
+                        appendStatusCheck(output, operationId);
+                    }
+                    yield finishNextActions(output);
+                }
                 if (operation.kind() == OperationKind.CRAWL) {
                     appendAction(output, "zap_attack_start", "- Continue security testing: call zap_attack_start for the same target if active testing is approved.");
                     appendAction(output, "zap_passive_scan_wait", "- Crawl-only path: call zap_passive_scan_wait before reviewing available evidence.");
@@ -453,14 +455,13 @@ public class ScanWorkflowService {
             }
             case STOPPED -> {
                 String scope = operation.kind() == OperationKind.CRAWL ? "crawl coverage" : "scan coverage";
-                output.append("- The scan is no longer running; successful completion is unconfirmed.\n");
                 appendAction(output, "zap_passive_scan_wait", "- Call zap_passive_scan_wait before reviewing available findings; check " + scope + " before continuing security testing.");
                 appendEvidenceActions(output);
                 yield finishNextActions(output);
             }
             case FINISHED -> {
                 output.append("- ZAP reported the scan finished, but controller ownership remains unresolved.\n");
-                appendAction(output, statusTool, "- Check this same operation: call " + statusTool + " with operation ID: " + operationId);
+                appendStatusCheck(output, operationId);
                 yield finishNextActions(output);
             }
             case FAILED, CANCELLED -> {
@@ -469,8 +470,9 @@ public class ScanWorkflowService {
                 yield output.toString();
             }
             case RUNNING, QUEUED, UNKNOWN, STARTING, START_OUTCOME_UNKNOWN, CANCELLATION_PENDING -> {
-                appendAction(output, statusTool, "- Continue: call " + statusTool + " with this operation ID until the scan is complete: " + operationId);
-                appendAction(output, stopTool, "- Stop if needed: call " + stopTool + " with the same operation ID.");
+                appendAction(output, OPERATION_STATUS,
+                        "- Continue: call " + OPERATION_STATUS + " with this operation ID until the scan is complete: " + operationId);
+                appendStopIfNeeded(output);
                 yield finishNextActions(output);
             }
         };
@@ -478,11 +480,21 @@ public class ScanWorkflowService {
 
     private String nextActionsForStoppedOperation(ScanOperation operation, String operationId) {
         StringBuilder output = new StringBuilder(NEXT_ACTIONS_HEADER).append('\n');
-        String statusTool = statusToolFor(operation.kind());
-        appendAction(output, statusTool, "- Confirm if needed: call " + statusTool + " with this operation ID: " + operationId);
+        appendAction(output, OPERATION_STATUS,
+                "- Confirm if needed: call " + OPERATION_STATUS + " with this operation ID: " + operationId);
         appendAction(output, "zap_" + operation.kind().wireValue() + "_start",
                 "- Start a new " + operation.kind().displayName.toLowerCase(Locale.ROOT) + " only after the target and policy are ready.");
         return finishNextActions(output);
+    }
+
+    private void appendStatusCheck(StringBuilder output, String operationId) {
+        appendAction(output, OPERATION_STATUS,
+                "- Check this same operation: call " + OPERATION_STATUS + " with operation ID: " + operationId);
+    }
+
+    private void appendStopIfNeeded(StringBuilder output) {
+        appendAction(output, OPERATION_STOP,
+                "- Stop if needed: call " + OPERATION_STOP + " with the same operation ID.");
     }
 
     private void appendEvidenceActions(StringBuilder output) {
@@ -520,9 +532,28 @@ public class ScanWorkflowService {
         return null;
     }
 
-    private boolean hasHeldQueueControl(String delegateResponse) {
-        String controlState = extractLineValue(delegateResponse, "queue control state:");
-        return controlState != null && controlState.toLowerCase(Locale.ROOT).startsWith("start_outcome_unknown");
+    private String stopField(ScanOperation operation) {
+        return operation.kind() == OperationKind.ATTACK ? "scan stop" : "crawl stop";
+    }
+
+    // Later details such as idempotency keys can quote earlier control and stop lines.
+    private String queueHeader(String delegateResponse) {
+        if (!hasText(delegateResponse)) return "";
+        int end = delegateResponse.indexOf("\nAttempts:");
+        return end < 0 ? delegateResponse : delegateResponse.substring(0, end);
+    }
+
+    private OperationState heldQueueControl(String delegateResponse) {
+        String header = queueHeader(delegateResponse);
+        String controlState = extractLineValue(header, "queue control state:");
+        if ("TRACKING_LOST".equalsIgnoreCase(controlState)
+                && "RUNNING".equalsIgnoreCase(extractLineValue(header, "status:"))) {
+            return OperationState.TRACKING_LOST;
+        }
+        if (controlState != null && controlState.toLowerCase(Locale.ROOT).startsWith("start_outcome_unknown")) {
+            return OperationState.START_OUTCOME_UNKNOWN;
+        }
+        return null;
     }
 
     private OperationState inferOperationState(String delegateResponse) {
@@ -547,6 +578,9 @@ public class ScanWorkflowService {
             }
             if (lowerStatus.equals("stopped") || lowerStatus.startsWith("stopped ")) {
                 return OperationState.STOPPED;
+            }
+            if (lowerStatus.equals("unknown")) {
+                return OperationState.UNKNOWN;
             }
             if (lowerStatus.equals("finished") || lowerStatus.startsWith("finished ")) {
                 return OperationState.FINISHED;
@@ -575,7 +609,7 @@ public class ScanWorkflowService {
             }
         }
 
-        // Fallback for direct-mode or compact status replies without an anchored "Status:" line.
+        // Fallback for compact status replies without an anchored "Status:" line.
         String normalized = delegateResponse.toLowerCase(Locale.ROOT);
         if (normalized.contains("status=start_outcome_unknown")) {
             return OperationState.START_OUTCOME_UNKNOWN;
@@ -594,33 +628,33 @@ public class ScanWorkflowService {
                 || normalized.contains("dead-letter=true")) {
             return OperationState.FAILED;
         }
-        if (normalized.contains("ajax spider status: stopped")) {
+        if (normalized.contains("status=stopped")) {
             return OperationState.STOPPED;
         }
-        if (normalized.contains("status=succeeded")
-                || normalized.contains("completed: yes")
-                || (!hasHeldQueueControl(delegateResponse)
-                        && normalized.lines().map(String::trim).anyMatch("progress: 100%"::equals))
-                || normalized.contains("scan completed.")) {
+        if (normalized.contains("status=succeeded")) {
             return OperationState.SUCCEEDED;
         }
         if (normalized.contains("status=queued")) {
             return OperationState.QUEUED;
         }
-        if (normalized.contains("status=running")
-                || normalized.contains("scan is in progress")
-                || normalized.contains("completed: no")) {
+        if (normalized.contains("status=running")) {
             return OperationState.RUNNING;
         }
         return OperationState.UNKNOWN;
     }
 
-    private String sanitizeDelegateResponse(String delegateResponse) {
+    private String sanitizeDelegateResponse(ScanOperation operation, String delegateResponse) {
         if (!hasText(delegateResponse)) {
             return "";
         }
         StringBuilder sanitized = new StringBuilder();
+        String available = stopField(operation) + ": available";
+        boolean inHeader = true;
         for (String line : delegateResponse.split("\\R")) {
+            if (line.startsWith("Attempts:")) inHeader = false;
+            if (inHeader && available.equalsIgnoreCase(line) && !toolActionAvailability.canCall(OPERATION_STOP)) {
+                line = line.substring(0, line.indexOf(':')) + ": unavailable to this client";
+            }
             if (isDelegateGuidanceLine(line)) {
                 continue;
             }
@@ -644,14 +678,6 @@ public class ScanWorkflowService {
                 || normalized.contains(" prefer 'zap_queue_");
     }
 
-    private String statusToolFor(OperationKind kind) {
-        return "zap_" + kind.wireValue() + "_status";
-    }
-
-    private String stopToolFor(OperationKind kind) {
-        return "zap_" + kind.wireValue() + "_stop";
-    }
-
     private String normalizeCrawlStrategy(String strategy) {
         if (!hasText(strategy)) {
             return STRATEGY_AUTO;
@@ -665,10 +691,6 @@ public class ScanWorkflowService {
 
     private String trimToNull(String value) {
         return hasText(value) ? value.trim() : null;
-    }
-
-    private String formatExecutionMode(ScanExecutionMode executionMode) {
-        return executionMode.name().toLowerCase(Locale.ROOT);
     }
 
     private String requireText(String value, String fieldName) {
@@ -699,131 +721,29 @@ public class ScanWorkflowService {
     }
 
     private String encodeOperation(ScanOperation operation) {
-        String payload = String.join("|",
-                "v2",
-                encodePart(operation.kind().wireValue()),
-                encodePart(formatExecutionMode(operation.executionMode())),
-                encodePart(operation.strategy()),
-                encodePart(operation.backendId()),
-                encodePart(currentClientId()),
-                encodePart(currentWorkspaceId()),
-                encodePart(UUID.randomUUID().toString()));
-        String signedPayload = payload + "|" + signPayload(payload);
-        return PREFIX_OPERATION_ID + Base64.getUrlEncoder()
-                .withoutPadding()
-                .encodeToString(signedPayload.getBytes(StandardCharsets.UTF_8));
+        return operationIds.encode(operation.kind().wireValue(), EXECUTION_MODE_QUEUE,
+                operation.strategy(), operation.backendId(), operationIds.currentOwner());
     }
 
-    private ScanOperation decodeOperation(String operationId, OperationKind expectedKind) {
-        String normalizedOperationId = requireText(operationId, "operationId");
-        if (!normalizedOperationId.startsWith(PREFIX_OPERATION_ID)) {
-            throw new IllegalArgumentException("Use the operationId returned by zap_crawl_start or zap_attack_start");
+    private ScanOperation requireScan(OperationIds.Verified verified) {
+        if (ApiImportReceipts.KIND.equals(verified.kind())) {
+            throw new IllegalArgumentException("operationId cannot be used for this operation");
         }
-        String payload;
-        try {
-            payload = new String(
-                    Base64.getUrlDecoder().decode(normalizedOperationId.substring(PREFIX_OPERATION_ID.length())),
-                    StandardCharsets.UTF_8
+        requireQueuedExecutionMode(verified.mode());
+        return new ScanOperation(OperationKind.fromWireValue(verified.kind()), verified.strategy(), verified.id());
+    }
+
+    private void requireQueuedExecutionMode(String executionMode) {
+        String normalized = requireText(executionMode, "executionMode").toLowerCase(Locale.ROOT);
+        if (EXECUTION_MODE_QUEUE.equals(normalized)) {
+            return;
+        }
+        if (EXECUTION_MODE_DIRECT.equals(normalized)) {
+            throw new IllegalArgumentException(
+                    "Direct operation IDs were retired in v0.20.0. Start a new scan to receive a queued operation ID."
             );
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("operationId is malformed", e);
         }
-
-        String[] parts = payload.split("\\|", -1);
-        if (parts.length != 9 || !"v2".equals(parts[0])) {
-            throw new IllegalArgumentException("operationId has an unsupported format");
-        }
-        String signedPayload = String.join("|",
-                parts[0],
-                parts[1],
-                parts[2],
-                parts[3],
-                parts[4],
-                parts[5],
-                parts[6],
-                parts[7]
-        );
-        if (!MessageDigest.isEqual(
-                signPayload(signedPayload).getBytes(StandardCharsets.UTF_8),
-                parts[8].getBytes(StandardCharsets.UTF_8))) {
-            throw new IllegalArgumentException("operationId signature is invalid");
-        }
-
-        String operationClientId = decodePart(parts[5], "clientId");
-        String operationWorkspaceId = decodePart(parts[6], "workspaceId");
-        if (!operationClientId.equals(currentClientId()) || !operationWorkspaceId.equals(currentWorkspaceId())) {
-            throw new IllegalArgumentException("operationId is not visible to the current requester");
-        }
-
-        ScanOperation operation = new ScanOperation(
-                OperationKind.fromWireValue(decodePart(parts[1], "operationKind")),
-                parseExecutionMode(decodePart(parts[2], "executionMode")),
-                decodePart(parts[3], "strategy"),
-                decodePart(parts[4], "backendId")
-        );
-        if (operation.kind() != expectedKind) {
-            throw new IllegalArgumentException("operationId belongs to a different scan operation");
-        }
-        return operation;
-    }
-
-    private String encodePart(String value) {
-        return Base64.getUrlEncoder()
-                .withoutPadding()
-                .encodeToString((value == null ? "" : value).getBytes(StandardCharsets.UTF_8));
-    }
-
-    private String decodePart(String value, String fieldName) {
-        try {
-            return new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8);
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("operationId has malformed " + fieldName, e);
-        }
-    }
-
-    private String signPayload(String payload) {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(operationSigningSecretBytes(), "HmacSHA256"));
-            return Base64.getUrlEncoder()
-                    .withoutPadding()
-                    .encodeToString(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Unable to sign the scan operation ID", e);
-        }
-    }
-
-    private byte[] operationSigningSecretBytes() {
-        if (hasText(operationSigningSecret)) {
-            return operationSigningSecret.trim().getBytes(StandardCharsets.UTF_8);
-        }
-        return PROCESS_OPERATION_SIGNING_SECRET;
-    }
-
-    private String currentClientId() {
-        if (clientWorkspaceResolver == null) {
-            return "anonymous";
-        }
-        String clientId = clientWorkspaceResolver.resolveCurrentClientId();
-        return hasText(clientId) ? clientId.trim() : "anonymous";
-    }
-
-    private String currentWorkspaceId() {
-        if (clientWorkspaceResolver == null) {
-            return "default-workspace";
-        }
-        String workspaceId = clientWorkspaceResolver.resolveCurrentWorkspaceId();
-        return hasText(workspaceId) ? workspaceId.trim() : "default-workspace";
-    }
-
-    private ScanExecutionMode parseExecutionMode(String executionMode) {
-        try {
-            return ScanExecutionMode.valueOf(
-                    requireText(executionMode, "executionMode").toUpperCase(Locale.ROOT)
-            );
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("operationId has an unsupported execution mode", e);
-        }
+        throw new IllegalArgumentException("operationId has an unsupported execution mode");
     }
 
     private PreparedAuthSession resolvePreparedSession(String authSessionId, String targetUrl,
@@ -831,7 +751,7 @@ public class ScanWorkflowService {
         if (!hasText(authSessionId)) {
             return null;
         }
-        PreparedAuthSession session = authSessionService.getPreparedSession(authSessionId);
+        PreparedAuthSession session = authSessionService.getQueuedSession(authSessionId);
         if (session.authKind() != requiredKind) {
             if (requiredKind == AuthBootstrapKind.BROWSER) {
                 throw new IllegalArgumentException(
@@ -872,7 +792,6 @@ public class ScanWorkflowService {
 
     private record ScanOperation(
             OperationKind kind,
-            ScanExecutionMode executionMode,
             String strategy,
             String backendId
     ) {

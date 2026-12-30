@@ -5,10 +5,10 @@ import mcp.server.zap.core.configuration.ScanLimitProperties;
 
 import mcp.server.zap.core.gateway.EngineAjaxSpiderExecution;
 import mcp.server.zap.core.gateway.EngineAjaxSpiderExecution.AjaxSpiderScanRequest;
-import mcp.server.zap.core.gateway.EngineAjaxSpiderExecution.AjaxSpiderStatus;
 import mcp.server.zap.core.gateway.EngineBusyException;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
+import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.queue.ScanJobClaimToken;
@@ -107,52 +107,20 @@ public class AjaxSpiderService {
         }).orElseThrow(() -> new EngineBusyException("AJAX Spider lifecycle operation is already in progress", null));
     }
 
-    /**
-     * Get the status of the AJAX Spider scan.
-     *
-     * @return Current status of AJAX Spider scan
-     */
-    public String getAjaxSpiderStatus() {
-        AjaxSpiderStatus ajaxStatus = ajaxSpiderExecution.readAjaxSpiderStatus();
-
-        boolean isRunning = ajaxStatus.running();
-
-        return String.format(
-            "AJAX Spider Status: %s%n" +
-            "Pages/URLs discovered: %s%n" +
-            "%s",
-            ajaxStatus.status(),
-            ajaxStatus.discoveredCount(),
-            isRunning ? "Scan is in progress..."
-                    : "Scan is not running. ZAP does not distinguish completion from cancellation or failure."
-        );
-    }
-
-    /**
-     * Stop the currently running AJAX Spider scan.
-     *
-     * @return Confirmation message
-     */
-    public String stopAjaxSpider() {
-        stopAjaxSpiderJob();
-        return "AJAX Spider scan stopped successfully";
-    }
-
     public void stopAjaxSpiderJob() {
         ajaxSpiderExecution.stopAjaxSpider();
     }
 
-    /**
-     * Get the full results from the AJAX Spider scan.
-     *
-     * @return Full results including all discovered URLs
-     */
-    public String getAjaxSpiderResults() {
-        return "AJAX Spider Results:\n" + ajaxSpiderExecution.loadAjaxSpiderResults();
+    public void stopAjaxSpiderJob(AcceptanceOrigin origin) {
+        ajaxSpiderExecution.stopAjaxSpider(origin);
     }
 
     public boolean isAjaxSpiderRunning() {
         return ajaxSpiderExecution.readAjaxSpiderStatus().running();
+    }
+
+    public boolean isAjaxSpiderRunning(AcceptanceOrigin origin) {
+        return ajaxSpiderExecution.readAjaxSpiderStatus(origin).running();
     }
 
 }

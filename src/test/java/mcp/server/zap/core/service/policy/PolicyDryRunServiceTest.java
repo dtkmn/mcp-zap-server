@@ -26,6 +26,20 @@ class PolicyDryRunServiceTest {
     }
 
     @Test
+    void ciGuardrailsAllowStatusDuringStaffedHoursWithoutGrantingStop() throws Exception {
+        String bundle = Files.readString(Path.of("examples/policy-bundles/ci-guardrails.json"));
+        String staffed = "2026-06-02T01:00:00Z";
+        String outside = "2026-06-02T15:00:00Z";
+        assertThat(decision(service.preview(bundle, ToolScopeRegistry.OPERATION_STATUS, null, staffed)))
+                .containsEntry("result", "allow")
+                .containsEntry("matchedRuleId", "allow-ci-followups-staffed-hours");
+        assertThat(decision(service.preview(bundle, ToolScopeRegistry.OPERATION_STOP, null, staffed)))
+                .containsEntry("result", "deny");
+        assertThat(decision(service.preview(bundle, ToolScopeRegistry.OPERATION_STATUS, null, outside)))
+                .containsEntry("result", "deny");
+    }
+
+    @Test
     void dryRunMatchesAllowRuleForSandboxScanRequest() throws Exception {
         String bundle = Files.readString(Path.of("examples/policy-bundles/ci-guardrails.json"));
 

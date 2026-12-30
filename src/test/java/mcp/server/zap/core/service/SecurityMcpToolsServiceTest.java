@@ -8,6 +8,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import mcp.server.zap.core.configuration.PolicyEnforcementProperties;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.configuration.ToolAuthorizationProperties;
 import mcp.server.zap.core.exception.ZapApiException;
@@ -28,7 +29,10 @@ import mcp.server.zap.core.service.auth.bootstrap.PreparedAuthSession;
 import mcp.server.zap.core.service.authz.ToolActionAvailability;
 import mcp.server.zap.core.service.authz.ToolAuthorizationService;
 import mcp.server.zap.core.service.authz.ToolScopeRegistry;
-import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
+import mcp.server.zap.core.service.policy.BasicPolicyBundleToolExecutionPolicyHook;
+import mcp.server.zap.core.service.policy.PolicyDryRunService;
+import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,8 +72,8 @@ class SecurityMcpToolsServiceTest {
         }
 
         assertThat(service.importTargetDefinition("openapi", kind, source, null, null))
-                .startsWith("Target import result.").contains(source).endsWith(diagnostic)
-                .doesNotContain("completed", "ready to scan");
+                .startsWith("Target import result.").contains("Source Kind: " + kind).endsWith(diagnostic)
+                .doesNotContain(source, "completed", "ready to scan");
     }
 
     @Test
@@ -105,6 +109,7 @@ class SecurityMcpToolsServiceTest {
     private GatewayRecordFactory gatewayRecordFactory;
     private ToolActionAvailability toolActionAvailability;
     private ToolAuthorizationProperties authorizationProperties;
+    private ClientWorkspaceResolver operationOwner;
     private ScanWorkflowService scanWorkflowService;
     private SecurityMcpToolsService service;
 
@@ -122,8 +127,13 @@ class SecurityMcpToolsServiceTest {
         engineAdapter = new ZapEngineAdapter();
         gatewayRecordFactory = new GatewayRecordFactory();
         authorizationProperties = new ToolAuthorizationProperties();
-        toolActionAvailability = new ToolActionAvailability(new ToolAuthorizationService(new ToolScopeRegistry(), authorizationProperties), true, "api-key");
+        toolActionAvailability = new ToolActionAvailability(
+                new ToolAuthorizationService(new ToolScopeRegistry(), authorizationProperties),
+                mock(BasicPolicyBundleToolExecutionPolicyHook.class), true, "api-key");
         useScopes("*");
+        operationOwner = mock(ClientWorkspaceResolver.class);
+        when(operationOwner.resolveCurrentClientId()).thenReturn("anonymous");
+        when(operationOwner.resolveCurrentWorkspaceId()).thenReturn("default-workspace");
         scanWorkflowService = workflowUsing(scanJobQueueService);
         when(scanJobQueueService.queueSpiderScan(anyString(), any())).thenReturn("Job ID: default-http\nStatus: RUNNING");
         when(scanJobQueueService.queueAjaxSpiderScan(anyString(), any())).thenReturn("Job ID: default-browser\nStatus: RUNNING");
@@ -155,9 +165,10 @@ class SecurityMcpToolsServiceTest {
                 .thenReturn("Status: RUNNING\nProgress: 45%");
         String response = service.startCrawl("https://example.com", "auto", null, null);
         assertThat(response).contains("Crawl accepted.", "Execution Mode: queue", "Strategy: http",
-                "Poll: call zap_crawl_status").doesNotContain("zap_spider_status", "zap_queue_spider_scan");
-        assertThat(service.getCrawlStatus(extractOperationId(response)))
-                .contains("Progress: 45%", "Continue: call zap_crawl_status");
+                "Poll: call zap_operation_status", "Stop if needed: call zap_operation_stop")
+                .doesNotContain("zap_spider_status", "zap_queue_spider_scan");
+        assertThat(service.getOperationStatus(extractOperationId(response)))
+                .contains("Progress: 45%", "Continue: call zap_operation_status");
         verify(scanJobQueueService).queueSpiderScan("https://example.com", null);
         verifyNoInteractions(spiderScanService, ajaxSpiderService, clientSpiderService, activeScanService);
     }
@@ -184,7 +195,7 @@ class SecurityMcpToolsServiceTest {
         when(scanJobQueueService.getScanJobStatus("held-http"))
                 .thenReturn("Status: START_OUTCOME_UNKNOWN\nLast Error: " + failure);
         assertThat(response).contains("Crawl accepted.", "capacity remains held", "Do not submit a replacement", failure);
-        assertThat(service.getCrawlStatus(operationId)).contains("START_OUTCOME_UNKNOWN", "Do not submit a replacement");
+        assertThat(service.getOperationStatus(operationId)).contains("START_OUTCOME_UNKNOWN", "Do not submit a replacement");
         verify(scanJobQueueService).queueSpiderScan("https://spa.example.com", null);
         verify(scanJobQueueService, never()).queueAjaxSpiderScan(any(), any());
         verifyNoInteractions(spiderScanService, ajaxSpiderService, clientSpiderService, activeScanService);
@@ -200,15 +211,62 @@ class SecurityMcpToolsServiceTest {
     }
 
     @Test
-    void legacyClientCrawlUsesItsNativeIdForStatusAndStop() {
-        when(clientSpiderService.getClientSpiderStatus("7")).thenReturn("Progress: 35%");
-        when(clientSpiderService.stopClientSpider("7")).thenReturn("Client Spider stop requested.");
-        String operationId = legacyHandle("crawl", "client", "7");
-        assertThat(service.getCrawlStatus(operationId)).contains("Execution Mode: direct", "Progress: 35%");
-        assertThat(service.stopCrawl(operationId)).contains("Execution Mode: direct", "Client Spider stop requested.");
-        verify(clientSpiderService).getClientSpiderStatus("7");
-        verify(clientSpiderService).stopClientSpider("7");
-        verifyNoInteractions(spiderScanService, ajaxSpiderService, scanJobQueueService);
+    void retiredDirectCrawlHandlesAreRejectedWithoutDispatching() {
+        for (String operationId : List.of(
+                legacyHandle("crawl", "client", "7"),
+                legacyHandle("crawl", "http", "spider-100"),
+                legacyHandle("crawl", "browser", "legacy-browser"))) {
+            assertThatThrownBy(() -> service.getOperationStatus(operationId))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Direct operation IDs were retired in v0.20.0");
+            assertThatThrownBy(() -> service.stopOperation(operationId))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Direct operation IDs were retired in v0.20.0");
+        }
+        verifyNoInteractions(spiderScanService, ajaxSpiderService, clientSpiderService, scanJobQueueService);
+    }
+
+    @Test
+    void importOperationCannotStopOrReadAScanWithTheSameUnderlyingKey() {
+        var ids = new OperationIds(operationOwner, "legacy-guided-fixture-secret");
+        String id = ids.encode("import", "receipt", "openapi/file", "default-http", ids.currentOwner());
+        String denied = "operationId cannot be used for this operation";
+        assertThatThrownBy(() -> service.stopOperation(id)).hasMessage(denied);
+        assertThatThrownBy(() -> service.generateReport(null, null, null, id)).hasMessage(denied);
+        assertThatThrownBy(() -> service.readReport(null, null, id)).hasMessage(denied);
+        assertThatThrownBy(() -> service.readReportChunk(null, null, null, null, id)).hasMessage(denied);
+        when(operationOwner.resolveCurrentWorkspaceId()).thenReturn("other");
+        String hidden = "operationId is not visible to the current requester";
+        assertThatThrownBy(() -> service.getOperationStatus(id)).hasMessage(hidden);
+        assertThatThrownBy(() -> service.stopOperation(id)).hasMessage(hidden);
+        assertThatThrownBy(() -> service.generateReport(null, null, null, id)).hasMessage(hidden);
+        verifyNoInteractions(scanJobQueueService, reportService);
+    }
+
+    @Test
+    void invalidOperationIdsCannotReadOrCancelAnyJob() {
+        String id = historicalQueuedHandle("crawl", "browser", "queued-browser-job-1");
+        byte[] payload = Base64.getUrlDecoder().decode(id.substring("zop_".length()));
+        payload[payload.length - 1] ^= 1;
+        String tampered = "zop_" + Base64.getUrlEncoder().withoutPadding().encodeToString(payload);
+        for (String invalid : List.of("7", "zop_!", tampered)) {
+            assertThatThrownBy(() -> service.getOperationStatus(invalid)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> service.stopOperation(invalid)).isInstanceOf(IllegalArgumentException.class);
+        }
+        verifyNoInteractions(scanJobQueueService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"other,default-workspace", "anonymous,other"})
+    void callerAndWorkspaceMismatchPreventReadStopAndReportLookup(String caller, String workspace) {
+        String id = historicalQueuedHandle("crawl", "browser", "queued-browser-job-1");
+        when(operationOwner.resolveCurrentClientId()).thenReturn(caller);
+        when(operationOwner.resolveCurrentWorkspaceId()).thenReturn(workspace);
+        String denied = "operationId is not visible to the current requester";
+        assertThatThrownBy(() -> service.getOperationStatus(id)).hasMessage(denied);
+        assertThatThrownBy(() -> service.stopOperation(id)).hasMessage(denied);
+        assertThatThrownBy(() -> scanWorkflowService.completedReportJob(id)).hasMessage(denied);
+        verifyNoInteractions(scanJobQueueService);
     }
 
     @Test
@@ -223,60 +281,61 @@ class SecurityMcpToolsServiceTest {
         String operationId = extractOperationId(response);
 
         assertThat(response).contains("Strategy: client", "Execution Mode: queue");
-        assertThat(service.getCrawlStatus(operationId)).contains("Status: RUNNING");
-        assertThat(service.stopCrawl(operationId)).contains("Status: CANCELLED");
+        assertThat(service.getOperationStatus(operationId)).startsWith("Crawl status.")
+                .contains("Operation ID: " + operationId, "Status: RUNNING", "zap_operation_stop");
+        verify(scanJobQueueService).getScanJobStatus("client-job");
+        verify(scanJobQueueService, never()).cancelScanJob(any());
+        assertThat(service.stopOperation(operationId)).startsWith("Crawl stop requested.")
+                .contains("Operation ID: " + operationId, "Status: CANCELLED", "zap_operation_status");
         verify(scanJobQueueService).cancelScanJob("client-job");
         verifyNoInteractions(clientSpiderService, spiderScanService, ajaxSpiderService);
     }
 
     private ScanWorkflowService workflowUsing(ScanJobQueueService queue) {
-        var workflow = new ScanWorkflowService(spiderScanService, ajaxSpiderService, clientSpiderService,
-                activeScanService, queue, authSessionService, engineAdapter, gatewayRecordFactory, toolActionAvailability);
-        org.springframework.test.util.ReflectionTestUtils.setField(workflow,
-                "operationSigningSecret", "legacy-guided-fixture-secret");
-        return workflow;
+        return new ScanWorkflowService(queue, authSessionService, engineAdapter, gatewayRecordFactory,
+                toolActionAvailability, new OperationIds(operationOwner, "legacy-guided-fixture-secret"),
+                mock(ApiImportReceipts.class));
     }
 
-    @Test
-    void originalClientOperationIdReadsSavedJobWithoutCompanionReceiptFromAnotherWorkflow() {
+    @ParameterizedTest
+    @CsvSource({"client,CLIENT_SPIDER,7,100%", "browser,AJAX_SPIDER,ajax-spider:local,unavailable"})
+    void originalBrowserOperationIdReadsSavedJobWithoutCompanionReceiptFromAnotherWorkflow(
+            String strategy, ScanJobType type, String nativeId, String progress) {
         // The issuer uses the mocked admission above. An independent reader only has the stored row.
-        String id = extractOperationId(service.startCrawl("https://example.com", "client", null, null));
-        var job = new ScanJob("default-client", ScanJobType.CLIENT_SPIDER, Map.of(), Instant.now(), 1);
-        job.markRunning("7");
+        String id = extractOperationId(service.startCrawl("https://example.com", strategy, null, null));
+        var job = new ScanJob("default-" + strategy, type, Map.of(), Instant.now(), 1);
+        job.markRunning(nativeId);
         job.markSucceeded(100);
-        try (var store = SqliteScanJobStore.inMemory()) {
-            store.upsertAll(List.of(job));
-            var queue = new ScanJobQueueService(activeScanService, spiderScanService, mock(UrlValidationService.class),
-                    new ScanLimitProperties(), 1, false, store);
-            try {
-                String response = workflowUsing(queue).getCrawlStatus(id);
-                assertThat(response).contains("Operation ID: " + id, "Status: STOPPED\nOutcome: UNCONFIRMED",
-                                "Progress: 100%", "successful completion is unconfirmed")
-                        .doesNotContain("Engine Observation", "TIMED_OUT", "CONFIRMED_COMPLETE", "Status: SUCCEEDED", "zap_attack_start");
-                verifyNoInteractions(clientSpiderService, spiderScanService, ajaxSpiderService, activeScanService);
-            } finally {
-                queue.shutdownExecutor();
-            }
+        var store = TestPostgresJobStore.freshStore();
+        store.upsertAll(List.of(job));
+        var queue = new ScanJobQueueService(activeScanService, spiderScanService, mock(UrlValidationService.class),
+                new ScanLimitProperties(), 1, false, store);
+        try {
+            String response = workflowUsing(queue).getOperationStatus(id);
+            assertThat(response).contains("Operation ID: " + id, "Status: STOPPED\nOutcome: UNCONFIRMED",
+                            "Progress: " + progress, "successful completion is unconfirmed", "zap_scan_history_list", "reportPath")
+                    .doesNotContain("Engine Observation", "TIMED_OUT", "CONFIRMED_COMPLETE", "Status: SUCCEEDED",
+                            "zap_attack_start", "zap_passive_scan_wait", "zap_findings_summary", "zap_report_generate");
+            verifyNoInteractions(clientSpiderService, spiderScanService, ajaxSpiderService, activeScanService);
+        } finally {
+            queue.shutdownExecutor();
         }
     }
 
     @Test
-    void stoppedClientCrawlsDoNotClaimSuccessfulCoverageForQueuedOrLegacyHandles() {
-        when(clientSpiderService.getClientSpiderStatus("7")).thenReturn("Progress: 100%");
+    void stoppedClientCrawlsDoNotClaimSuccessfulCoverage() {
         when(scanJobQueueService.queueClientSpiderScan("https://spa.example.com", null, null))
                 .thenReturn("Job ID: client-job\nStatus: RUNNING");
         when(scanJobQueueService.getScanJobStatus("client-job"))
                 .thenReturn("Status: SUCCEEDED (ZAP reports stopped; crawl outcome unknown)");
-        for (String operationId : List.of(legacyHandle("crawl", "client", "7"),
-                extractOperationId(service.startCrawl("https://spa.example.com", "client", null, null)))) {
-            assertThat(service.getCrawlStatus(operationId))
-                    .contains("successful completion is unconfirmed", "zap_passive_scan_wait")
-                    .doesNotContain("Continue security testing: call zap_attack_start", "Continue: call zap_crawl_status");
-        }
+        String operationId = extractOperationId(service.startCrawl("https://spa.example.com", "client", null, null));
+        assertThat(service.getOperationStatus(operationId))
+                .contains("successful completion is unconfirmed", "zap_passive_scan_wait")
+                .doesNotContain("Continue security testing: call zap_attack_start", "Continue: call zap_operation_status");
     }
 
     @Test
-    void startAttackUsesQueueWhenQueuePreferred() {
+    void startAttackEnqueuesTheOperation() {
 
         when(scanJobQueueService.queueActiveScan("https://example.com", "true", "Baseline", (String) null))
                 .thenReturn("""
@@ -289,67 +348,49 @@ class SecurityMcpToolsServiceTest {
 
         String startResponse = service.startAttack("https://example.com", "true", "Baseline", null, null);
         String operationId = extractOperationId(startResponse);
-        String statusResponse = service.getAttackStatus(operationId);
+        String statusResponse = service.getOperationStatus(operationId);
 
         assertThat(startResponse).contains("Active scan accepted.")
             .contains("Execution Mode: queue")
             .contains("Next Actions:")
-            .contains("Poll: call zap_attack_status")
+            .contains("Poll: call zap_operation_status", "Stop if needed: call zap_operation_stop")
             .contains("When attack is complete: call zap_passive_scan_wait")
             .contains("zap_findings_summary for the same target after the attack is complete and passive analysis has drained")
             .contains("zap_report_generate after the attack is complete and passive analysis has drained");
         assertThat(statusResponse).contains("Active scan status.")
             .contains("Job ID: job-7")
-            .contains("Continue: call zap_attack_status")
+            .contains("Continue: call zap_operation_status")
             .doesNotContain("zap_findings_summary", "zap_report_generate");
     }
 
     @Test
-    void legacyHttpHandleReportsCompletedCrawlAndRoutesStopToItsNativeId() {
-
-        when(spiderScanService.getSpiderScanStatus("spider-100"))
-                .thenReturn("""
-                        Direct spider scan status:
-                        Scan ID: spider-100
-                        Progress: 100%
-                        Completed: yes
-                        """);
-        when(spiderScanService.stopSpiderScan("spider-100")).thenReturn("HTTP legacy stop");
-
-        String operationId = legacyHandle("crawl", "http", "spider-100");
-        String statusResponse = service.getCrawlStatus(operationId);
-
-        assertThat(statusResponse).contains("Crawl status.", "Execution Mode: direct", "Scan ID: spider-100")
-            .contains("Next Actions:")
-            .contains("Continue security testing: call zap_attack_start")
-            .contains("Crawl-only path: call zap_passive_scan_wait");
-        assertThat(service.stopCrawl(operationId)).contains("Execution Mode: direct", "HTTP legacy stop");
-        verifyNoInteractions(scanJobQueueService);
+    void aSuccessfulReplayDoesNotOfferToStopTheCompletedOperation() {
+        var now = Instant.parse("2026-12-20T13:05:00Z");
+        var job = new ScanJob("completed", ScanJobType.SPIDER_SCAN, Map.of(), now.minusSeconds(30), 1);
+        job.restoreRoutingIntent(new ScanJob.RoutingIntent(UUID.randomUUID(), UUID.randomUUID(), null, "default-workspace"));
+        job.markRunning("7");
+        job.markSucceeded(100);
+        when(scanJobQueueService.queueSpiderScan("https://example.com", "existing-key"))
+                .thenReturn(new ScanJobResponseFormatter().formatSubmission(job, true, now));
+        String replay = service.startCrawl("https://example.com", "http", "existing-key", null);
+        assertThat(replay).contains("Status: SUCCEEDED", "Admission: existing job", "zap_passive_scan_wait")
+                .doesNotContain("zap_operation_stop", "Poll: call zap_operation_status");
     }
 
     @Test
-    void legacyBrowserHandleReportsUnconfirmedCrawlAndRoutesStopToAjax() {
+    void completedQueuedCrawlPointsToAttackAndPassiveWait() {
+        when(scanJobQueueService.queueSpiderScan("https://example.com", null))
+                .thenReturn("Job ID: spider-job-100\nStatus: RUNNING");
+        when(scanJobQueueService.getScanJobStatus("spider-job-100"))
+                .thenReturn("Scan job details\nJob ID: spider-job-100\nStatus: SUCCEEDED\nProgress: 100%");
 
-        when(ajaxSpiderService.getAjaxSpiderStatus())
-                .thenReturn("AJAX Spider Status: stopped\nPages/URLs discovered: 3");
-        when(ajaxSpiderService.stopAjaxSpider()).thenReturn("AJAX legacy stop");
+        String operationId = extractOperationId(service.startCrawl("https://example.com", "http", null, null));
+        String statusResponse = service.getOperationStatus(operationId);
 
-        String operationId = legacyHandle("crawl", "browser", "legacy-browser");
-        String statusResponse = service.getCrawlStatus(operationId);
-        String stopResponse = service.stopCrawl(operationId);
-
-        assertThat(statusResponse)
-                .contains("Execution Mode: direct", "Strategy: browser", "AJAX Spider Status: stopped")
-                .contains("successful completion is unconfirmed")
-                .contains("zap_passive_scan_wait before reviewing available findings")
-                .doesNotContain("Continue security testing: call zap_attack_start", "Continue: call zap_crawl_status")
-                .doesNotContainIgnoringCase("deprecated");
-        assertThat(stopResponse)
-                .contains("Execution Mode: direct", "Strategy: browser", "AJAX legacy stop")
-                .doesNotContainIgnoringCase("deprecated");
-        verify(ajaxSpiderService).getAjaxSpiderStatus();
-        verify(ajaxSpiderService).stopAjaxSpider();
-        verifyNoInteractions(scanJobQueueService, spiderScanService, clientSpiderService);
+        assertThat(statusResponse).contains("Crawl status.", "Execution Mode: queue", "Job ID: spider-job-100")
+            .contains("Next Actions:")
+            .contains("Continue security testing: call zap_attack_start")
+            .contains("Crawl-only path: call zap_passive_scan_wait");
     }
 
     @Test
@@ -392,12 +433,12 @@ class SecurityMcpToolsServiceTest {
         when(scanJobQueueService.getScanJobStatus("browser-norm-1"))
                 .thenReturn("Scan job details\nJob ID: browser-norm-1\nType: AJAX_SPIDER\nStatus: RUNNING\nProgress: unavailable (ZAP does not report a percentage)");
         when(scanJobQueueService.cancelScanJob("browser-norm-1"))
-                .thenReturn("Scan job browser-norm-1 cancelled");
+                .thenReturn("Job ID: browser-norm-1\nStatus: CANCELLED");
 
         String started = service.startCrawl("https://spa.example.com", requestedStrategy, null, null);
         String operationId = extractOperationId(started);
-        String statusResponse = service.getCrawlStatus(operationId);
-        String stopResponse = service.stopCrawl(operationId);
+        String statusResponse = service.getOperationStatus(operationId);
+        String stopResponse = service.stopOperation(operationId);
 
         assertThat(started)
                 .contains("Crawl accepted.",
@@ -413,7 +454,7 @@ class SecurityMcpToolsServiceTest {
                 .contains("Execution Mode: queue", "Strategy: browser", "Job ID: browser-norm-1")
                 .doesNotContainIgnoringCase("deprecated");
         assertThat(stopResponse)
-                .contains("Execution Mode: queue", "Strategy: browser", "Scan job browser-norm-1 cancelled")
+                .contains("Execution Mode: queue", "Strategy: browser", "Job ID: browser-norm-1", "Status: CANCELLED")
                 .doesNotContainIgnoringCase("deprecated");
         verify(scanJobQueueService).queueAjaxSpiderScan("https://spa.example.com", null);
         verify(scanJobQueueService).getScanJobStatus("browser-norm-1");
@@ -429,8 +470,8 @@ class SecurityMcpToolsServiceTest {
     void nonBrowserCrawlStrategiesNeverEmitAjaxDeprecationWarning(String requestedStrategy) {
         String started = service.startCrawl("https://example.com", requestedStrategy, null, null);
         String operationId = extractOperationId(started);
-        String statusResponse = service.getCrawlStatus(operationId);
-        String stopResponse = service.stopCrawl(operationId);
+        String statusResponse = service.getOperationStatus(operationId);
+        String stopResponse = service.stopOperation(operationId);
 
         for (String response : List.of(started, statusResponse, stopResponse)) {
             assertThat(response).doesNotContainIgnoringCase("deprecated");
@@ -470,10 +511,12 @@ class SecurityMcpToolsServiceTest {
                         "Status: START_OUTCOME_UNKNOWN",
                         "Native launch outcome is unknown and capacity remains held",
                         "Do not submit a replacement or retry this operation while ownership is unresolved")
-                .doesNotContain("Stop if needed: call zap_crawl_stop", "zap_attack_start", "Start a new");
+                .doesNotContain("Stop if needed: call zap_operation_stop", "zap_attack_start", "Start a new");
 
+        assertThat(extractOperationId(runningReplay)).isEqualTo(extractOperationId(initial));
+        assertThat(extractOperationId(heldReplay)).isEqualTo(extractOperationId(initial));
         for (String opId : List.of(extractOperationId(initial), extractOperationId(runningReplay), extractOperationId(heldReplay))) {
-            assertThat(service.getCrawlStatus(opId))
+            assertThat(service.getOperationStatus(opId))
                     .contains("Execution Mode: queue", "Strategy: browser", "Job ID: browser-held-1")
                     .doesNotContainIgnoringCase("deprecated");
         }
@@ -503,12 +546,12 @@ class SecurityMcpToolsServiceTest {
                 .thenReturn(formatter.formatJobDetail(heldJob, 0, now, freshObs))
                 .thenReturn("Scan job details\nJob ID: queued-browser-job-1\nType: AJAX_SPIDER\nStatus: SUCCEEDED (ZAP reports stopped; crawl outcome unknown)");
         when(scanJobQueueService.cancelScanJob("queued-browser-job-1"))
-                .thenReturn("Scan job queued-browser-job-1 cancelled");
+                .thenReturn("Job ID: queued-browser-job-1\nStatus: CANCELLED");
 
         String historicalHandle = historicalQueuedHandle("crawl", "browser", "queued-browser-job-1");
-        String observedRunningStatus = service.getCrawlStatus(historicalHandle);
-        String terminalStatus = service.getCrawlStatus(historicalHandle);
-        String stopResponse = service.stopCrawl(historicalHandle);
+        String observedRunningStatus = service.getOperationStatus(historicalHandle);
+        String terminalStatus = service.getOperationStatus(historicalHandle);
+        String stopResponse = service.stopOperation(historicalHandle);
 
         assertThat(observedRunningStatus)
                 .startsWith("Crawl status.\nOperation ID: " + historicalHandle + "\nExecution Mode: queue\nStrategy: browser")
@@ -521,7 +564,7 @@ class SecurityMcpToolsServiceTest {
                 .doesNotContain("Continue security testing: call zap_attack_start")
                 .doesNotContainIgnoringCase("deprecated");
         assertThat(stopResponse)
-                .contains("Execution Mode: queue", "Strategy: browser", "Scan job queued-browser-job-1 cancelled")
+                .contains("Execution Mode: queue", "Strategy: browser", "Job ID: queued-browser-job-1", "Status: CANCELLED")
                 .doesNotContainIgnoringCase("deprecated");
         assertThatThrownBy(() -> scanWorkflowService.completedReportJob(historicalHandle))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -539,7 +582,7 @@ class SecurityMcpToolsServiceTest {
                 .thenReturn("Scan job details\nJob ID: browser-1\nStatus: SUCCEEDED (ZAP reports stopped; crawl outcome unknown)");
 
         String operationId = extractOperationId(service.startCrawl("https://spa.example.com", "browser", null, null));
-        String statusResponse = service.getCrawlStatus(operationId);
+        String statusResponse = service.getOperationStatus(operationId);
         assertThatThrownBy(() -> scanWorkflowService.completedReportJob(operationId))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("different scan operation");
         verify(scanJobQueueService, never()).completedReportJob(anyString());
@@ -547,30 +590,77 @@ class SecurityMcpToolsServiceTest {
         assertThat(statusResponse)
                 .contains("successful completion is unconfirmed")
                 .contains("check crawl coverage before continuing security testing")
-                .doesNotContain("Continue security testing: call zap_attack_start", "Continue: call zap_crawl_status");
+                .doesNotContain("Continue security testing: call zap_attack_start", "Continue: call zap_operation_status");
+    }
+
+    @Test
+    void stoppedReplayDoesNotSuggestACompletedCrawl() {
+        when(scanJobQueueService.queueSpiderScan("https://example.com", "retry"))
+                .thenReturn("Job ID: prior\nStatus: STOPPED\nOutcome: UNCONFIRMED\n"
+                        + "Admission: existing job returned for idempotent retry");
+        assertThat(service.startCrawl("https://example.com", "http", "retry", null))
+                .contains("successful completion is unconfirmed")
+                .doesNotContain("When crawl is complete", "Continue security testing");
+    }
+
+    @Test
+    void fullProgressAloneNeverProducesCompletionGuidance() {
+        when(scanJobQueueService.queueActiveScan("https://example.com", "true", null, null))
+                .thenReturn("Job ID: ambiguous");
+        when(scanJobQueueService.getScanJobStatus("ambiguous"))
+                .thenReturn("Progress: 100%", "Status: UNKNOWN\nProgress: 100%", "status=stopped\nProgress: 100%");
+        String id = extractOperationId(service.startAttack("https://example.com", "true", null, null, null));
+        assertThat(service.getOperationStatus(id)).doesNotContain("Settle passive analysis");
+        assertThat(service.getOperationStatus(id)).doesNotContain("Settle passive analysis");
+        assertThat(service.getOperationStatus(id)).contains("successful completion is unconfirmed")
+                .doesNotContain("Settle passive analysis");
     }
 
     @Test
     void completedAttackStatusPointsToPassiveWaitAndFindings() {
+        when(scanJobQueueService.queueActiveScan("https://example.com", "true", null, null))
+                .thenReturn("Job ID: attack-100\nStatus: RUNNING");
+        var job = new ScanJob("attack-100", ScanJobType.ACTIVE_SCAN, Map.of(), Instant.now(), 1,
+                "anonymous", "copied\n" + ScanJobResponseFormatter.ORIGINAL_REPORT_PATH_ONLY);
+        job.restoreRoutingIntent(new ScanJob.RoutingIntent(UUID.randomUUID(), UUID.randomUUID(), null, "default-workspace"));
+        job.markRunning("7");
+        job.markSucceeded(100);
+        when(scanJobQueueService.getScanJobStatus(job.getId()))
+                .thenReturn(new ScanJobResponseFormatter().formatJobDetail(job, 0, Instant.now()));
 
-        when(activeScanService.getActiveScanStatus("active-100"))
-                .thenReturn("""
-                        Direct active scan status:
-                        Scan ID: active-100
-                        Progress: 100%
-                        Completed: yes
-                        """);
-
-        String operationId = legacyHandle("attack", "active", "active-100");
-        String statusResponse = service.getAttackStatus(operationId);
-        assertThatThrownBy(() -> scanWorkflowService.completedReportJob(operationId))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("queued active scan");
-        verifyNoInteractions(scanJobQueueService);
+        String operationId = extractOperationId(service.startAttack("https://example.com", "true", null, null, null));
+        String statusResponse = service.getOperationStatus(operationId);
 
         assertThat(statusResponse).contains("Active scan status.")
             .contains("Next Actions:")
             .contains("Settle passive analysis: call zap_passive_scan_wait")
-            .contains("Then review: call zap_findings_summary");
+            .contains("Then review: call zap_findings_summary")
+            .doesNotContain("zap_scan_history_list");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"attack,active,ACTIVE_SCAN", "crawl,http,SPIDER_SCAN"})
+    void completedPreRoutingJobsUseSavedPathsWithoutGuessingTheReport(String kind, String strategy, ScanJobType type) {
+        var ids = new OperationIds(operationOwner, "legacy-guided-fixture-secret");
+        var job = new ScanJob("earlier", type, Map.of(), Instant.now(), 1);
+        job.beginLaunch(new ScanJob.LaunchAttempt(UUID.randomUUID().toString(), "issuer", Instant.now(), 0));
+        job.markRunning("7");
+        job.markSucceeded(100);
+        String id = ids.encode(kind, "queue", strategy, job.getId(), ids.currentOwner());
+        when(scanJobQueueService.getScanJobStatus(job.getId()))
+                .thenReturn(new ScanJobResponseFormatter().formatJobDetail(job, 0, Instant.now()));
+
+        assertThat(service.getOperationStatus(id))
+                .contains("Operation ID: " + id, "Status: SUCCEEDED", "Progress: 100%", "no linked report", "target alone",
+                        "zap_scan_history_list", "evidenceType=\"report_artifact\"", "Artifact", "reportPath",
+                        "zap_report_read_chunk")
+                .containsPattern("\\bzap_report_read\\b")
+                .doesNotContain("Report status:", "zap_report_generate", "zap_passive_scan_wait",
+                        "zap_findings_summary", "zap_attack_start");
+        useScopes("zap:scan:read");
+        assertThat(service.getOperationStatus(id)).contains("zap_scan_history_list", "report_artifact")
+                .doesNotContain("zap_report_read", "zap_report_generate");
+        verifyNoInteractions(reportService, findingsService, clientSpiderService, spiderScanService, activeScanService);
     }
 
     @Test
@@ -592,7 +682,7 @@ class SecurityMcpToolsServiceTest {
                         """);
 
         String operationId = extractOperationId(service.startAttack("https://example.com", "true", null, null, null));
-        String statusResponse = service.getAttackStatus(operationId);
+        String statusResponse = service.getOperationStatus(operationId);
 
         assertThat(statusResponse)
             .contains("Active scan status.")
@@ -603,7 +693,7 @@ class SecurityMcpToolsServiceTest {
     }
 
     @Test
-    void stopCrawlCancelsQueuedJobWhenQueuePreferred() {
+    void stopOperationReturnsTheCancelledCrawl() {
 
         when(scanJobQueueService.queueSpiderScan("https://example.com", (String) null))
                 .thenReturn("""
@@ -612,15 +702,15 @@ class SecurityMcpToolsServiceTest {
                         Type: SPIDER_SCAN
                         """);
         when(scanJobQueueService.cancelScanJob("job-11"))
-                .thenReturn("Scan job job-11 cancelled");
+                .thenReturn("Job ID: job-11\nStatus: CANCELLED");
 
         String startResponse = service.startCrawl("https://example.com", "http", null, null);
         String operationId = extractOperationId(startResponse);
-        String stopResponse = service.stopCrawl(operationId);
+        String stopResponse = service.stopOperation(operationId);
 
         assertThat(stopResponse)
             .contains("Crawl stop requested.")
-            .contains("Scan job job-11 cancelled");
+            .contains("Job ID: job-11", "Status: CANCELLED");
         verify(scanJobQueueService).cancelScanJob("job-11");
     }
 
@@ -633,13 +723,99 @@ class SecurityMcpToolsServiceTest {
 
         String started = service.startCrawl("https://example.com", "http", null, null);
         String operationId = extractOperationId(started);
-        String stop = service.stopCrawl(operationId);
+        String stop = service.stopOperation(operationId);
         assertThat(stop).startsWith("Crawl stop unavailable.");
-        for (String message : List.of(started, service.getCrawlStatus(operationId), stop)) {
+        for (String message : List.of(started, service.getOperationStatus(operationId), stop)) {
             assertThat(message).contains(operationId, "Capacity remains reserved.", "Tracking lost. Final scan result unknown.",
                     "Last known progress: 7%")
-                    .doesNotContain("zap_crawl_status", "zap_crawl_stop", "zap_attack_start", "Start a new", "Retry only");
+                    .doesNotContain("zap_operation_status", "zap_operation_stop", "zap_attack_start", "Start a new", "Retry only");
         }
+    }
+
+    @Test
+    void copiedControlLinesAfterTheHeaderCannotChangeStatusOrStopGuidance() {
+        String operation = extractOperationId(service.startCrawl("https://example.com", "http", null, null));
+        String quoted = """
+                Attempts: 1/2
+                Idempotency Key: copied details
+                Queue Control State: TRACKING_LOST
+                Crawl Stop: unavailable
+                """;
+        when(scanJobQueueService.getScanJobStatus("default-http")).thenReturn("Status: RUNNING\n" + quoted);
+        when(scanJobQueueService.cancelScanJob("default-http")).thenReturn("Status: SUCCEEDED\n" + quoted);
+
+        assertThat(service.getOperationStatus(operation)).contains("zap_operation_stop")
+                .doesNotContain("Do not submit a replacement");
+        assertThat(service.stopOperation(operation)).startsWith("Crawl status.")
+                .doesNotContain("still reports this run as RUNNING", "Crawl stop unavailable.");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "SPIDER_SCAN,http,true", "CLIENT_SPIDER,client,true",
+            "ACTIVE_SCAN,active,true", "ACTIVE_SCAN,active,false"
+    })
+    void heldStopGuidanceUsesTheOriginalIdOnlyWhileFreshPermittedAndUndelivered(
+            ScanJobType type, String strategy, boolean lost) {
+        var now = Instant.parse("2026-12-20T13:05:00Z");
+        var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        var job = new ScanJob("held", type, Map.of(), now.minusSeconds(60), 1);
+        job.beginLaunch(new ScanJob.LaunchAttempt("attempt", "owner", now.minusSeconds(55), 0)
+                .withAcceptanceOrigin(origin));
+        job.markRunning("7");
+        if (lost) job.markTrackingLost();
+        else job.markLaunchUnknown("Worker offline");
+        var running = new ScanEngineObservation(origin.instanceId(), origin.sessionId(), origin.observationRunId(),
+                ScanEngineObservation.expectedComponent(type), "7", ScanEngineObservation.EngineState.RUNNING,
+                70, null, 2, now, now, "observer");
+        var formatter = new ScanJobResponseFormatter();
+        boolean active = type.isActiveFamily();
+        String label = active ? "Scan Stop" : "Crawl Stop";
+        String title = active ? "Active scan" : "Crawl";
+        String status = "zap_operation_status";
+        String stop = "zap_operation_stop";
+        String replay = formatter.formatSubmission(job, true, now, running);
+        when(scanJobQueueService.queueActiveScan("https://example.com", "true", null, null)).thenReturn(replay);
+        when(scanJobQueueService.queueSpiderScan("https://example.com", (String) null)).thenReturn(replay);
+        when(scanJobQueueService.queueClientSpiderScan("https://example.com", null, null)).thenReturn(replay);
+        String start = active ? service.startAttack("https://example.com", "true", null, null, null)
+                : service.startCrawl("https://example.com", strategy, null, null);
+        String id = extractOperationId(start);
+        assertThat(start).startsWith(title + " accepted.").contains(label + ": available",
+                        "Queue Control State: " + job.getStatus(), "call " + stop + " with operation ID: " + id)
+                .doesNotContain("cannot send or retry", "zap_report_generate", "zap_attack_start");
+        String fresh = formatter.formatJobDetail(job, 0, now, running);
+        String stale = formatter.formatJobDetail(job, 0, now.plusSeconds(16), running);
+        String quoted = "\nIdempotency Key: copied\n" + label + ": available";
+        when(scanJobQueueService.getScanJobStatus("held")).thenReturn(fresh + quoted);
+        useScopes("zap:scan:read");
+        assertThat(service.getOperationStatus(id))
+                .contains("Operation ID: " + id, status, "Queue Control State: " + job.getStatus(),
+                        label + ": unavailable to this client")
+                .doesNotContain(stop).endsWith(quoted);
+        useScopes("*");
+        when(scanJobQueueService.getScanJobStatus("held")).thenReturn(stale);
+        assertThat(service.getOperationStatus(id))
+                .contains("Operation ID: " + id, label + ": unavailable")
+                .doesNotContain(stop, "stop requested.", "zap_attack_start", "zap_report_generate",
+                        "Retry only after fixing", "Start a new");
+        when(scanJobQueueService.cancelScanJob("held")).thenReturn(stale);
+        assertThat(service.stopOperation(id))
+                .startsWith(title + " stop unavailable.").doesNotContain(stop, "stop requested.", label + ": available");
+
+        job.requestCancellation(now, now.plusSeconds(30));
+        job.restoreLaunchAttempt(new ScanJob.LaunchAttempt("attempt", "owner", now.minusSeconds(55), 1,
+                null, null, origin, new ScanJob.CrawlStop(1, true)));
+        when(scanJobQueueService.cancelScanJob("held")).thenReturn(formatter.formatJobDetail(job, 0, now, running));
+        assertThat(service.stopOperation(id))
+                .startsWith(title + " stop requested.").contains("Operation ID: " + id, "\nStatus: RUNNING\n",
+                        label + ": pending", label + " Delivery: acknowledged", status, "Capacity remains held")
+                .doesNotContain(stop, "Status: CANCELLED", "zap_report_generate", "Start a new");
+        job.recordCancellationFailure("Timeout awaiting confirmation");
+        when(scanJobQueueService.getScanJobStatus("held")).thenReturn(formatter.formatJobDetail(job, 0, now, running));
+        assertThat(service.getOperationStatus(id))
+                .contains(label + ": unconfirmed", label + " Delivery: acknowledged", status, "\nStatus: RUNNING\n")
+                .doesNotContain(stop, "Status: CANCELLED", "Start a new", "zap_report_generate");
     }
 
     @Test
@@ -653,10 +829,10 @@ class SecurityMcpToolsServiceTest {
                 Confirmation reason: Verified cessation after cancellation pending
                 """);
 
-        assertThat(service.getCrawlStatus(operation))
+        assertThat(service.getOperationStatus(operation))
                 .contains("Status: CANCELLED", "Review the status/error above before trusting this scan as evidence",
                         "Last known progress: 42%", "Final scan result: unknown")
-                .doesNotContain("call zap_crawl_status", "Capacity remains reserved");
+                .doesNotContain("call zap_operation_status", "Capacity remains reserved");
     }
 
     @ParameterizedTest
@@ -681,12 +857,12 @@ class SecurityMcpToolsServiceTest {
         String started = crawl ? service.startCrawl("https://example.com", "http", null, null)
                 : service.startAttack("https://example.com", "true", null, null, null);
         String operationId = extractOperationId(started);
-        String statusResponse = crawl ? service.getCrawlStatus(operationId) : service.getAttackStatus(operationId);
-        String stopResponse = crawl ? service.stopCrawl(operationId) : service.stopAttack(operationId);
+        String statusResponse = service.getOperationStatus(operationId);
+        String stopResponse = service.stopOperation(operationId);
 
         assertThat(started).startsWith((crawl ? "Crawl" : "Active scan") + " accepted.");
         for (String response : List.of(started, statusResponse, stopResponse)) {
-            assertThat(response).contains(operationId, "zap_" + kind + "_status")
+            assertThat(response).contains(operationId, "zap_operation_status")
                     .doesNotContain("Start a new", "until the scan is complete", "zap_attack_start",
                             "zap_passive_scan_wait", "zap_findings_summary", "zap_report_generate");
             if (status.startsWith("START_OUTCOME_UNKNOWN")) {
@@ -700,15 +876,18 @@ class SecurityMcpToolsServiceTest {
     }
 
     @Test
-    void legacyAttackHandleUsesItsNativeIdForStatusAndStop() {
-        when(activeScanService.getActiveScanStatus("active-9")).thenReturn("Progress: 35%");
-        when(activeScanService.stopActiveScan("active-9")).thenReturn("Active scan stop requested for ID: active-9");
+    void retiredDirectAttackHandleIsRejectedForStatusStopAndRetainedReport() {
         String operationId = legacyHandle("attack", "active", "active-9");
-        assertThat(service.getAttackStatus(operationId)).contains("Execution Mode: direct", "Progress: 35%");
-        String response = service.stopAttack(operationId);
-        assertThat(response).contains("Active scan stop requested.", "Execution Mode: direct", "Active scan stop requested for ID: active-9");
-        verify(activeScanService).stopActiveScan("active-9");
-        verifyNoInteractions(scanJobQueueService);
+        assertThatThrownBy(() -> service.getOperationStatus(operationId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Direct operation IDs were retired in v0.20.0");
+        assertThatThrownBy(() -> service.stopOperation(operationId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Direct operation IDs were retired in v0.20.0");
+        assertThatThrownBy(() -> scanWorkflowService.completedReportJob(operationId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Direct operation IDs were retired in v0.20.0");
+        verifyNoInteractions(activeScanService, scanJobQueueService);
     }
 
     @Test
@@ -727,10 +906,10 @@ class SecurityMcpToolsServiceTest {
 
         String started = service.startCrawl("https://example.com", "http", null, null);
         String operationId = extractOperationId(started);
-        String statusResponse = service.getCrawlStatus(operationId);
+        String statusResponse = service.getOperationStatus(operationId);
 
         assertThat(statusResponse)
-                .contains("Status: RUNNING", "Engine Observation Progress: 100%", "zap_crawl_status")
+                .contains("Status: RUNNING", "Engine Observation Progress: 100%", "zap_operation_status")
                 .doesNotContain("zap_findings_summary", "zap_report_generate", "zap_attack_start");
     }
 
@@ -782,22 +961,20 @@ class SecurityMcpToolsServiceTest {
             assertThat(started).doesNotContainIgnoringCase("deprecated");
         }
         String operationId = extractOperationId(started);
-        String statusResponse = service.getCrawlStatus(operationId);
+        String statusResponse = service.getOperationStatus(operationId);
 
         assertThat(statusResponse)
                 .startsWith("Crawl status.\nOperation ID: " + operationId + "\nExecution Mode: queue\nStrategy: " + strategy)
                 .contains("Next Actions:\n- ZAP companion observations show this scan is currently RUNNING",
                         "\nStatus: RUNNING\nQueue Control State: START_OUTCOME_UNKNOWN\nController Restrictions:",
-                        "this replica cannot adopt, cancel, or confirm completion of this scan",
                         "Do not submit a replacement or retry this operation while control remains held",
-                        "Check this same operation: call zap_crawl_status with operation ID: " + operationId,
+                        "Check this same operation: call zap_operation_status with operation ID: " + operationId,
                         "Engine Observation State: RUNNING",
                         "Engine Observation Freshness: fresh",
-                        "Claim State: EXPIRED",
-                        "Last Error: Launch owner is no longer live; ownership of its native scan ID is unknown")
-                .doesNotContain("Native launch outcome is unknown",
+                        "Claim State: EXPIRED")
+                .doesNotContain("Native launch outcome is unknown", "Last Error: Launch owner",
                         "Report the unknown outcome to the requester",
-                        "Stop if needed: call zap_crawl_stop",
+                        "Stop if needed: call zap_operation_stop",
                         "zap_attack_start",
                         "zap_passive_scan_wait",
                         "zap_findings_summary",
@@ -805,16 +982,19 @@ class SecurityMcpToolsServiceTest {
                         "Start a new")
                 .doesNotContainIgnoringCase("deprecated");
         if (pct >= 0) {
-            assertThat(statusResponse).contains("\nProgress: " + pct + "%", "Engine Observation Progress: " + pct + "%");
+            assertThat(statusResponse).contains("\nProgress: " + pct + "%", "Engine Observation Progress: " + pct + "%",
+                            "To stop this crawl, call zap_operation_stop with operation ID: " + operationId)
+                    .doesNotContain("cannot adopt, cancel", "Crawl Stop: pending");
         } else {
             assertThat(statusResponse)
                     .contains("\nProgress: unavailable (ZAP does not report a percentage)",
-                            "Engine Observation Activity: unavailable (no run-bound AJAX activity metric)")
-                    .doesNotContain("100%");
+                            "Engine Observation Activity: unavailable (no run-bound AJAX activity metric)",
+                            "this replica cannot adopt, cancel, or confirm completion of this scan")
+                    .doesNotContain("100%", "zap_operation_stop");
         }
 
         // Stop responses lack observations and preserve truthful START_OUTCOME_UNKNOWN hold guidance.
-        String stopResponse = service.stopCrawl(operationId);
+        String stopResponse = service.stopOperation(operationId);
         assertThat(stopResponse)
                 .contains("Status: START_OUTCOME_UNKNOWN",
                         "Native launch outcome is unknown and capacity remains held",
@@ -826,6 +1006,7 @@ class SecurityMcpToolsServiceTest {
     @ParameterizedTest
     @CsvSource({
             "http,SPIDER_SCAN,spider,7,FINISHED,100,false",
+            "http,SPIDER_SCAN,spider,7,FINISHED,100,true",
             "http,SPIDER_SCAN,spider,7,STOPPED_OUTCOME_UNKNOWN,64,false",
             "client,CLIENT_SPIDER,clientSpider,2,STOPPED_OUTCOME_UNKNOWN,100,false",
             "client,CLIENT_SPIDER,clientSpider,2,STOPPED_OUTCOME_UNKNOWN,42,true",
@@ -872,9 +1053,7 @@ class SecurityMcpToolsServiceTest {
         String operationId = extractOperationId(isAttack
                 ? service.startAttack("https://example.com", "true", null, null, null)
                 : service.startCrawl("https://example.com", strategy, null, null));
-        String statusResponse = isAttack
-                ? service.getAttackStatus(operationId)
-                : service.getCrawlStatus(operationId);
+        String statusResponse = service.getOperationStatus(operationId);
 
         boolean finished = "FINISHED".equals(engineStateName);
         String expectedStatus = finished ? "FINISHED" : "STOPPED";
@@ -882,7 +1061,7 @@ class SecurityMcpToolsServiceTest {
         String expectedProgress = "ajaxSpider".equals(component)
                 ? "\nProgress: unavailable (ZAP does not report a percentage)\n"
                 : "\nProgress: " + pct + "%\n";
-        String expectedStatusTool = isAttack ? "zap_attack_status" : "zap_crawl_status";
+        String expectedStatusTool = "zap_operation_status";
 
         assertThat(statusResponse).contains(
                         "\nStatus: " + expectedStatus + "\nOutcome: " + expectedOutcome + "\nQueue Control State: START_OUTCOME_UNKNOWN",
@@ -894,15 +1073,16 @@ class SecurityMcpToolsServiceTest {
                         "\nStatus: START_OUTCOME_UNKNOWN", "Continue: call " + expectedStatusTool, "Last Error: Launch owner");
         if (cancellationPending) {
             assertThat(statusResponse).contains("Queue Control State: START_OUTCOME_UNKNOWN (cancellation pending)",
-                    "Cancellation Requested:", "Cancellation Retry Deadline:").doesNotContain("Outcome: CANCELLED");
+                    "Cancellation Requested:", "Cancellation Retry Deadline:")
+                    .doesNotContain("Outcome: CANCELLED", "Crawl Stop: pending", "Next Stop Attempt:",
+                            "Awaiting confirmation from the original crawl", "permission to stop the original crawl");
         }
         assertThat(statusResponse)
                 .contains("Operation ID: " + operationId, "Engine Observation Freshness: terminal",
                         "Check this same operation: call " + expectedStatusTool + " with operation ID: " + operationId)
                 .doesNotContain("\nStatus: RUNNING",
                         "\nStatus: SUCCEEDED",
-                        "Stop if needed: call zap_crawl_stop",
-                        "Stop if needed: call zap_attack_stop",
+                        "Stop if needed: call zap_operation_stop",
                         "zap_attack_start",
                         "zap_passive_scan_wait",
                         "zap_findings_summary",
@@ -948,24 +1128,41 @@ class SecurityMcpToolsServiceTest {
                 .thenReturn(formatter.formatJobDetail(heldJob, 0, now, obs));
 
         String operationId = extractOperationId(service.startCrawl("https://example.com", "http", null, null));
-        String statusResponse = service.getCrawlStatus(operationId);
+        String statusResponse = service.getOperationStatus(operationId);
 
         assertThat(statusResponse)
                 .startsWith("Crawl status.\nOperation ID: " + operationId + "\nExecution Mode: queue\nStrategy: http")
                 .contains("\nStatus: START_OUTCOME_UNKNOWN",
                         "\nProgress: unknown (possible execution remains held)",
                         "Do not submit a replacement or retry this operation while ownership is unresolved",
-                        "Check this same operation: call zap_crawl_status with operation ID: " + operationId)
+                        "Check this same operation: call zap_operation_status with operation ID: " + operationId)
                 .doesNotContain("\nStatus: RUNNING",
                         "\nStatus: SUCCEEDED",
                         "\nProgress: 55%",
                         "Queue Control State:",
-                        "Stop if needed: call zap_crawl_stop",
+                        "Stop if needed: call zap_operation_stop",
                         "zap_attack_start",
                         "zap_passive_scan_wait",
                         "zap_findings_summary",
                         "zap_report_generate",
                         "Start a new");
+    }
+
+    @Test
+    void reportGuidanceUsesTheVerifiedHeaderEvenIfTheIdempotencyKeyQuotesAnotherResult() {
+        when(scanJobQueueService.queueActiveScan(anyString(), any(), any(), any()))
+                .thenReturn("Job ID: saved\nType: ACTIVE_SCAN\nStatus: QUEUED");
+        String id = extractOperationId(service.startAttack("https://example.com", null, null, null, null));
+        String header = "Job ID: saved\nType: ACTIVE_SCAN\nStatus: SUCCEEDED\nReport status: ";
+        String quoted = "\nAttempts: 1/1\nIdempotency Key: copied\nReport status: ";
+        when(scanJobQueueService.getScanJobStatus("saved"))
+                .thenReturn(header + "EXPIRED" + quoted + "AVAILABLE")
+                .thenReturn(header + "AVAILABLE" + quoted + "EXPIRED")
+                .thenReturn(header + "AVAILABLE" + quoted + "EXPIRED");
+        assertThat(service.getOperationStatus(id)).doesNotContain("zap_report_read", "zap_report_generate");
+        assertThat(service.getOperationStatus(id)).contains("zap_report_read_chunk").doesNotContain("zap_report_generate");
+        useScopes("zap:scan:read");
+        assertThat(service.getOperationStatus(id)).doesNotContain("zap_report_read", "zap_report_generate");
     }
 
     @Test
@@ -992,17 +1189,25 @@ class SecurityMcpToolsServiceTest {
         when(scanJobQueueService.getScanJobStatus("held-100")).thenReturn(heldRunning100);
 
         String runOp = extractOperationId(service.startCrawl("https://example.com", "http", null, null));
-        String runStatus = service.getCrawlStatus(runOp);
+        String runStatus = service.getOperationStatus(runOp);
         assertThat(runStatus)
-                .contains("Status: RUNNING", "zap_crawl_status", "zap_crawl_stop")
+                .contains("Status: RUNNING", "zap_operation_status", "zap_operation_stop")
                 .doesNotContain("zap_attack_start", "zap_findings_summary", "zap_report_generate");
 
         String heldOp = extractOperationId(service.startCrawl("https://example.com", "http", null, null));
-        String heldStatus = service.getCrawlStatus(heldOp);
+        String heldStatus = service.getOperationStatus(heldOp);
         assertThat(heldStatus)
                 .contains("Status: RUNNING", "Queue Control State: START_OUTCOME_UNKNOWN",
                         "Do not submit a replacement or retry this operation while control remains held")
-                .doesNotContain("zap_crawl_stop", "zap_attack_start", "zap_findings_summary", "zap_report_generate");
+                .doesNotContain("zap_operation_stop", "zap_attack_start", "zap_findings_summary", "zap_report_generate");
+
+        when(scanJobQueueService.getScanJobStatus("held-100"))
+                .thenReturn(heldRunning100.replace("START_OUTCOME_UNKNOWN", "TRACKING_LOST"));
+        assertThat(service.getOperationStatus(heldOp))
+                .contains("Status: RUNNING", "Progress: 100%", "Queue Control State: TRACKING_LOST",
+                        "call zap_operation_status with operation ID: " + heldOp, "Do not submit a replacement")
+                .doesNotContain("START_OUTCOME_UNKNOWN", "SUCCEEDED", "zap_operation_stop", "zap_attack_start",
+                        "zap_findings_summary", "zap_report_generate");
     }
 
     @Test
@@ -1012,9 +1217,13 @@ class SecurityMcpToolsServiceTest {
                 .withoutPadding()
                 .encodeToString(forgedPayload.getBytes(StandardCharsets.UTF_8));
 
-        assertThatThrownBy(() -> service.getAttackStatus(forgedOperationId))
+        assertThatThrownBy(() -> service.getOperationStatus(forgedOperationId))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("unsupported format");
+        assertThatThrownBy(() -> service.stopOperation(forgedOperationId))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("unsupported format");
+        verifyNoInteractions(scanJobQueueService);
     }
 
     @Test
@@ -1037,9 +1246,9 @@ class SecurityMcpToolsServiceTest {
     @Test
     void startCrawlUsesAuthenticatedSpiderWhenPreparedFormSessionProvided() {
         PreparedAuthSession session = preparedFormSession("auth-1", "https://app.example.com", "1", "7");
-        when(authSessionService.getPreparedSession("auth-1")).thenReturn(session);
+        when(authSessionService.getQueuedSession("auth-1")).thenReturn(session);
 
-        when(scanJobQueueService.queueSpiderScanAsUser("1", "7", "https://app.example.com", null, "true", "false", null))
+        when(scanJobQueueService.queueSpiderScanAsUser("1", "7", "https://app.example.com", null, "true", "false", null, "auth-1"))
                 .thenReturn("""
                         Scan job accepted
                         Job ID: auth-spider-1
@@ -1052,15 +1261,15 @@ class SecurityMcpToolsServiceTest {
             .contains("Authenticated Session: auth-1")
             .contains("Context ID: 1")
             .contains("User ID: 7")
-            .contains("Authenticated crawl applied the prepared form-login session");
+            .contains("This crawl requires the prepared form-login session");
     }
 
     @Test
     void startAttackUsesQueuedAuthenticatedPathWhenPreparedFormSessionProvided() {
         PreparedAuthSession session = preparedFormSession("auth-2", "https://app.example.com", "11", "17");
-        when(authSessionService.getPreparedSession("auth-2")).thenReturn(session);
+        when(authSessionService.getQueuedSession("auth-2")).thenReturn(session);
 
-        when(scanJobQueueService.queueActiveScanAsUser("11", "17", "https://app.example.com", "true", "Baseline", (String) null))
+        when(scanJobQueueService.queueActiveScanAsUser("11", "17", "https://app.example.com", "true", "Baseline", null, "auth-2"))
                 .thenReturn("""
                         Scan job accepted
                         Job ID: auth-job-9
@@ -1073,14 +1282,14 @@ class SecurityMcpToolsServiceTest {
             .contains("Authenticated Session: auth-2")
             .contains("Execution Mode: queue")
             .contains("Job ID: auth-job-9")
-            .contains("Authenticated active scan applied the prepared form-login session");
+            .contains("This active scan requires the prepared form-login session");
     }
 
     @ParameterizedTest
     @CsvSource({"FORM,http", "BROWSER,client"})
     void preparedProfileCannotBeReusedForCrawlOnAnotherOrigin(AuthBootstrapKind kind, String strategy) {
         PreparedAuthSession session = preparedSession(kind, "auth-crawl", "https://app.example.com", "1", "7");
-        when(authSessionService.getPreparedSession("auth-crawl")).thenReturn(session);
+        when(authSessionService.getQueuedSession("auth-crawl")).thenReturn(session);
 
         assertThatThrownBy(() -> service.startCrawl("https://attacker.example", strategy, null, "auth-crawl"))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -1092,7 +1301,7 @@ class SecurityMcpToolsServiceTest {
     @Test
     void preparedProfileCannotBeReusedForAttackOnAnotherOrigin() {
         PreparedAuthSession session = preparedFormSession("auth-attack", "https://app.example.com", "1", "7");
-        when(authSessionService.getPreparedSession("auth-attack")).thenReturn(session);
+        when(authSessionService.getQueuedSession("auth-attack")).thenReturn(session);
 
         assertThatThrownBy(() -> service.startAttack("https://attacker.example", "true", "Baseline", null, "auth-attack"))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -1104,7 +1313,7 @@ class SecurityMcpToolsServiceTest {
     @Test
     void startCrawlRejectsBrowserStrategyWhenAuthSessionProvided() {
         PreparedAuthSession session = preparedFormSession("auth-3", "https://app.example.com", "1", "7");
-        when(authSessionService.getPreparedSession("auth-3")).thenReturn(session);
+        when(authSessionService.getQueuedSession("auth-3")).thenReturn(session);
 
         assertThatThrownBy(() -> service.startCrawl("https://app.example.com", "browser", null, "auth-3"))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -1113,7 +1322,7 @@ class SecurityMcpToolsServiceTest {
 
     @Test
     void clientCrawlRejectsPreparedHttpFormAuthenticationBeforeStartingAnyScan() {
-        when(authSessionService.getPreparedSession("auth-client"))
+        when(authSessionService.getQueuedSession("auth-client"))
                 .thenReturn(preparedFormSession("auth-client", "https://app.example.com", "1", "7"));
 
         assertThatThrownBy(() -> service.startCrawl("https://app.example.com", "client", null, "auth-client"))
@@ -1124,18 +1333,18 @@ class SecurityMcpToolsServiceTest {
 
     @Test
     void preparedBrowserSessionQueuesAuthenticatedClientCrawlAndLifecycle() {
-        when(authSessionService.getPreparedSession("auth-client"))
+        when(authSessionService.getQueuedSession("auth-client"))
                 .thenReturn(preparedSession(AuthBootstrapKind.BROWSER, "auth-client", "https://app.example.com", "1", "7"));
-        when(scanJobQueueService.queueClientSpiderScan("https://app.example.com", null, "shop-auth", "zap-scan-user", null))
+        when(scanJobQueueService.queueClientSpiderScan("https://app.example.com", null, "shop-auth", "zap-scan-user", null, "auth-client"))
                 .thenReturn("Job ID: client-auth-job\nStatus: RUNNING");
         String response = service.startCrawl("https://app.example.com", "client", null, "auth-client");
         String operationId = extractOperationId(response);
-        service.getCrawlStatus(operationId);
-        service.stopCrawl(operationId);
+        service.getOperationStatus(operationId);
+        service.stopOperation(operationId);
         assertThat(response).contains("Strategy: client", "Execution Mode: queue", "Authenticated Session: auth-client",
                 "prepared browser session", "browser session supports Client Spider only")
                 .doesNotContain("call zap_attack_start", "env:SHOP_PASSWORD");
-        verify(scanJobQueueService).queueClientSpiderScan("https://app.example.com", null, "shop-auth", "zap-scan-user", null);
+        verify(scanJobQueueService).queueClientSpiderScan("https://app.example.com", null, "shop-auth", "zap-scan-user", null, "auth-client");
         verify(scanJobQueueService).getScanJobStatus("client-auth-job");
         verify(scanJobQueueService).cancelScanJob("client-auth-job");
         verifyNoInteractions(clientSpiderService, spiderScanService, ajaxSpiderService);
@@ -1143,10 +1352,10 @@ class SecurityMcpToolsServiceTest {
 
     @Test
     void preparedBrowserSessionRoutesQueuedClientCrawlWithNamesAndIdempotencyKey() {
-        when(authSessionService.getPreparedSession("auth-client"))
+        when(authSessionService.getQueuedSession("auth-client"))
                 .thenReturn(preparedSession(AuthBootstrapKind.BROWSER, "auth-client", "https://app.example.com", "1", "7"));
 
-        when(scanJobQueueService.queueClientSpiderScan("https://app.example.com", null, "shop-auth", "zap-scan-user", "crawl-key"))
+        when(scanJobQueueService.queueClientSpiderScan("https://app.example.com", null, "shop-auth", "zap-scan-user", "crawl-key", "auth-client"))
                 .thenReturn("Scan job accepted\nJob ID: client-auth-job\nType: CLIENT_SPIDER");
         when(scanJobQueueService.getScanJobStatus("client-auth-job"))
                 .thenReturn("Status: RUNNING", "Status: CANCELLED");
@@ -1156,31 +1365,31 @@ class SecurityMcpToolsServiceTest {
         String operationId = extractOperationId(response);
 
         assertThat(response).contains("Strategy: client", "Execution Mode: queue", "Authenticated Session: auth-client");
-        assertThat(service.getCrawlStatus(operationId)).contains("Status: RUNNING");
-        assertThat(service.stopCrawl(operationId)).contains("Status: CANCELLED");
-        assertThat(service.getCrawlStatus(operationId))
+        assertThat(service.getOperationStatus(operationId)).contains("Status: RUNNING");
+        assertThat(service.stopOperation(operationId)).contains("Status: CANCELLED");
+        assertThat(service.getOperationStatus(operationId))
                 .contains("Status: CANCELLED", "Review the status/error above before trusting this scan as evidence")
-                .doesNotContain("Continue security testing: call zap_attack_start", "Continue: call zap_crawl_status");
-        verify(scanJobQueueService).queueClientSpiderScan("https://app.example.com", null, "shop-auth", "zap-scan-user", "crawl-key");
+                .doesNotContain("Continue security testing: call zap_attack_start", "Continue: call zap_operation_status");
+        verify(scanJobQueueService).queueClientSpiderScan("https://app.example.com", null, "shop-auth", "zap-scan-user", "crawl-key", "auth-client");
         verify(scanJobQueueService).cancelScanJob("client-auth-job");
         verifyNoInteractions(clientSpiderService, spiderScanService, ajaxSpiderService);
     }
 
     @Test
     void authenticatedQueuedClientFailureRemainsVisibleWithoutAnonymousFallback() {
-        when(authSessionService.getPreparedSession("auth-client"))
+        when(authSessionService.getQueuedSession("auth-client"))
                 .thenReturn(preparedSession(AuthBootstrapKind.BROWSER, "auth-client", "https://app.example.com", "1", "7"));
 
-        when(scanJobQueueService.queueClientSpiderScan("https://app.example.com", null, "shop-auth", "zap-scan-user", null))
+        when(scanJobQueueService.queueClientSpiderScan("https://app.example.com", null, "shop-auth", "zap-scan-user", null, "auth-client"))
                 .thenReturn("Scan job accepted\nJob ID: client-auth-failed\nType: CLIENT_SPIDER");
         when(scanJobQueueService.getScanJobStatus("client-auth-failed"))
                 .thenReturn("Status: FAILED\nLast Error: Browser authentication failed\nDead Letter: true");
 
         String operationId = extractOperationId(service.startCrawl("https://app.example.com", "client", null, "auth-client"));
 
-        assertThat(service.getCrawlStatus(operationId))
+        assertThat(service.getOperationStatus(operationId))
                 .contains("Status: FAILED", "Browser authentication failed", "Retry only after fixing")
-                .doesNotContain("Continue security testing: call zap_attack_start", "Continue: call zap_crawl_status");
+                .doesNotContain("Continue security testing: call zap_attack_start", "Continue: call zap_operation_status");
         verify(scanJobQueueService, never())
                 .queueClientSpiderScan("https://app.example.com", null, null);
         verifyNoInteractions(clientSpiderService, spiderScanService, ajaxSpiderService);
@@ -1189,7 +1398,7 @@ class SecurityMcpToolsServiceTest {
     @ParameterizedTest
     @ValueSource(strings = {"auto", "http", "browser"})
     void preparedBrowserSessionRejectsOtherCrawlStrategies(String strategy) {
-        when(authSessionService.getPreparedSession("auth-client"))
+        when(authSessionService.getQueuedSession("auth-client"))
                 .thenReturn(preparedSession(AuthBootstrapKind.BROWSER, "auth-client", "https://app.example.com", "1", "7"));
 
         assertThatThrownBy(() -> service.startCrawl("https://app.example.com", strategy, null, "auth-client"))
@@ -1200,7 +1409,7 @@ class SecurityMcpToolsServiceTest {
 
     @Test
     void preparedBrowserSessionRejectsActiveScanBeforeLaunch() {
-        when(authSessionService.getPreparedSession("auth-client"))
+        when(authSessionService.getQueuedSession("auth-client"))
                 .thenReturn(preparedSession(AuthBootstrapKind.BROWSER, "auth-client", "https://app.example.com", "1", "7"));
 
         assertThatThrownBy(() -> service.startAttack("https://app.example.com", "true", null, null, "auth-client"))
@@ -1213,7 +1422,7 @@ class SecurityMcpToolsServiceTest {
     @ValueSource(booleans = {true, false})
     void preparedBrowserSessionRequiresBothContextAndUserNames(boolean missingContextName) {
         PreparedAuthSession session = preparedSession(AuthBootstrapKind.BROWSER, "auth-client", "https://app.example.com", "1", "7");
-        when(authSessionService.getPreparedSession("auth-client"))
+        when(authSessionService.getQueuedSession("auth-client"))
                 .thenReturn(new PreparedAuthSession(session.sessionId(), session.profileId(), session.authKind(),
                         session.providerId(), session.target(), session.authorizedOrigin(), session.credentialReference(),
                         missingContextName ? null : session.contextName(), session.contextId(),
@@ -1228,10 +1437,10 @@ class SecurityMcpToolsServiceTest {
 
     @Test
     void authenticatedClientFailureDoesNotFallBackToAnonymousCrawl() {
-        when(authSessionService.getPreparedSession("auth-client"))
+        when(authSessionService.getQueuedSession("auth-client"))
                 .thenReturn(preparedSession(AuthBootstrapKind.BROWSER, "auth-client", "https://app.example.com", "1", "7"));
         ZapApiException failure = new ZapApiException("Browser authentication failed", new RuntimeException("login failed"));
-        when(scanJobQueueService.queueClientSpiderScan("https://app.example.com", null, "shop-auth", "zap-scan-user", null))
+        when(scanJobQueueService.queueClientSpiderScan("https://app.example.com", null, "shop-auth", "zap-scan-user", null, "auth-client"))
                 .thenThrow(failure);
         assertThatThrownBy(() -> service.startCrawl("https://app.example.com", "client", null, "auth-client")).isSameAs(failure);
         verify(scanJobQueueService, never()).queueClientSpiderScan("https://app.example.com", null, null);
@@ -1256,7 +1465,7 @@ class SecurityMcpToolsServiceTest {
                 null,
                 false
         );
-        when(authSessionService.getPreparedSession("auth-header")).thenReturn(session);
+        when(authSessionService.getQueuedSession("auth-header")).thenReturn(session);
 
         assertThatThrownBy(() -> service.startAttack("https://api.example.com", "true", "Baseline", null, "auth-header"))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -1279,6 +1488,7 @@ class SecurityMcpToolsServiceTest {
         verifyNoInteractions(reportService);
         assertThat(service.generateReport(null, null, null, id))
                 .contains("Scope: Job report-job", "Path: /reports/retained.json", "zap_report_read")
+                .contains("Only active findings recorded for this Operation ID", "Passive findings and other operations are excluded")
                 .doesNotContain("All targets", "target filter");
         verify(reportService).retainedReport(completed);
         verifyNoMoreInteractions(reportService);
@@ -1328,6 +1538,7 @@ class SecurityMcpToolsServiceTest {
         String response = service.readReport("/tmp/report.html", 1000);
 
         assertThat(response).contains("Report readback.")
+            .doesNotContain("Only active findings", "Passive findings and other operations are excluded")
             .contains("Path: /tmp/report.html")
             .contains("review the generated artifact").contains("Next Actions:")
             .contains("Internal evidence: call zap_scan_history_release_evidence")
@@ -1488,15 +1699,11 @@ class SecurityMcpToolsServiceTest {
     void unsupportedScanStartsFailBeforeQueueAdmission() {
         EngineAdapter unsupportedEngineAdapter = unsupportedEngineAdapter();
         ScanWorkflowService localWorkflow = new ScanWorkflowService(
-                spiderScanService,
-                ajaxSpiderService,
-                clientSpiderService,
-                activeScanService,
                 scanJobQueueService,
                 authSessionService,
                 unsupportedEngineAdapter,
                 new GatewayRecordFactory(),
-                toolActionAvailability
+                toolActionAvailability, TestOperationSupport.ids(), mock(ApiImportReceipts.class)
         );
 
         assertThatThrownBy(() -> localWorkflow.startCrawl("https://example.com", "http", null, null))
@@ -1558,23 +1765,53 @@ class SecurityMcpToolsServiceTest {
     }
 
     @Test
+    void failureToPreviewFollowupsCannotHideTheCommittedOperationOrItsCancellation() {
+        var policy = new PolicyEnforcementProperties();
+        policy.setMode(PolicyEnforcementProperties.Mode.ENFORCE);
+        policy.setBundle("{}");
+        var preview = mock(PolicyDryRunService.class);
+        when(preview.preview(any(), any(), any(), any())).thenThrow(new IllegalStateException("unavailable"));
+        toolActionAvailability = new ToolActionAvailability(
+                new ToolAuthorizationService(new ToolScopeRegistry(), authorizationProperties),
+                new BasicPolicyBundleToolExecutionPolicyHook(policy, preview), true, "api-key");
+        var workflow = workflowUsing(scanJobQueueService);
+
+        String started = workflow.startCrawl("https://example.com", "http", null, null);
+        String id = extractOperationId(started);
+        assertThat(started).contains("Job ID: default-http").doesNotContain("zap_operation_status", "zap_operation_stop");
+        assertThat(workflow.stopOperation(id)).contains("Operation ID: " + id, "Status: CANCELLED")
+                .doesNotContain("zap_operation_status", "zap_operation_stop");
+        verify(scanJobQueueService).cancelScanJob("default-http");
+    }
+
+    @Test
     void quickStartScopesKeepCrawlLifecycleAndReportPathWithoutSuggestingAttack() {
         useScopes("mcp:tools:list", "zap:scan:crawl:run", "zap:scan:read", "zap:scan:stop",
                 "zap:alerts:read", "zap:report:read", "zap:report:generate");
 
-        when(scanJobQueueService.getScanJobStatus("default-http")).thenReturn("Progress: 100%");
+        when(scanJobQueueService.getScanJobStatus("default-http"))
+                .thenReturn("Status: SUCCEEDED\nOutcome: CONFIRMED_COMPLETE\nProgress: 100%");
         when(scanJobQueueService.cancelScanJob("default-http")).thenReturn("Status: CANCELLED");
 
         String started = service.startCrawl("https://example.com", "http", null, null);
         String operationId = extractOperationId(started);
-        assertThat(started).contains("zap_crawl_status", "zap_crawl_stop", "zap_passive_scan_wait",
+        assertThat(started).contains("zap_operation_status", "zap_operation_stop", "zap_passive_scan_wait",
                 "zap_findings_summary", "zap_report_generate").doesNotContain("zap_attack_start");
-        assertThat(service.getCrawlStatus(operationId)).contains("zap_passive_scan_wait",
+        assertThat(service.getOperationStatus(operationId)).contains("zap_passive_scan_wait",
                 "zap_findings_summary", "zap_report_generate").doesNotContain("zap_attack_start");
-        assertThat(service.stopCrawl(operationId)).contains("zap_crawl_status", "Start a new crawl")
+        assertThat(service.stopOperation(operationId)).startsWith("Crawl stop requested.")
+                .contains("zap_operation_status", "Start a new crawl")
                 .doesNotContain("zap_attack_start");
+        var now = Instant.parse("2026-12-20T13:05:00Z");
+        var cancelled = new ScanJob("default-http", ScanJobType.SPIDER_SCAN, Map.of(), now, 1);
+        cancelled.markCancelled();
+        when(scanJobQueueService.cancelScanJob("default-http"))
+                .thenReturn(new ScanJobResponseFormatter().formatAlreadyTerminal(cancelled, now, null));
+        assertThat(service.stopOperation(operationId)).startsWith("Crawl status.")
+                .contains("Operation ID: " + operationId, "Status: CANCELLED")
+                .doesNotContain("stop requested", "zap_operation_stop", "Start a new crawl");
         useScopes("zap:scan:read", "zap:scan:attack:run");
-        assertThat(service.getCrawlStatus(operationId)).contains("zap_attack_start")
+        assertThat(service.getOperationStatus(operationId)).contains("zap_attack_start")
                 .doesNotContain("zap_findings_summary", "zap_report_generate");
     }
 
@@ -1587,7 +1824,6 @@ class SecurityMcpToolsServiceTest {
         }
 
         when(scanJobQueueService.getScanJobStatus("default-http")).thenReturn("Status: RUNNING\nProgress: 45%");
-        when(ajaxSpiderService.getAjaxSpiderStatus()).thenReturn("AJAX Spider Status: running");
 
         String started = service.startCrawl("https://example.com", strategy, null, null);
         String completion = "http".equals(strategy) ? "the crawl is complete" : "the crawl has stopped";
@@ -1605,8 +1841,8 @@ class SecurityMcpToolsServiceTest {
         } else {
             assertThat(started).contains("zap_attack_start");
         }
-        assertThat(service.getCrawlStatus(extractOperationId(started)))
-                .contains("Continue: call zap_crawl_status")
+        assertThat(service.getOperationStatus(extractOperationId(started)))
+                .contains("Continue: call zap_operation_status")
                 .doesNotContain("zap_findings_summary", "zap_report_generate");
     }
 
@@ -1620,12 +1856,12 @@ class SecurityMcpToolsServiceTest {
         String started = service.startCrawl("https://example.com", "http", null, null);
         String operationId = extractOperationId(started);
         assertThat(started).contains("No further actions are available")
-                .doesNotContain("zap_crawl_status", "zap_crawl_stop", "zap_attack_start", "zap_passive_scan_wait",
+                .doesNotContain("zap_operation_status", "zap_operation_stop", "zap_attack_start", "zap_passive_scan_wait",
                         "zap_findings_summary", "zap_report_generate");
-        assertThat(service.getCrawlStatus(operationId)).contains("No further actions are available")
-                .doesNotContain("zap_crawl_status", "zap_crawl_stop");
+        assertThat(service.getOperationStatus(operationId)).contains("No further actions are available")
+                .doesNotContain("zap_operation_status", "zap_operation_stop");
         useScopes("zap:scan:stop");
-        assertThat(service.stopCrawl(operationId)).doesNotContain("zap_crawl_status", "Start a new crawl");
+        assertThat(service.stopOperation(operationId)).doesNotContain("zap_operation_status", "Start a new crawl");
     }
 
     @Test
@@ -1634,8 +1870,8 @@ class SecurityMcpToolsServiceTest {
 
 
         assertThat(service.startCrawl("https://example.com", "browser", null, null))
-                .contains("zap_crawl_status", "zap_passive_scan_wait")
-                .doesNotContain("zap_attack_start", "zap_crawl_stop", "zap_report_generate", "zap_findings_summary");
+                .contains("zap_operation_status", "zap_passive_scan_wait")
+                .doesNotContain("zap_attack_start", "zap_operation_stop", "zap_report_generate", "zap_findings_summary");
     }
 
     @Test

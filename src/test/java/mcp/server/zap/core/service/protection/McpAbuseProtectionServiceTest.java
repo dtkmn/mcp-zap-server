@@ -13,6 +13,7 @@ import mcp.server.zap.core.model.ScanJobType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.authz.ToolScopeRegistry;
 import org.junit.jupiter.api.AfterEach;
@@ -102,6 +103,20 @@ class McpAbuseProtectionServiceTest {
     }
 
     @Test
+    void aReassignedRequesterCannotMoveAnUnfinishedJobToAnotherWorkspacesQuota() {
+        when(clientRateLimiter.attempt(CLIENT)).thenReturn(new TokenBucketRateLimiter.Attempt(true, 0L));
+        var queue = mock(ScanJobStore.class);
+        when(queueProvider.getIfAvailable()).thenReturn(queue);
+        var job = new ScanJob("queued", ScanJobType.SPIDER_SCAN, Map.of(), Instant.now(), 2, "moved", null)
+                .restoreRoutingIntent(new ScanJob.RoutingIntent(UUID.randomUUID(), UUID.randomUUID(), null, WORKSPACE));
+        when(queue.listUnfinished()).thenReturn(List.of(job));
+
+        assertThat(service.evaluate(CONTEXT)).isEqualTo(McpAbuseProtectionDecision.reject(
+                "workspace_quota_exceeded", "workspace_scan_jobs", TOOL, CLIENT, WORKSPACE, 19L));
+        verifyNoInteractions(workspaceResolver);
+    }
+
+    @Test
     void allowedRateAttemptAndAvailableQuotaPermitTheRequest() {
         when(clientRateLimiter.attempt(CLIENT)).thenReturn(new TokenBucketRateLimiter.Attempt(true, 0L));
 
@@ -116,8 +131,8 @@ class McpAbuseProtectionServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"zap_crawl_status", "zap_attack_status"})
-    void statusReadsAreRateLimitedWithoutLoadingTheQueue(String tool) {
+    @ValueSource(strings = {"zap_operation_status", "zap_operation_stop"})
+    void operationFollowupsAreRateLimitedWithoutLoadingTheQueue(String tool) {
         properties.getWorkspaceQuota().setEnabled(true);
         properties.getBackpressure().setEnabled(true);
         when(clientRateLimiter.attempt(CLIENT)).thenReturn(new TokenBucketRateLimiter.Attempt(true, 0L));

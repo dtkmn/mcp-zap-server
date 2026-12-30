@@ -1,5 +1,6 @@
 package mcp.server.zap.core.service;
 
+import java.util.UUID;
 import java.util.List;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.gateway.EngineScanExecution;
@@ -9,6 +10,7 @@ import mcp.server.zap.core.gateway.EngineScanExecution.AuthenticatedActiveScanRe
 import mcp.server.zap.core.gateway.EngineScanExecution.PolicyCategorySnapshot;
 import mcp.server.zap.core.gateway.EngineScanExecution.ScannerRuleSnapshot;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
+import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -220,28 +222,15 @@ class ActiveScanServiceTest {
     }
 
     @Test
-    void getActiveScanStatusReturnsDirectMessage() {
-        when(engineScanExecution.readActiveScanProgressPercent("1")).thenReturn(42, 100);
+    void progressAndStopDelegateWithAcceptanceOrigin() {
+        var origin = new AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        when(engineScanExecution.readActiveScanProgressPercent("1", origin)).thenReturn(42);
 
-        String result = service.getActiveScanStatus("1");
+        assertEquals(42, service.getActiveScanProgressPercent("1", origin));
+        service.stopActiveScanJob("2", origin);
 
-        assertTrue(result.contains("Direct active scan status:"));
-        assertTrue(result.contains("Progress: 42%"));
-        assertTrue(result.contains("Completed: no"));
-        assertThat(result).contains("Scan ID: 1").doesNotContain("zap_active_scan_stop", "zap_queue_active_scan");
-        assertThat(service.getActiveScanStatus("1"))
-                .contains("Scan ID: 1", "Progress: 100%", "Completed: yes", "zap_passive_scan_wait")
-                .doesNotContain("zap_active_scan_stop", "zap_queue_active_scan");
-    }
-
-    @Test
-    void stopActiveScanReturnsDirectMessage() {
-        String result = service.stopActiveScan("2");
-
-        assertTrue(result.contains("Direct active scan stopped."));
-        assertTrue(result.contains("Scan ID: 2"));
-        assertThat(result).doesNotContain("zap_active_scan_stop", "zap_queue_active_scan");
-        verify(engineScanExecution).stopActiveScan("2");
+        verify(engineScanExecution).readActiveScanProgressPercent("1", origin);
+        verify(engineScanExecution).stopActiveScan("2", origin);
     }
 
     private List<String> scanPolicyNamesResponse() {

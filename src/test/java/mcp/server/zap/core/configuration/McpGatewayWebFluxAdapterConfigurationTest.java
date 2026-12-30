@@ -33,7 +33,7 @@ class McpGatewayWebFluxAdapterConfigurationTest {
                 .containsExactlyInAnyOrder("zap_crawl_start", "zap_passive_scan_status")
                 .doesNotContain("zap_spider_status", "zap_attack_start");
         assertThat(scopeRegistry.getToolRegistry().names())
-                .contains("zap_crawl_stop", "zap_attack_start").doesNotContain("zap_spider_status");
+                .contains("zap_operation_stop", "zap_attack_start").doesNotContain("zap_spider_status");
     }
 
     @Test

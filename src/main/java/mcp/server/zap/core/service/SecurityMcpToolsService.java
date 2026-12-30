@@ -6,7 +6,10 @@ import mcp.server.zap.core.gateway.EngineAdapter;
 import mcp.server.zap.core.gateway.EngineCapability;
 import mcp.server.zap.core.gateway.GatewayRecordFactory;
 import mcp.server.zap.core.gateway.TargetDescriptor;
+import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.service.authz.ToolActionAvailability;
+import mcp.server.zap.core.service.authz.ToolScopeRegistry;
+import mcp.server.zap.report.RetainedReportFormat;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Service;
@@ -21,6 +24,8 @@ public class SecurityMcpToolsService {
     private static final String REPORT_FORMAT_HTML = "html";
     private static final String REPORT_FORMAT_JSON = "json";
     private static final String NEXT_ACTIONS_HEADER = "Next Actions:";
+    private static final String OPERATION_REPORT_HELP =
+            "An operationId selects only that operation's active findings and excludes passive alerts and other runs.";
     private static final String FINDINGS_SCOPE_NOTICE =
             "The shared ZAP session may contain alerts from multiple scans of this target. This tool cannot isolate a single scan.";
 
@@ -62,9 +67,10 @@ public class SecurityMcpToolsService {
                     call zap_attack_start with the API target URL only when active testing is permitted and approved.
                     Content mode accepts actual OpenAPI JSON/YAML text with a required full HTTP(S) hostOverride
                     and an explicitly enabled shared filesystem; it cannot read chat attachments automatically.
-                    Returns plain text containing definition type, source kind, and import status. URL/file mode
-                    also includes source and engine messages; content mode withholds contents, internal paths,
-                    and raw engine warning text. Review warnings before proceeding.
+                    Returns an Operation ID, definition type, source kind and import status. Use zap_operation_status
+                    with zap:scan:read to read this receipt. Importing requires zap:api:import.
+                    URL and file imports can return brief diagnostics. Content imports withhold
+                    contents, internal paths and raw warning text. Review warnings before proceeding.
                     Invalid inputs, blocked URLs, and ZAP API failures raise errors.
                     """
     )
@@ -89,7 +95,7 @@ public class SecurityMcpToolsService {
                 endpointUrl,
                 hostOverride
         );
-        return formatImportMessage(normalizedType, normalizedSourceKind, normalizedSource, delegateResponse);
+        return formatImportMessage(normalizedType, normalizedSourceKind, delegateResponse);
     }
 
     @Tool(
@@ -106,23 +112,28 @@ public class SecurityMcpToolsService {
     }
 
     @Tool(
-            name = "zap_crawl_status",
-            description = "Get crawl status by its original MCP Operation ID. For queued crawls this returns the latest recorded job status."
+            name = ToolScopeRegistry.OPERATION_STATUS,
+            description = "Check an API import, crawl or active scan using its original MCP Operation ID. Requires zap:scan:read. "
+                    + "Import receipts show the recorded outcome and original context availability. For scans, returns the operation type, "
+                    + "latest recorded status, available progress and any restrictions on stopping it. "
+                    + "A stop request or 100% progress alone does not confirm completion."
     )
-    public String getCrawlStatus(
-            @ToolParam(description = "Operation ID returned by zap_crawl_start") String operationId
+    public String getOperationStatus(
+            @ToolParam(description = "Original Operation ID returned by zap_target_import, zap_crawl_start or zap_attack_start") String operationId
     ) {
-        return scanWorkflowService.getCrawlStatus(operationId);
+        return scanWorkflowService.getOperationStatus(operationId);
     }
 
     @Tool(
-            name = "zap_crawl_stop",
-            description = "Stop a crawl using its operation ID."
+            name = ToolScopeRegistry.OPERATION_STOP,
+            description = "Request a stop for a crawl or active scan using its original MCP Operation ID. "
+                    + "A request can be pending or unavailable. Check zap_operation_status with the same ID "
+                    + "to confirm the final outcome."
     )
-    public String stopCrawl(
-            @ToolParam(description = "Operation ID returned by zap_crawl_start") String operationId
+    public String stopOperation(
+            @ToolParam(description = "Original Operation ID returned by zap_crawl_start or zap_attack_start") String operationId
     ) {
-        return scanWorkflowService.stopCrawl(operationId);
+        return scanWorkflowService.stopOperation(operationId);
     }
 
     @Tool(
@@ -166,26 +177,6 @@ public class SecurityMcpToolsService {
             @ToolParam(required = false, description = "Optional form-login session ID returned by zap_auth_session_prepare.") String authSessionId
     ) {
         return scanWorkflowService.startAttack(targetUrl, recurse, policy, idempotencyKey, authSessionId);
-    }
-
-    @Tool(
-            name = "zap_attack_status",
-            description = "Get active scan status by its original MCP Operation ID. For queued scans this returns the latest recorded job status."
-    )
-    public String getAttackStatus(
-            @ToolParam(description = "Operation ID returned by zap_attack_start") String operationId
-    ) {
-        return scanWorkflowService.getAttackStatus(operationId);
-    }
-
-    @Tool(
-            name = "zap_attack_stop",
-            description = "Stop an active scan using its operation ID."
-    )
-    public String stopAttack(
-            @ToolParam(description = "Operation ID returned by zap_attack_start") String operationId
-    ) {
-        return scanWorkflowService.stopAttack(operationId);
     }
 
     @Tool(
@@ -261,7 +252,8 @@ public class SecurityMcpToolsService {
 
     @Tool(
             name = "zap_report_generate",
-            description = "Generate a target or full-session report after passive analysis drains. For one completed run, supply only its operationId to retrieve its retained JSON report. Unverified runs are unavailable."
+            description = "Generate a target or full-session report after passive analysis drains. For one completed run, supply only its operationId to retrieve its retained JSON report. "
+                    + OPERATION_REPORT_HELP + " Unverified runs are unavailable."
     )
     public String generateReport(
             @ToolParam(required = false, description = "Optional absolute HTTP(S) origin or path prefix. Omit both baseUrl and operationId for the full session.") String baseUrl,
@@ -275,9 +267,16 @@ public class SecurityMcpToolsService {
                 throw new IllegalArgumentException("An operation report requires JSON without baseUrl or theme");
             }
             var job = scanWorkflowService.completedReportJob(requireText(operationId, "operationId"));
-            String path = reportService.retainedReport(job);
-            StringBuilder output = new StringBuilder("Retained report.\nRecorded occurrences only. An empty report does not prove full coverage.\nFormat: json\nScope: Job ")
-                    .append(job.getId()).append("\nPath: ").append(path).append('\n').append(NEXT_ACTIONS_HEADER).append('\n');
+            String location;
+            if (job.hasDatabaseReport()) {
+                reportService.requireDatabaseReport(job);
+                location = "Storage: PostgreSQL";
+            } else {
+                location = "Path: " + reportService.retainedReport(job);
+            }
+            StringBuilder output = new StringBuilder("Retained report.\n").append(RetainedReportFormat.SCOPE)
+                    .append("\nAn empty report does not prove full coverage.\nFormat: json\nScope: Job ")
+                    .append(job.getId()).append('\n').append(location).append('\n').append(NEXT_ACTIONS_HEADER).append('\n');
             appendAction(output, "zap_report_read", "- Report readback: call zap_report_read with the original operationId.");
             appendChunkReadAction(output);
             return output.toString().trim();
@@ -307,18 +306,28 @@ public class SecurityMcpToolsService {
     @Tool(
             name = "zap_report_read",
             description = "Preview a saved report. Supply exactly one of reportPath or the original operationId "
-                    + "of a completed active scan with a retained report. Use zap_report_read_chunk for complete retrieval."
+                    + "of a completed active scan. " + OPERATION_REPORT_HELP
+                    + " An AVAILABLE report needs no generation step. Use zap_report_read_chunk for complete retrieval."
     )
     public String readReport(
             @ToolParam(required = false, description = "Report path returned by zap_report_generate") String reportPath,
             @ToolParam(required = false, description = "Maximum characters to return (optional, default: 20000, max: 200000)") Integer maxChars,
             @ToolParam(required = false, description = "Original MCP Operation ID for the saved per-run JSON report") String operationId
     ) {
-        String normalizedReportPath = resolveReadPath(reportPath, operationId);
-        String report = reportService.readReport(normalizedReportPath, maxChars);
-        StringBuilder output = new StringBuilder()
-                .append("Report readback.\n")
-                .append("Path: ").append(normalizedReportPath).append('\n')
+        ScanJob job = resolveReadJob(reportPath, operationId);
+        String location;
+        String report;
+        if (job != null && job.hasDatabaseReport()) {
+            location = "Storage: PostgreSQL";
+            report = reportService.readDatabaseReport(job, maxChars);
+        } else {
+            String path = job == null ? requireText(reportPath, "reportPath") : reportService.savedReportPath(job);
+            location = "Path: " + path;
+            report = reportService.readReport(path, maxChars);
+        }
+        StringBuilder output = new StringBuilder("Report readback.\n");
+        if (job != null) output.append(RetainedReportFormat.SCOPE).append('\n');
+        output.append(location).append('\n')
                 .append("Use: review the generated artifact before attaching it to internal or customer-facing evidence.\n")
                 .append(NEXT_ACTIONS_HEADER).append('\n');
         appendAction(output, "zap_report_read_chunk", "- Complete report: if truncated, call zap_report_read_chunk from offset 0, then follow nextOffset with the returned artifactSha256 until endOfFile is true.");
@@ -336,7 +345,8 @@ public class SecurityMcpToolsService {
             description = "Retrieve a saved UTF-8 report in bounded JSON pages by reportPath or original operationId. "
                     + "Supply exactly one and reuse it on each page. Append content in order, follow nextOffset until "
                     + "endOfFile=true, and supply the first page's artifactSha256 as expectedSha256 on later pages. "
-                    + "Offsets and maxChars count Unicode code points. Artifacts are limited to 50 MiB; the SHA-256 identifies the full original UTF-8 file."
+                    + "Offsets and maxChars count Unicode code points. The SHA-256 identifies the full UTF-8 artifact (up to 50 MiB). "
+                    + "PostgreSQL reports have no file path. " + OPERATION_REPORT_HELP
     )
     public ReportService.ReportChunk readReportChunk(
             @ToolParam(required = false, description = "Report path returned by zap_report_generate") String reportPath,
@@ -345,22 +355,25 @@ public class SecurityMcpToolsService {
             @ToolParam(required = false, description = "Full artifact SHA-256 from the first page; subsequent pages reject a changed report") String expectedSha256,
             @ToolParam(required = false, description = "Original MCP Operation ID for the saved per-run JSON report") String operationId
     ) {
-        return reportService.readReportChunk(resolveReadPath(reportPath, operationId), offset, maxChars, expectedSha256);
+        ScanJob job = resolveReadJob(reportPath, operationId);
+        if (job == null) {
+            return reportService.readReportChunk(requireText(reportPath, "reportPath"), offset, maxChars, expectedSha256);
+        }
+        var page = job.hasDatabaseReport()
+                ? reportService.readDatabaseReportChunk(job, offset, maxChars, expectedSha256)
+                : reportService.readReportChunk(reportService.savedReportPath(job), offset, maxChars, expectedSha256);
+        return page.forOperation();
     }
 
     public ReportService.ReportChunk readReportChunk(String reportPath, Long offset, Integer maxChars, String expectedSha256) {
         return readReportChunk(reportPath, offset, maxChars, expectedSha256, null);
     }
 
-    private String resolveReadPath(String reportPath, String operationId) {
+    private ScanJob resolveReadJob(String reportPath, String operationId) {
         if ((reportPath == null) == (operationId == null)) {
             throw new IllegalArgumentException("Supply exactly one of reportPath or operationId");
         }
-        if (operationId != null) {
-            var job = scanWorkflowService.completedReportJob(requireText(operationId, "operationId"));
-            return reportService.savedReportPath(job);
-        }
-        return requireText(reportPath, "reportPath");
+        return operationId == null ? null : scanWorkflowService.completedReportJob(requireText(operationId, "operationId"));
     }
 
     private String importDefinition(String definitionType,
@@ -394,16 +407,10 @@ public class SecurityMcpToolsService {
 
     private String formatImportMessage(String definitionType,
                                        String sourceKind,
-                                       String source,
                                        String delegateResponse) {
-        return new StringBuilder()
-                .append(DEFINITION_TYPE_OPENAPI.equals(definitionType) ? "Target import result.\n" : "Target import completed.\n")
-                .append("Definition Type: ").append(definitionType).append('\n')
-                .append("Source Kind: ").append(sourceKind).append('\n')
-                .append("Source: ").append(SOURCE_KIND_CONTENT.equals(sourceKind) ? "client-supplied definition (contents withheld)" : source).append('\n')
-                .append('\n')
-                .append(delegateResponse)
-                .toString();
+        return "Target import result.\nDefinition Type: " + definitionType + "\nSource Kind: " + sourceKind
+                + (SOURCE_KIND_CONTENT.equals(sourceKind) ? "\nSource: client-supplied definition (contents withheld)" : "")
+                + "\n\n" + delegateResponse;
     }
 
     private String formatFindingsSummary(String baseUrl, String delegateResponse) {

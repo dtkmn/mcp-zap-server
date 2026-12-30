@@ -36,6 +36,19 @@ public class BasicPolicyBundleToolExecutionPolicyHook implements ToolExecutionPo
         this.policyDryRunService = policyDryRunService;
     }
 
+    /** Preview the built-in bundle only. Never authorize a tool call from this result. */
+    public boolean deniesSuggestion(String toolName) {
+        if (policyEnforcementProperties.getMode() != PolicyEnforcementProperties.Mode.ENFORCE) {
+            return false;
+        }
+        try {
+            return evaluate(new ToolExecutionPolicyContext(toolName, null, null)).denied();
+        } catch (RuntimeException unavailable) {
+            // The bundle's access boundary may fail after a job was saved. Omit the hint, keep the receipt.
+            return true;
+        }
+    }
+
     @Override
     public PolicyEnforcementDecision evaluate(ToolExecutionPolicyContext context) {
         PolicyBundleInput input = resolvePolicyBundle();

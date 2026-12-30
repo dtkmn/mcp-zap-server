@@ -1,1 +1,11 @@
+{{- $helm := .Capabilities.HelmVersion.Version | default "unknown" -}}
+{{- /* Give non-release builds the same upgrade guidance instead of a SemVer parse error. */ -}}
+{{- $release := regexMatch `^v?[0-9]+\.[0-9]+\.[0-9]+(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$` $helm -}}
+{{- if or (not $release) (not (semverCompare ">=4.3.3" $helm)) -}}
+{{- fail (printf "This chart requires Helm 4.3.3 or later. Upgrade Helm before installing or upgrading (found %s)." $helm) -}}
+{{- end -}}
+{{- /* The distribution-friendly kubeVersion range also admits previews of the minimum release. */ -}}
+{{- if regexMatch `^v?1\.36\.0-(alpha|beta|rc)([.+-]|$)` .Capabilities.KubeVersion.Version -}}
+{{- fail (printf "This chart requires Kubernetes 1.36 or later. Upgrade the cluster from preview build %s." .Capabilities.KubeVersion.Version) -}}
+{{- end -}}
 {{- include "mcp-zap-server.validate" . -}}

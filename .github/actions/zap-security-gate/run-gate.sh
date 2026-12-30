@@ -142,6 +142,11 @@ if [[ -z "${MCP_API_KEY}" ]]; then
   export MCP_API_KEY
 fi
 
+export POSTGRES_ADMIN_PASSWORD="${POSTGRES_ADMIN_PASSWORD:-$(random_hex)}"
+export POSTGRES_MIGRATOR_PASSWORD="${POSTGRES_MIGRATOR_PASSWORD:-$(random_hex)}"
+export POSTGRES_MCP_PASSWORD="${POSTGRES_MCP_PASSWORD:-$(random_hex)}"
+export POSTGRES_ZAP_OBSERVER_PASSWORD="${POSTGRES_ZAP_OBSERVER_PASSWORD:-$(random_hex)}"
+
 compose_args=(-f "${action_root}/docker-compose.ci.yml")
 if [[ -n "${INPUT_COMPOSE_OVERRIDE_FILE:-}" ]]; then
   override_file="$(resolve_path "${INPUT_COMPOSE_OVERRIDE_FILE:-}")"
@@ -159,6 +164,11 @@ cleanup() {
   local status=$?
   if [[ "${start_stack}" == "true" ]]; then
     if [[ "${status}" -ne 0 ]]; then
+      # Bootstrap can exit before MCP starts. Do not print database or setup logs.
+      if docker compose "${compose_args[@]}" -p "${project_name}" logs --no-color --tail=100 bootstrap 2>/dev/null |
+          grep -F 'PostgreSQL setup failed (SQL state 28P01)' >/dev/null; then
+        echo "PostgreSQL bootstrap authentication failed (28P01). For persistent storage, restore the original database credentials." >&2
+      fi
       docker compose "${compose_args[@]}" -p "${project_name}" logs --no-color --tail=200 zap mcp-server || true
     fi
     docker compose "${compose_args[@]}" -p "${project_name}" down --remove-orphans || true

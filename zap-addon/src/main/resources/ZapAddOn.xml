@@ -2,7 +2,7 @@
     <name>MCP ZAP Companion</name>
     <version>${version}</version>
     <status>${channel}</status>
-    <description>Provides MCP ZAP companion endpoints, including retained JSON report rendering using recorded alert IDs.</description>
+    <description>Provides MCP ZAP companion endpoints, including retained JSON report rendering using recorded alert IDs and optional observation publishing to PostgreSQL.</description>
     <author>MCP ZAP</author>
     <dependencies>
         <addons>
@@ -16,12 +16,17 @@
             </addon>
         </addons>
     </dependencies>
+    <libs>
+        <lib>libs/postgresql-${postgresqlVersion}.jar</lib>
+        <lib>libs/checker-qual-${checkerQualVersion}.jar</lib>
+    </libs>
     <extensions>
         <extension>mcp.server.zap.addon.ExtensionMcpZap</extension>
     </extensions>
     <files>
         <file>mcpzap/retained/template.yaml</file>
         <file>mcpzap/retained/report.json</file>
+        <file>mcpzap/THIRD-PARTY-LICENSES.txt</file>
     </files>
     <not-before-version>2.17.1</not-before-version>
 </zapaddon>

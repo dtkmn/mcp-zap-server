@@ -176,16 +176,16 @@ established, an operator must stop that work or restart the engine manually.
 Subsequent traffic-producing work must go through the same controller so its
 activity tracking remains authoritative.
 
-Updates require all of the following:
+Starting with v0.20.0, the single controller uses PostgreSQL for scan jobs.
+Before enabling updates, verify each requirement.
 
-- API-key or JWT authentication and enforced tool authorization;
-- an explicitly configured maintenance client with the exact
-  `zap:engine:addons:update` scope; a wildcard alone is insufficient;
-- the requested add-on already installed and on the operator's allowlist;
-- a declared single controller, a `single-node` coordinator, and a `sqlite`
-  scan-job store;
-- a private, durable maintenance state directory that survives MCP restarts;
-- an idle engine, including zero passive records and zero active passive tasks.
+- Enforce tool authorization with API-key or JWT authentication.
+- Grant the configured maintenance client the exact `zap:engine:addons:update`
+  scope. A wildcard alone is insufficient.
+- Confirm the add-on is already installed and on the operator's allowlist.
+- Declare exclusive engine access, one controller and `single-node` coordination.
+- Use a private, durable maintenance state directory that survives MCP restarts.
+- Confirm the engine is idle, with zero passive records and zero active passive tasks.
 
 Keep the state directory dedicated to this engine. Do not delete it to bypass a
 maintenance refusal. It preserves unresolved updates and tracked asynchronous
@@ -336,7 +336,7 @@ because a version appears in inventory.
 | A tool is missing from discovery | Check the running MCP build and selected endpoint, then refresh the client's tool discovery. A source push does not update the runtime. Do not widen permissions to make a tool appear. |
 | Authentication fails or the client declines a tool call | Check the selected connection's credential or client approval. Preserve unrelated client settings; do not put credentials in the prompt. |
 | `updatesEnabled: false`, or update reports disabled by the operator | Have the operator apply the maintenance configuration. Inspection alone cannot enable it. |
-| Update authority or deployment topology is rejected | Check enforced API-key/JWT authorization, the exact update scope, matching allowlisted client identity, exclusivity, one controller, `single-node` coordination and a local SQLite job store. A wildcard alone is insufficient. |
+| Update authority or deployment topology is rejected | Check enforced API-key/JWT authorization, the exact update scope, matching allowlisted client identity, exclusive engine access, one controller and `single-node` coordination. A wildcard alone is insufficient. |
 | Installed add-on is not approved, or a dependency acknowledgment is missing | Review the root add-on allowlist and installed inventory, or explicitly approve possible dependency changes. These tools do not install a new root add-on. |
 | Engine is busy or inactivity cannot be established | Let existing work complete and verify passive records and active tasks are zero. Resolve unknown activity with the operator; do not force an update. |
 | Candidate is equal/older, missing, or inspected versions have changed | Skip an unnecessary install, or inspect again and review the fresh candidate before approving a new request. This workflow cannot refresh or pin arbitrary Marketplace versions. |
@@ -367,7 +367,7 @@ remains available, but further engine actions wait for operator reconciliation.
 Once you have verified the loaded configuration, check the authorized target with these tools.
 
 1. `zap_crawl_start` with the authorized target and `strategy: http`.
-2. Poll `zap_crawl_status` using its returned operation ID.
+2. Poll `zap_operation_status` using its returned operation ID.
 3. Run `zap_passive_scan_wait` and require zero remaining records and active
    tasks before accepting a settled result.
 4. Read `zap_findings_details` with the target's `baseUrl`, `pluginId: "20020"`

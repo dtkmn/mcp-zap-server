@@ -4,11 +4,11 @@ Start a local scanner, connect your AI client and retrieve a complete HTML
 report from a bundled demo target. Follow the three steps below for manual
 Docker setup.
 
-**This guide targets v0.19.0.** For an existing installation, read the
-[v0.19.0 upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.19.0/)
-before changing the checkout or image. SQLite replaces the in-memory queue.
-PostgreSQL upgrades from v0.18.0 apply V11 directly after V9. V10 is specific
-to SQLite.
+**Choose one installation path.** The tagged example below installs v0.19.0.
+To try v0.20.0 before its release, use [Source development](#source-development)
+in a separate checkout. Run `./dev.sh` with Docker running. It builds the
+application locally and prepares a private PostgreSQL database. Keep the
+released client, server and settings together on any existing installation.
 
 You need Docker 20.10 or newer with its engine running, Docker Compose with
 `--wait` and `--wait-timeout` support, Bash, Git, OpenSSL, curl and an MCP
@@ -67,9 +67,11 @@ Existing custom client grants are preserved. See
 for the default and optional per-client restrictions. Tool access does not
 replace authorization to scan a target. Crawling also sends traffic.
 
-The default MCP image in this checkout is `dtkmn/mcp-zap-server:v0.19.0`.
-Keep `IMAGE_TAG` aligned with the checkout. Bootstrap preserves existing
-tags. Keep `.env` out of version control.
+The tagged v0.19.0 checkout uses `dtkmn/mcp-zap-server:v0.19.0`. The v0.20.0
+installer selects `dtkmn/mcp-zap-server:v0.20.0` for both bootstrap and MCP.
+Only use `--start` when that release is available. If the configured release
+is missing, setup stops before creating a new `.env` or starting PostgreSQL.
+Keep `IMAGE_TAG` aligned with the checkout and `.env` out of version control.
 
 **Docker Hub rate limits and download timeouts.** Bootstrap uses Docker Hub
 by default. If a Docker Hub image download returns HTTP 429 or times out,
@@ -192,24 +194,17 @@ startup update checks and uses the add-ons in the image and saved profile.
 Restarting keeps any newer add-ons already in `zap-home`. If you use a custom
 image, include the add-ons your workflows need.
 
-When upgrading from the in-memory queue to SQLite, first follow the
-[fresh SQLite volume instructions](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#starting-fresh-with-sqlite).
-Keep `COMPOSE_PROJECT_NAME`, `MCP_DATA_VOLUME` and `LOCAL_ZAP_WORKPLACE_FOLDER`
-in the installation's `.env` if set. Shell overrides can redirect the SQLite
-database or the report directory.
-If you used a custom project or volume, confirm its original name before
-restarting. A retained volume alone cannot identify its original directory.
-For a scanner upgrade, follow the [release guide](https://danieltse.org/mcp-zap-server/releases/0.19.0/)
-to update the checkout, settings and image together.
-Do not use `--force` to restart or recover. It replaces `.env`, rotates both
-API keys and the signing secret, and invalidates existing client credentials
-and Operation IDs.
+Keep the original `COMPOSE_PROJECT_NAME`, `LOCAL_ZAP_WORKPLACE_FOLDER` and
+database volume. On v0.19.0, preserve any custom `MCP_DATA_VOLUME` and follow
+the [v0.19.0 upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.19.0/).
+The v0.20.0 stack uses `POSTGRES_DATA_VOLUME` and requires PostgreSQL even for
+a single server. Review [Moving to PostgreSQL](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#moving-to-postgresql)
+before upgrading. A fresh database cannot resolve Operation IDs from another
+store. There is no automatic import from SQLite or an in-memory queue.
 
-Before an intentional reset, check `./bin/bootstrap-local.sh --help`. The
-published v0.19.0 installer resets custom storage settings. Versions that
-preserve storage use `docker compose config --environment` to resolve the
-project, volume and workspace. Use `--workspace` only to change the path.
-Changing the path does not move existing reports or the ZAP profile.
+Never use `--force` to recover an installation. On v0.19.0 it can replace
+credentials and storage settings. The v0.20.0 installer refuses to replace
+an existing `.env`. Use `--workspace` only for a new installation.
 
 ### Upgrading the ZAP engine
 
@@ -307,7 +302,9 @@ website password in client configuration or an MCP prompt.
 
 ## Source Development
 
-Contributor builds use the existing development override. Follow
+From the root of a separate source checkout, run `./dev.sh`. It creates
+missing settings and builds one local image for PostgreSQL setup and MCP.
+The source build uses the development override. Follow
 [Development Setup](https://github.com/dtkmn/mcp-zap-server/blob/main/CONTRIBUTING.md#local-stack)
 to build your checkout instead of running the published image. `./dev.sh` builds
 `mcp-zap-server:dev`, waits for health and runs the authenticated doctor.

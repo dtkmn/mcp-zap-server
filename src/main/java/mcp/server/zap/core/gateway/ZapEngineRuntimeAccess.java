@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.exception.ZapApiException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.zaproxy.clientapi.core.ApiResponse;
 import org.zaproxy.clientapi.core.ApiResponseElement;
@@ -19,16 +20,22 @@ import org.zaproxy.clientapi.core.ClientApiException;
 @Component
 public class ZapEngineRuntimeAccess implements EngineRuntimeAccess {
 
-    private final ClientApi zap;
+    private final ZapInstanceRouter router;
+
+    @Autowired
+    public ZapEngineRuntimeAccess(ZapInstanceRouter router) {
+        this.router = router;
+    }
 
     public ZapEngineRuntimeAccess(ClientApi zap) {
-        this.zap = zap;
+        this(ZapInstanceRouter.single(zap));
     }
 
     @Override
     public String readVersion() {
+        var primary = router.verifiedPrimary();
         try {
-            ApiResponseElement versionResponse = (ApiResponseElement) zap.core.version();
+            ApiResponseElement versionResponse = (ApiResponseElement) primary.client().core.version();
             return versionResponse.getValue();
         } catch (ClientApiException e) {
             throw new ZapApiException("ZAP connectivity check failed", e);
@@ -37,6 +44,8 @@ public class ZapEngineRuntimeAccess implements EngineRuntimeAccess {
 
     @Override
     public ScannerInventory readScannerInventory() {
+        var primary = router.verifiedPrimary();
+        ClientApi zap = primary.client();
         String version = null;
         try {
             version = elementValue(zap.core.version());
@@ -44,6 +53,7 @@ public class ZapEngineRuntimeAccess implements EngineRuntimeAccess {
             // Inventory is optional evidence; never expose the API failure or its request details.
         }
 
+        primary.verifyBeforeDispatch();
         try {
             if (!(zap.autoupdate.installedAddons() instanceof ApiResponseList response)) {
                 return new ScannerInventory(version, List.of(), false);
@@ -75,20 +85,24 @@ public class ZapEngineRuntimeAccess implements EngineRuntimeAccess {
 
     @Override
     public void applyNetworkDefaults(NetworkDefaults defaults) {
+        var primary = router.verifiedPrimary();
+        ClientApi targetZap = primary.client();
         try {
-            if (!defaults.userAgent().equals(valueOf(zap.network.getDefaultUserAgent()))) {
-                zap.network.setDefaultUserAgent(defaults.userAgent());
+            if (!defaults.userAgent().equals(valueOf(targetZap.network.getDefaultUserAgent()))) {
+                primary.verifyBeforeDispatch();
+                targetZap.network.setDefaultUserAgent(defaults.userAgent());
                 log.info("Configured ZAP default user agent");
             }
             String connectionTimeout = String.valueOf(defaults.connectionTimeoutInSecs());
-            if (!connectionTimeout.equals(valueOf(zap.network.getConnectionTimeout()))) {
-                zap.network.setConnectionTimeout(connectionTimeout);
+            if (!connectionTimeout.equals(valueOf(targetZap.network.getConnectionTimeout()))) {
+                primary.verifyBeforeDispatch();
+                targetZap.network.setConnectionTimeout(connectionTimeout);
                 log.info("Configured ZAP target connection timeout to {} seconds", defaults.connectionTimeoutInSecs());
             }
         } catch (ClientApiException e) {
             throw new ZapApiException("ZAP required network configuration failed", e);
         }
-        setDnsTtlSuccessfulQueries(defaults.dnsTtlSuccessfulQueries());
+        setDnsTtlSuccessfulQueries(primary, defaults.dnsTtlSuccessfulQueries());
     }
 
     private String valueOf(ApiResponse response) throws ClientApiException {
@@ -98,11 +112,13 @@ public class ZapEngineRuntimeAccess implements EngineRuntimeAccess {
         throw new ClientApiException("ZAP network setting did not return a value");
     }
 
-    private void setDnsTtlSuccessfulQueries(int dnsTtlSuccessfulQueries) {
+    private void setDnsTtlSuccessfulQueries(ZapInstanceRouter.Route primary, int dnsTtlSuccessfulQueries) {
+        ClientApi targetZap = primary.client();
         try {
             String dnsTtl = String.valueOf(dnsTtlSuccessfulQueries);
-            if (!dnsTtl.equals(valueOf(zap.network.getDnsTtlSuccessfulQueries()))) {
-                zap.network.setDnsTtlSuccessfulQueries(dnsTtl);
+            if (!dnsTtl.equals(valueOf(targetZap.network.getDnsTtlSuccessfulQueries()))) {
+                primary.verifyBeforeDispatch();
+                targetZap.network.setDnsTtlSuccessfulQueries(dnsTtl);
                 log.info("Configured ZAP DNS TTL for successful queries to {} seconds", dnsTtlSuccessfulQueries);
             }
         } catch (ClientApiException e) {

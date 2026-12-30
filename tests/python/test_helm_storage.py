@@ -1,8 +1,12 @@
 import json
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
+import tempfile
 import unittest
+
+import yaml
 
 from test_helm_security import env_values, find_resource, parse_manifests
 
@@ -22,13 +26,13 @@ COMPONENTS = (("mcp-server", "mcp-server"), ("zap-proxy", "zap"))
 
 @unittest.skipUnless(HELM, "Helm is required for chart rendering tests")
 class HelmSharedWorkspaceTest(unittest.TestCase):
-    def render(self, *arguments, expected_error=None):
+    def render(self, *arguments, chart=CHART, expected_error=None):
         result = subprocess.run(
             [
                 HELM,
                 "template",
                 RELEASE,
-                str(CHART),
+                str(chart),
                 "--values",
                 str(CHART / "values-ci.yaml"),
                 *arguments,
@@ -200,6 +204,20 @@ class HelmSharedWorkspaceTest(unittest.TestCase):
                              for resource in resources))
         zap = find_resource(resources, "Deployment", component="zap-proxy")
         self.assert_workspace(zap, "zap", f"{WORKSPACE}-zap-pvc", "/zap/wrk")
+        # The companion installer still runs with the MCP deployment disabled.
+        self.render("--set", "mcp.enabled=false,mcp.image.tag=v0.19.0",
+                    expected_error="mcp.image.tag")
+
+    def test_source_image_overrides_both_application_containers(self):
+        resources = parse_manifests(self.render("--set",
+            "mcp.image.repository=mcp-zap-server,mcp.image.tag=dev,mcp.image.pullPolicy=Never"))
+        zap = find_resource(resources, "Deployment", component="zap-proxy")
+        installer = next(c for c in zap["spec"]["template"]["spec"]["initContainers"]
+                         if c["name"] == "install-companion-addon")
+        mcp = self.container(find_resource(resources, "Deployment", component="mcp-server"), "mcp-server")
+        for container in (installer, mcp):
+            self.assertEqual(container["image"], "mcp-zap-server:dev")
+            self.assertEqual(container["imagePullPolicy"], "Never")
 
     def test_zap_home_pvc_and_retained_reports_wire_cleanly(self):
         resources = parse_manifests(self.render(
@@ -219,6 +237,190 @@ class HelmSharedWorkspaceTest(unittest.TestCase):
         self.assertEqual(env_values(mcp_container)["ZAP_REPORT_RETAINED_ENABLED"], "true")
         self.assertFalse(any(m["name"] == "zap-home" for m in mcp_container.get("volumeMounts", [])))
 
+    def test_postgres_reports_do_not_require_a_shared_workspace_or_mcp_writer_credentials(self):
+        for preset in ("values-ci.yaml", "values-ha.yaml"):
+            with self.subTest(preset=preset):
+                resources = parse_manifests(self.render(
+                    "--values", str(CHART / preset), "--set", "zap.persistence.shareWithMcp=false",
+                ))
+                mcp = find_resource(resources, "Deployment", component="mcp-server")
+                mcp_env = env_values(self.container(mcp, "mcp-server"))
+                self.assertEqual(mcp_env["ZAP_REPORT_AUTO_SAVE"], "auto")
+                self.assertEqual(mcp_env["ZAP_REPORT_RETENTION_DAYS"], "")
+                self.assertEqual(mcp_env["ZAP_REPORT_STORAGE_BUDGET_MIB"], "")
+                self.assertNotIn("ZAP_REPORT_DIRECTORY", mcp_env)
+                self.assertNotIn("mcp-zap-observer", json.dumps(mcp))
+                zap = find_resource(resources, "Deployment", component="zap-proxy")
+                installer = next(c for c in zap["spec"]["template"]["spec"]["initContainers"]
+                                 if c["name"] == "install-companion-addon")
+                self.assertEqual(installer["args"], ["--install-companion", "--zap-home", "/home/zap/.ZAP"])
+                self.assertEqual(installer["image"], self.container(mcp, "mcp-server")["image"])
+                version = json.loads((ROOT / ".mcp/server.json").read_text())["version"]
+                self.assertTrue(installer["image"].endswith(f":v{version}"), installer["image"])
+                zap_env = env_values(self.container(zap, "zap"))
+                prefix = "MCPZAP_OBSERVATION_POSTGRES_"
+                for suffix in ("USERNAME", "PASSWORD"):
+                    self.assertEqual(zap_env[prefix + suffix], {
+                        "secretKeyRef": {"name": "mcp-zap-observer", "key": prefix + suffix}})
+                if preset == "values-ha.yaml":
+                    self.assertEqual(zap_env[prefix + "URL"], mcp_env["ZAP_SCAN_JOBS_STORE_POSTGRES_URL"])
+                    self.assertNotIn("mcp-zap-rds", json.dumps(zap))
+                    self.assertNotIn("mcp-zap-rds", json.dumps(find_resource(resources, "Job")))
+                else:
+                    self.assertEqual(zap_env[prefix + "URL"], {
+                        "secretKeyRef": {"name": "mcp-zap-observer", "key": prefix + "URL"}})
+
+    def test_policy_overrides_preserve_false_and_allow_explicit_writer_endpoint(self):
+        url = "jdbc:postgresql://jobs:5432/db?sslmode=verify-full"
+        resources = parse_manifests(self.render(
+            "--is-upgrade", "--set", "mcp.reports.autoSave=false",
+            "--set", "mcp.reports.retentionDays=14,mcp.reports.storageBudgetMiB=256",
+            "--set-string", "zap.observations.postgres.url=" + url,
+            "--set", "zap.observations.postgres.existingSecret.name=instance-one",
+        ))
+        mcp = find_resource(resources, "Deployment", component="mcp-server")
+        policy = env_values(self.container(mcp, "mcp-server"))
+        self.assertEqual(policy["ZAP_REPORT_AUTO_SAVE"], "false")
+        self.assertEqual(policy["ZAP_REPORT_RETENTION_DAYS"], "14")
+        self.assertEqual(policy["ZAP_REPORT_STORAGE_BUDGET_MIB"], "256")
+        zap = find_resource(resources, "Deployment", component="zap-proxy")
+        writer = env_values(self.container(zap, "zap"))
+        self.assertEqual(writer["MCPZAP_OBSERVATION_POSTGRES_URL"], url)
+        self.assertEqual(writer["MCPZAP_OBSERVATION_POSTGRES_PASSWORD"]["secretKeyRef"]["name"], "instance-one")
+
+    def test_external_engine_needs_no_chart_managed_home_or_writer(self):
+        resources = parse_manifests(self.render(
+            "--set", "zap.enabled=false,zap.persistence.shareWithMcp=false",
+            "--set", "mcp.zapClient.url=external-zap,mcp.reports.autoSave=true",
+        ))
+        mcp = find_resource(resources, "Deployment", component="mcp-server")
+        self.assertEqual(env_values(self.container(mcp, "mcp-server"))["ZAP_REPORT_AUTO_SAVE"], "true")
+        self.assertNotIn("mcp-zap-observer", json.dumps(resources))
+        self.assertFalse(any(item["kind"] == "PersistentVolumeClaim" for item in resources))
+
+    def test_writer_never_inherits_runtime_credentials_from_jobs_url(self):
+        for source in ({"value": "jdbc:postgresql://jobs/db?user=runtime"},
+                       {"valueFrom": {"secretKeyRef": {"name": "runtime-db", "key": "jdbc"}}}):
+            with self.subTest(source=source):
+                resources = parse_manifests(self.render(
+                    "--set-json", "mcp.env=" + json.dumps([{"name": "ZAP_SCAN_JOBS_STORE_POSTGRES_URL", **source}]),
+                ))
+                zap = find_resource(resources, "Deployment", component="zap-proxy")
+                url = env_values(self.container(zap, "zap"))["MCPZAP_OBSERVATION_POSTGRES_URL"]
+                self.assertEqual(url, {"secretKeyRef": {
+                    "name": "mcp-zap-observer", "key": "MCPZAP_OBSERVATION_POSTGRES_URL"}})
+
+    def test_managed_zap_requires_its_own_writer(self):
+        for setting, detail in (
+            ("zap.persistence.home.enabled=false", "zap.persistence.home.enabled"),
+            ("zap.companionAddon.enabled=false", "zap.companionAddon.enabled"),
+            ("zap.observations.enabled=false", "zap.observations.enabled"),
+            ("zap.observations.postgres.existingSecret.name=", "existingSecret.name"),
+            ("migrations.postgres.existingSecret.name=mcp-zap-observer", "dedicated"),
+            ("mcp.security.existingSecret.name=mcp-zap-observer", "dedicated"),
+            ("mcp.envFrom[0].secretRef.name=mcp-zap-observer", "dedicated"),
+            ("mcp.env[0].name=ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD,"
+             "mcp.env[0].valueFrom.secretKeyRef.name=mcp-zap-observer", "dedicated"),
+            ("zap.observations.postgres.url=jdbc:postgresql://jobs/db?user=runtime", "credentials"),
+            ("zap.observations.postgres.url=jdbc:postgresql://jobs/other,"
+             "mcp.env[0].name=ZAP_SCAN_JOBS_STORE_POSTGRES_URL,"
+             "mcp.env[0].value=jdbc:postgresql://jobs/db", "same PostgreSQL URL"),
+        ):
+            with self.subTest(setting=setting):
+                self.render("--set", setting, expected_error=detail)
+
+    def test_report_policy_rejects_invalid_values_and_setting_overrides(self):
+        for setting, detail in (
+            ("mcp.reports=false", "mcp.reports.autoSave=false"),
+            ("mcp.reports.autoSave=yes", "mcp.reports.autoSave"),
+            ("mcp.reports.retentionDays=36501", "mcp.reports.retentionDays"),
+            ("mcp.reports.storageBudgetMiB=0", "mcp.reports.storageBudgetMiB"),
+            ("mcp.reports.storageBudgetMiB=8796093022208", "mcp.reports.storageBudgetMiB"),
+            ("mcp.env[0].name=ZAP_REPORT_AUTO_SAVE,mcp.env[0].value=true", "mcp.reports"),
+            ("mcp.env[0].name=JAVA_TOOL_OPTIONS,mcp.env[0].value=-Dzap.report.retention-days=1", "mcp.reports"),
+        ):
+            with self.subTest(setting=setting):
+                self.render("--set", setting, expected_error=detail)
+        self.render("--set-json", "mcp.env=" + json.dumps([{
+            "name": "SPRING_APPLICATION_JSON", "value": '{"zap":{"report":{"storage-budget-mib":"42"}}}'
+        }]), expected_error="mcp.reports")
+
+    def test_reused_values_without_home_and_reports_maps(self):
+        with tempfile.TemporaryDirectory() as directory:
+            chart = Path(directory) / "chart"
+            shutil.copytree(CHART, chart)
+            values_path = chart / "values.yaml"
+            values = yaml.safe_load(values_path.read_text(encoding="utf-8"))
+            del values["zap"]["persistence"]["home"]
+            del values["mcp"]["reports"]
+            values_path.write_text(yaml.safe_dump(values), encoding="utf-8")
+            for overrides in ([], ["--set", "zap.persistence.home.enabled=true",
+                                  "--set", "mcp.reports.retainedEnabled=true"]):
+                with self.subTest(overrides=overrides):
+                    # Match Helm --reuse-values: the release's old defaults replace the new defaults.
+                    upgraded = parse_manifests(self.render("--is-upgrade", *overrides, chart=chart))
+                    current = parse_manifests(self.render("--is-upgrade", *overrides))
+                    self.assertEqual(upgraded, current)
+                    home_claims = [pvc for pvc in upgraded if pvc["kind"] == "PersistentVolumeClaim"
+                                   and pvc["metadata"]["name"] == f"{WORKSPACE}-zap-home-pvc"]
+                    self.assertEqual(len(home_claims), 1)
+            del values["zap"]["companionAddon"]
+            del values["zap"]["observations"]
+            values_path.write_text(yaml.safe_dump(values), encoding="utf-8")
+            self.render("--is-upgrade", chart=chart, expected_error="Managed ZAP requires")
+
+    def test_legacy_reports_switch_on_upgrade(self):
+        self.render("--is-upgrade", "--set", "zap.reports.retainedEnabled=true",
+                    expected_error="Use mcp.reports.retainedEnabled")
+        resources = parse_manifests(self.render(
+            "--is-upgrade", "--set", "zap.reports.retainedEnabled=true,mcp.reports.retainedEnabled=true",
+        ))
+        mcp = find_resource(resources, "Deployment", component="mcp-server")
+        self.assertEqual(env_values(self.container(mcp, "mcp-server"))["ZAP_REPORT_RETAINED_ENABLED"], "true")
+
+    def test_custom_home_matches_zap_command_and_mount(self):
+        resources = parse_manifests(self.render(
+            "--set", "zap.persistence.home.enabled=true",
+            "--set", "zap.persistence.home.mountPath=/private/zap-home",
+            "--set", "zap.persistence.home.existingClaim=private-home",
+        ))
+        pod = find_resource(resources, "Deployment", component="zap-proxy")["spec"]["template"]["spec"]
+        zap = pod["containers"][0]
+        home = next(m for m in zap["volumeMounts"] if m["name"] == "zap-home")
+        self.assertEqual(home["mountPath"], "/private/zap-home")
+        self.assertEqual(zap["command"][:2], ["/bin/sh", "-ec"])
+        argv = shlex.split(zap["command"][2])
+        self.assertEqual(argv.count("-dir"), 1)
+        self.assertEqual(argv[argv.index("-dir") + 1], home["mountPath"])
+        volume = next(v for v in pod["volumes"] if v["name"] == home["name"])
+        self.assertEqual(volume["persistentVolumeClaim"]["claimName"], "private-home")
+
+    def test_private_home_rejects_existing_and_generated_claim_aliases(self):
+        for key, generated, detail in (
+            ("zap.persistence.existingClaim", f"{WORKSPACE}-zap-pvc", "workspace claim"),
+        ):
+            for settings in (
+                [f"{key}=common", "zap.persistence.home.existingClaim=common"],
+                [f"zap.persistence.home.existingClaim={generated}"],
+                [f"{key}={WORKSPACE}-zap-home-pvc"],
+            ):
+                with self.subTest(settings=settings):
+                    self.render("--set", "zap.persistence.home.enabled=true",
+                                "--set", ",".join(settings), expected_error=detail)
+
+    def test_home_ignores_unused_claim_names(self):
+        # The workspace claim is unused when persistence is disabled.
+        resources = parse_manifests(self.render(
+            "--set", "zap.persistence.home.enabled=true,zap.persistence.home.existingClaim=private-home",
+            "--set", "zap.persistence.enabled=false,zap.persistence.shareWithMcp=false",
+            "--set", "zap.persistence.existingClaim=private-home",
+            "--set", "mcp.profiles[0]=postgres",
+        ))
+        pod = find_resource(resources, "Deployment", component="zap-proxy")["spec"]["template"]["spec"]
+        self.assertEqual(pod["volumes"], [
+            {"name": "zap-home", "persistentVolumeClaim": {"claimName": "private-home"}},
+        ])
+
     def test_zap_home_and_retained_reports_reject_unsafe_configs(self):
         self.render(
             "--set", "zap.persistence.home.enabled=true",
@@ -229,6 +431,11 @@ class HelmSharedWorkspaceTest(unittest.TestCase):
             "--set", "zap.persistence.home.enabled=true",
             "--set", "zap.persistence.home.mountPath=/zap/wrk/home",
             expected_error="must not overlap zap.persistence.mountPath",
+        )
+        self.render(
+            "--set", "zap.persistence.home.enabled=true",
+            "--set-json", 'zap.config.extraArgs=["-dir","/elsewhere"]',
+            expected_error="Set the ZAP home directory with zap.persistence.home.mountPath",
         )
         self.render(
             "--set", "zap.persistence.shareWithMcp=false",

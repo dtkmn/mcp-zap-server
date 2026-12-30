@@ -16,9 +16,62 @@ services:
     restart: unless-stopped
     networks: [isolated]
 
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93}
+    platform: linux/amd64
+    command:
+      - postgres
+      - -c
+      - shared_buffers=32MB
+      - -c
+      - max_connections=50
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mcp_zap}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set a separate random POSTGRES_ADMIN_PASSWORD in .env}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'pg_isready -U postgres -d "$$POSTGRES_DB"'
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    mem_limit: 512m
+    restart: unless-stopped
+    networks: [mcp-db]
+
+  bootstrap:
+    image: ${MCP_ZAP_IMAGE:?Set MCP_ZAP_IMAGE to the verified release digest in .env}
+    platform: linux/amd64
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["--bootstrap-postgres"]
+    environment:
+      MCPZAP_BOOTSTRAP_POSTGRES_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-mcp_zap}
+      MCPZAP_BOOTSTRAP_ADMIN_USER: postgres
+      MCPZAP_BOOTSTRAP_ADMIN_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set a separate random POSTGRES_ADMIN_PASSWORD in .env}
+      MCPZAP_BOOTSTRAP_MIGRATOR_USER: mcp_migrator
+      MCPZAP_BOOTSTRAP_MIGRATOR_PASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:?Set a separate random POSTGRES_MIGRATOR_PASSWORD in .env}
+      MCPZAP_BOOTSTRAP_RUNTIME_USER: mcp_runtime
+      MCPZAP_BOOTSTRAP_RUNTIME_PASSWORD: ${POSTGRES_MCP_PASSWORD:?Set a separate random POSTGRES_MCP_PASSWORD in .env}
+      MCPZAP_BOOTSTRAP_OBSERVER_USER: mcp_zap_observer
+      MCPZAP_BOOTSTRAP_OBSERVER_PASSWORD: ${POSTGRES_ZAP_OBSERVER_PASSWORD:?Set a separate random POSTGRES_ZAP_OBSERVER_PASSWORD in .env}
+      MCPZAP_BOOTSTRAP_ZAP_HOME: /home/zap/.ZAP
+    volumes:
+      - ./zap-home:/home/zap/.ZAP
+    networks: [mcp-db]
+
   zap:
     image: zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c
     platform: linux/amd64
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
     command:
       - zap.sh
       - -Xmx2g
@@ -26,7 +79,7 @@ services:
       - -config
       - start.checkForUpdates=false
       - -host
-      - 0.0.0.0
+      - zap-control
       - -port
       - "8090"
       - -config
@@ -34,31 +87,48 @@ services:
       - -config
       - api.disablekey=false
       - -config
-      - 'api.addrs.addr.name=^(zap|localhost|127[.]0[.]0[.]1|172[.]30[.]250[.][0-9]+)$'
+      - 'api.addrs.addr.name=^(zap-control|172[.]30[.]251[.][0-7])$'
       - -config
       - api.addrs.addr.regex=true
     environment:
       ZAP_API_KEY: ${ZAP_API_KEY:?Set a separate random ZAP_API_KEY in .env}
+      MCPZAP_OBSERVATION_POSTGRES_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-mcp_zap}
+      MCPZAP_OBSERVATION_POSTGRES_USERNAME: mcp_zap_observer
+      MCPZAP_OBSERVATION_POSTGRES_PASSWORD: ${POSTGRES_ZAP_OBSERVER_PASSWORD:?Set a separate random POSTGRES_ZAP_OBSERVER_PASSWORD in .env}
+      MCPZAP_OBSERVATION_POLL_INTERVAL_MS: ${MCPZAP_OBSERVATION_POLL_INTERVAL_MS:-2000}
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS \"http://127.0.0.1:8090/JSON/core/view/version/?apikey=$$ZAP_API_KEY\" >/dev/null"]
+      test:
+        - CMD-SHELL
+        - >-
+          printf 'X-ZAP-API-Key: %s\n' "$$ZAP_API_KEY" |
+          curl -fsS --header @- http://zap-control:8090/JSON/core/view/version/ >/dev/null
       interval: 10s
       timeout: 5s
       retries: 30
       start_period: 60s
     volumes:
       - ./workspace:/zap/wrk
+      - ./zap-home:/home/zap/.ZAP
     mem_limit: 4g
     restart: unless-stopped
-    networks: [isolated]
+    networks:
+      isolated: {}
+      zap-control:
+        aliases: [zap-control]
+      mcp-db: {}
 
   mcp-server:
-    image: ${MCP_ZAP_IMAGE:?Set MCP_ZAP_IMAGE to the verified v0.19.0 release digest in .env}
+    image: ${MCP_ZAP_IMAGE:?Set MCP_ZAP_IMAGE to the verified release digest in .env}
     platform: linux/amd64
     depends_on:
       zap:
         condition: service_healthy
+      postgres:
+        condition: service_healthy
+      bootstrap:
+        condition: service_completed_successfully
     environment:
-      ZAP_API_URL: zap
+      ZAP_API_URL: zap-control
       ZAP_API_PORT: "8090"
       ZAP_API_KEY: ${ZAP_API_KEY:?Set a separate random ZAP_API_KEY in .env}
       MCP_API_KEY: ${MCP_API_KEY:?Set a separate random MCP_API_KEY in .env}
@@ -67,7 +137,15 @@ services:
       MCP_SECURITY_ENABLED: "true"
       MCP_SECURITY_ALLOW_PLACEHOLDER_API_KEY: "false"
       JWT_ENABLED: "false"
-      MCP_DATA_DIRECTORY: /var/lib/mcp-zap/data
+      SPRING_PROFILES_ACTIVE: postgres
+      SPRING_FLYWAY_ENABLED: "false"
+      ZAP_SCAN_JOBS_STORE_POSTGRES_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-mcp_zap}
+      ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME: mcp_runtime
+      ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD: ${POSTGRES_MCP_PASSWORD:?Set a separate random POSTGRES_MCP_PASSWORD in .env}
+      ZAP_SCAN_JOBS_STORE_POSTGRES_FAIL_FAST: "true"
+      ZAP_REPORT_AUTO_SAVE: ${ZAP_REPORT_AUTO_SAVE:-auto}
+      ZAP_REPORT_RETENTION_DAYS: ${ZAP_REPORT_RETENTION_DAYS:-}
+      ZAP_REPORT_STORAGE_BUDGET_MIB: ${ZAP_REPORT_STORAGE_BUDGET_MIB:-}
       MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET: ${MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET:?Set a persistent Operation ID signing secret in .env}
       ZAP_URL_VALIDATION_ENABLED: "true"
       ZAP_ALLOW_LOCALHOST: "false"
@@ -85,10 +163,9 @@ services:
       ZAP_AUTOMATION_ZAP_DIRECTORY: /zap/wrk/workspaces/ec2-operator/automation
     volumes:
       - ./workspace:/zap/wrk
-      - mcp-data:/var/lib/mcp-zap
     mem_limit: 1g
     restart: unless-stopped
-    networks: [isolated]
+    networks: [isolated, zap-control, mcp-db]
 
 # SSM forwards directly to the observed MCP container IP; no ports are published.
 networks:
@@ -100,6 +177,24 @@ networks:
     ipam:
       config:
         - subnet: 172.30.250.0/24
+  zap-control:
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: br-mcpzap-ctl
+      com.docker.network.bridge.inhibit_ipv4: "true"
+    ipam:
+      config:
+        - subnet: 172.30.251.0/29
+  mcp-db:
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.name: br-mcpzap-db
+      com.docker.network.bridge.inhibit_ipv4: "true"
+    ipam:
+      config:
+        - subnet: 172.30.251.8/29
 
 volumes:
-  mcp-data:
+  postgres-data:

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCANNER_RELEASE_TAG='v0.19.0'
+SCANNER_RELEASE_TAG='v0.20.0'
 SCANNER_RELEASE_IMAGE="dtkmn/mcp-zap-server:${SCANNER_RELEASE_TAG}"
 
 block() { printf '%s: %s\n' "$1" "$2"; exit 2; }
@@ -123,13 +123,33 @@ fi
 command -v docker >/dev/null 2>&1 || block DOCKER_MISSING 'Docker Compose is required to resolve the selected image.'
 compose=(docker compose --project-directory "$DIRECTORY" --env-file "$env_file" -f "$DIRECTORY/docker-compose.yml")
 if ! images="$("${compose[@]}" config --images mcp-server 2>/dev/null)" ||
-   ! zap_image="$("${compose[@]}" config --images zap 2>/dev/null)"; then
+   ! zap_images="$("${compose[@]}" config --images zap 2>/dev/null)" ||
+   ! bootstrap_images="$("${compose[@]}" config --images bootstrap 2>/dev/null)" ||
+   ! postgres_image="$("${compose[@]}" config --images postgres 2>/dev/null)"; then
   block CONFIGURATION_INVALID 'Compose could not resolve the scanner image. Inspect its diagnostics privately; no startup was attempted.'
 fi
-# Compose may include the ZAP dependency, which cannot establish MCP's identity.
-image="$(awk -v zap="$zap_image" '$0 != zap' <<< "$images")"
-[[ "${image#ghcr.io/}" == "$SCANNER_RELEASE_IMAGE" ]] ||
-  block IMAGE_MISMATCH 'The effective scanner image differs from the supported release. Preserve the selected version and review the mismatch.'
+# Compose includes dependency rows in any order. Subtract each occurrence once:
+# bootstrap and mcp-server deliberately use the same image.
+service_image() {
+  awk '
+    NR == FNR { dependencies[$0]++; next }
+    dependencies[$0] > 0 { dependencies[$0]--; next }
+    { image = $0; count++ }
+    END {
+      for (name in dependencies) if (dependencies[name] != 0) exit 1
+      if (count != 1 || image == "") exit 1
+      print image
+    }
+  ' <(printf '%s\n' "$1") <(printf '%s\n' "$2")
+}
+if ! image="$(service_image "$zap_images" "$images")" ||
+   ! bootstrap_image="$(service_image "$postgres_image" "$bootstrap_images")" ||
+   ! zap_image="$(service_image "$bootstrap_images" "$zap_images")" ||
+   [[ "$bootstrap_image" != "$image" || "${image#ghcr.io/}" != "$SCANNER_RELEASE_IMAGE" ||
+      "${zap_image#ghcr.io/}" == dtkmn/mcp-zap-server:* ||
+      ! "$postgres_image" =~ ^(docker\.io/)?(library/)?postgres:16-alpine@sha256:[0-9a-f]{64}$ ]]; then
+  block IMAGE_MISMATCH 'Compose must resolve the same supported release for bootstrap and MCP, with distinct ZAP and PostgreSQL dependencies. Preserve the installation and review the selected images.'
+fi
 # A user can change IMAGE_TAG while a container from an older release still
 # exists. Include stopped containers, which bootstrap could otherwise recreate.
 endpoint="$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null)" ||

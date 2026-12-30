@@ -27,7 +27,7 @@ Before you start, the environment should already satisfy the production baseline
 - ZAP remains private-only
 - MCP auth and scope enforcement are enabled
 - jobs and [scan history](https://danieltse.org/mcp-zap-server/operations/scan-history-ledger/)
-  share a persistent database, with SQLite for one controller or PostgreSQL for HA
+  share a persistent PostgreSQL database, even with a single MCP controller
 - the report workspace is backed up separately
 - observability paths, log retention, and alert routing are live
 - rollback and disaster-recovery runbooks are available to the operator
@@ -106,12 +106,12 @@ Run sequence:
    `authSessionId`.
 6. Record the crawl `correlationId`, `Operation ID`, execution mode, and
    backend scan/job ID if present.
-7. Poll `zap_crawl_status` until complete enough for the pilot target.
+7. Check the crawl’s Operation ID with `zap_operation_status` until it reaches a final state.
 8. Call `zap_passive_scan_wait` and record the passive-scan outcome.
 9. Call `zap_attack_start` with the same target and `authSessionId`.
 10. Record the attack `correlationId`, `Operation ID`, execution mode,
     and backend scan/job ID if present.
-11. Poll `zap_attack_status` until complete enough for the pilot target.
+11. Check the active scan’s own Operation ID with `zap_operation_status` until it reaches a final state.
 12. Call `zap_passive_scan_wait` again before reading evidence.
 13. Call `zap_findings_summary` with the scanned target as `baseUrl`, then
     `zap_findings_details` with the same `baseUrl` for one material alert family

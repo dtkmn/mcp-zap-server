@@ -2,7 +2,7 @@ package mcp.server.zap;
 
 import java.util.Set;
 
-/** Explicit pre-retirement alias inventory: neither scopes nor old configuration may reactivate it. */
+/** Retired tool names. Neither scopes nor old configuration may reactivate them. */
 public final class RetiredExpertTools {
     private RetiredExpertTools() { }
 
@@ -18,6 +18,8 @@ public final class RetiredExpertTools {
             "zap_alert_details",
             "zap_alert_instances",
             "zap_alerts",
+            "zap_attack_status",
+            "zap_attack_stop",
             "zap_auth_test_user",
             "zap_automation_plan_artifacts",
             "zap_automation_plan_run",
@@ -28,6 +30,8 @@ public final class RetiredExpertTools {
             "zap_context_auth_configure",
             "zap_context_upsert",
             "zap_contexts_list",
+            "zap_crawl_status",
+            "zap_crawl_stop",
             "zap_generate_report",
             "zap_get_findings_summary",
             "zap_hosts",

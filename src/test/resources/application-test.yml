@@ -1,5 +1,9 @@
 # Test configuration
 spring:
+  reactor:
+    netty:
+      # Close each test context without waiting for idle event loops between suites.
+      shutdown-quiet-period: 0s
   ai:
     mcp:
       server:
@@ -7,8 +11,6 @@ spring:
 
 # Disable security for tests
 mcp:
-  data:
-    directory: ${user.dir}/build/test-mcp-data/${random.uuid}
   server:
     security:
       enabled: false
@@ -37,6 +39,7 @@ zap:
       maxActiveScanDurationInMins: 5
       maxSpiderScanDurationInMins: 3
     queue:
+      dispatch-interval-ms: 86400000
       coordinator:
         backend: single-node
     
@@ -52,3 +55,14 @@ zap:
 logging:
   level:
     mcp.server.zap: DEBUG
+
+---
+# Non-Docker unit/integration tests run on the test profile without PostgreSQL.
+spring:
+  config:
+    activate:
+      on-profile: "test & !postgres"
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration

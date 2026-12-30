@@ -2,7 +2,9 @@ package mcp.server.zap.core.configuration;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.LazyInitializationBeanFactoryPostProcessor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -13,6 +15,7 @@ import org.springframework.core.io.ClassPathResource;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -78,6 +81,100 @@ class SecurityStartupConfigurationTest {
                         "mcp.server.auth.apiKeys[0].key=reader-key",
                         "mcp.server.auth.apiKeys[0].scopes[0]=mcp:tools:list")
                 .run(context -> assertThat(context).hasNotFailed());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "api-key, private-client, accounts, finance",
+            "api-key, private-client, finance, accounts",
+            "api-key, private-client, , finance",
+            "api-key, private-client, finance, '  '",
+            "jwt, private-client, accounts, Accounts",
+            "jwt, ' private-client ', finance,",
+            "none, private-client, accounts, finance"
+    })
+    void conflictingWorkspacesFailStartupWithoutDisclosingCredentials(
+            String mode, String secondClient, String firstWorkspace, String secondWorkspace) {
+        twoKeys(secondClient, firstWorkspace, secondWorkspace)
+                .withPropertyValues("mcp.server.security.mode=" + mode)
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(rootCause(context.getStartupFailure()).getMessage())
+                            .contains("mcp.server.auth.apiKeys", "clientId", "workspaceId")
+                            .doesNotContain("first-test-key", "second-test-key", "private-client");
+                });
+    }
+
+    @Test
+    void lazyInitializationCannotDeferWorkspaceValidationUntilTheFirstRequest() {
+        twoKeys("private-client", "accounts", "finance")
+                .withInitializer(context -> context.addBeanFactoryPostProcessor(
+                        new LazyInitializationBeanFactoryPostProcessor()))
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(rootCause(context.getStartupFailure()).getMessage()).contains("Conflicting workspaceId");
+                });
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "private-client, accounts, ' accounts '",
+            "private-client, , private-client",
+            "private-client, private-client, '  '",
+            "Private-client, accounts, finance"
+    })
+    void unambiguousClientMappingsAllowBothKeys(String secondClient, String firstWorkspace, String secondWorkspace) {
+        twoKeys(secondClient, firstWorkspace, secondWorkspace).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBean(ApiKeyProperties.class).getApiKeys())
+                    .extracting(ApiKeyProperties.ApiKeyClient::getKey)
+                    .containsExactly("first-test-key", "second-test-key");
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({"api-key,", "api-key, ''", "jwt, '  '", "jwt, '\u2003'"})
+    void authenticatedStartupRejectsAnUnnamedKeyAlongsideANamedKey(String mode, String missingId) {
+        twoKeys(missingId, "accounts", "finance")
+                .withPropertyValues("mcp.server.security.mode=" + mode)
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(rootCause(context.getStartupFailure()).getMessage())
+                            .contains("mcp.server.auth.apiKeys", "nonblank clientId")
+                            .doesNotContain("first-test-key", "second-test-key", "private-client");
+                });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"none", "api-key"})
+    void disablingAuthenticationDoesNotRequireClientIds(String mode) {
+        twoKeys(null, "accounts", null)
+                .withPropertyValues("mcp.server.security.mode=" + mode,
+                        "mcp.server.security.enabled=" + mode.equals("none"))
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    // Token issuance can be enabled independently of the MCP authentication filter.
+                    assertThat(context.getBean(ApiKeyProperties.class).findByApiKey("second-test-key")).isEmpty();
+                });
+    }
+
+    private ApplicationContextRunner twoKeys(String secondClient, String firstWorkspace, String secondWorkspace) {
+        var env = new HashMap<String, Object>();
+        env.put("JWT_ENABLED", "true");
+        env.put("JWT_SECRET", "test-only-secret-with-at-least-32-characters");
+        env.put("MCP_SERVER_AUTH_APIKEYS_0_CLIENTID", "private-client");
+        env.put("MCP_SERVER_AUTH_APIKEYS_0_KEY", "first-test-key");
+        if (secondClient != null) {
+            env.put("MCP_SERVER_AUTH_APIKEYS_1_CLIENTID", secondClient);
+        }
+        env.put("MCP_SERVER_AUTH_APIKEYS_1_KEY", "second-test-key");
+        if (firstWorkspace != null) {
+            env.put("MCP_SERVER_AUTH_APIKEYS_0_WORKSPACEID", firstWorkspace);
+        }
+        if (secondWorkspace != null) {
+            env.put("MCP_SERVER_AUTH_APIKEYS_1_WORKSPACEID", secondWorkspace);
+        }
+        return runner(env);
     }
 
     @Test
@@ -153,7 +250,7 @@ class SecurityStartupConfigurationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"local", "dev", "test", "local,test", "dev,postgres", "test,sqlite"})
+    @ValueSource(strings = {"local", "dev", "test", "local,test", "dev,postgres", "test,postgres"})
     void placeholdersRequireAnExplicitIsolatedProfileAndAllowance(String profiles) {
         runner(Map.of("MCP_API_KEY", "changeme-default-key", "MCP_SECURITY_ALLOW_PLACEHOLDER_API_KEY", "true"))
                 .withPropertyValues("spring.profiles.active=" + profiles)
@@ -162,7 +259,7 @@ class SecurityStartupConfigurationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "prod", "production", "dev,prod", "test,staging",
-            "postgres", "sqlite", "prod,postgres", "test,prod,sqlite"})
+            "postgres", "prod,postgres", "test,prod,postgres"})
     void placeholderAllowanceDoesNotApplyToProductionOrUnspecifiedProfiles(String profiles) {
         runner(Map.of("MCP_API_KEY", "changeme-default-key", "MCP_SECURITY_ALLOW_PLACEHOLDER_API_KEY", "true"))
                 .withPropertyValues("spring.profiles.active=" + profiles)

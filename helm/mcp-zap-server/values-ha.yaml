@@ -63,7 +63,7 @@ mcp:
       revocation:
         backend: postgres
         postgres:
-          url: jdbc:postgresql://<rds-endpoint>:5432/<db>
+          url: &databaseUrl jdbc:postgresql://postgres.example.invalid:5432/mcp_zap?sslmode=verify-full
           existingSecret:
             name: mcp-zap-rds
             usernameKey: RDS_USERNAME
@@ -78,10 +78,11 @@ mcp:
       apiKeyKey: ZAP_API_KEY
 
   # Queue HA + durable state configuration for multi-replica deployments.
-  # Replace <rds-endpoint> and <db> with your Amazon RDS details.
+  # Replace databaseUrl above with your RDS endpoint and database. The
+  # companion reuses the URL with a separate mcp-zap-observer Secret.
   env:
     - name: ZAP_SCAN_JOBS_STORE_POSTGRES_URL
-      value: jdbc:postgresql://<rds-endpoint>:5432/<db>
+      value: *databaseUrl
     - name: ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME
       valueFrom:
         secretKeyRef:
@@ -101,7 +102,7 @@ mcp:
         fieldRef:
           fieldPath: metadata.name
     - name: ZAP_SCAN_QUEUE_COORDINATOR_POSTGRES_URL
-      value: jdbc:postgresql://<rds-endpoint>:5432/<db>
+      value: *databaseUrl
     - name: ZAP_SCAN_QUEUE_COORDINATOR_POSTGRES_USERNAME
       valueFrom:
         secretKeyRef:
@@ -118,15 +119,24 @@ mcp:
 migrations:
   enabled: true
   postgres:
-    url: jdbc:postgresql://<rds-endpoint>:5432/<db>
+    url: *databaseUrl
     existingSecret:
-      name: mcp-zap-rds
+      name: mcp-zap-migrator
       usernameKey: RDS_USERNAME
       passwordKey: RDS_PASSWORD
 
 networkPolicy:
   zap:
     enabled: true
+    egress:
+      # Replace this example with your database destinations for both pods.
+      extraEgress: &databaseEgress
+        - to:
+            - ipBlock:
+                cidr: 192.0.2.1/32
+          ports:
+            - protocol: TCP
+              port: 5432
   mcp:
     enabled: true
     allowSameNamespace: true
@@ -136,11 +146,4 @@ networkPolicy:
             kubernetes.io/metadata.name: ingress-nginx
           # Replace with your actual ingress-controller namespace.
     egress:
-      extraEgress:
-        - to:
-            - ipBlock:
-                cidr: 10.0.0.0/16
-                # Replace with your RDS/private dependency CIDR range.
-          ports:
-            - protocol: TCP
-              port: 5432
+      extraEgress: *databaseEgress

@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -64,7 +65,7 @@ class ScanJobRuntimeExecutorTest {
     }
 
     @Test
-    void routesClientSpiderLifecycleUsingItsNativeScanId() {
+    void routesClientSpiderProgressUsingItsNativeScanId() {
         ClientSpiderService clientSpiderService = mock(ClientSpiderService.class);
         ScanJobRuntimeExecutor executor = new ScanJobRuntimeExecutor(null, null, null, clientSpiderService);
         when(clientSpiderService.startClientSpiderJob("https://example.com", 4, null, null, launch)).thenReturn("client-17");
@@ -74,9 +75,8 @@ class ScanJobRuntimeExecutorTest {
                 ScanJobParameterNames.TARGET_URL, "https://example.com", ScanJobParameterNames.MAX_DEPTH, "4"));
         assertEquals("client-17", scanId);
         assertEquals(62, executor.readProgress(ScanJobType.CLIENT_SPIDER, scanId));
-        executor.stopScan(ScanJobType.CLIENT_SPIDER, scanId);
 
-        verify(clientSpiderService).stopClientSpiderJob("client-17");
+        verify(clientSpiderService, never()).stopClientSpiderJob("client-17");
         start(executor, ScanJobType.CLIENT_SPIDER, Map.of(ScanJobParameterNames.TARGET_URL, "https://example.com"));
         verify(clientSpiderService).startClientSpiderJob("https://example.com", null, null, null, launch);
     }
@@ -98,7 +98,7 @@ class ScanJobRuntimeExecutorTest {
     }
 
     @Test
-    void routesActiveScanLifecycleAndNormalizesBlankPolicy() {
+    void routesActiveScanProgressAndNormalizesBlankPolicy() {
         ActiveScanService activeScanService = mock(ActiveScanService.class);
         SpiderScanService spiderScanService = mock(SpiderScanService.class);
         ScanJobRuntimeExecutor executor = new ScanJobRuntimeExecutor(activeScanService, spiderScanService, null);
@@ -114,13 +114,12 @@ class ScanJobRuntimeExecutorTest {
 
         String scanId = start(executor, ScanJobType.ACTIVE_SCAN, parameters);
         int progress = executor.readProgress(ScanJobType.ACTIVE_SCAN, scanId);
-        executor.stopScan(ScanJobType.ACTIVE_SCAN, scanId);
 
         assertEquals("active-direct-1", scanId);
         assertEquals(83, progress);
         verify(activeScanService).startActiveScanJob("https://example.com", "false", null, launch);
         verify(activeScanService).getActiveScanProgressPercent("active-direct-1");
-        verify(activeScanService).stopActiveScanJob("active-direct-1");
+        verify(activeScanService, never()).stopActiveScanJob("active-direct-1");
     }
 
     @Test
@@ -146,7 +145,7 @@ class ScanJobRuntimeExecutorTest {
     }
 
     @Test
-    void routesSpiderScanAsUserLifecycleAndNormalizesBlankMaxChildren() {
+    void routesSpiderScanAsUserProgressAndNormalizesBlankMaxChildren() {
         ActiveScanService activeScanService = mock(ActiveScanService.class);
         SpiderScanService spiderScanService = mock(SpiderScanService.class);
         ScanJobRuntimeExecutor executor = new ScanJobRuntimeExecutor(activeScanService, spiderScanService, null);
@@ -165,17 +164,16 @@ class ScanJobRuntimeExecutorTest {
 
         String scanId = start(executor, ScanJobType.SPIDER_SCAN_AS_USER, parameters);
         int progress = executor.readProgress(ScanJobType.SPIDER_SCAN_AS_USER, scanId);
-        executor.stopScan(ScanJobType.SPIDER_SCAN_AS_USER, scanId);
 
         assertEquals("spider-user-1", scanId);
         assertEquals(64, progress);
         verify(spiderScanService).startSpiderScanAsUserJob("ctx-1", "user-1", "https://example.com", null, "false", "true", launch);
         verify(spiderScanService).getSpiderScanProgressPercent("spider-user-1");
-        verify(spiderScanService).stopSpiderScanJob("spider-user-1");
+        verify(spiderScanService, never()).stopSpiderScanJob("spider-user-1");
     }
 
     @Test
-    void routesSpiderScanLifecycleToSpiderService() {
+    void routesSpiderScanProgressToSpiderService() {
         ActiveScanService activeScanService = mock(ActiveScanService.class);
         SpiderScanService spiderScanService = mock(SpiderScanService.class);
         ScanJobRuntimeExecutor executor = new ScanJobRuntimeExecutor(activeScanService, spiderScanService, null);
@@ -188,13 +186,12 @@ class ScanJobRuntimeExecutorTest {
                 Map.of(ScanJobParameterNames.TARGET_URL, "https://example.com")
         );
         int progress = executor.readProgress(ScanJobType.SPIDER_SCAN, scanId);
-        executor.stopScan(ScanJobType.SPIDER_SCAN, scanId);
 
         assertEquals("spider-1", scanId);
         assertEquals(42, progress);
         verify(spiderScanService).startSpiderScanJob("https://example.com", launch);
         verify(spiderScanService).getSpiderScanProgressPercent("spider-1");
-        verify(spiderScanService).stopSpiderScanJob("spider-1");
+        verify(spiderScanService, never()).stopSpiderScanJob("spider-1");
     }
 
     @Test
@@ -234,7 +231,7 @@ class ScanJobRuntimeExecutorTest {
         );
         int runningSignal = executor.readProgress(ScanJobType.AJAX_SPIDER, scanId);
         int stoppedSignal = executor.readProgress(ScanJobType.AJAX_SPIDER, scanId);
-        executor.stopScan(ScanJobType.AJAX_SPIDER, scanId);
+        executor.stopAjaxSpider(null);
 
         assertEquals("ajax-1", scanId);
         assertEquals(0, runningSignal);

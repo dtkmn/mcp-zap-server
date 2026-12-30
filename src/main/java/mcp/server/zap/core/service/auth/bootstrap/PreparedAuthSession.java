@@ -3,7 +3,7 @@ package mcp.server.zap.core.service.auth.bootstrap;
 import mcp.server.zap.core.gateway.TargetDescriptor;
 
 /**
- * In-memory descriptor for a prepared auth session.
+ * Transient provider descriptor. Never serialize this object into shared storage.
  */
 public record PreparedAuthSession(
         String sessionId,

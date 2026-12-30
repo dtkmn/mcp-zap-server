@@ -18,9 +18,26 @@ import mcp.gateway.spring.webflux.McpAdapterRejectionReason;
 import mcp.server.zap.core.gateway.GatewayCoreAuditAdapter;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 
 class ObservabilityServiceTest {
+
+    @ParameterizedTest
+    @ValueSource(strings = {"zap_operation_status", "zap_operation_stop"})
+    void operationMetricsAndAuditRetainTheInvokedNameWithinTheScanFamily(String name) {
+        SimpleMeterRegistry meters = new SimpleMeterRegistry();
+        List<GatewayAuditEvent> events = new ArrayList<>();
+        ObservabilityService service = service(meters, events);
+
+        service.recordToolExecution(name, "success", Duration.ofMillis(5), "operation-call", null);
+
+        assertThat(meters.get("mcp.zap.tool.executions")
+                .tags("tool", name, "family", "scan", "outcome", "success").timer().count()).isOne();
+        assertThat(events).singleElement().satisfies(event -> assertThat(event.details())
+                .containsEntry("tool", name).containsEntry("toolFamily", "scan"));
+    }
 
     @Test
     void arbitraryHttpMethodsShareOneMetricWithoutLosingResponseDimensions() {

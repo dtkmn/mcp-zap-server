@@ -1,8 +1,10 @@
 # GitLab CI Integration
 
 Use the template, helper and scanner image from the same release.
-For this guide, use the `v0.19.0` files and replace `<release-tag>` in
-`MCP_SERVER_IMAGE` with `v0.19.0`.
+Use `v0.20.0` in `MCP_SERVER_IMAGE` with these files once that release is
+available. Until then, use an image built from the same source or keep the
+[v0.19.0 files and image](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/docs/integrations/GITLAB_CI_INTEGRATION.md)
+together.
 
 The v0.19.0 template removes HTTP seed replay and keeps ZAP port `8090`
 inside the Compose network. When upgrading, remove the old replay variables
@@ -31,22 +33,22 @@ The GitLab flow follows the same scan and findings sequence as the GitHub Action
 
 1. start ZAP and `mcp-zap-server`
 2. run `zap_crawl_start`
-3. wait with `zap_crawl_status`
+3. wait for the crawl with its Operation ID
 4. run `zap_attack_start` when enabled
-5. wait with `zap_attack_status`
+5. wait for the active scan with its own Operation ID
 6. drain passive analysis with `zap_passive_scan_wait`
 7. save findings summary and snapshot artifacts
 8. compare the normalized snapshot against the baseline file when present
 9. generate a report with `zap_report_generate`
 
-The helper starts scans, checks their status, and generates reports. It uses `tools/list` to check for snapshot support. The current server supports snapshots. Older servers without snapshots cannot enforce a baseline comparison. The helper never falls back to retired direct-start tools.
+The v0.20.0 helper requires `zap_operation_status` in `tools/list` before starting work. Keep the v0.19.0 helper for the v0.19.0 server. The helper starts scans, checks their status, and generates reports. It uses `tools/list` to check for snapshot support. The current server supports snapshots. Older servers without snapshots cannot enforce a baseline comparison. The helper never falls back to retired direct-start tools.
 
 Artifacts are written into `.zap-artifacts/` by default and uploaded as GitLab job artifacts.
 
-The `mcp-data` volume is private to MCP and excluded from uploaded
-artifacts. SQLite-enabled images keep the job database there across restarts.
-For a persistent runner upgrading from an in-memory queue, drain the old
-installation and select a fresh SQLite volume. [Queue upgrade instructions](../src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).
+The v0.20.0 stack uses a private PostgreSQL service and a `postgres-data`
+volume. Keep database files and credentials out of uploaded artifacts.
+On persistent runners, review [Moving to PostgreSQL](../src/content/docs/operations/scan-queue-retry-policy.md#moving-to-postgresql)
+before replacing an older stack.
 
 ## Copy The Template
 
@@ -221,7 +223,7 @@ Default artifacts include:
 ## Notes
 
 - The GitLab wrapper submits scans to the queue and polls their Operation IDs. Failed, cancelled or uncertain outcomes fail the gate without another automatic start.
-- SQLite retains job history across MCP restarts while its private volume exists. Use PostgreSQL for a queue shared by multiple controllers.
+- PostgreSQL holds jobs and history. Reusing a database requires its original credentials and the same Operation ID signing key.
 - The compose example enables `ZAP_ALLOW_LOCALHOST=true` and `ZAP_ALLOW_PRIVATE_NETWORKS=true` because CI targets often live on private runner-local networks.
 
 ## Report Format Compatibility

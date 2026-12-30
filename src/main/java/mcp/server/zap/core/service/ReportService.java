@@ -1,5 +1,6 @@
 package mcp.server.zap.core.service;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.exception.ZapApiException;
 import mcp.server.zap.core.gateway.EngineReportAccess;
@@ -10,6 +11,7 @@ import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import mcp.server.zap.extension.api.protection.ReportArtifactBoundary;
+import mcp.server.zap.report.RetainedReportFormat;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -34,6 +36,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.channels.Channels;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
@@ -46,6 +49,7 @@ import java.security.DigestOutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.HashSet;
 import java.util.ArrayList;
@@ -95,6 +99,12 @@ public class ReportService {
     private ClientWorkspaceResolver clientWorkspaceResolver;
     private ReportArtifactBoundary reportArtifactBoundary;
     private ScanJobStore scanJobStore;
+    private PostgresRetainedReports databaseReports;
+
+    @Autowired(required = false)
+    void setDatabaseReports(PostgresRetainedReports databaseReports) {
+        this.databaseReports = databaseReports;
+    }
 
     @Autowired
     void setScanJobStore(ScanJobStore scanJobStore) {
@@ -176,48 +186,113 @@ public class ReportService {
     }
 
     /** Only resolve after checking the signed operation, workspace, receipt and job state. */
+    void requireDatabaseReport(ScanJob job) {
+        requireReportBinding(job);
+        requireDatabaseReports().requireAvailable(job);
+    }
+
     String retainedReport(ScanJob job) {
-        var attempt = job.getLaunchAttempt();
-        var binding = attempt.report();
-        if (binding == null || !currentWorkspaceId().equals(binding.workspaceId())) {
-            throw new IllegalStateException("Retained report unavailable for this operation");
+        var binding = requireReportBinding(job);
+        if (job.hasDatabaseReport()) throw new IllegalStateException("Cannot export a database report to a file");
+        if (binding.sha256() == null && job.acceptanceOrigin() == null && engineReportAccess.requiresAcceptedOrigin()) {
+            throw new IllegalStateException("Cannot export this report without an acknowledged ZAP instance and session");
         }
         Path root = Paths.get(reportDirectory).toAbsolutePath().normalize();
         Path directory = resolveReadReportDirectory(root);
-        String prefix = "zap-run-" + UUID.fromString(attempt.id()) + "-";
+        UUID attemptId = UUID.fromString(job.getLaunchAttempt().id());
+        Path pending = directory.resolve(REPORT_STAGING_DIRECTORY).resolve(attemptId + ".pending");
         try {
-            if (binding.sha256() != null) {
-                Path saved = directory.resolve(prefix + binding.sha256() + ".json");
-                validateRetainedReport(root, saved, job.getZapScanId(), binding.sha256(), false);
-                scanHistoryLedgerService.ensureRetainedReport(job, saved.toString(), binding.sha256(), binding.publishedAt());
-                return saved.toString();
+            if (binding.sha256() == null) {
+                job = exportAndPinRetainedReport(job, root, directory, pending);
+                binding = requireReportBinding(job);
             }
-            if (!directory.equals(resolveWriteReportDirectory(root))) {
-                throw new IllegalStateException("Retained reports require a shared read and write workspace");
+            Path saved = retainedReportPath(directory, attemptId, binding);
+            validateArtifactPath(root, saved, false);
+            if (Files.notExists(saved, LinkOption.NOFOLLOW_LINKS)) {
+                requireWritableWorkspace(root, directory);
+                try {
+                    validateRetainedReport(root, pending, null, binding.sha256(), true);
+                    Files.move(pending, saved, StandardCopyOption.ATOMIC_MOVE);
+                } catch (NoSuchFileException missing) {
+                    // A concurrent replay can finish the same rename. Accept only the pinned bytes below.
+                    if (Files.notExists(saved, LinkOption.NOFOLLOW_LINKS)) throw missing;
+                }
             }
-            validateArtifactPath(root, directory, false);
-            Files.createDirectories(directory);
-            inheritConfiguredRootPermissions(root, directory);
-            Path staging = Files.createDirectory(stagingPath(root),
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
-            try {
-                String hash = engineReportAccess.exportRetainedReport(binding.instanceId(), binding.sessionId(),
-                        job.getZapScanId(), UUID.fromString(staging.getFileName().toString()));
-                Path raw = staging.resolve("report.json");
-                validateRetainedReport(root, raw, job.getZapScanId(), hash, true);
-                Instant publishedAt = Instant.now();
-                Path prepared = staging.resolve("published.json");
-                hash = addRetainedMetadata(root, raw, prepared, hash, job, publishedAt);
-                Path published = directory.resolve(prefix + hash + ".json");
-                validateArtifactPath(root, published, false);
-                publishRetained(job, prepared, published, hash, publishedAt);
-                scanHistoryLedgerService.ensureRetainedReport(job, published.toString(), hash, publishedAt);
-                return published.toString();
-            } finally {
-                removeStagingDirectory(staging);
-            }
+            validateRetainedReport(root, saved, null, binding.sha256(), false);
+            scanHistoryLedgerService.ensureRetainedReport(job, saved.toString(), binding.sha256(), binding.publishedAt());
+            return saved.toString();
         } catch (IOException e) {
             throw new ZapApiException("Retained report unavailable", e);
+        }
+    }
+
+    private ScanJob.ReportBinding requireReportBinding(ScanJob job) {
+        var attempt = job.getLaunchAttempt();
+        var binding = attempt == null ? null : attempt.report();
+        if (binding == null || !currentWorkspaceId().equals(binding.workspaceId())) {
+            throw new IllegalStateException("Retained report unavailable for this operation");
+        }
+        // Legacy saved bytes may predate acknowledgements. Never let a second, contradictory
+        // identity override the receipt, even if the report hash and native number both match.
+        var origin = job.acceptanceOrigin();
+        if (origin != null && (!origin.instanceId().equals(binding.instanceId())
+                || !origin.sessionId().equals(binding.sessionId()))) {
+            throw new IllegalStateException("Retained report does not match the accepted ZAP instance and session");
+        }
+        return binding;
+    }
+
+    /** Resolve only bytes previously published by the authorized job's verified attempt. */
+    String savedReportPath(ScanJob job) {
+        var binding = requireReportBinding(job);
+        if (job.hasDatabaseReport()) {
+            throw new IllegalStateException("Use the original Operation ID to read this PostgreSQL report");
+        }
+        if (binding.sha256() == null) {
+            throw new IllegalStateException("No saved report is available for this operation yet");
+        }
+        Path root = Paths.get(reportDirectory).toAbsolutePath().normalize();
+        Path saved = retainedReportPath(resolveReadReportDirectory(root), UUID.fromString(job.getLaunchAttempt().id()), binding);
+        if (Files.notExists(saved, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IllegalStateException("The saved report for this operation is unavailable on this replica");
+        }
+        return saved.toString();
+    }
+
+    private static Path retainedReportPath(Path directory, UUID attemptId, ScanJob.ReportBinding binding) {
+        return directory.resolve("zap-run-" + attemptId + "-" + binding.sha256() + ".json");
+    }
+
+    private ScanJob exportAndPinRetainedReport(ScanJob job, Path root, Path directory, Path pending) throws IOException {
+        var binding = job.getLaunchAttempt().report();
+        String scanId = Objects.requireNonNull(job.getZapScanId(), "Missing retained report scan ID");
+        requireWritableWorkspace(root, directory);
+        validateArtifactPath(root, pending, true);
+        Files.createDirectories(directory);
+        inheritConfiguredRootPermissions(root, directory);
+        Files.createDirectories(pending.getParent(),
+                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        Path staging = Files.createDirectory(stagingPath(root),
+                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        try {
+            String hash = engineReportAccess.exportRetainedReport(binding.instanceId(), binding.sessionId(),
+                    scanId, UUID.fromString(staging.getFileName().toString()));
+            Path raw = staging.resolve("report.json");
+            validateRetainedReport(root, raw, scanId, hash, true);
+            // Use the history row's precision before hashing and pinning the report metadata.
+            Instant publishedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+            Path prepared = staging.resolve("published.json");
+            hash = addRetainedMetadata(root, raw, prepared, hash, job, publishedAt);
+            return pinRetainedReport(job, root, prepared, pending, hash, publishedAt);
+        } finally {
+            removeStagingDirectory(staging);
+        }
+    }
+
+    private void requireWritableWorkspace(Path root, Path directory) {
+        validateArtifactPath(root, directory, false);
+        if (!directory.equals(resolveWriteReportDirectory(root))) {
+            throw new IllegalStateException("Retained reports require a shared read and write workspace");
         }
     }
 
@@ -245,8 +320,12 @@ public class ReportService {
                     throw new IllegalArgumentException("Unexpected retained report field");
                 }
                 parser.nextToken();
-                output.writeName(field);
-                output.copyCurrentStructure(parser);
+                if ("findings".equals(field)) {
+                    RetainedReportJson.writeFileFindings(parser, output);
+                } else {
+                    output.writeName(field);
+                    output.copyCurrentStructure(parser);
+                }
             }
             if (parser.nextToken() != null || source.bytesRead != before.size()
                     || !HexFormat.of().formatHex(sourceDigest.digest()).equals(expected)) {
@@ -331,44 +410,52 @@ public class ReportService {
         return target;
     }
 
-    private void publishRetained(ScanJob job, Path raw, Path published, String hash, Instant publishedAt) {
+    private ScanJob pinRetainedReport(ScanJob job, Path root, Path prepared, Path pending, String hash, Instant publishedAt) {
         var attempt = job.getLaunchAttempt();
         var binding = attempt.report();
         var pinned = new ScanJob.ReportBinding(binding.sessionId(), binding.workspaceId(),
                 hash, publishedAt, binding.instanceId());
         // Recheck the receipt under lock. All engine calls and hashing happen before this transaction.
-        scanJobStore.updateLaunchAttempt(job.getId(), attempt.id(), attempt.resolutionVersion(), current -> {
+        return scanJobStore.updateLaunchAttempt(job.getId(), attempt.id(), attempt.resolutionVersion(), current -> {
             if (current.getStatus() != ScanJobStatus.SUCCEEDED || !attempt.equals(current.getLaunchAttempt())
                     || !job.getZapScanId().equals(current.getZapScanId())
                     || !job.getRequesterId().equals(current.getRequesterId())) {
                 throw new IllegalStateException("Report receipt changed. Retry with the original operation ID");
             }
+            // A delayed stop may have arrived while preparing the bytes outside this transaction.
+            if (current.hasObservationRun() && scanJobStore.loadEngineObservation(current)
+                    .filter(sample -> sample.isVerifiedStopFor(current, Instant.now())).isPresent()) {
+                throw new IllegalStateException("Cannot pin a completed report for a stopped scan");
+            }
             try {
-                Files.move(raw, published, StandardCopyOption.ATOMIC_MOVE);
+                // A rollback or an unknown commit must never expose an unpinned file. Only an
+                // unpinned receipt under this store lock can replace this attempt's candidate.
+                validateArtifactPath(root, pending, true);
+                Files.move(prepared, pending, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException failure) {
-                throw new IllegalStateException("Unable to publish retained report", failure);
+                throw new IllegalStateException("Unable to stage retained report", failure);
             }
             return current.restoreLaunchAttempt(attempt.withReport(pinned));
         }).orElseThrow(() -> new IllegalStateException("Report receipt is no longer available"));
     }
 
-    private void validateRetainedReport(Path root, Path file, String scanId, String expected, boolean staged)
+    private void validateRetainedReport(Path root, Path file, String sourceScanId, String expected, boolean allowStaging)
             throws IOException {
-        var before = validateArtifact(root, file, staged);
+        var before = validateArtifact(root, file, allowStaging);
         MessageDigest digest = sha256Digest();
         try (ReportInputStream source = new ReportInputStream(Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS));
              DigestInputStream input = new DigestInputStream(source, digest)) {
-            if (staged) {
-                validateRunIdentity(input, scanId);
+            if (sourceScanId != null) {
+                validateRunIdentity(input, sourceScanId);
             } else {
-                // Replays need only the pinned bytes. Avoid decoding and counting every Unicode character.
+                // Enriched reports need only the pinned bytes. Avoid decoding and counting every Unicode character.
                 input.transferTo(OutputStream.nullOutputStream());
             }
             if (source.bytesRead != before.size() || !HexFormat.of().formatHex(digest.digest()).equals(expected)) {
                 throw new IllegalArgumentException("Retained report content has changed");
             }
         }
-        var after = validateArtifact(root, file, staged);
+        var after = validateArtifact(root, file, allowStaging);
         if (!Objects.equals(before.fileKey(), after.fileKey()) || !before.lastModifiedTime().equals(after.lastModifiedTime())
                 || before.size() != after.size()) {
             throw new IllegalArgumentException("Retained report changed during validation");
@@ -739,6 +826,25 @@ public class ReportService {
     ) {
         int boundedMaxChars = validateMaxChars(maxChars);
         ReportChunk chunk = readReportChunk(reportPath, 0L, boundedMaxChars, null);
+        return preview(chunk, boundedMaxChars);
+    }
+
+    private PostgresRetainedReports requireDatabaseReports() {
+        if (databaseReports == null) throw new IllegalStateException("Report status: TEMPORARILY_UNAVAILABLE");
+        return databaseReports;
+    }
+
+    String readDatabaseReport(ScanJob job, Integer maxChars) {
+        int limit = validateMaxChars(maxChars);
+        return preview(readDatabaseReportChunk(job, 0L, limit, null), limit);
+    }
+
+    ReportChunk readDatabaseReportChunk(ScanJob job, Long offset, Integer maxChars, String expectedSha256) {
+        requireReportBinding(job);
+        return requireDatabaseReports().read(job, readOptions(offset, maxChars, expectedSha256));
+    }
+
+    private String preview(ReportChunk chunk, int boundedMaxChars) {
         String content = chunk.content();
         boolean truncated = !chunk.endOfFile() || content.length() > boundedMaxChars;
         int end = Math.min(content.length(), boundedMaxChars);
@@ -748,7 +854,7 @@ public class ReportService {
         String body = content.substring(0, end);
         return new StringBuilder()
                 .append("Report artifact").append('\n')
-                .append("Path: ").append(chunk.reportPath()).append('\n')
+                .append(chunk.reportPath() == null ? "Storage: PostgreSQL" : "Path: " + chunk.reportPath()).append('\n')
                 .append("Characters Returned: ").append(body.length()).append('\n')
                 .append("Truncated: ").append(truncated ? "yes" : "no").append('\n')
                 .append('\n')
@@ -756,12 +862,22 @@ public class ReportService {
                 .toString();
     }
 
-    /**
-     * Read one bounded page while streaming the artifact to verify its identity.
-     * Offsets and page lengths count Unicode code points, so pages never split a surrogate pair.
-     */
-    public ReportChunk readReportChunk(String reportPath, Long offset, Integer maxChars, String expectedSha256) {
-        String normalizedReportPath = requireText(reportPath, "reportPath");
+    record ReadOptions(long offset, int limit, String expected) {
+        ReportChunk chunk(String path, long total, String digest, String page) {
+            if (offset > total) {
+                throw new IllegalArgumentException("offset is beyond the end of the report");
+            }
+            if (expected != null && !expected.equalsIgnoreCase(digest)) {
+                throw new IllegalArgumentException("Report SHA-256 changed; restart retrieval from offset zero");
+            }
+            int returned = page.codePointCount(0, page.length());
+            boolean endOfFile = offset + returned == total;
+            return new ReportChunk(path, offset, endOfFile ? null : offset + returned,
+                    returned, endOfFile, total, "unicodeCodePoints", digest, page, null);
+        }
+    }
+
+    private ReadOptions readOptions(Long offset, Integer maxChars, String expectedSha256) {
         int boundedMaxChars = validateMaxChars(maxChars);
         long start = offset == null ? 0 : offset;
         if (start < 0) {
@@ -771,6 +887,15 @@ public class ReportService {
         if (expected != null && !SHA256.matcher(expected).matches()) {
             throw new IllegalArgumentException("expectedSha256 must contain 64 hexadecimal characters");
         }
+        return new ReadOptions(start, boundedMaxChars, expected);
+    }
+
+    /** Stream the artifact to verify its identity. Offsets and lengths count Unicode code points. */
+    public ReportChunk readReportChunk(String reportPath, Long offset, Integer maxChars, String expectedSha256) {
+        String normalizedReportPath = requireText(reportPath, "reportPath");
+        var options = readOptions(offset, maxChars, expectedSha256);
+        int boundedMaxChars = options.limit();
+        long start = options.offset();
         Path configuredRoot = Paths.get(reportDirectory).toAbsolutePath().normalize();
         Path reportRoot = resolveReadReportDirectory(configuredRoot);
         Path resolvedPath = resolveReportPath(reportRoot, normalizedReportPath);
@@ -811,21 +936,12 @@ public class ReportService {
                     || !Objects.equals(before.fileKey(), after.fileKey()) || consumedBytes != before.size()) {
                 throw new IllegalArgumentException("Report changed while reading; restart retrieval");
             }
-            if (start > characters) {
-                throw new IllegalArgumentException("offset is beyond the end of the report");
-            }
             String actualSha = HexFormat.of().formatHex(digest.digest());
             var retained = RETAINED_FILE.matcher(resolvedPath.getFileName().toString());
             if (retained.matches() && !retained.group(1).equals(actualSha)) {
                 throw new IllegalArgumentException("Retained report content has changed");
             }
-            if (expected != null && !expected.equalsIgnoreCase(actualSha)) {
-                throw new IllegalArgumentException("Report SHA-256 changed; restart retrieval from offset zero");
-            }
-            int returned = page.codePointCount(0, page.length());
-            boolean endOfFile = start + returned == characters;
-            return new ReportChunk(resolvedPath.toString(), start, endOfFile ? null : start + returned,
-                    returned, endOfFile, characters, "unicodeCodePoints", actualSha, page.toString());
+            return options.chunk(resolvedPath.toString(), characters, actualSha, page.toString());
         } catch (IOException e) {
             log.error("Error reading report {}: {}", resolvedPath, e.getMessage(), e);
             throw new ZapApiException("Error reading generated report", e);
@@ -882,7 +998,13 @@ public class ReportService {
 
     public record ReportChunk(String reportPath, long offset, Long nextOffset, int charactersReturned,
                               boolean endOfFile, long totalCharacters, String offsetUnit,
-                              String artifactSha256, String content) {
+                              String artifactSha256, String content,
+                              @JsonInclude(JsonInclude.Include.NON_NULL) String scope) {
+        ReportChunk forOperation() {
+            // Keep scope outside the original artifact, even for older reports and partial pages.
+            return new ReportChunk(reportPath, offset, nextOffset, charactersReturned, endOfFile,
+                    totalCharacters, offsetUnit, artifactSha256, content, RetainedReportFormat.SCOPE);
+        }
     }
 
     private static final class ReportInputStream extends FilterInputStream {

@@ -7,6 +7,7 @@ import java.util.concurrent.TimeUnit;
 import mcp.server.zap.core.gateway.EnginePassiveScanAccess;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
 import mcp.server.zap.core.gateway.EnginePassiveScanAccess.PassiveScanSnapshot;
+import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
 import mcp.server.zap.core.service.ActiveScanService;
 import mcp.server.zap.core.service.FindingsService;
 import mcp.server.zap.core.service.OpenApiService;
@@ -22,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import tools.jackson.databind.JsonNode;
@@ -34,7 +36,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "mcp.data.directory=${user.dir}/build/test-mcp-data/${random.uuid}",
         "mcp.server.auth.apiKeys[0].key=restricted-scope-integration-key",
         "mcp.server.auth.apiKeys[0].clientId=restricted-scope-client",
         "mcp.server.auth.apiKeys[0].scopes=mcp:tools:list,zap:scan:read,zap:scan:crawl:run,zap:scan:stop,zap:alerts:read,zap:report:read,zap:report:generate",
@@ -47,6 +48,7 @@ import static org.mockito.ArgumentMatchers.any;
         "mcp.server.protection.enabled=false"
 })
 @Import(AbstractMcpProtectionIntegrationTest.MockZapConfig.class)
+@ActiveProfiles("test")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class QuickStartScopeAuthorizationIntegrationTest extends AbstractMcpProtectionIntegrationTest {
     private static final String KEY = "restricted-scope-integration-key";
@@ -81,11 +83,14 @@ class QuickStartScopeAuthorizationIntegrationTest extends AbstractMcpProtectionI
         when(spiderScanService.startSpiderScanJob(eq(TARGET), any(NativeScanLaunch.class)))
                 .thenAnswer(invocation -> {
                     NativeScanLaunch launch = invocation.getArgument(1);
+                    var expected = launch.expectedContext();
+                    assertThat(expected).isNotNull();
                     launch.beforeDispatch();
-                    launch.accepted("restricted-crawl");
+                    launch.accepted("restricted-crawl", new AcceptanceOrigin(expected.instanceId(), expected.sessionId()));
                     return "restricted-crawl";
                 });
-        when(spiderScanService.getSpiderScanProgressPercent("restricted-crawl")).thenReturn(100);
+        when(spiderScanService.getSpiderScanProgressPercent(eq("restricted-crawl"), any(AcceptanceOrigin.class)))
+                .thenReturn(100);
         when(findingsService.getFindingsSummary(TARGET)).thenReturn("No findings in fixture.");
         when(reportService.generateReport("traditional-html-plus", "light", TARGET))
                 .thenReturn("/zap/wrk/restricted-report.html");
@@ -102,13 +107,14 @@ class QuickStartScopeAuthorizationIntegrationTest extends AbstractMcpProtectionI
 
         String started = text(callTool(KEY, session, "zap_crawl_start",
                 Map.of("targetUrl", TARGET, "strategy", "http")));
-        assertThat(started).contains("zap_crawl_status", "zap_passive_scan_wait")
-                .doesNotContain("zap_attack_start");
+        // A stop scope by itself cannot authorize a crawl without a companion run receipt.
+        assertThat(started).contains("zap_operation_status", "zap_passive_scan_wait", "Crawl Stop: unavailable")
+                .doesNotContain("zap_attack_start", "zap_operation_stop", "A stop was requested");
         String operation = started.lines().filter(line -> line.startsWith("Operation ID: "))
                 .findFirst().orElseThrow().substring("Operation ID: ".length());
         queue.processQueue();
         await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> {
-            String completed = text(callTool(KEY, session, "zap_crawl_status", Map.of("operationId", operation)));
+            String completed = text(callTool(KEY, session, "zap_operation_status", Map.of("operationId", operation)));
             assertThat(completed).contains("zap_passive_scan_wait").doesNotContain("zap_attack_start");
         });
 

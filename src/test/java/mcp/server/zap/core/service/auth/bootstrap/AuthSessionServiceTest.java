@@ -1,5 +1,8 @@
 package mcp.server.zap.core.service.auth.bootstrap;
 
+import static mcp.server.zap.core.model.ScanJobType.ACTIVE_SCAN_AS_USER;
+import static mcp.server.zap.core.model.ScanJobType.CLIENT_SPIDER;
+import static mcp.server.zap.core.model.ScanJobType.SPIDER_SCAN_AS_USER;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -7,6 +10,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -20,21 +24,36 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Pattern;
+import mcp.server.zap.core.configuration.ApiKeyProperties;
 import mcp.server.zap.core.configuration.AuthBootstrapProperties;
 import mcp.server.zap.core.exception.ZapApiException;
+import mcp.server.zap.core.gateway.EngineReportAccess;
+import mcp.server.zap.core.gateway.EngineReportAccess.ReportContext;
+import mcp.server.zap.core.gateway.TargetDescriptor;
 import mcp.server.zap.core.service.ContextUserService;
 import mcp.server.zap.core.service.UrlValidationService;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
+import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
+import mcp.server.zap.core.service.protection.RequestIdentityHolder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 class AuthSessionServiceTest {
+
+    private static final Map<String, String> QUEUED_FORM = Map.of(
+            "targetUrl", "https://shop.example.com/orders", "contextId", "1", "userId", "7");
 
     @TempDir
     Path tempDir;
@@ -42,11 +61,16 @@ class AuthSessionServiceTest {
     private ContextUserService contextUserService;
     private UrlValidationService urlValidationService;
     private AuthSessionService service;
+    private EngineReportAccess identity;
+    private final ReportContext origin = new ReportContext(UUID.randomUUID(), UUID.randomUUID());
+    private final JdbcTemplate jdbc = new JdbcTemplate(TestPostgresJobStore.dataSource());
 
     @BeforeEach
     void setUp() {
         contextUserService = mock(ContextUserService.class);
         urlValidationService = mock(UrlValidationService.class);
+        identity = mock(EngineReportAccess.class);
+        when(identity.reportContext()).thenReturn(origin);
         service = serviceWith(
                 formProfile("shop-form", "https://shop.example.com", "file:" + formPasswordFile()),
                 browserProfile("shop-browser", "https://shop.example.com", "file:" + formPasswordFile()),
@@ -128,11 +152,7 @@ class AuthSessionServiceTest {
         Files.writeString(formPasswordFile(), "example-password-value", StandardCharsets.UTF_8);
         AuthBootstrapProperties.Profile profile = browserProfile(
                 "shop-browser", "https://shop.example.com", "file:" + formPasswordFile());
-        PreparedAuthSessionRegistry registry = mock(PreparedAuthSessionRegistry.class);
-        service = new AuthSessionService(
-                List.of(new FormLoginAuthBootstrapProvider(
-                        contextUserService, new CredentialReferenceResolver(), urlValidationService)),
-                registry, new AuthProfileResolver(propertiesWith(profile)));
+        service = serviceWith(profile);
         stubFormUser("shop-browser-auth", "1", "7");
         ZapApiException failure = new ZapApiException("Session management unavailable", null);
         doThrow(failure).when(contextUserService).configureAutoDetectSessionManagement("1");
@@ -141,7 +161,8 @@ class AuthSessionServiceTest {
                 .isSameAs(failure);
 
         verify(contextUserService, never()).upsertUser(anyString(), anyString(), anyString(), any());
-        verifyNoInteractions(registry);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM prepared_auth_sessions WHERE instance_id = ?",
+                Integer.class, origin.instanceId())).isZero();
     }
 
     @Test
@@ -165,6 +186,263 @@ class AuthSessionServiceTest {
                 "Outcome: reference_valid",
                 "Crawls and active scans do not send credentials from header-based sessions."
         );
+        verifyNoInteractions(identity, contextUserService);
+        String row = jdbc.queryForObject("""
+                SELECT row_to_json(s)::text FROM prepared_auth_sessions s
+                WHERE auth_session_id = ? AND instance_id IS NULL AND session_id IS NULL
+                """, String.class, UUID.fromString(extractSessionId(prepareResponse)));
+        assertThat(row).doesNotContain("api-token-value", "api-token.txt", "/orders", "file:");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"shop.example.com/page?q=private", "shop.example.com/#private",
+            "user:private@shop.example.com/account", "shop.example.com/page;jsessionid=private",
+            "shop.example.com/page%3Bjsessionid=private", "shop.example.com/page%3Ftoken=private",
+            "shop.example.com/%xxprivate", "shop.example.com/page%253Bjsessionid=private",
+            "shop.example.com/page%0Dprivate", "shop.example.com/page%5Cprivate"})
+    void unsafeBrowserPagesAreRejectedBeforePreparation(String page) {
+        assertThatThrownBy(() -> service.prepareSession("shop-browser", "https://" + page))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("browser verification")
+                .hasMessageNotContaining("private")
+                .hasNoCause();
+        verifyNoInteractions(identity, contextUserService);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM prepared_auth_sessions WHERE instance_id = ?",
+                Integer.class, origin.instanceId())).isZero();
+    }
+
+    @Test
+    void malformedStoredBrowserPageCannotReachTheEngine() throws Exception {
+        Files.writeString(formPasswordFile(), "fixture");
+        stubFormUser("shop-browser-auth", "2", "8");
+        String id = extractSessionId(service.prepareSession("shop-browser", "https://shop.example.com/account"));
+        clearInvocations(contextUserService, identity);
+        assertThat(jdbc.update("""
+                UPDATE prepared_auth_sessions SET verification_path = '/page%3Bjsessionid=private'
+                WHERE auth_session_id = ?
+                """, UUID.fromString(id))).isOne();
+        assertThatThrownBy(() -> service.validateSession(id))
+                .hasMessageContaining("browser verification").hasMessageNotContaining("private");
+        verifyNoInteractions(identity, contextUserService);
+    }
+
+    @Test
+    void configuredProfilesRequireMigratedStorageWithAllRuntimeGrantsBeforeEngineMutation() throws Exception {
+        var properties = propertiesWith(formProfile("shop-form", "https://shop.example.com", "file:" + formPasswordFile()));
+        var clients = new ClientWorkspaceResolver(new ApiKeyProperties());
+        try (var connection = TestPostgresJobStore.dataSource().getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                var isolated = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+                var registry = new PreparedAuthSessionRegistry(isolated, clients, properties, false, "none");
+                registry.checkConfiguredStorage();
+                isolated.execute("CREATE ROLE auth_session_fixture NOLOGIN");
+                isolated.execute("GRANT SELECT, INSERT ON prepared_auth_sessions TO auth_session_fixture");
+                isolated.execute("SET LOCAL ROLE auth_session_fixture");
+                assertThatThrownBy(registry::checkConfiguredStorage).hasMessageContaining("DELETE");
+                service = serviceWith(properties, isolated, false);
+                assertThatThrownBy(() -> service.prepareSession("shop-form", "https://shop.example.com"))
+                        .hasMessageContaining("PostgreSQL");
+                verifyNoInteractions(contextUserService, identity);
+
+                isolated.execute("RESET ROLE");
+                isolated.execute("SET LOCAL search_path TO pg_catalog");
+                new PreparedAuthSessionRegistry(isolated, clients, new AuthBootstrapProperties(), false, "none")
+                        .checkConfiguredStorage();
+                assertThatThrownBy(registry::checkConfiguredStorage).hasMessageContaining("V14");
+            } finally {
+                connection.rollback();
+            }
+        }
+    }
+
+    @Test
+    void changedIdentityDuringPreparationCannotProduceAnId() throws Exception {
+        Files.writeString(formPasswordFile(), "fixture");
+        stubFormUser("shop-form-auth", "1", "7");
+        when(identity.reportContext()).thenReturn(origin, new ReportContext(origin.instanceId(), UUID.randomUUID()));
+
+        assertThatThrownBy(() -> service.prepareSession("shop-form", "https://shop.example.com"))
+                .hasMessageContaining("original ZAP session");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM prepared_auth_sessions WHERE instance_id = ?",
+                Integer.class, origin.instanceId())).isZero();
+    }
+
+    @Test
+    void unverifiableEngineIdentityCannotPrepareEvenOnSingleInstance() {
+        when(identity.reportContext()).thenReturn(new ReportContext(null, origin.sessionId()));
+        assertThatThrownBy(() -> service.prepareSession("shop-form", "https://shop.example.com"))
+                .hasMessageContaining("Cannot verify the ZAP instance");
+        verifyNoInteractions(contextUserService);
+    }
+
+    @Test
+    void changedIdentityDuringValidationCannotReportThePreviousLoginAsValid() throws Exception {
+        String id = prepareForm();
+        when(contextUserService.testUserAuthentication("1", "7")).thenReturn(Map.of("likelyAuthenticated", true));
+        when(identity.reportContext()).thenReturn(origin, new ReportContext(UUID.randomUUID(), origin.sessionId()));
+        assertThatThrownBy(() -> service.validateSession(id)).hasMessageContaining("original ZAP session");
+        verify(contextUserService).testUserAuthentication("1", "7");
+    }
+
+    @Test
+    void changedWorkspaceOrMissingAuthenticatedPrincipalCannotReuseAnId() throws Exception {
+        var properties = propertiesWith(formProfile("shop-form", "https://shop.example.com", "file:" + formPasswordFile()));
+        service = serviceWith(properties, jdbc, true);
+        assertThatThrownBy(() -> service.prepareSession("shop-form", "https://shop.example.com"))
+                .hasMessageContaining("authenticated caller");
+        verifyNoInteractions(identity, contextUserService);
+        try {
+            RequestIdentityHolder.set("caller", "one");
+            String id = prepareForm();
+            clearInvocations(contextUserService, identity);
+            RequestIdentityHolder.set("caller", "two");
+            assertThatThrownBy(() -> service.getPreparedSession(id)).hasMessageContaining("Unknown auth session ID");
+            assertThatThrownBy(() -> service.validateSession(id)).hasMessageNotContaining(id);
+            verifyNoInteractions(contextUserService, identity);
+        } finally {
+            RequestIdentityHolder.clear();
+        }
+    }
+
+    @Test
+    void queueLooksUpTheSubmitterOnReplayAndUsesThePersistedOwnerOnTheWorker() throws Exception {
+        var properties = propertiesWith(formProfile("shop-form", "https://shop.example.com", "file:" + formPasswordFile()));
+        service = serviceWith(properties, jdbc, true);
+        try {
+            RequestIdentityHolder.set("caller", "one");
+            String id = prepareForm();
+            var worker = serviceWith(properties, jdbc, true);
+            when(identity.reportContext()).thenReturn(new ReportContext(origin.instanceId(), UUID.randomUUID()));
+            clearInvocations(contextUserService, identity, urlValidationService);
+            assertThat(worker.getQueuedSession(id).sessionId()).isEqualTo(id);
+            RequestIdentityHolder.set("unrelated", "two");
+            assertThatThrownBy(() -> worker.getQueuedSession(id)).hasMessageContaining("Unknown auth session");
+            assertThat(worker.requireQueuedEngine(id, "caller", "one", SPIDER_SCAN_AS_USER, QUEUED_FORM))
+                    .isEqualTo(origin);
+            RequestIdentityHolder.clear();
+            assertThat(worker.requireQueuedEngine(id, "caller", "one", ACTIVE_SCAN_AS_USER, QUEUED_FORM))
+                    .isEqualTo(origin);
+            assertThatThrownBy(() -> worker.requireQueuedEngine(id, "caller", "two", SPIDER_SCAN_AS_USER, QUEUED_FORM))
+                    .hasMessageContaining("Unknown auth session").hasMessageNotContaining(id);
+            assertThatThrownBy(() -> worker.requireQueuedEngine(id, "other", "one", SPIDER_SCAN_AS_USER, QUEUED_FORM))
+                    .hasMessageContaining("Unknown auth session").hasMessageNotContaining(id);
+            verifyNoInteractions(contextUserService, identity, urlValidationService);
+            RequestIdentityHolder.set("caller", "one");
+            assertThatThrownBy(() -> worker.getPreparedSession(id)).hasMessageContaining("original ZAP session");
+        } finally {
+            RequestIdentityHolder.clear();
+        }
+    }
+
+    @Test
+    void queueRejectsDifferentOriginKindContextOrUserEvenForTheSameOwner() throws Exception {
+        String form = prepareForm();
+        stubFormUser("shop-browser-auth", "1", "7");
+        String browser = extractSessionId(service.prepareSession("shop-browser", "https://shop.example.com/account"));
+        clearInvocations(contextUserService, identity, urlValidationService);
+        String target = "https://shop.example.com/orders";
+        var client = Map.of("targetUrl", target, "contextName", "shop-browser-auth", "userName", "zap-scan-user");
+        assertThat(service.requireQueuedEngine(browser, "anonymous", "default-workspace", CLIENT_SPIDER, client))
+                .isEqualTo(origin);
+        assertThatThrownBy(() -> service.requireQueuedEngine(browser, "anonymous", "default-workspace",
+                SPIDER_SCAN_AS_USER, QUEUED_FORM)).hasMessageContaining("does not match");
+        for (var altered : List.of(
+                Map.of("targetUrl", target, "contextName", "other", "userName", "zap-scan-user"),
+                Map.of("targetUrl", target, "contextName", "shop-browser-auth", "userName", "other"))) {
+            assertThatThrownBy(() -> service.requireQueuedEngine(browser, "anonymous", "default-workspace",
+                    CLIENT_SPIDER, altered)).hasMessageContaining("does not match");
+        }
+        for (var altered : List.of(
+                Map.of("targetUrl", "https://shop.example.com:8443/?private", "contextId", "1", "userId", "7"),
+                Map.of("targetUrl", "https://shop.example.com/%xxprivate", "contextId", "1", "userId", "7"),
+                Map.of("targetUrl", target, "contextId", "2", "userId", "7"),
+                Map.of("targetUrl", target, "contextId", "1", "userId", "8"),
+                Map.of("targetUrl", target, "contextId", "1", "userId", "7", "userName", "other"))) {
+            assertThatThrownBy(() -> service.requireQueuedEngine(form, "anonymous", "default-workspace",
+                    ACTIVE_SCAN_AS_USER, altered)).hasMessageContaining("does not match")
+                    .hasMessageNotContaining("private").hasMessageNotContaining(form).hasNoCause();
+        }
+        verifyNoInteractions(contextUserService, identity, urlValidationService);
+    }
+
+    @Test
+    void currentProfileAndUrlPolicyAreCheckedOnTheReadingReplica() throws Exception {
+        String id = prepareForm();
+        clearInvocations(contextUserService, identity);
+        var profile = formProfile("shop-form", "https://shop.example.com", "file:" + formPasswordFile());
+        profile.setUsername("different-account");
+        var changedProfile = serviceWith(profile);
+        assertThatThrownBy(() -> changedProfile.getPreparedSession(id)).hasMessageContaining("profile changed");
+        assertThatThrownBy(() -> changedProfile.getQueuedSession(id)).hasMessageContaining("profile changed");
+        assertThatThrownBy(() -> changedProfile.requireQueuedEngine(id, "anonymous", "default-workspace",
+                SPIDER_SCAN_AS_USER, QUEUED_FORM)).hasMessageContaining("profile changed");
+        verifyNoInteractions(contextUserService, identity);
+        doThrow(new IllegalArgumentException("now disallowed")).when(urlValidationService)
+                .validateUrl("https://shop.example.com/login");
+        assertThatThrownBy(() -> service.validateSession(id)).hasMessage("now disallowed");
+        verifyNoInteractions(contextUserService);
+    }
+
+    @Test
+    void lifetimeIsConfigurableAndAuthorizedReadsNeverRenewIt() throws Exception {
+        var properties = propertiesWith(formProfile("shop-form", "https://shop.example.com", "file:" + formPasswordFile()));
+        assertThatThrownBy(() -> properties.setSessionTtl(Duration.ZERO)).isInstanceOf(IllegalArgumentException.class);
+        properties.setSessionTtl(Duration.ofMinutes(7));
+        service = serviceWith(properties, jdbc, false);
+        String id = prepareForm();
+        String times = """
+                SELECT expires_at FROM prepared_auth_sessions
+                WHERE auth_session_id = ? AND expires_at - prepared_at = interval '7 minutes'
+                """;
+        var before = jdbc.queryForObject(times, OffsetDateTime.class, UUID.fromString(id));
+        assertThat(service.getPreparedSession(id).userId()).isEqualTo("7");
+        when(contextUserService.testUserAuthentication("1", "7")).thenReturn(Map.of("likelyAuthenticated", true));
+        assertThat(service.validateSession(id)).contains("Valid: true");
+        assertThat(jdbc.queryForObject(times, OffsetDateTime.class, UUID.fromString(id))).isEqualTo(before);
+    }
+
+    @Test
+    void expiredDuringValidationCannotReturnSuccessfulLogin() throws Exception {
+        String id = prepareForm();
+        when(contextUserService.testUserAuthentication("1", "7")).thenAnswer(invocation -> {
+            assertThat(jdbc.update("""
+                    UPDATE prepared_auth_sessions
+                    SET prepared_at = statement_timestamp() - interval '31 minutes',
+                        expires_at = statement_timestamp() - interval '1 minute'
+                    WHERE auth_session_id = ?
+                    """, UUID.fromString(id))).isOne();
+            return Map.of("likelyAuthenticated", true);
+        });
+        assertThatThrownBy(() -> service.validateSession(id)).hasMessageContaining("expired");
+        clearInvocations(contextUserService, identity, urlValidationService);
+        assertThatThrownBy(() -> service.getQueuedSession(id)).hasMessageContaining("expired");
+        assertThatThrownBy(() -> service.requireQueuedEngine(id, "anonymous", "default-workspace",
+                ACTIVE_SCAN_AS_USER, QUEUED_FORM)).hasMessageContaining("expired");
+        verifyNoInteractions(contextUserService, identity, urlValidationService);
+    }
+
+    @Test
+    void aLostDatabaseConnectionCannotFallBackToALocallyPreparedSession() throws Exception {
+        var properties = propertiesWith(formProfile("shop-form", "https://shop.example.com", "file:" + formPasswordFile()));
+        try (var connection = TestPostgresJobStore.dataSource().getConnection()) {
+            var isolated = new SingleConnectionDataSource(connection, true);
+            service = serviceWith(properties, new JdbcTemplate(isolated), false);
+            String id = prepareForm();
+            clearInvocations(contextUserService, identity);
+            isolated.destroy();
+            assertThatThrownBy(() -> service.validateSession(id)).isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("PostgreSQL");
+            assertThatThrownBy(() -> service.prepareSession("shop-form", "https://shop.example.com"))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("PostgreSQL");
+            verifyNoInteractions(contextUserService, identity);
+        }
+    }
+
+    private String prepareForm() throws Exception {
+        Files.writeString(formPasswordFile(), "fixture");
+        stubFormUser("shop-form-auth", "1", "7");
+        return extractSessionId(service.prepareSession("shop-form", "https://shop.example.com"));
     }
 
     @ParameterizedTest
@@ -393,14 +671,13 @@ class AuthSessionServiceTest {
     @Test
     void validationRejectsSessionWhoseStoredLoginEscapesProfileOrigin() throws Exception {
         Files.writeString(formPasswordFile(), "example-password-value", StandardCharsets.UTF_8);
-        PreparedAuthSessionRegistry registry = new InMemoryPreparedAuthSessionRegistry();
-        PreparedAuthSession session = registry.save(new PreparedAuthSession(
+        PreparedAuthSession session = new PreparedAuthSession(
                 "tampered",
                 "shop-form",
                 AuthBootstrapKind.FORM,
                 "zap-form-login",
-                new mcp.server.zap.core.gateway.TargetDescriptor(
-                        mcp.server.zap.core.gateway.TargetDescriptor.Kind.WEB,
+                new TargetDescriptor(
+                        TargetDescriptor.Kind.WEB,
                         "https://shop.example.com",
                         "shop-form-auth"
                 ),
@@ -413,19 +690,11 @@ class AuthSessionServiceTest {
                 null,
                 "https://attacker.example/login",
                 true
-        ));
-        CredentialReferenceResolver credentialResolver = new CredentialReferenceResolver();
-        service = new AuthSessionService(
-                List.of(new FormLoginAuthBootstrapProvider(contextUserService, credentialResolver, urlValidationService)),
-                registry,
-                new AuthProfileResolver(propertiesWith(formProfile(
-                        "shop-form",
-                        "https://shop.example.com",
-                        "file:" + formPasswordFile()
-                )))
         );
+        var provider = new FormLoginAuthBootstrapProvider(
+                contextUserService, new CredentialReferenceResolver(), urlValidationService);
 
-        assertThatThrownBy(() -> service.validateSession(session.sessionId()))
+        assertThatThrownBy(() -> provider.validate(session))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("auth session loginUrl origin is not authorized for auth profile");
 
@@ -433,14 +702,19 @@ class AuthSessionServiceTest {
     }
 
     private AuthSessionService serviceWith(AuthBootstrapProperties.Profile... profiles) {
+        return serviceWith(propertiesWith(profiles), jdbc, false);
+    }
+
+    private AuthSessionService serviceWith(AuthBootstrapProperties properties, JdbcTemplate database, boolean secured) {
         CredentialReferenceResolver credentialResolver = new CredentialReferenceResolver();
         return new AuthSessionService(
                 List.of(
                         new FormLoginAuthBootstrapProvider(contextUserService, credentialResolver, urlValidationService),
                         new HeaderCredentialAuthBootstrapProvider(credentialResolver, urlValidationService)
                 ),
-                new InMemoryPreparedAuthSessionRegistry(),
-                new AuthProfileResolver(propertiesWith(profiles))
+                new PreparedAuthSessionRegistry(database, new ClientWorkspaceResolver(new ApiKeyProperties()),
+                        properties, secured, "api-key"),
+                new AuthProfileResolver(properties), identity
         );
     }
 

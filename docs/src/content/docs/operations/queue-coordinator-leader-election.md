@@ -17,10 +17,11 @@ does not restrict normal dispatch to one replica.
 
 ## Configuration
 
-For multiple MCP replicas, activate the `postgres` profile and configure
-[shared job storage](../scan-queue-retry-policy/#restart-and-ownership).
-The coordinator backend only controls leadership. Selecting `postgres-lock`
-alone leaves the default job database on SQLite.
+Starting with v0.20.0, even a single MCP controller requires PostgreSQL.
+Use the `postgres` profile and point all replicas at the
+[same job database](../scan-queue-retry-policy/#restart-and-ownership).
+The `postgres-lock` setting controls leadership. It uses the job database
+connection settings unless you override them for the coordinator.
 
 ```yaml
 zap:
@@ -65,9 +66,10 @@ Environment variables:
 - queue admission supports an optional client-generated `idempotencyKey`; a safe retry returns the existing durable job rather than creating a duplicate
 - queue status responses surface claim owner and claim expiry
 
-`START_OUTCOME_UNKNOWN` jobs retain their capacity reservations, and ZAP may
-still be running the scan. The current MCP tools cannot manually adopt that
-scan or clear this hold.
+`START_OUTCOME_UNKNOWN` and `TRACKING_LOST` jobs retain their capacity reservations, and ZAP may
+still be running the scan. An authorized client can
+[request a stop for an eligible crawl or active scan](../scan-queue-retry-policy/#stopping-a-crawl-or-active-scan-after-worker-loss)
+on another replica. The new replica does not take ownership of the run.
 See [Restart and Ownership](../scan-queue-retry-policy/#restart-and-ownership)
 for the recovery limitations.
 

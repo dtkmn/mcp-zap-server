@@ -22,9 +22,9 @@ The handoff should answer four questions:
 ## Preconditions
 
 - `zap_scan_history_list` returns recent scan history entries.
-- The [job and history database](../scan-history-ledger/#storage-backends) is
-  on persistent storage. Use SQLite for one controller or shared PostgreSQL for
-  multiple replicas. Preserve report files in the workspace separately.
+- Starting with v0.20.0, use a persistent PostgreSQL database for
+  [jobs and history](../scan-history-ledger/#storage-backends). Point all MCP
+  replicas at the same database. Back up exported report files separately.
 - The operator has `zap:scan:read` scope.
 - The staged run already exercised the scan path being reviewed.
 

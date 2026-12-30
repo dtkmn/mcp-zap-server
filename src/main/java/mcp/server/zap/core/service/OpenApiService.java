@@ -1,6 +1,9 @@
 package mcp.server.zap.core.service;
 
-import lombok.extern.slf4j.Slf4j;
+import java.net.URI;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import mcp.server.zap.core.gateway.EngineApiImportAccess;
 import mcp.server.zap.core.gateway.EngineApiImportAccess.FileImportRequest;
 import mcp.server.zap.core.gateway.EngineApiImportAccess.FileOnlyImportRequest;
@@ -9,27 +12,27 @@ import mcp.server.zap.core.gateway.EngineApiImportAccess.GraphqlUrlImportRequest
 import mcp.server.zap.core.gateway.EngineApiImportAccess.ImportResult;
 import mcp.server.zap.core.gateway.EngineApiImportAccess.SoapUrlImportRequest;
 import mcp.server.zap.core.gateway.EngineApiImportAccess.UrlImportRequest;
+import mcp.server.zap.core.service.ApiImportReceiptStore.Outcome;
 import org.springframework.stereotype.Service;
 
-import java.net.URI;
-import java.util.stream.Collectors;
-
-@Slf4j
 @Service
 public class OpenApiService {
 
+    private static final Pattern PLAIN_DIAGNOSTIC = Pattern.compile("[a-zA-Z0-9 .,()'-]{1,240}");
     private final EngineApiImportAccess engineApiImportAccess;
     private final UrlValidationService urlValidationService;
     private final OpenApiContentImportService contentImportService;
+    private final ApiImportReceipts receipts;
 
     /**
      * Build-time dependency injection constructor.
      */
     public OpenApiService(EngineApiImportAccess engineApiImportAccess, UrlValidationService urlValidationService,
-                          OpenApiContentImportService contentImportService) {
+                          OpenApiContentImportService contentImportService, ApiImportReceipts receipts) {
         this.engineApiImportAccess = engineApiImportAccess;
         this.urlValidationService = urlValidationService;
         this.contentImportService = contentImportService;
+        this.receipts = receipts;
     }
 
     public String importOpenApiContent(String content, String hostOverride) {
@@ -50,9 +53,8 @@ public class OpenApiService {
         String normalizedApiUrl = requireText(apiUrl, "apiUrl");
         urlValidationService.validateUrl(normalizedApiUrl);
 
-        ImportResult result = engineApiImportAccess.importOpenApiUrl(
-                new UrlImportRequest(normalizedApiUrl, validateOpenApiTargetOverride(hostOverride)));
-        return formatOpenApiResponse(result);
+        var request = new UrlImportRequest(normalizedApiUrl, validateOpenApiTargetOverride(hostOverride));
+        return submit("openapi", "url", () -> engineApiImportAccess.importOpenApiUrl(request));
     }
 
 
@@ -68,9 +70,8 @@ public class OpenApiService {
             String hostOverride
     ) {
         String normalizedFilePath = requireText(filePath, "filePath");
-        ImportResult result = engineApiImportAccess.importOpenApiFile(
-                new FileImportRequest(normalizedFilePath, validateOpenApiTargetOverride(hostOverride)));
-        return formatOpenApiResponse(result);
+        var request = new FileImportRequest(normalizedFilePath, validateOpenApiTargetOverride(hostOverride));
+        return submit("openapi", "file", () -> engineApiImportAccess.importOpenApiFile(request));
     }
 
     private String formatOpenApiResponse(ImportResult result) {
@@ -82,9 +83,16 @@ public class OpenApiService {
         } else {
             status = "OpenAPI import returned warnings or errors. Coverage may be partial.";
         }
-        String diagnostics = result == null || result.values().isEmpty()
-                ? "" : "\nZAP diagnostics: " + String.join(" | ", result.values());
-        return status + " Review imported endpoints before proceeding." + diagnostics;
+        return status + " Review imported endpoints before proceeding." + diagnostics(result);
+    }
+
+    // Keep brief messages in the immediate reply only. Paths, URLs, control characters and
+    // additional receipt fields must not be rendered from arbitrary engine responses.
+    private String diagnostics(ImportResult result) {
+        if (result == null || result.values().isEmpty()) return "";
+        return "\nZAP diagnostics: " + result.values().stream().limit(10)
+                .map(value -> PLAIN_DIAGNOSTIC.matcher(value).matches() ? value : "[detail withheld]")
+                .collect(Collectors.joining(" | ")) + (result.values().size() > 10 ? " | …" : "");
     }
 
     public String importGraphqlSchemaUrl(
@@ -96,9 +104,8 @@ public class OpenApiService {
         urlValidationService.validateUrl(normalizedEndpointUrl);
         urlValidationService.validateUrl(normalizedSchemaUrl);
 
-        ImportResult result = engineApiImportAccess.importGraphqlUrl(
-                new GraphqlUrlImportRequest(normalizedEndpointUrl, normalizedSchemaUrl));
-        return formatImportResponse("GraphQL import", result);
+        var request = new GraphqlUrlImportRequest(normalizedEndpointUrl, normalizedSchemaUrl);
+        return submit("graphql", "url", () -> engineApiImportAccess.importGraphqlUrl(request));
     }
 
     private String validateOpenApiTargetOverride(String value) {
@@ -149,9 +156,8 @@ public class OpenApiService {
         String normalizedFilePath = requireText(filePath, "filePath");
         urlValidationService.validateUrl(normalizedEndpointUrl);
 
-        ImportResult result = engineApiImportAccess.importGraphqlFile(
-                new GraphqlFileImportRequest(normalizedEndpointUrl, normalizedFilePath));
-        return formatImportResponse("GraphQL import", result);
+        var request = new GraphqlFileImportRequest(normalizedEndpointUrl, normalizedFilePath);
+        return submit("graphql", "file", () -> engineApiImportAccess.importGraphqlFile(request));
     }
 
     public String importSoapWsdlUrl(
@@ -160,16 +166,16 @@ public class OpenApiService {
         String normalizedWsdlUrl = requireText(wsdlUrl, "wsdlUrl");
         urlValidationService.validateUrl(normalizedWsdlUrl);
 
-        ImportResult result = engineApiImportAccess.importSoapUrl(new SoapUrlImportRequest(normalizedWsdlUrl));
-        return formatImportResponse("SOAP/WSDL import", result);
+        var request = new SoapUrlImportRequest(normalizedWsdlUrl);
+        return submit("soap", "url", () -> engineApiImportAccess.importSoapUrl(request));
     }
 
     public String importSoapWsdlFile(
             String filePath
     ) {
         String normalizedFilePath = requireText(filePath, "filePath");
-        ImportResult result = engineApiImportAccess.importSoapFile(new FileOnlyImportRequest(normalizedFilePath));
-        return formatImportResponse("SOAP/WSDL import", result);
+        var request = new FileOnlyImportRequest(normalizedFilePath);
+        return submit("soap", "file", () -> engineApiImportAccess.importSoapFile(request));
     }
 
     private String requireText(String value, String fieldName) {
@@ -186,22 +192,26 @@ public class OpenApiService {
         return value.trim();
     }
 
-    private String formatImportResponse(String importFamily, ImportResult importResult) {
-        java.util.List<String> values = importResult.values();
-        if (values.isEmpty()) {
-            return importFamily + " completed and is ready to scan.";
+    private String submit(String family, String sourceKind, Supplier<ImportResult> dispatch) {
+        var attempt = receipts.begin(family, sourceKind);
+        ImportResult result;
+        try {
+            result = dispatch.get();
+        } catch (RuntimeException failure) {
+            var rejection = ApiImportReceipts.rejection(failure, false);
+            String receipt = receipts.finish(attempt, rejection == null ? Outcome.OUTCOME_UNKNOWN : Outcome.FAILED, null);
+            if (rejection != null) throw rejection.withReceipt(receipt);
+            throw new IllegalStateException(receipt + "\nThe import outcome is unconfirmed. Check before resubmitting.");
         }
-
-        if (values.stream().allMatch(this::looksNumeric)) {
-            return importFamily + " completed asynchronously (jobs: " + String.join(",", values) + ") and is ready to scan.";
-        }
-
-        return importFamily + " completed with messages: "
-                + values.stream().collect(Collectors.joining(" | "))
-                + ". It is ready to scan.";
-    }
-
-    private boolean looksNumeric(String value) {
-        return value.chars().allMatch(Character::isDigit);
+        Outcome outcome = ApiImportReceipts.outcome(family, result);
+        String receipt = receipts.finish(attempt, outcome, result == null ? null : result.context());
+        if ("openapi".equals(family)) return receipt + "\n" + formatOpenApiResponse(result);
+        String description = "graphql".equals(family) ? "GraphQL import" : "SOAP/WSDL import";
+        String message = switch (outcome) {
+            case COMPLETED -> " completed.";
+            case PROCESSING -> " accepted for processing. Completion is unconfirmed.";
+            default -> " outcome is unconfirmed.";
+        };
+        return receipt + "\n" + description + message + diagnostics(result);
     }
 }

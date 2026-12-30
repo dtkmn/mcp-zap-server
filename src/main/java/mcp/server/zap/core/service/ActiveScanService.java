@@ -11,6 +11,7 @@ import java.util.Set;
 import jakarta.annotation.Nullable;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.gateway.EngineScanExecution;
+import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
 import mcp.server.zap.core.gateway.EngineScanExecution.ActiveScanRequest;
 import mcp.server.zap.core.gateway.EngineScanExecution.ActiveScanRuleMutation;
 import mcp.server.zap.core.gateway.EngineScanExecution.AuthenticatedActiveScanRequest;
@@ -19,7 +20,7 @@ import mcp.server.zap.core.gateway.EngineScanExecution.ScannerRuleSnapshot;
 import org.springframework.stereotype.Service;
 
 /**
- * Queued active scan execution, policy controls, and legacy native status and stop operations.
+ * Queued active scan execution and scan policy controls.
  */
 @Service
 public class ActiveScanService {
@@ -148,36 +149,6 @@ public class ActiveScanService {
         );
     }
 
-    public String getActiveScanStatus(
-            String scanId
-    ) {
-        String normalizedScanId = requireText(scanId, "scanId");
-        int progress = getActiveScanProgressPercent(normalizedScanId);
-        boolean completed = progress >= 100;
-        return String.format(
-                "Direct active scan status:%n" +
-                        "Scan ID: %s%n" +
-                        "Progress: %d%%%n" +
-                        "Completed: %s%n" +
-                        "%s",
-                normalizedScanId,
-                progress,
-                completed ? "yes" : "no",
-                completed
-                        ? "Run 'zap_passive_scan_wait' before reading findings or generating reports."
-                        : ""
-        );
-    }
-
-    public String stopActiveScan(
-            String scanId
-    ) {
-        String normalizedScanId = requireText(scanId, "scanId");
-        stopActiveScanJob(normalizedScanId);
-        return "Direct active scan stopped.\n"
-                + "Scan ID: " + normalizedScanId;
-    }
-
     /**
      * Start a standard active scan and return the ZAP scan ID.
      */
@@ -237,10 +208,24 @@ public String startActiveScanAsUserJob(String contextId,
     }
 
     /**
+     * Read current active-scan progress from the ZAP instance that accepted the scan.
+     */
+    public int getActiveScanProgressPercent(String scanId, AcceptanceOrigin origin) {
+        return engineScanExecution.readActiveScanProgressPercent(scanId, origin);
+    }
+
+    /**
      * Stop a running active scan.
      */
     public void stopActiveScanJob(String scanId) {
         engineScanExecution.stopActiveScan(scanId);
+    }
+
+    /**
+     * Stop a running active scan on the ZAP instance that accepted it.
+     */
+    public void stopActiveScanJob(String scanId, AcceptanceOrigin origin) {
+        engineScanExecution.stopActiveScan(scanId, origin);
     }
 
     private List<String> getAvailableScanPolicyNames() {

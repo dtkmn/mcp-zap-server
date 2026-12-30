@@ -31,7 +31,9 @@ const STATUS = {
 export const PROTOCOL_INSTRUCTIONS = `MCP ZAP Connect provides local scanner setup tools even when the scanner is offline.
 For setup: check prerequisites, explain required changes, and call scanner_setup with confirm=true only after an explicit user setup request and approval. Installing this extension is not a setup request.
 Reuse healthy existing installations and preserve credentials, restrictions and all Codex/Cursor settings. Missing Docker or OS permissions require user interaction; do not claim they were installed.
-For an existing-scanner status-only request: call zap_passive_scan_status once with {} and stop. Do not call setup, crawl, scan, passive-wait or report tools.
+For a scanner health check, call zap_passive_scan_status once with {} and stop. Do not call setup, crawl, scan, passive-wait or report tools.
+For an existing crawl or active scan, use zap_operation_status with its original operationId. Only use zap_operation_stop if the user asks to stop the operation. Check that same ID for the final outcome.
+Before any new job, verify both operation tools are listed. If either is missing, stop and check client and server versions.
 Before starting any crawl, scan, import, automation or other mutating workflow, require current local readiness and a successful harmless native status call. The bridge checks the current Docker context, ownership and credentials again before every forwarded request; an old connection is not readiness evidence.
 If readiness fails, stop the requested workflow and explain the returned recovery code and next action. Never launch Docker, change context or startup settings, start/recreate containers, reinstall, rotate keys or repair any client settings without the user explicitly approving that specific action. A scan request does not approve setup or recovery; declining leaves everything unchanged.
 After approved recovery, refresh tools and recheck authenticated readiness and native status before the original requested workflow. Preserve the original target, scope and limits; do not invent a target or broaden scope.
@@ -41,14 +43,10 @@ A doctor result is readiness evidence; a successful native tool call proves this
 // These operations only inspect already-existing work. Unknown tools fail
 // closed into the full readiness gate, even if they have no MCP annotations.
 const READ_ONLY_TOOLS = new Set([
-  'zap_passive_scan_status', 'zap_crawl_status', 'zap_attack_status', 'zap_active_scan_status',
-  'zap_spider_status', 'zap_client_spider_status', 'zap_ajax_spider_status', 'zap_ajax_spider_results',
-  'zap_scan_job_status', 'zap_scan_job_list', 'zap_scan_job_dead_letter_list',
-  'zap_automation_plan_status', 'zap_automation_plan_artifacts',
-  'zap_findings_summary', 'zap_findings_details', 'zap_get_findings_summary', 'zap_findings_diff',
-  'zap_alerts', 'zap_alert_details', 'zap_alert_instances', 'zap_hosts', 'zap_sites', 'zap_urls',
-  'zap_report_read', 'zap_report_read_chunk', 'zap_view_templates',
-  'zap_contexts_list', 'zap_users_list', 'zap_scan_policies_list', 'zap_scan_policy_view',
+  'zap_passive_scan_status', 'zap_operation_status',
+  'zap_findings_summary', 'zap_findings_details', 'zap_findings_diff',
+  'zap_report_read', 'zap_report_read_chunk',
+  'zap_scan_policies_list', 'zap_scan_policy_view',
   'zap_scan_history_list', 'zap_scan_history_get',
 ]);
 
@@ -232,6 +230,12 @@ export function createDesktopServer({ controller, connect = connectScanner }) {
         // stop rather than sending a workflow to a different scanner.
         const verified = await scanner();
         if (verified.client !== client) return failure('SCANNER_CONNECTION_FAILED');
+        // Discovery can change between the doctor check and this call during an upgrade.
+        if ((name === 'zap_crawl_start' || name === 'zap_attack_start') &&
+            !['zap_operation_status', 'zap_operation_stop'].every((required) =>
+              verified.tools.some((tool) => tool.name === required))) {
+          return failure('UNKNOWN_TOOL');
+        }
         definition = verified.tools.find((tool) => tool.name === name);
         if (!definition) return failure('UNKNOWN_TOOL');
       }

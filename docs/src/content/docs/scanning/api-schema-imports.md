@@ -15,6 +15,41 @@ MCP ZAP Server supports schema-driven API imports across three common families:
 
 Use `zap_target_import` for all supported definition families. Set `definitionType` to `openapi`, `graphql`, or `soap`, `sourceKind` to `url` or `file`, and `source` to the definition URL or ZAP-visible path. OpenAPI also supports `sourceKind=content` as described below.
 
+## Import receipts
+
+In v0.20.0, save the **Operation ID** from `zap_target_import`, including
+when an error includes one. To check the result, call `zap_operation_status`
+with the same ID on any MCP replica.
+
+```json
+{"operationId": "<Operation ID from zap_target_import>"}
+```
+
+Submission requires `zap:api:import`. Reading the receipt requires
+`zap:scan:read` and the original client and workspace. Replicas must share
+PostgreSQL and the Operation ID signing key. Use the
+[V18 runtime grants](../../operations/scan-queue-retry-policy/#api-import-receipt-grants)
+if you manage database roles yourself.
+
+| Status | Meaning |
+| --- | --- |
+| `COMPLETED` | ZAP confirmed the import. Check coverage separately. |
+| `COMPLETED_WITH_WARNINGS` | ZAP returned warnings or errors. Coverage may be partial. |
+| `FAILED` | The request could not start or ZAP rejected it. |
+| `PROCESSING` | Processing was acknowledged without a final result. |
+| `OUTCOME_UNKNOWN` | MCP could not confirm the outcome. Check what was imported before resubmitting. |
+
+**Origin recorded** indicates whether MCP saved matching ZAP instance and
+session IDs observed before and after the import. **Original context** shows
+what MCP can verify now. `AVAILABLE` means both IDs still match,
+`UNAVAILABLE` means the context changed and `UNKNOWN` means MCP cannot
+verify it. A ZAP outage leaves the saved outcome intact. A receipt cannot
+restore a previous ZAP session.
+
+The receipt omits definitions, source URLs, file paths and raw diagnostics.
+Checking it never repeats the import. Imports have no scan progress, queue
+slot, stop action or per-scan report. Keep their IDs separate from scan IDs.
+
 ## OpenAPI / Swagger
 
 Use `definitionType=openapi`, a supported `sourceKind`, and `source`. An optional `hostOverride` selects the target host described below.

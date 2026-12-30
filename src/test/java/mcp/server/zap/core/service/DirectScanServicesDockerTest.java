@@ -1,7 +1,9 @@
 package mcp.server.zap.core.service;
 
+import mcp.server.zap.core.configuration.ApiKeyProperties;
 import mcp.server.zap.core.configuration.AuthBootstrapProperties;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
+import mcp.server.zap.core.gateway.EngineReportAccess;
 import mcp.server.zap.core.gateway.GatewayRecordFactory;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
 import mcp.server.zap.core.gateway.ZapEngineAdapter;
@@ -15,18 +17,21 @@ import mcp.server.zap.core.service.auth.bootstrap.CredentialReferenceResolver;
 import mcp.server.zap.core.service.auth.bootstrap.FormLoginAuthBootstrapProvider;
 import mcp.server.zap.core.service.auth.bootstrap.AuthSessionService;
 import mcp.server.zap.core.service.authz.ToolActionAvailability;
-import mcp.server.zap.core.service.auth.bootstrap.InMemoryPreparedAuthSessionRegistry;
-import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
+import mcp.server.zap.core.service.auth.bootstrap.PreparedAuthSessionRegistry;
+import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
+import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
 import mcp.server.zap.core.service.queue.leadership.SingleNodeQueueLeadershipCoordinator;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -48,16 +53,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Stream;
+import java.util.UUID;
 
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -68,7 +71,6 @@ class DirectScanServicesDockerTest {
     @RegisterExtension
     final GuardedQueueTestSupport launches = new GuardedQueueTestSupport();
 
-    private static final Pattern SCAN_ID_PATTERN = Pattern.compile("Scan ID: ([^\\n]+)");
     private static final Network NETWORK = Network.newNetwork();
 
     @Container
@@ -141,6 +143,24 @@ class DirectScanServicesDockerTest {
     private static ActiveScanService activeScanService;
     private static SpiderScanService spiderScanService;
     private static ClientSpiderService clientSpiderService;
+    private boolean discardStockFixture;
+    private boolean freshFixture;
+
+    @BeforeEach
+    void replaceDisposedFixture() throws Exception {
+        if (!ZAP.isRunning()) {
+            ZAP.start();
+            setupServices();
+            freshFixture = true;
+        }
+    }
+
+    @AfterEach
+    void disposeUnboundFixture() {
+        // Stock ZAP has no companion. Dispose of the test container instead of
+        // bypassing the refusal by stopping an unverified number through the API.
+        if (discardStockFixture) ZAP.stop();
+    }
 
     @BeforeAll
     static void setupServices() throws Exception {
@@ -169,10 +189,11 @@ class DirectScanServicesDockerTest {
     }
 
     @ParameterizedTest
-    @MethodSource("queuedCrawlerStrategies")
+    @ValueSource(strings = {"http", "client", "browser", "auto"})
     void queuedCrawlerSelectionKeepsNativeLifecycleAndMeasuredJavaScriptCoverage(
-            String strategy, ScanExecutionMode mode) throws Exception {
-        if ("browser".equals(strategy)) {
+            String strategy) throws Exception {
+        discardStockFixture = !"browser".equals(strategy);
+        if ("browser".equals(strategy) && !freshFixture) {
             // AJAX stop status does not prove that its global engine is idle. Give these
             // independent contract cases a fresh class-owned engine; this is test isolation,
             // not production recovery or a guarantee that restarting preserves scan state.
@@ -181,12 +202,12 @@ class DirectScanServicesDockerTest {
             setupServices();
         }
         String effectiveStrategy = "auto".equals(strategy) ? "http" : strategy;
-        String query = "?crawl=matrix-" + mode.name() + "-" + strategy;
+        String query = "?crawl=matrix-QUEUE-" + strategy;
         String origin = "http://direct-scan-target";
         boolean browserCrawl = !"http".equals(effectiveStrategy);
         String targetUrl = origin + (browserCrawl ? "/client-crawl.html" : "/http-stop.html") + query;
         String discoveredUrl = origin + "/client-discovered" + query;
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         AjaxSpiderService ajaxSpider = new AjaxSpiderService(
                 new ZapEngineAjaxSpiderExecution(clientApi), mock(UrlValidationService.class));
         ajaxSpider.setScanJobStore(store);
@@ -196,47 +217,36 @@ class DirectScanServicesDockerTest {
                 mock(UrlValidationService.class), new ScanLimitProperties(), retryPolicy, retryPolicy,
                 false, store, new SingleNodeQueueLeadershipCoordinator()));
         ScanWorkflowService scanWorkflow = new ScanWorkflowService(
-                spiderScanService, ajaxSpider, clientSpiderService, activeScanService,
                 queue, mock(AuthSessionService.class), new ZapEngineAdapter(), new GatewayRecordFactory(),
-                mock(ToolActionAvailability.class));
+                mock(ToolActionAvailability.class),
+                TestOperationSupport.ids(), mock(ApiImportReceipts.class));
         String operationId = null;
         try {
             String started = scanWorkflow.startCrawl(targetUrl, strategy, null, null);
             operationId = extractResponseValue(started, "Operation ID: ");
             assertTrue(started.contains("Strategy: " + effectiveStrategy), started);
-            assertTrue(started.contains("Execution Mode: " + mode.name().toLowerCase(Locale.ROOT)), started);
-            String jobId = mode == ScanExecutionMode.QUEUE
-                    ? extractResponseValue(started, "Job ID: ") : null;
-            String scanId;
-            if (jobId != null) {
-                String operationToPoll = operationId;
-                // Queue admission can precede backend startup. Poll through normal dispatch.
-                await().atMost(Duration.ofSeconds(90)).pollInterval(Duration.ofMillis(250)).untilAsserted(() -> {
-                    String queuedStatus = scanWorkflow.getCrawlStatus(operationToPoll);
-                    var pending = store.load(jobId).orElseThrow();
-                    assertTrue(pending.getZapScanId() != null && !pending.getZapScanId().isBlank(), queuedStatus);
-                });
-                var job = store.load(jobId).orElseThrow();
-                ScanJobType expectedType = switch (effectiveStrategy) {
-                    case "client" -> ScanJobType.CLIENT_SPIDER;
-                    case "browser" -> ScanJobType.AJAX_SPIDER;
-                    default -> ScanJobType.SPIDER_SCAN;
-                };
-                assertEquals(expectedType, job.getType());
-                scanId = job.getZapScanId();
-            } else {
-                scanId = "browser".equals(effectiveStrategy) ? null : extractScanId(started);
-            }
-            String status = scanWorkflow.getCrawlStatus(operationId);
+            assertTrue(started.contains("Execution Mode: queue"), started);
+            String jobId = extractResponseValue(started, "Job ID: ");
+            String operationToPoll = operationId;
+            // Queue admission can precede backend startup. Poll through normal dispatch.
+            await().atMost(Duration.ofSeconds(90)).pollInterval(Duration.ofMillis(250)).untilAsserted(() -> {
+                String queuedStatus = scanWorkflow.getOperationStatus(operationToPoll);
+                var pending = store.load(jobId).orElseThrow();
+                assertTrue(pending.getZapScanId() != null && !pending.getZapScanId().isBlank(), queuedStatus);
+            });
+            var job = store.load(jobId).orElseThrow();
+            ScanJobType expectedType = switch (effectiveStrategy) {
+                case "client" -> ScanJobType.CLIENT_SPIDER;
+                case "browser" -> ScanJobType.AJAX_SPIDER;
+                default -> ScanJobType.SPIDER_SCAN;
+            };
+            assertEquals(expectedType, job.getType());
+            String scanId = job.getZapScanId();
+            String status = scanWorkflow.getOperationStatus(operationId);
             assertTrue(status.contains("Strategy: " + effectiveStrategy), status);
-            if (jobId != null) {
-                assertTrue(status.contains("Job ID: " + jobId), status);
-                assertTrue(status.contains("ZAP Scan ID: " + scanId), status);
-            } else if (scanId != null) {
-                assertTrue(status.contains("Scan ID: " + scanId), status);
-            } else {
-                assertTrue(status.contains("AJAX Spider Status:"), status);
-            }
+            assertTrue(status.contains("Job ID: " + jobId), status);
+            String label = "browser".equals(effectiveStrategy) ? "MCP-local AJAX tracking ID: " : "ZAP Scan ID: ";
+            assertTrue(status.contains(label + scanId), status);
             if (browserCrawl) {
                 await().atMost(Duration.ofSeconds(90)).pollInterval(Duration.ofMillis(500))
                         .until(() -> recordedUrls(origin).contains(discoveredUrl));
@@ -259,25 +269,21 @@ class DirectScanServicesDockerTest {
                         "HTTP crawl must still be running when cancellation is requested");
             }
             String operationToStop = operationId;
-            assertTrue(scanWorkflow.stopCrawl(operationToStop).contains("Crawl stop requested."));
+            if (!"browser".equals(effectiveStrategy)) {
+                assertStockStopUnavailable(scanWorkflow, store, jobId, operationToStop);
+                return;
+            }
+            assertTrue(scanWorkflow.stopOperation(operationToStop).contains("Crawl stop requested."));
             await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
-                String stopped = scanWorkflow.getCrawlStatus(operationToStop);
-                switch (effectiveStrategy) {
-                    case "client" -> assertEquals(100, clientSpiderService.getClientSpiderProgressPercent(scanId));
-                    case "browser" -> assertFalse(ajaxSpider.isAjaxSpiderRunning());
-                    default -> assertEquals(100, spiderScanService.getSpiderScanProgressPercent(scanId));
-                }
-                if (jobId != null) {
-                    assertEquals(ScanJobStatus.CANCELLED, store.load(jobId).orElseThrow().getStatus());
-                }
-                if (browserCrawl) {
-                    assertFalse(stopped.contains("Continue security testing: call zap_attack_start"), stopped);
-                }
+                String stopped = scanWorkflow.getOperationStatus(operationToStop);
+                assertFalse(ajaxSpider.isAjaxSpiderRunning());
+                assertEquals(ScanJobStatus.CANCELLED, store.load(jobId).orElseThrow().getStatus());
+                assertFalse(stopped.contains("Continue security testing: call zap_attack_start"), stopped);
             });
         } finally {
             try {
-                if (operationId != null) {
-                    scanWorkflow.stopCrawl(operationId);
+                if (!discardStockFixture && operationId != null) {
+                    scanWorkflow.stopOperation(operationId);
                 }
             } finally {
                 queue.shutdownExecutor();
@@ -285,9 +291,19 @@ class DirectScanServicesDockerTest {
         }
     }
 
-    private static Stream<Arguments> queuedCrawlerStrategies() {
-        return Stream.of("http", "client", "browser", "auto")
-                .map(strategy -> Arguments.of(strategy, ScanExecutionMode.QUEUE));
+    private static void assertStockStopUnavailable(ScanWorkflowService workflow, PostgresScanJobStore store,
+                                                   String jobId, String operationId) {
+        assertFalse(store.loadStrict(jobId).orElseThrow().hasObservationRun());
+        String reply = workflow.stopOperation(operationId);
+        assertTrue(reply.startsWith("Crawl stop unavailable."));
+        assertTrue(reply.contains("Crawl Stop: unavailable"));
+        assertFalse(reply.contains("Status: CANCELLED"));
+        String current = workflow.getOperationStatus(operationId);
+        assertTrue(current.contains("Operation ID: " + operationId));
+        assertTrue(current.contains("Job ID: " + jobId));
+        var saved = store.loadStrict(jobId).orElseThrow();
+        assertNull(saved.getCancelRequestedAt());
+        assertNotEquals(ScanJobStatus.CANCELLED, saved.getStatus());
     }
 
     private static void printBrowserVersion(String name, String executable) throws Exception {
@@ -315,10 +331,9 @@ class DirectScanServicesDockerTest {
 
         try {
             assertNotEquals(stoppedScanId, continuingScanId);
-            assertTrue(clientSpiderService.getClientSpiderStatus(continuingScanId)
-                    .contains("Scan ID: " + continuingScanId));
+            assertTrue(clientSpiderService.getClientSpiderProgressPercent(continuingScanId) >= 0);
 
-            clientSpiderService.stopClientSpider(stoppedScanId);
+            clientSpiderService.stopClientSpiderJob(stoppedScanId);
             assertTrue(clientSpiderService.getClientSpiderProgressPercent(continuingScanId) < 100,
                     "Stopping one Client Spider scan must leave the other scan running");
 
@@ -341,24 +356,22 @@ class DirectScanServicesDockerTest {
         }
     }
 
-    @ParameterizedTest
-    @EnumSource(value = ScanExecutionMode.class, names = "QUEUE")
+    @Test
     void queuedClientSpiderUsesPreparedBrowserSessionForProtectedJavaScriptTraffic(
-            ScanExecutionMode mode, @TempDir Path temporaryDirectory)
+            @TempDir Path temporaryDirectory)
             throws Exception {
-        assertPreparedBrowserSessionCrawl(mode, temporaryDirectory, false);
+        assertPreparedBrowserSessionCrawl(temporaryDirectory, false);
     }
 
-    @ParameterizedTest
-    @EnumSource(value = ScanExecutionMode.class, names = "QUEUE")
+    @Test
     void queuedClientSpiderValidatesAndCrawlsWithBearerTokenStoredInLocalStorage(
-            ScanExecutionMode mode, @TempDir Path temporaryDirectory)
+            @TempDir Path temporaryDirectory)
             throws Exception {
-        assertPreparedBrowserSessionCrawl(mode, temporaryDirectory, true);
+        assertPreparedBrowserSessionCrawl(temporaryDirectory, true);
     }
 
-    private void assertPreparedBrowserSessionCrawl(ScanExecutionMode mode,
-                                                   Path temporaryDirectory, boolean bearerSession) throws Exception {
+    private void assertPreparedBrowserSessionCrawl(Path temporaryDirectory, boolean bearerSession) throws Exception {
+        discardStockFixture = true;
         // Browser authentication's auto-detected header/cookie replay depends on passive
         // session detection. Do not carry a previous duration test's backlog into login.
         System.out.println("Browser authentication fixture passive records before setup: "
@@ -367,14 +380,14 @@ class DirectScanServicesDockerTest {
                 .until(() -> "0".equals(((ApiResponseElement) clientApi.pscan.recordsToScan()).getValue()));
         String targetOrigin = "http://client-auth-target:8080";
         String authFlavor = bearerSession ? "bearer" : "cookie";
-        String crawlQuery = "?crawl=" + mode.name();
+        String crawlQuery = "?crawl=QUEUE";
         String crawlPath = bearerSession ? "/bearer/app" : "/protected";
         String verificationPath = bearerSession ? "/bearer/user" : "/protected";
         String discoveredPath = bearerSession ? "/bearer/client-discovered" : "/protected/client-discovered";
         String loginPath = bearerSession ? "/bearer/login" : "/login";
         String expectedAuthHeader = bearerSession ? "Authorization: Bearer " : "Cookie: session=";
         String targetUrl = targetOrigin + crawlPath + crawlQuery;
-        String verificationUrl = bearerSession ? targetOrigin + verificationPath : targetUrl;
+        String verificationUrl = targetOrigin + verificationPath;
         String localOrigin = "http://" + AUTH_TARGET.getHost() + ":" + AUTH_TARGET.getMappedPort(8080);
         try (HttpClient http = HttpClient.newHttpClient()) {
             assertEquals(403, http.send(HttpRequest.newBuilder(URI.create(localOrigin + verificationPath)).GET().build(),
@@ -394,13 +407,13 @@ class DirectScanServicesDockerTest {
 
         Path passwordFile = Files.writeString(temporaryDirectory.resolve("password"), "fixture-password");
         AuthBootstrapProperties.Profile profile = new AuthBootstrapProperties.Profile();
-        profile.setId("client-browser-auth-" + authFlavor + "-" + mode.name());
+        profile.setId("client-browser-auth-" + authFlavor + "-QUEUE");
         profile.setKind("browser");
         profile.setAllowedOrigin(targetOrigin);
         profile.setCredentialReference("file:" + passwordFile);
         profile.setLoginUrl(targetOrigin + loginPath);
         profile.setUsername("scan-user");
-        profile.setZapUserName("client-browser-user-" + authFlavor + "-" + mode.name());
+        profile.setZapUserName("client-browser-user-" + authFlavor + "-QUEUE");
         profile.setLoggedInIndicatorRegex("Signed in as scan-user");
         profile.setLoggedOutIndicatorRegex("Login required");
         AuthBootstrapProperties authProperties = new AuthBootstrapProperties();
@@ -410,8 +423,13 @@ class DirectScanServicesDockerTest {
         FormLoginAuthBootstrapProvider authProvider = new FormLoginAuthBootstrapProvider(
                 new ContextUserService(new ZapEngineContextAccess(browserAuthApi)),
                 new CredentialReferenceResolver(), mock(UrlValidationService.class));
+        // This stock engine fixture has no companion. Supply only its stable test identity here.
+        EngineReportAccess identity = mock(EngineReportAccess.class);
+        when(identity.reportContext()).thenReturn(new EngineReportAccess.ReportContext(UUID.randomUUID(), UUID.randomUUID()));
+        var registry = new PreparedAuthSessionRegistry(new JdbcTemplate(TestPostgresJobStore.dataSource()),
+                new ClientWorkspaceResolver(new ApiKeyProperties()), authProperties, false, "none");
         AuthSessionService authSessions = new AuthSessionService(
-                List.of(authProvider), new InMemoryPreparedAuthSessionRegistry(), new AuthProfileResolver(authProperties));
+                List.of(authProvider), registry, new AuthProfileResolver(authProperties), identity);
         String prepared = authSessions.prepareSession(profile.getId(), verificationUrl);
         String sessionId = prepared.lines().filter(line -> line.startsWith("Session ID: "))
                 .map(line -> line.substring("Session ID: ".length())).findFirst().orElseThrow();
@@ -427,61 +445,48 @@ class DirectScanServicesDockerTest {
             assertTrue(nativePoll.getStringValue("responseBody").contains("Signed in as scan-user"));
         }
 
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         var retryPolicy = new ScanJobQueueService.RetryPolicy(1, 0, 0, 1.0);
         ScanJobQueueService queue = launches.guarded(new ScanJobQueueService(
                 activeScanService, spiderScanService, mock(AjaxSpiderService.class), clientSpiderService,
                 mock(UrlValidationService.class), new ScanLimitProperties(), retryPolicy, retryPolicy,
                 false, store, new SingleNodeQueueLeadershipCoordinator()));
         ScanWorkflowService scanWorkflow = new ScanWorkflowService(
-                mock(SpiderScanService.class), mock(AjaxSpiderService.class), clientSpiderService,
-                mock(ActiveScanService.class), queue, authSessions,
-                new ZapEngineAdapter(), new GatewayRecordFactory(), mock(ToolActionAvailability.class));
+                queue, authSessions,
+                new ZapEngineAdapter(), new GatewayRecordFactory(), mock(ToolActionAvailability.class),
+                TestOperationSupport.ids(), mock(ApiImportReceipts.class));
         try {
             String started = scanWorkflow.startCrawl(targetUrl, "client", null, sessionId);
             String operationId = started.lines().filter(line -> line.startsWith("Operation ID: "))
                     .map(line -> line.substring("Operation ID: ".length())).findFirst().orElseThrow();
-            String jobId = mode == ScanExecutionMode.QUEUE
-                    ? store.list().getFirst().getId() : null;
-            try {
-                assertTrue(started.contains("Authenticated Session: " + sessionId));
-                String status = scanWorkflow.getCrawlStatus(operationId);
-                assertTrue(status.contains("Strategy: client"));
-                if (jobId != null) {
-                    var job = store.load(jobId).orElseThrow();
-                    assertEquals(ScanJobType.CLIENT_SPIDER, job.getType());
-                    assertEquals(ScanJobStatus.RUNNING, job.getStatus());
-                    assertEquals(profile.getId() + "-auth", job.getParameters().get("contextName"));
-                    assertEquals(profile.getZapUserName(), job.getParameters().get("userName"));
-                    assertTrue(status.contains("Job ID: " + jobId));
-                    assertTrue(status.contains("ZAP Scan ID: " + job.getZapScanId()));
-                }
-                await().atMost(Duration.ofSeconds(90)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
-                    ApiResponseList messages = (ApiResponseList) clientApi.core.messages(
-                            targetOrigin + discoveredPath + crawlQuery, "0", "100");
-                    assertTrue(messages.getItems().stream().map(ApiResponseSet.class::cast).anyMatch(message ->
-                                    message.getStringValue("requestHeader").contains(discoveredPath + crawlQuery)
-                                            && message.getStringValue("requestHeader").contains(expectedAuthHeader)
-                                            && message.getStringValue("responseHeader").contains(" 200 ")
-                                            && message.getStringValue("responseBody")
-                                                    .contains("authenticated JavaScript resource")),
-                            "Client Spider must fetch this crawl's protected JavaScript resource with its browser user's session");
-                });
-                String scanId = jobId == null ? extractScanId(started) : store.load(jobId).orElseThrow().getZapScanId();
-                assertTrue(clientSpiderService.getClientSpiderProgressPercent(scanId) < 100,
-                        "The crawl must still be running so the stop request exercises active cancellation");
-            } finally {
-                scanWorkflow.stopCrawl(operationId);
-                await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
-                    String status = scanWorkflow.getCrawlStatus(operationId);
-                    String scanId = jobId == null ? extractScanId(started) : store.load(jobId).orElseThrow().getZapScanId();
-                    assertEquals(100, clientSpiderService.getClientSpiderProgressPercent(scanId));
-                    if (jobId != null) {
-                        assertEquals(ScanJobStatus.CANCELLED, store.load(jobId).orElseThrow().getStatus());
-                        assertTrue(status.contains("Status: CANCELLED"));
-                    }
-                });
+            String jobId = store.list().getFirst().getId();
+            assertTrue(started.contains("Authenticated Session: " + sessionId));
+            String status = scanWorkflow.getOperationStatus(operationId);
+            assertTrue(status.contains("Strategy: client"));
+            if (jobId != null) {
+                var job = store.load(jobId).orElseThrow();
+                assertEquals(ScanJobType.CLIENT_SPIDER, job.getType());
+                assertEquals(ScanJobStatus.RUNNING, job.getStatus());
+                assertEquals(profile.getId() + "-auth", job.getParameters().get("contextName"));
+                assertEquals(profile.getZapUserName(), job.getParameters().get("userName"));
+                assertTrue(status.contains("Job ID: " + jobId));
+                assertTrue(status.contains("ZAP Scan ID: " + job.getZapScanId()));
             }
+            await().atMost(Duration.ofSeconds(90)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
+                ApiResponseList messages = (ApiResponseList) clientApi.core.messages(
+                        targetOrigin + discoveredPath + crawlQuery, "0", "100");
+                assertTrue(messages.getItems().stream().map(ApiResponseSet.class::cast).anyMatch(message ->
+                                message.getStringValue("requestHeader").contains(discoveredPath + crawlQuery)
+                                        && message.getStringValue("requestHeader").contains(expectedAuthHeader)
+                                        && message.getStringValue("responseHeader").contains(" 200 ")
+                                        && message.getStringValue("responseBody")
+                                                .contains("authenticated JavaScript resource")),
+                        "Client Spider must fetch this crawl's protected JavaScript resource with its browser user's session");
+            });
+            String scanId = store.load(jobId).orElseThrow().getZapScanId();
+            assertTrue(clientSpiderService.getClientSpiderProgressPercent(scanId) < 100,
+                    "The refusal must be exercised while the crawl is running");
+            assertStockStopUnavailable(scanWorkflow, store, jobId, operationId);
         } finally {
             queue.shutdownExecutor();
         }
@@ -587,30 +592,15 @@ class DirectScanServicesDockerTest {
     }
 
     @Test
-    void spiderAndActiveScanJobsRetainNativeStatusAndStopSupport() throws Exception {
+    void spiderAndActiveScanJobsRetainNativeProgressAndStopSupport() throws Exception {
         String spiderScanId = spiderScanService.startSpiderScanJob("http://direct-scan-target/", NativeScanLaunch.UNTRACKED);
-        String spiderStatus = spiderScanService.getSpiderScanStatus(spiderScanId);
-
-        assertTrue(spiderStatus.contains("Scan ID: " + spiderScanId));
+        assertTrue(spiderScanService.getSpiderScanProgressPercent(spiderScanId) >= 0);
 
         clientApi.core.accessUrl("http://direct-scan-target/", "true");
         String activeScanId = activeScanService.startActiveScanJob("http://direct-scan-target/", "true", null, NativeScanLaunch.UNTRACKED);
-        String activeStatus = activeScanService.getActiveScanStatus(activeScanId);
+        assertTrue(activeScanService.getActiveScanProgressPercent(activeScanId) >= 0);
 
-        assertTrue(activeStatus.contains("Scan ID: " + activeScanId));
-
-        String activeStop = activeScanService.stopActiveScan(activeScanId);
-        String spiderStop = spiderScanService.stopSpiderScan(spiderScanId);
-
-        assertTrue(activeStop.contains("Direct active scan stopped."));
-        assertTrue(spiderStop.contains("Direct spider scan stopped."));
-    }
-
-    private static String extractScanId(String response) {
-        Matcher matcher = SCAN_ID_PATTERN.matcher(response);
-        if (!matcher.find()) {
-            throw new IllegalStateException("Scan ID not found in response: " + response);
-        }
-        return matcher.group(1).trim();
+        activeScanService.stopActiveScanJob(activeScanId);
+        spiderScanService.stopSpiderScanJob(spiderScanId);
     }
 }

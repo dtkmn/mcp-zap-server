@@ -1,5 +1,6 @@
 package mcp.server.zap.core.configuration;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.Getter;
@@ -14,6 +15,15 @@ import org.springframework.context.annotation.Configuration;
 @ConfigurationProperties(prefix = "mcp.server.auth.bootstrap")
 public class AuthBootstrapProperties {
     private List<Profile> profiles = new ArrayList<>();
+    @Getter
+    private Duration sessionTtl = Duration.ofMinutes(30);
+
+    public void setSessionTtl(Duration sessionTtl) {
+        if (sessionTtl == null || sessionTtl.toMillis() <= 0) {
+            throw new IllegalArgumentException("Auth session lifetime must be at least one millisecond");
+        }
+        this.sessionTtl = sessionTtl;
+    }
 
     public List<Profile> getProfiles() {
         return profiles;

@@ -13,6 +13,8 @@ import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.zaproxy.clientapi.core.ClientApi;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -98,6 +100,7 @@ class McpRuntimePolicyEnforceIntegrationTest extends AbstractMcpRuntimePolicyInt
         assertThat(prometheus.getResponseBody()).doesNotContain(SECRET_TOKEN);
 
         assertThat(scanJobStore.listStrict()).as("Policy-denied request must not admit a scan job").isEmpty();
+        verify(zap, never()).callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("scanStart"), anyMap());
         verify(zap.ascan, never()).scan(nullable(String.class), nullable(String.class), nullable(String.class),
                 nullable(String.class), nullable(String.class), nullable(String.class));
         verify(zap.ascan, never()).scanAsUser(nullable(String.class), nullable(String.class), nullable(String.class),

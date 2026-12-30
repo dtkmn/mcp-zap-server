@@ -18,7 +18,6 @@ MANIFESTS = (
     ".claude-plugin/plugin.json",
     ".cursor-plugin/plugin.json",
     ".antigravity-plugin/plugin.json",
-    "gemini-extension.json",
 )
 
 
@@ -54,6 +53,7 @@ class PluginVersionTest(unittest.TestCase):
 
     def write_versions(self, version, project=None, desktop=None):
         self.write("build.gradle", f"version = '{version if project is None else project}'\n")
+        self.write(".env.example", f"IMAGE_TAG=v{version}\n")
         self.write(PLUGIN / "scripts/check-scanner-release.sh", f"SCANNER_RELEASE_TAG='v{version}'\n")
         self.write(PLUGIN / "skills/setup-local-scanner/SKILL.md", f"  git clone --branch v{version} --single-branch example\n")
         for manifest in MANIFESTS:
@@ -222,6 +222,9 @@ class PluginVersionTest(unittest.TestCase):
         self.assert_passes()
 
     def test_old_scanner_pin_or_setup_checkout_rejected_with_new_plugin(self):
+        self.write_versions("0.20.0")
+        self.write(".env.example", "IMAGE_TAG=v0.19.0\n")
+        self.assert_rejected("IMAGE_TAG=v0.20.0", "--alignment-only")
         self.write_versions("0.18.0")
         self.write(PLUGIN / "scripts/check-scanner-release.sh", "SCANNER_RELEASE_TAG='v0.17.1'\n")
         self.assert_rejected("compatibility check must select v0.18.0")
@@ -313,26 +316,18 @@ class PluginVersionTest(unittest.TestCase):
         self.git("tag", "v0.17.2")
         self.assert_rejected("changed since v0.17.1")
 
-    def test_clean_shared_release_tag_at_head_passes(self):
+    def test_release_tag_protects_the_payload_before_and_after_committing_changes(self):
         self.write_versions("0.18.0")
         self.commit("Shared version release")
         self.git("tag", "v0.18.0")
-        self.assert_passes()
-
-    def test_dirty_payload_at_release_tag_requires_new_version(self):
-        self.write_versions("0.18.0")
-        self.commit("Shared version release")
-        self.git("tag", "v0.18.0")
+        with self.subTest(payload="clean at tag"):
+            self.assert_passes()
         self.write(PLUGIN / "skills/setup/SKILL.md", "Changed after tagging.\n")
-        self.assert_rejected("differs from existing local tag v0.18.0")
-
-    def test_existing_tag_cannot_be_bypassed_with_older_baseline(self):
-        self.write_versions("0.18.0")
-        self.commit("Shared version release")
-        self.git("tag", "v0.18.0")
-        self.write(PLUGIN / "skills/setup/SKILL.md", "Changed after tagging.\n")
+        with self.subTest(payload="uncommitted change at tag"):
+            self.assert_rejected("differs from existing local tag v0.18.0")
         self.commit("Another commit using the same version")
-        self.assert_rejected("differs from existing local tag v0.18.0", "--base-ref", "v0.17.1")
+        with self.subTest(payload="committed change against older baseline"):
+            self.assert_rejected("differs from existing local tag v0.18.0", "--base-ref", "v0.17.1")
 
     def test_release_step_enforces_tag_project_and_plugin_versions(self):
         workflow = (SCRIPT.parents[1] / ".github/workflows/release.yml").read_text()
@@ -412,15 +407,18 @@ class PluginVersionTest(unittest.TestCase):
         self.write_versions("0.18.0")
         self.assert_rejected("Missing baseline plugin manifest", "--base-ref", "incomplete-baseline")
 
-    def test_pre_google_baseline_without_new_manifests_allows_upgraded_five_manifest_release(self):
-        for name in (".antigravity-plugin/plugin.json", "gemini-extension.json"):
-            (self.repo / PLUGIN / name).unlink()
+    def test_pre_antigravity_baseline_without_new_manifest_allows_upgraded_four_manifest_release(self):
+        (self.repo / PLUGIN / ".antigravity-plugin/plugin.json").unlink()
         self.commit("Legacy three-manifest baseline")
         self.git("tag", "legacy-baseline")
         self.write_versions("0.18.0")
         self.assert_passes("--base-ref", "legacy-baseline")
-        (self.repo / PLUGIN / "gemini-extension.json").unlink()
-        self.assert_rejected("Missing current plugin manifest: gemini-extension.json", "--base-ref", "legacy-baseline")
+        (self.repo / PLUGIN / ".antigravity-plugin/plugin.json").unlink()
+        self.assert_rejected(
+            "Missing current plugin manifest: .antigravity-plugin/plugin.json",
+            "--base-ref",
+            "legacy-baseline",
+        )
 
 
 if __name__ == "__main__":

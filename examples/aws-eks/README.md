@@ -1,5 +1,11 @@
 # AWS EKS infrastructure starter
 
+**Version scope.** Use this walkthrough with the
+[v0.19.0 chart and values](https://github.com/dtkmn/mcp-zap-server/tree/v0.19.0/helm/mcp-zap-server).
+The v0.20.0 chart requires PostgreSQL and a companion writer. Follow its
+[installation and upgrade instructions](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md)
+instead of applying the older storage example below.
+
 This example creates a new, dedicated **standard EKS cluster** in your existing
 VPC, then hands application installation to the existing Helm chart. It targets
 chart `0.19.0` and MCP `v0.19.0`. Verify that the image supports the
@@ -18,7 +24,7 @@ API imports or authenticated scans you configure.
 | --- | --- |
 | [cloudformation.yaml](cloudformation.yaml) | Cluster, one managed worker, IAM roles/access, five explicitly versioned add-ons and control-plane logs. |
 | [storage-class.yaml](storage-class.yaml) | Encrypted `gp3` EBS storage with deferred binding, expansion and a `Retain` reclaim policy; apply after the cluster is ready. |
-| [Helm deployment guide](../../helm/mcp-zap-server/README.md#first-private-eks-deployment) | Application credentials, storage, network rules, installation and verification. |
+| [Helm deployment guide](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/helm/mcp-zap-server/README.md#first-private-eks-deployment) | Application credentials, storage, network rules, installation and verification. |
 
 For a first AWS installation without an existing need for Kubernetes, consider
 the [private EC2 example](../aws-ec2/) instead.
@@ -76,7 +82,8 @@ ends, so plan version and add-on maintenance.
 
 ## 2. Select compatible add-on versions
 
-Run the commands from the repository root with AWS CLI v2, Python 3, `jq`, Helm
+Run these commands from the root of a dedicated `v0.19.0` checkout with
+AWS CLI v2, Python 3, `jq`, Helm
 and a compatible `kubectl`. Use your normal AWS credential provider; do not put
 credentials in parameter files. Replace every `REPLACE` value:
 
@@ -267,8 +274,8 @@ not by itself block every hosting-node service.
 
 ## 5. Install and prove the application
 
-Continue with the [first private EKS deployment](../../helm/mcp-zap-server/README.md#first-private-eks-deployment)
-and copy [values-aws.yaml](../../helm/mcp-zap-server/values-aws.yaml) outside the
+Continue with the [first private EKS deployment](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/helm/mcp-zap-server/README.md#first-private-eks-deployment)
+and copy [values-aws.yaml](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/helm/mcp-zap-server/values-aws.yaml) outside the
 checkout:
 
 ```bash
@@ -296,7 +303,7 @@ which may be absent or use different retention settings. The two claims may
 use this same class but must remain separate; do not share the database with ZAP.
 For an existing SQLite installation, preserve its actual claims. When replacing
 an in-memory queue, drain the old installation, keep its PVC and provision a
-fresh private SQLite PVC. Follow the [storage and upgrade instructions](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#scan-launch-safety-storage)
+fresh private SQLite PVC. Follow the [storage and upgrade instructions](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/helm/mcp-zap-server/README.md#scan-launch-safety-storage)
 for `existingClaim` reuse or PostgreSQL migrations through V11.
 
 Keep one MCP replica, one ZAP engine and both services on `ClusterIP`. SQLite
@@ -321,7 +328,7 @@ The chart pins ZAP by default. For a custom ZAP image, set
 image references and running image IDs. Persistent ZAP state can supply newer
 add-ons than the image contains.
 
-For an existing deployment, [stop all older MCP workers](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#preserve-launch-ownership-before-replacing-controllers)
+For an existing deployment, [stop all older MCP workers](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/helm/mcp-zap-server/README.md#preserve-launch-ownership-before-replacing-controllers)
 before upgrading to v0.19.0. Verify the referenced Secret, storage, network
 rules and image references in your values file before running Helm.
 
@@ -352,7 +359,7 @@ finish cleanup. AWS documents the [cluster deletion order](https://docs.aws.amaz
 
 The chart retains the workspace and SQLite job database PVCs by default;
 verify both claims' retention before uninstalling. Preserve the job database and any legacy launch journal separately from
-exported reports. Follow the [uninstall and reinstall guidance](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#uninstalling);
+exported reports. Follow the [uninstall and reinstall guidance](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/helm/mcp-zap-server/README.md#uninstalling);
 do not replace a journal or database with empty state to bypass a hold.
 This StorageClass retains the underlying PV/EBS volume even after a PVC is
 deleted. These dynamically created application volumes are **not CloudFormation-owned**. After exporting data and

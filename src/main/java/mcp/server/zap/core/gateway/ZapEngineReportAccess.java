@@ -9,11 +9,11 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.exception.ZapApiException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.zaproxy.clientapi.core.ApiResponse;
 import org.zaproxy.clientapi.core.ApiResponseElement;
 import org.zaproxy.clientapi.core.ApiResponseList;
-import org.zaproxy.clientapi.core.ApiResponseSet;
 import org.zaproxy.clientapi.core.ClientApi;
 import org.zaproxy.clientapi.core.ClientApiException;
 
@@ -26,30 +26,35 @@ public class ZapEngineReportAccess implements EngineReportAccess {
 
     private static final String PARAM_SESSION_ID = "sessionId";
 
-    private final ClientApi zap;
+    private final ZapInstanceRouter router;
+
+    @Autowired
+    public ZapEngineReportAccess(ZapInstanceRouter router) {
+        this.router = router;
+    }
 
     public ZapEngineReportAccess(ClientApi zap) {
-        this.zap = zap;
+        this(ZapInstanceRouter.single(zap));
+    }
+
+    @Override
+    public boolean requiresAcceptedOrigin() {
+        return router.isMultiInstance();
     }
 
     @Override
     public UUID reportSession() {
-        return UUID.fromString(companion("reportSession", Map.of()));
+        var primary = router.verifiedPrimary();
+        if (primary.context() != null) return primary.context().sessionId();
+        return UUID.fromString(companion(primary.client(), "reportSession", Map.of()));
     }
 
     @Override
     public ReportContext reportContext() {
+        var primary = router.verifiedPrimary();
+        if (primary.context() != null) return primary.context();
         try {
-            ApiResponse response = zap.callApi("POST", "mcpzap", "action", "reportContext", Map.of());
-            if (response instanceof ApiResponseSet set && "reportContext".equals(set.getName())) {
-                String rawInstance = set.getStringValue("instanceId");
-                String rawSession = set.getStringValue(PARAM_SESSION_ID);
-                if (rawInstance == null || rawSession == null) {
-                    throw new IllegalStateException("Incomplete response from the report companion");
-                }
-                return new ReportContext(parseCanonicalUuid(rawInstance), parseCanonicalUuid(rawSession));
-            }
-            throw new IllegalStateException("Invalid response from the report companion");
+            return ZapInstanceRouter.readContext(primary.client());
         } catch (ClientApiException failure) {
             // Only fall back when talking to an older 0.2.0 companion that lacks reportContext.
             if (isBadAction(failure)) {
@@ -61,7 +66,8 @@ public class ZapEngineReportAccess implements EngineReportAccess {
 
     @Override
     public String exportRetainedReport(UUID sessionId, String scanId, UUID requestId) {
-        return companion("retainedReportV2", Map.of(PARAM_SESSION_ID, sessionId.toString(),
+        ClientApi owner = router.clientForRetainedReport(null, sessionId);
+        return companion(owner, "retainedReportV2", Map.of(PARAM_SESSION_ID, sessionId.toString(),
                 "scanId", scanId, "requestId", requestId.toString()));
     }
 
@@ -70,25 +76,18 @@ public class ZapEngineReportAccess implements EngineReportAccess {
         if (instanceId == null) {
             return exportRetainedReport(sessionId, scanId, requestId);
         }
-        return companion("retainedReportV3", Map.of("instanceId", instanceId.toString(),
+        ClientApi targetZap = router.clientForRetainedReport(instanceId, sessionId);
+        return companion(targetZap, "retainedReportV3", Map.of("instanceId", instanceId.toString(),
                 PARAM_SESSION_ID, sessionId.toString(), "scanId", scanId, "requestId", requestId.toString()));
-    }
-
-    private static UUID parseCanonicalUuid(String value) {
-        UUID parsed = UUID.fromString(value);
-        if (!parsed.toString().equals(value)) {
-            throw new IllegalArgumentException("Companion returned a non-canonical UUID");
-        }
-        return parsed;
     }
 
     private static boolean isBadAction(ClientApiException failure) {
         return "bad_action".equalsIgnoreCase(failure.getCode());
     }
 
-    private String companion(String action, Map<String, String> arguments) {
+    private String companion(ClientApi targetZap, String action, Map<String, String> arguments) {
         try {
-            ApiResponse response = zap.callApi("POST", "mcpzap", "action", action, arguments);
+            ApiResponse response = targetZap.callApi("POST", "mcpzap", "action", action, arguments);
             // ZAP names the XML response root after the requested action.
             if (response instanceof ApiResponseElement element && action.equals(element.getName())) {
                 return element.getValue();
@@ -101,6 +100,7 @@ public class ZapEngineReportAccess implements EngineReportAccess {
 
     @Override
     public List<String> listReportTemplates() {
+        ClientApi zap = router.verifiedPrimary().client();
         try {
             ApiResponse raw = zap.reports.templates();
             if (!(raw instanceof ApiResponseList list)) {
@@ -119,7 +119,7 @@ public class ZapEngineReportAccess implements EngineReportAccess {
 
     @Override
     public String generateReport(ReportGenerationRequest request) {
-        return generateReport(request, request.contexts(), request.sites());
+        return generateReport(router.verifiedPrimary().client(), request, request.contexts(), request.sites());
     }
 
     @Override
@@ -131,6 +131,8 @@ public class ZapEngineReportAccess implements EngineReportAccess {
         if (!request.contexts().isBlank()) {
             throw new IllegalArgumentException("Target-scoped reports use their own isolated report context");
         }
+        var primary = router.verifiedPrimary();
+        ClientApi zap = primary.client();
         String contextName = "mcp-report-" + UUID.randomUUID();
         boolean created = false;
         Throwable failure = null;
@@ -140,8 +142,10 @@ public class ZapEngineReportAccess implements EngineReportAccess {
             zap.context.newContext(contextName);
             created = true;
             // A new ZAP context defaults to in-scope. Keep report selection from changing scan scope.
+            primary.verifyBeforeDispatch();
             zap.context.setContextInScope(contextName, "false");
             for (URI scope : scopes) {
+                primary.verifyBeforeDispatch();
                 zap.context.includeInContext(contextName, reportScopeRegex(scope));
             }
             // Native report filters use raw startsWith in both alert selection and site grouping.
@@ -150,7 +154,8 @@ public class ZapEngineReportAccess implements EngineReportAccess {
                 String site = scope.toString();
                 return scope.getRawPath().equals("/") ? site.substring(0, site.length() - 1) : site;
             }).toList());
-            reportPath = generateReport(request, contextName, engineSites);
+            primary.verifyBeforeDispatch();
+            reportPath = generateReport(zap, request, contextName, engineSites);
         } catch (ClientApiException e) {
             ZapApiException wrapped = new ZapApiException("Error preparing target-scoped ZAP report", e);
             failure = wrapped;
@@ -161,8 +166,9 @@ public class ZapEngineReportAccess implements EngineReportAccess {
         } finally {
             if (created) {
                 try {
+                    primary.verifyBeforeDispatch();
                     zap.context.removeContext(contextName);
-                } catch (ClientApiException e) {
+                } catch (ClientApiException | ZapApiException | EngineBusyException e) {
                     ZapApiException cleanup = new ZapApiException("Error removing target-scoped report context", e);
                     if (failure != null) {
                         failure.addSuppressed(cleanup);
@@ -190,7 +196,7 @@ public class ZapEngineReportAccess implements EngineReportAccess {
         return "\\A(?i:" + authority + ")" + port + path + "\\z";
     }
 
-    private String generateReport(ReportGenerationRequest request, String contexts, String sites) {
+    private String generateReport(ClientApi zap, ReportGenerationRequest request, String contexts, String sites) {
         try {
             ApiResponse raw = zap.reports.generate(
                     request.title(),

@@ -14,6 +14,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import javax.crypto.spec.SecretKeySpec;
 import mcp.server.zap.core.configuration.ApiKeyProperties;
 import mcp.server.zap.core.configuration.JwtProperties;
@@ -27,6 +28,8 @@ import mcp.server.zap.core.service.revocation.InMemoryTokenRevocationStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpHeaders;
@@ -119,6 +122,53 @@ class JwtRevocationLifetimeTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .exchange().expectStatus().isUnauthorized();
         assertThat(fixture.store.size()).isZero();
+    }
+
+    private static Stream<Arguments> invalidRefreshGrants() {
+        List<String> original = List.of("mcp:tools:list");
+        return Stream.of(
+                Arguments.of("older unbound refresh", null, null),
+                Arguments.of("missing workspace", null, original),
+                Arguments.of("different workspace", "other", original),
+                Arguments.of("missing scopes", CLIENT_ID, null),
+                Arguments.of("scalar scope", CLIENT_ID, "mcp:tools:list"),
+                Arguments.of("invalid scope entry", CLIENT_ID, List.of("mcp:tools:list", 1)),
+                Arguments.of("blank scope entry", CLIENT_ID, List.of("mcp:tools:list", " ")),
+                Arguments.of("broader grant", CLIENT_ID, List.of("mcp:tools:list", "zap:report:read")),
+                Arguments.of("narrower grant", CLIENT_ID, List.of()));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidRefreshGrants")
+    void invalidOrUnavailableGrantsFailBeforeConsumption(String reason, Object workspace, Object scopes) {
+        Fixture fixture = new Fixture();
+        var claims = JwtClaimsSet.builder().subject(CLIENT_ID).issuer("lifetime-test").issuedAt(ISSUED_AT)
+                .expiresAt(EXPIRY).id("refresh-test").claim("type", "refresh");
+        if (workspace != null) {
+            claims.claim("grant_workspace", workspace);
+        }
+        if (scopes != null) {
+            claims.claim("grant_scopes", scopes);
+        }
+        String token = sign(claims.build());
+        assertThat(fixture.jwtService.validateToken(token).getSubject()).as(reason).isEqualTo(CLIENT_ID);
+        fixture.refresh(token).expectStatus().isUnauthorized().expectBody().isEmpty();
+        assertThat(fixture.store.size()).isZero();
+    }
+
+    @Test
+    void removedGrantCannotRefreshUsingWildcardButEquivalentRotationStillWorks() {
+        Fixture fixture = new Fixture();
+        String original = fixture.jwtService.generateRefreshToken(CLIENT_ID, CLIENT_ID,
+                List.of("mcp:tools:list", "zap:report:read"));
+        fixture.client.setScopes(List.of("*"));
+        fixture.refresh(original).expectStatus().isUnauthorized();
+        assertThat(fixture.store.size()).isZero();
+
+        fixture.client.setKey("replacement-test-key");
+        fixture.client.setScopes(List.of("zap:report:read", "MCP:TOOLS:LIST", "zap:report:read"));
+        fixture.refresh(original).expectStatus().isOk();
+        fixture.refresh(original).expectStatus().isUnauthorized();
     }
 
     @Test
@@ -352,6 +402,7 @@ class JwtRevocationLifetimeTest {
             }
         };
         private final TokenBlacklistService blacklist = new TokenBlacklistService(store);
+        private final ApiKeyProperties.ApiKeyClient client = new ApiKeyProperties.ApiKeyClient();
         private final WebTestClient controllerClient;
         private final WebTestClient securedClient;
         private final WebTestClient protectedClient;
@@ -365,7 +416,6 @@ class JwtRevocationLifetimeTest {
             jwtProperties.setRefreshTokenExpiry(300);
             jwtProperties.setEnabled(true);
             jwtService = new JwtService(jwtProperties, clock);
-            ApiKeyProperties.ApiKeyClient client = new ApiKeyProperties.ApiKeyClient();
             client.setKey("synthetic-lifetime-api-key");
             client.setClientId(CLIENT_ID);
             client.setScopes(List.of("mcp:tools:list"));
@@ -390,7 +440,7 @@ class JwtRevocationLifetimeTest {
         }
 
         private String token(String type) {
-            return "refresh".equals(type) ? jwtService.generateRefreshToken(CLIENT_ID)
+            return "refresh".equals(type) ? jwtService.generateRefreshToken(CLIENT_ID, CLIENT_ID, client.getScopes())
                     : jwtService.generateAccessToken(CLIENT_ID, List.of("mcp:tools:list"));
         }
 

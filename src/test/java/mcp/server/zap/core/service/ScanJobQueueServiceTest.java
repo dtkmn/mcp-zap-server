@@ -6,19 +6,26 @@ import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.exception.ZapApiException;
 import mcp.server.zap.core.gateway.EngineAjaxSpiderExecution;
 import mcp.server.zap.core.gateway.EngineBusyException;
+import mcp.server.zap.core.gateway.EngineScanExecution;
+import mcp.server.zap.core.gateway.GatewayRecordFactory;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import mcp.server.zap.core.gateway.TimeoutZapClientApi;
 import mcp.server.zap.core.gateway.ZapEngineAjaxSpiderExecution;
+import mcp.server.zap.core.gateway.ZapEngineAdapter;
+import mcp.server.zap.core.model.ScanEngineObservation.EngineState;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
-import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
+import mcp.server.zap.core.service.auth.bootstrap.AuthSessionService;
+import mcp.server.zap.core.service.authz.ToolActionAvailability;
+import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
+import mcp.server.zap.core.service.jobstore.ScanJobStore;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import mcp.server.zap.core.service.protection.RequestIdentityHolder;
 import mcp.server.zap.core.service.queue.ScanJobClaimToken;
 import mcp.server.zap.core.service.queue.ScanJobLaunchSafety;
-import mcp.server.zap.core.service.queue.ScanJobStopRequest;
 import mcp.server.zap.core.service.queue.leadership.LeadershipDecision;
 import mcp.server.zap.core.service.queue.leadership.QueueLeadershipCoordinator;
 import mcp.server.zap.core.service.queue.leadership.SingleNodeQueueLeadershipCoordinator;
@@ -30,18 +37,22 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.stubbing.Answer;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -77,6 +88,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static mcp.server.zap.core.service.GuardedQueueTestSupport.startReplies;
 import static mcp.server.zap.core.service.GuardedQueueTestSupport.launch;
@@ -86,12 +98,12 @@ public class ScanJobQueueServiceTest {
     final GuardedQueueTestSupport launches = new GuardedQueueTestSupport();
 
     private ActiveScanService activeScanService;
+    private final EngineScanExecution companion = mock(EngineScanExecution.class);
     private SpiderScanService spiderScanService;
     private AjaxSpiderService ajaxSpiderService;
     private ClientSpiderService clientSpiderService;
     private UrlValidationService urlValidationService;
     private ScanLimitProperties scanLimitProperties;
-    private ScanJobQueueService service;
 
     @BeforeEach
     void setup() {
@@ -99,18 +111,6 @@ public class ScanJobQueueServiceTest {
         spiderScanService = mock(SpiderScanService.class);
         ajaxSpiderService = mock(AjaxSpiderService.class);
         clientSpiderService = mock(ClientSpiderService.class);
-        doAnswer(invocation -> {
-            when(activeScanService.getActiveScanProgressPercent(invocation.getArgument(0))).thenReturn(100);
-            return null;
-        }).when(activeScanService).stopActiveScanJob(anyString());
-        doAnswer(invocation -> {
-            when(spiderScanService.getSpiderScanProgressPercent(invocation.getArgument(0))).thenReturn(100);
-            return null;
-        }).when(spiderScanService).stopSpiderScanJob(anyString());
-        doAnswer(invocation -> {
-            when(clientSpiderService.getClientSpiderProgressPercent(invocation.getArgument(0))).thenReturn(100);
-            return null;
-        }).when(clientSpiderService).stopClientSpiderJob(anyString());
         doAnswer(invocation -> {
             when(ajaxSpiderService.isAjaxSpiderRunning()).thenReturn(false);
             return null;
@@ -120,14 +120,16 @@ public class ScanJobQueueServiceTest {
 
         when(scanLimitProperties.getMaxConcurrentActiveScans()).thenReturn(1);
         when(scanLimitProperties.getMaxConcurrentSpiderScans()).thenReturn(1);
+    }
 
-        service = launches.guarded(new ScanJobQueueService(
+    private ScanJobQueueService defaultQueue() {
+        return launches.guarded(new ScanJobQueueService(
                 activeScanService, spiderScanService, ajaxSpiderService, clientSpiderService,
                 urlValidationService, scanLimitProperties,
                 new ScanJobQueueService.RetryPolicy(3, 0, 0, 1),
                 new ScanJobQueueService.RetryPolicy(3, 0, 0, 1),
-                false, SqliteScanJobStore.inMemory(), new SingleNodeQueueLeadershipCoordinator()
-        ));
+                false, TestPostgresJobStore.freshStore(), new SingleNodeQueueLeadershipCoordinator()
+        ), companion);
     }
 
     @AfterEach
@@ -147,13 +149,14 @@ public class ScanJobQueueServiceTest {
                 scanLimitProperties,
                 activePolicy,
                 spiderPolicy,
-                false
+                false,
+                TestPostgresJobStore.freshStore()
         ));
     }
 
     @Test
     void unconfiguredQueueCannotAdmitOrDispatchWork() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJobQueueService unconfigured = new ScanJobQueueService(activeScanService, spiderScanService,
                 urlValidationService, scanLimitProperties, 3, false, store);
         try {
@@ -168,12 +171,14 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void configuredQueueCannotReplaceItsLaunchOwner() {
+        var service = defaultQueue();
         assertThrows(IllegalStateException.class,
                 () -> service.configureLaunchSafety(mock(ScanJobLaunchSafety.class)));
     }
 
     @Test
     void clientSpiderJobsUseNativeIdsAndShareTraditionalSpiderCapacity() {
+        var service = defaultQueue();
         when(scanLimitProperties.getMaxConcurrentSpiderScans()).thenReturn(2);
         when(clientSpiderService.startClientSpiderJob(eq("http://example.com/client"), eq(4), eq(null), eq(null), any(NativeScanLaunch.class)))
                 .thenAnswer(startReplies("client-1", "client-2"));
@@ -192,9 +197,9 @@ public class ScanJobQueueServiceTest {
         verify(spiderScanService, never()).startSpiderScanJob(anyString(), any(NativeScanLaunch.class));
 
         when(clientSpiderService.getClientSpiderProgressPercent("client-1")).thenReturn(100);
-        advanceQueueUntilRunning(spiderId);
+        advanceQueueUntilRunning(service, spiderId);
 
-        assertEquals(ScanJobStatus.SUCCEEDED, service.getJobForTesting(firstId).getStatus());
+        assertEquals(ScanJobStatus.STOPPED, service.getJobForTesting(firstId).getStatus());
         assertEquals(ScanJobStatus.RUNNING, service.getJobForTesting(secondId).getStatus());
         verify(clientSpiderService, times(2)).startClientSpiderJob(eq("http://example.com/client"), eq(4), eq(null), eq(null), any(NativeScanLaunch.class));
         verify(spiderScanService).startSpiderScanJob(eq("http://example.com/http"), any(NativeScanLaunch.class));
@@ -203,6 +208,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void invalidClientSpiderDepthIsRejectedBeforeAdmission() {
+        var service = defaultQueue();
         assertThrows(IllegalArgumentException.class,
                 () -> service.queueClientSpiderScan("http://example.com", -1, null));
         verify(clientSpiderService, never()).startClientSpiderJob(anyString(), any(), eq(null), eq(null), any(NativeScanLaunch.class));
@@ -210,6 +216,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void authenticatedClientSpiderNamesAreStoredAndIncludedInIdempotency() {
+        var service = defaultQueue();
         when(clientSpiderService.startClientSpiderJob(eq("http://example.com/client"), eq(4), eq("Application"), eq("alice"), any(NativeScanLaunch.class)))
                 .thenAnswer(startReplies("client-user-1"));
 
@@ -235,6 +242,7 @@ public class ScanJobQueueServiceTest {
     @ParameterizedTest
     @MethodSource("partialClientSpiderAuthenticationNames")
     void partialClientSpiderAuthenticationIsRejectedBeforeAdmission(String contextName, String userName) {
+        var service = defaultQueue();
         assertThrowsExactly(IllegalArgumentException.class, () -> service.queueClientSpiderScan(
                 "http://example.com", null, contextName, userName, null));
         verify(clientSpiderService, never()).startClientSpiderJob(anyString(), any(), anyString(), anyString(), any(NativeScanLaunch.class));
@@ -255,6 +263,7 @@ public class ScanJobQueueServiceTest {
     @ParameterizedTest
     @MethodSource("anonymousClientSpiderAuthenticationNames")
     void absentClientSpiderAuthenticationUsesAnonymousCrawl(String contextName, String userName) {
+        var service = defaultQueue();
         when(clientSpiderService.startClientSpiderJob(eq("http://example.com/client"), eq(0), eq(null), eq(null), any(NativeScanLaunch.class)))
                 .thenAnswer(startReplies("client-anonymous"));
 
@@ -279,10 +288,12 @@ public class ScanJobQueueServiceTest {
     }
 
     @Test
-    void authenticatedClientSpiderStartupRetryKeepsAuthenticationAndNativeLifecycle() {
+    void authenticatedClientSpiderStartupRetryKeepsAuthenticationAndBindsTheStopToTheAcceptedRun() {
+        var service = defaultQueue();
+        var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         when(clientSpiderService.startClientSpiderJob(eq("http://example.com/client"), eq(0), eq("Application"), eq("alice"), any(NativeScanLaunch.class)))
                 .thenThrow(new ZapApiException("Browser temporarily unavailable", null))
-                .thenAnswer(startReplies("client-retry"));
+                .thenAnswer(observedAcceptance(origin));
 
         String jobId = extractJobId(service.queueClientSpiderScan(
                 "http://example.com/client", 0, "Application", "alice", "client-auth-retry"));
@@ -296,18 +307,26 @@ public class ScanJobQueueServiceTest {
 
         ScanJob running = service.getJobForTesting(jobId);
         assertEquals(ScanJobStatus.RUNNING, running.getStatus());
-        assertEquals("client-retry", running.getZapScanId());
+        assertEquals("7", running.getZapScanId());
+        assertEquals(origin, running.acceptanceOrigin());
         assertEquals(2, running.getAttempts());
-        service.cancelScanJob(jobId);
-        assertEquals(ScanJobStatus.CANCELLED, service.getJobForTesting(jobId).getStatus());
+        TestPostgresJobStore.saveObservation(running, EngineState.RUNNING, 35);
+        when(companion.prepareObservedCrawlStop("clientSpider", "7", origin))
+                .thenReturn(() -> publishStopObservation(origin, EngineState.STOPPED_OUTCOME_UNKNOWN));
+        assertThat(service.cancelScanJob(jobId))
+                .contains("Status: STOPPED", "Progress: 35%", "Outcome: UNCONFIRMED")
+                .doesNotContain("CANCELLED");
+        assertEquals(ScanJobStatus.STOPPED, service.getJobForTesting(jobId).getStatus());
         verify(clientSpiderService, times(2)).startClientSpiderJob(eq("http://example.com/client"), eq(0), eq("Application"), eq("alice"), any(NativeScanLaunch.class));
-        verify(clientSpiderService).stopClientSpiderJob("client-retry");
+        verify(companion).prepareObservedCrawlStop("clientSpider", "7", origin);
+        verifyNoMoreInteractions(companion);
+        verifyNoNativeStops();
         verify(clientSpiderService, never()).startClientSpiderJob(anyString(), any(), eq(null), eq(null), any(NativeScanLaunch.class));
-        verify(ajaxSpiderService, never()).stopAjaxSpiderJob();
     }
 
     @Test
     void authenticatedClientSpiderStartupFailureExhaustsRetryBudgetWithoutAnonymousFallback() {
+        var service = defaultQueue();
         when(clientSpiderService.startClientSpiderJob(eq("http://example.com/client"), eq(null), eq("Application"), eq("alice"), any(NativeScanLaunch.class)))
                 .thenThrow(new ZapApiException("Browser authentication failed", null));
 
@@ -331,6 +350,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void clientSpiderTransientStatusFailurePreservesRunningScanWithoutLaunchingDuplicate() {
+        var service = defaultQueue();
         when(clientSpiderService.startClientSpiderJob(eq("http://example.com/client"), eq(null), eq(null), eq(null), any(NativeScanLaunch.class)))
                 .thenAnswer(startReplies("client-poll"));
         when(clientSpiderService.getClientSpiderProgressPercent("client-poll"))
@@ -350,8 +370,10 @@ public class ScanJobQueueServiceTest {
         assertEquals(45, service.getJobForTesting(jobId).getLastKnownProgress());
         service.processQueueOnceForTesting();
 
-        assertEquals(ScanJobStatus.SUCCEEDED, service.getJobForTesting(jobId).getStatus());
-        assertThat(service.getScanJobStatus(jobId)).contains("ZAP reports stopped; crawl outcome unknown");
+        assertEquals(ScanJobStatus.STOPPED, service.getJobForTesting(jobId).getStatus());
+        assertThat(service.getScanJobStatus(jobId))
+                .contains("Status: STOPPED\nOutcome: UNCONFIRMED", "Progress: 100%")
+                .doesNotContain("Status: SUCCEEDED", "Queue Status:");
         verify(clientSpiderService).startClientSpiderJob(eq("http://example.com/client"), eq(null), eq(null), eq(null), any(NativeScanLaunch.class));
         verify(clientSpiderService, never()).stopClientSpiderJob(anyString());
     }
@@ -359,7 +381,7 @@ public class ScanJobQueueServiceTest {
     @Test
     void authenticatedClientSpiderQueuedRestartRetainsParametersAndIdempotency() {
         when(scanLimitProperties.getMaxConcurrentSpiderScans()).thenReturn(0);
-        SqliteScanJobStore sharedJobStore = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore sharedJobStore = TestPostgresJobStore.freshStore();
         ScanJobQueueService writer = launches.guarded(new ScanJobQueueService(
                 activeScanService, spiderScanService, ajaxSpiderService, clientSpiderService,
                 urlValidationService, scanLimitProperties,
@@ -398,6 +420,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void queueActiveScanStartsImmediatelyWhenCapacityAvailable() {
+        var service = defaultQueue();
         when(activeScanService.startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(startReplies("A-101"));
 
         String response = service.queueActiveScan("http://example.com", null, null, null);
@@ -415,6 +438,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void enforcesConcurrencyAndStartsQueuedJobWhenSlotFrees() {
+        var service = defaultQueue();
         when(activeScanService.startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class)))
                 .thenAnswer(startReplies("A-1", "A-2"));
         when(activeScanService.getActiveScanProgressPercent("A-1"))
@@ -433,7 +457,7 @@ public class ScanJobQueueServiceTest {
         assertEquals(ScanJobStatus.QUEUED, secondJob.getStatus());
         verify(activeScanService, times(1)).startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class));
 
-        advanceQueueUntilRunning(secondJobId);
+        advanceQueueUntilRunning(service, secondJobId);
         firstJob = service.getJobForTesting(firstJobId);
         secondJob = service.getJobForTesting(secondJobId);
         assertEquals(ScanJobStatus.SUCCEEDED, firstJob.getStatus());
@@ -443,6 +467,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void getScanJobStatusRejectsJobsOutsideAccessBoundary() {
+        var service = defaultQueue();
         when(activeScanService.startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(startReplies("A-102"));
 
         String response = service.queueActiveScan("http://example.com", null, null, null);
@@ -459,6 +484,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void defaultWorkspaceBoundaryRejectsOtherWorkspaceQueueObjects() {
+        var service = defaultQueue();
         ApiKeyProperties apiKeyProperties = new ApiKeyProperties();
         ApiKeyProperties.ApiKeyClient clientA = new ApiKeyProperties.ApiKeyClient();
         clientA.setClientId("client-a");
@@ -488,15 +514,17 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void heldLaunchStatusAllowsAnotherRequesterInTheSameWorkspaceWithoutNativeEffects() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJobQueueService queue = heldStatusVisibilityQueue(store);
         ScanJob held = heldStatusJob("routine-scanner");
         store.upsertAll(List.of(held));
 
         assertThat(queue.getScanJobStatus(held.getId()))
                 .contains("Job ID: " + held.getId(), "Status: START_OUTCOME_UNKNOWN",
-                        "Progress: unknown (possible execution remains held)")
-                .doesNotContain("sensitive-target.test", "Launch Attempt:", "Reconciliation Version:");
+                        "Progress: unknown (possible execution remains held)",
+                        "Launch Attempt ID: attempt-reconciliation-view",
+                        "Reconciliation Version: 2")
+                .doesNotContain("sensitive-target.test");
         assertEquals(ScanJobStatus.START_OUTCOME_UNKNOWN, store.load(held.getId()).orElseThrow().getStatus());
         assertEquals("attempt-reconciliation-view", store.load(held.getId()).orElseThrow().getLaunchAttempt().id());
         assertEquals(2, store.load(held.getId()).orElseThrow().getLaunchAttempt().resolutionVersion());
@@ -505,7 +533,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void heldLaunchStatusHidesOtherWorkspaceJobsWithoutNativeEffects() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJobQueueService queue = heldStatusVisibilityQueue(store);
         ScanJob held = heldStatusJob("other-scanner");
         store.upsertAll(List.of(held));
@@ -520,7 +548,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void heldLaunchStatusRespectsACustomSameWorkspaceDenialWithoutNativeEffects() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJobQueueService queue = heldStatusVisibilityQueue(store);
         ScanJob held = heldStatusJob("routine-scanner");
         store.upsertAll(List.of(held));
@@ -534,7 +562,7 @@ public class ScanJobQueueServiceTest {
         verifyNoInteractions(activeScanService, spiderScanService, ajaxSpiderService, clientSpiderService);
     }
 
-    private ScanJobQueueService heldStatusVisibilityQueue(SqliteScanJobStore store) {
+    private ScanJobQueueService heldStatusVisibilityQueue(PostgresScanJobStore store) {
         ScanJobQueueService queue = launches.guarded(new ScanJobQueueService(
                 activeScanService, spiderScanService, ajaxSpiderService, clientSpiderService,
                 urlValidationService, scanLimitProperties,
@@ -567,7 +595,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void restoresDurableQueueSnapshotOnServiceRestart() {
-        SqliteScanJobStore sharedJobStore = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore sharedJobStore = TestPostgresJobStore.freshStore();
         ScanJobQueueService writerService = launches.guarded(new ScanJobQueueService(
                 activeScanService,
                 spiderScanService,
@@ -609,7 +637,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void restartRecoveryRestoresPersistedQueuedJobAndPosition() {
-        SqliteScanJobStore sharedJobStore = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore sharedJobStore = TestPostgresJobStore.freshStore();
         when(scanLimitProperties.getMaxConcurrentActiveScans()).thenReturn(0);
 
         ScanJob restoredJob = ScanJob.restore(
@@ -652,7 +680,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void restartRecoveryHoldsRunningJobWithoutScanId() {
-        SqliteScanJobStore sharedJobStore = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore sharedJobStore = TestPostgresJobStore.freshStore();
 
         ScanJob invalidRunningJob = ScanJob.restore(
                 "job-running-no-id",
@@ -692,7 +720,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void submittingReplicaCanClaimAndStartSharedQueuedJob() {
-        SqliteScanJobStore sharedJobStore = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore sharedJobStore = TestPostgresJobStore.freshStore();
         SharedLeadershipState leadershipState = new SharedLeadershipState("node-a");
         TestQueueLeadershipCoordinator leaderCoordinator = new TestQueueLeadershipCoordinator("node-a", leadershipState);
         TestQueueLeadershipCoordinator followerCoordinator = new TestQueueLeadershipCoordinator("node-b", leadershipState);
@@ -743,6 +771,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void repeatedQueueAdmissionWithSameIdempotencyKeyReturnsExistingJob() {
+        var service = defaultQueue();
         when(scanLimitProperties.getMaxConcurrentActiveScans()).thenReturn(0);
 
         String firstResponse = service.queueActiveScan("http://example.com/idempotent", "true", null, "req-123");
@@ -757,6 +786,13 @@ public class ScanJobQueueServiceTest {
         assertEquals("req-123", storedJob.getIdempotencyKey());
         assertTrue(secondResponse.contains("existing job returned for idempotent retry"));
         assertThat(service.listJobsSnapshot()).extracting(ScanJob::getId).containsExactly(firstJobId);
+
+        // The key is a lookup, even when capacity has opened since the first admission.
+        when(scanLimitProperties.getMaxConcurrentActiveScans()).thenReturn(1);
+        assertThat(service.queueActiveScan("http://example.com/idempotent", "true", null, "req-123"))
+                .contains("Status: QUEUED");
+        verify(activeScanService, never()).startActiveScanJob(any(), any(), any(), any());
+        when(scanLimitProperties.getMaxConcurrentActiveScans()).thenReturn(0);
 
         // A retry of a finished job must not dispatch another request when a slot opens.
         service.cancelScanJob(firstJobId);
@@ -776,6 +812,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void reusingIdempotencyKeyForDifferentRequestIsRejected() {
+        var service = defaultQueue();
         when(scanLimitProperties.getMaxConcurrentActiveScans()).thenReturn(0);
 
         service.queueActiveScan("http://example.com/idempotent-a", "true", null, "req-456");
@@ -790,7 +827,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void concurrentFollowerAdmissionsDeduplicateSharedIdempotencyKey() throws Exception {
-        SqliteScanJobStore sharedJobStore = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore sharedJobStore = TestPostgresJobStore.freshStore();
         SharedLeadershipState leadershipState = new SharedLeadershipState("node-c");
         TestQueueLeadershipCoordinator followerCoordinatorA = new TestQueueLeadershipCoordinator("node-a", leadershipState);
         TestQueueLeadershipCoordinator followerCoordinatorB = new TestQueueLeadershipCoordinator("node-b", leadershipState);
@@ -843,6 +880,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void queuedAjaxSpiderUsesSharedJobLifecycle() {
+        var service = defaultQueue();
         when(ajaxSpiderService.startAjaxSpiderJobTracked(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(startReplies("ajax-spider:1"));
         when(ajaxSpiderService.isAjaxSpiderRunning()).thenReturn(true, false);
 
@@ -859,13 +897,14 @@ public class ScanJobQueueServiceTest {
         assertEquals(ScanJobStatus.RUNNING, service.getJobForTesting(jobId).getStatus());
 
         service.processQueueOnceForTesting();
-        assertEquals(ScanJobStatus.SUCCEEDED, service.getJobForTesting(jobId).getStatus());
+        assertEquals(ScanJobStatus.STOPPED, service.getJobForTesting(jobId).getStatus());
         verify(ajaxSpiderService).startAjaxSpiderJobTracked(eq("http://example.com/spa"), anyString(), any(), any(NativeScanLaunch.class));
         verify(ajaxSpiderService, times(2)).isAjaxSpiderRunning();
     }
 
     @Test
     void onlyOneAjaxSpiderJobStartsAtATimeEvenWhenSpiderCapacityAllowsMore() {
+        var service = defaultQueue();
         when(scanLimitProperties.getMaxConcurrentSpiderScans()).thenReturn(5);
         when(ajaxSpiderService.startAjaxSpiderJobTracked(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(startReplies("ajax-spider:1", "ajax-spider:2"));
         when(ajaxSpiderService.isAjaxSpiderRunning()).thenReturn(true, false);
@@ -877,12 +916,12 @@ public class ScanJobQueueServiceTest {
         assertEquals(ScanJobStatus.QUEUED, service.getJobForTesting(secondJobId).getStatus());
         verify(ajaxSpiderService, times(1)).startAjaxSpiderJobTracked(anyString(), anyString(), any(), any(NativeScanLaunch.class));
 
-        advanceQueueUntilRunning(secondJobId);
-        assertEquals(ScanJobStatus.SUCCEEDED, service.getJobForTesting(firstJobId).getStatus());
+        advanceQueueUntilRunning(service, secondJobId);
+        assertEquals(ScanJobStatus.STOPPED, service.getJobForTesting(firstJobId).getStatus());
         verify(ajaxSpiderService, times(2)).startAjaxSpiderJobTracked(anyString(), anyString(), any(), any(NativeScanLaunch.class));
     }
 
-    private void advanceQueueUntilRunning(String jobId) {
+    private void advanceQueueUntilRunning(ScanJobQueueService service, String jobId) {
         await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> {
             service.processQueueOnceForTesting();
             assertEquals(ScanJobStatus.RUNNING, service.getJobForTesting(jobId).getStatus());
@@ -891,6 +930,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void cancelledAjaxSpiderRemainsCancelledWhenCrawlerStops() {
+        var service = defaultQueue();
         when(ajaxSpiderService.startAjaxSpiderJobTracked(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(startReplies("ajax-spider:1"));
         when(ajaxSpiderService.isAjaxSpiderRunning()).thenReturn(true);
         String jobId = extractJobId(service.queueAjaxSpiderScan("http://example.com/spa", "ajax-cancel"));
@@ -909,7 +949,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void failedAjaxStopRemainsPendingUntilRetrySucceedsWithoutConsumingStartupAttempts() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJobQueueService cancellingService = newAjaxCancellationService(store, 0, "cancel-worker");
         when(ajaxSpiderService.startAjaxSpiderJobTracked(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(startReplies("ajax-spider:cancel"));
         doThrow(new ZapApiException("Internal Error", null)).doNothing()
@@ -943,7 +983,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void lateAjaxReceiptIsAdoptedThenExplicitCancellationRetriesBeforeNextCrawl() throws Exception {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         EngineAjaxSpiderExecution engine = mock(EngineAjaxSpiderExecution.class);
         doCallRealMethod().when(engine).startAjaxSpider(any(), any(NativeScanLaunch.class));
         AjaxSpiderService ajax = new AjaxSpiderService(engine, urlValidationService);
@@ -1013,7 +1053,8 @@ public class ScanJobQueueServiceTest {
                         "http://example.com/probe", candidate.getId(), ScanJobClaimToken.from(candidate), mock(NativeScanLaunch.class)));
                 assertThat(blocked).hasMessageContaining("active job or pending cancellation");
             } finally {
-                store.updateAndGet(jobs -> jobs.stream().filter(job -> !candidate.getId().equals(job.getId())).toList());
+                candidate.markCancelled();
+                store.upsertAll(List.of(candidate));
             }
             assertEquals(1, startCalls.get(), "Pending cancellation must reserve AJAX ownership before contacting ZAP");
 
@@ -1039,7 +1080,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void delayedAjaxReceiptCannotStopNewerCrawlAfterOriginalCancellation() throws Exception {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         EngineAjaxSpiderExecution engine = mock(EngineAjaxSpiderExecution.class);
         doCallRealMethod().when(engine).startAjaxSpider(any(), any(NativeScanLaunch.class));
         CountDownLatch accepted = new CountDownLatch(1);
@@ -1126,7 +1167,7 @@ public class ScanJobQueueServiceTest {
         try {
             var client = new TimeoutZapClientApi("127.0.0.1", zapServer.getAddress().getPort(), "", 200, 200);
             ajaxSpiderService = new AjaxSpiderService(new ZapEngineAjaxSpiderExecution(client), urlValidationService);
-            SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+            PostgresScanJobStore store = TestPostgresJobStore.freshStore();
             ajaxSpiderService.setScanJobStore(store);
             ScanJob running = runningAjaxJob("stop-read-timeout", Instant.now());
             ScanJob next = new ScanJob("next-after-timeout", ScanJobType.AJAX_SPIDER,
@@ -1175,7 +1216,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void ajaxCancellationUsesBackoffAndRepeatedRequestsPreserveOriginalDeadline() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJobQueueService cancellingService = newAjaxCancellationService(store, 10_000, "cancel-worker");
         when(ajaxSpiderService.startAjaxSpiderJobTracked(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(startReplies("ajax-spider:backoff"));
         doThrow(new ZapApiException("Stop request failed", null)).when(ajaxSpiderService).stopAjaxSpiderJob();
@@ -1207,12 +1248,12 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void restoredWorkerHoldsLegacyAjaxCancellationWithoutResettingItsDeadline() {
-        Instant now = Instant.now();
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         ScanJob pending = runningAjaxJob("cancel-restored", now.minusSeconds(90));
         pending.requestCancellation(now.minusSeconds(30), now.plusSeconds(60));
         pending.scheduleCancellationRetry(now.minusSeconds(1), "Stop request failed");
         pending.claim("former-worker", now.minusSeconds(30), now.minusSeconds(1));
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         store.upsertAll(List.of(pending));
         ScanJobQueueService restored = launches.guarded(new ScanJobQueueService(activeScanService, spiderScanService,
                 ajaxSpiderService, urlValidationService, scanLimitProperties, 3, false, store,
@@ -1244,7 +1285,7 @@ public class ScanJobQueueServiceTest {
         pending.requestCancellation(now.minusSeconds(90), now.minusSeconds(1));
         ScanJob next = new ScanJob("next-after-expired", ScanJobType.AJAX_SPIDER,
                 Map.of("targetUrl", "http://example.com/next"), now, 3);
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         store.upsertAll(List.of(pending, next));
         when(ajaxSpiderService.isAjaxSpiderRunning()).thenReturn(true);
         ScanJobQueueService cancellingService = newAjaxCancellationService(store, 60_000, "cancel-worker");
@@ -1281,7 +1322,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void statusResultDispatchedBeforeCancellationCannotCompletePendingAjaxJob() throws Exception {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJobQueueService cancellingService = newAjaxCancellationService(store, 60_000, "cancel-worker");
         when(ajaxSpiderService.startAjaxSpiderJobTracked(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(startReplies("ajax-spider:stale-status"));
         CountDownLatch pollEntered = new CountDownLatch(1);
@@ -1317,7 +1358,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void cancellationDuringClaimedAjaxStartupSurvivesDelayedStartResult() throws Exception {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJobQueueService cancellingService = newAjaxCancellationService(store, 0, "cancel-worker");
         CountDownLatch startEntered = new CountDownLatch(1);
         CountDownLatch releaseStart = new CountDownLatch(1);
@@ -1371,7 +1412,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void newerAjaxJobStartsOnlyAfterPendingStopIsAccepted() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJobQueueService cancellingService = newAjaxCancellationService(store, 0, "cancel-worker");
         when(ajaxSpiderService.startAjaxSpiderJobTracked(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(startReplies("ajax-spider:first", "ajax-spider:next"));
         doThrow(new ZapApiException("First stop failed", null))
@@ -1406,7 +1447,7 @@ public class ScanJobQueueServiceTest {
         ScanJob pending = new ScanJob("ambiguous-start", ScanJobType.AJAX_SPIDER,
                 Map.of("targetUrl", "http://example.com/spa"), now, 3);
         pending.requestCancellation(now, now.plusSeconds(30));
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         store.upsertAll(List.of(pending));
         ScanJobQueueService cancellingService = newAjaxCancellationService(store, 0, "cancel-worker");
         try {
@@ -1425,7 +1466,7 @@ public class ScanJobQueueServiceTest {
         ScanJob pending = runningAjaxJob("pending-owner", now);
         pending.requestCancellation(now, now.plusSeconds(30));
         ScanJob other = runningAjaxJob("conflicting-owner", now);
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         store.upsertAll(List.of(pending, other));
         when(ajaxSpiderService.isAjaxSpiderRunning()).thenReturn(true);
         ScanJobQueueService cancellingService = newAjaxCancellationService(store, 0, "cancel-worker");
@@ -1439,7 +1480,7 @@ public class ScanJobQueueServiceTest {
         }
     }
 
-    private ScanJobQueueService newAjaxCancellationService(SqliteScanJobStore store, long retryDelayMs, String workerId) {
+    private ScanJobQueueService newAjaxCancellationService(PostgresScanJobStore store, long retryDelayMs, String workerId) {
         return launches.guardedWithCurrentOwnedFixtures(new ScanJobQueueService(activeScanService, spiderScanService, ajaxSpiderService,
                 urlValidationService, scanLimitProperties,
                 new ScanJobQueueService.RetryPolicy(3, 0, 0, 1),
@@ -1455,18 +1496,10 @@ public class ScanJobQueueServiceTest {
         return job;
     }
 
-    private ScanJobQueueService newNativeCancellationService(SqliteScanJobStore store, boolean virtualThreads) {
-        return launches.guardedWithCurrentOwnedFixtures(new ScanJobQueueService(activeScanService, spiderScanService, ajaxSpiderService, clientSpiderService,
-                urlValidationService, scanLimitProperties,
-                new ScanJobQueueService.RetryPolicy(3, 10_000, 10_000, 1),
-                new ScanJobQueueService.RetryPolicy(3, 10_000, 10_000, 1), virtualThreads, store,
-                new SingleNodeQueueLeadershipCoordinator()));
-    }
-
     @Test
     void recoveredCancellationRetainsCapacityAndDoesNotStopAnUnverifiedId() {
         Instant now = Instant.now();
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob running = new ScanJob("job-7", ScanJobType.ACTIVE_SCAN,
                 Map.of("targetUrl", "http://example.com/source"), now.minusSeconds(90), 1);
         running.beginLaunch(new ScanJob.LaunchAttempt("attempt-7", "previous-controller", running.getCreatedAt(), 0));
@@ -1480,21 +1513,83 @@ public class ScanJobQueueServiceTest {
                 new ScanJobQueueService.RetryPolicy(3, 10_000, 10_000, 1), false, store,
                 new SingleNodeQueueLeadershipCoordinator()));
         ScanJob held = store.load(running.getId()).orElseThrow();
-        assertEquals(ScanJobStatus.START_OUTCOME_UNKNOWN, held.getStatus());
-        assertThrows(IllegalStateException.class, () -> queue.confirmTrackingLostStopped(
-                held.getId(), held.getLaunchAttempt().id(), held.getLaunchAttempt().resolutionVersion(),
-                "operator", "Checked old scan"));
+        assertEquals(ScanJobStatus.TRACKING_LOST, held.getStatus());
+        assertFalse(held.isCancellationPending());
+        assertNull(held.getCancelNextAttemptAt());
 
         String waitingId = extractJobId(queue.queueActiveScan("http://example.com/waiting", "true", null, null));
         queue.cancelScanJob(running.getId());
         queue.processQueueOnceForTesting();
 
         ScanJob stillHeld = store.load(running.getId()).orElseThrow();
-        assertEquals(ScanJobStatus.START_OUTCOME_UNKNOWN, stillHeld.getStatus());
+        assertEquals(ScanJobStatus.TRACKING_LOST, stillHeld.getStatus());
+        assertFalse(stillHeld.isCancellationPending());
+        assertEquals(held.getCancelRequestedAt(), stillHeld.getCancelRequestedAt());
         assertEquals("7", stillHeld.getZapScanId());
         assertEquals(ScanJobStatus.QUEUED, store.load(waitingId).orElseThrow().getStatus());
         verify(activeScanService, never()).stopActiveScanJob(any());
         verify(activeScanService, never()).startActiveScanJob(any(), any(), any(), any());
+
+        // Authorized operator reconciliation rejects stale version / wrong attempt, then clears the wedged hold.
+        assertThrows(IllegalStateException.class, () -> queue.confirmTrackingLostStopped(
+                held.getId(), held.getLaunchAttempt().id(), held.getLaunchAttempt().resolutionVersion() + 1,
+                "operator", "Checked old scan"));
+        String reconciled = queue.confirmTrackingLostStopped(
+                held.getId(), held.getLaunchAttempt().id(), held.getLaunchAttempt().resolutionVersion(),
+                "operator", "Checked old scan");
+        ScanJob cancelled = store.load(running.getId()).orElseThrow();
+        assertThat(reconciled).contains("Status: CANCELLED", "Confirmed stopped by: operator",
+                "Completed: " + cancelled.getCompletedAt() + "\n");
+        assertEquals(ScanJobStatus.CANCELLED, cancelled.getStatus());
+        assertEquals(1L, cancelled.getLaunchAttempt().resolutionVersion());
+        verify(activeScanService, never()).stopActiveScanJob(any());
+    }
+
+    @Test
+    void getScanJobStatusOpportunisticallyAutoSettlesHeldJobOnVerifiedTerminalObservation() {
+        UUID instanceId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        UUID runId = UUID.randomUUID();
+        Instant now = Instant.now();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
+        ScanJob held = new ScanJob("held-auto-settle", ScanJobType.ACTIVE_SCAN,
+                Map.of("targetUrl", "http://example.com/auto"), now.minusSeconds(60), 1);
+        held.beginLaunch(new ScanJob.LaunchAttempt("attempt-auto", "departed-controller", now.minusSeconds(59), 0)
+                .withAcceptanceOrigin(new ScanJob.AcceptanceOrigin(instanceId, sessionId, runId)));
+        held.markRunning("12");
+        held.markLaunchUnknown("Launch owner is no longer live");
+        store.upsertAll(List.of(held));
+
+        ScanJobQueueService queue = launches.guarded(new ScanJobQueueService(activeScanService, spiderScanService,
+                ajaxSpiderService, clientSpiderService, urlValidationService, scanLimitProperties,
+                new ScanJobQueueService.RetryPolicy(3, 10_000, 10_000, 1),
+                new ScanJobQueueService.RetryPolicy(3, 10_000, 10_000, 1), false, store,
+                new SingleNodeQueueLeadershipCoordinator()));
+
+        // Fresh RUNNING observation projects RUNNING without settling or exposing reconcile parameters.
+        TestPostgresJobStore.saveObservation(held, EngineState.RUNNING, 55);
+        String runningDetail = queue.getScanJobStatus(held.getId());
+        assertThat(runningDetail)
+                .contains("Status: RUNNING", "Queue Control State: START_OUTCOME_UNKNOWN", "Progress: 55%")
+                .doesNotContain("Launch Attempt ID:", "Reconciliation Version:");
+        assertEquals(ScanJobStatus.START_OUTCOME_UNKNOWN, store.load(held.getId()).orElseThrow().getStatus());
+
+        // Verified terminal FINISHED observation auto-settles on status read and rejects subsequent reconcile.
+        assertEquals(1, new JdbcTemplate(TestPostgresJobStore.dataSource()).update("""
+                UPDATE scan_engine_observations SET engine_state = 'FINISHED', progress_percent = 100,
+                    observed_seq = 2, source_observed_at = CURRENT_TIMESTAMP WHERE observation_run_id = ?
+                """, runId.toString()));
+        assertThrows(IllegalStateException.class, () -> queue.confirmTrackingLostStopped(
+                held.getId(), "attempt-auto", 0L, "operator", "Should reject already-finished"));
+
+        String settledDetail = queue.getScanJobStatus(held.getId());
+        ScanJob settled = store.load(held.getId()).orElseThrow();
+        assertThat(settledDetail)
+                .contains("Status: SUCCEEDED\nOutcome: CONFIRMED_COMPLETE", "Progress: 100%",
+                        "Engine Observation State: FINISHED", "Completed: " + settled.getCompletedAt() + "\n")
+                .doesNotContain("Queue Control State: START_OUTCOME_UNKNOWN", "Controller Restrictions:");
+        assertEquals(ScanJobStatus.SUCCEEDED, settled.getStatus());
+        assertEquals(1L, settled.getLaunchAttempt().resolutionVersion());
     }
 
     @Test
@@ -1527,6 +1622,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void waitingJobCanBeCancelledBeforeEngineStarts() {
+        var service = defaultQueue();
         when(ajaxSpiderService.startAjaxSpiderJobTracked(anyString(), anyString(), any(), any(NativeScanLaunch.class)))
                 .thenThrow(new EngineBusyException("Engine is busy", null));
         String jobId = extractJobId(service.queueAjaxSpiderScan("http://example.com", null));
@@ -1546,7 +1642,7 @@ public class ScanJobQueueServiceTest {
         ScanJob waiting = new ScanJob("busy-expired", ScanJobType.AJAX_SPIDER,
                 Map.of("targetUrl", "http://example.com"), now.minusSeconds(300), 2);
         waiting.markWaitingForEngine(now.minusSeconds(181), now.plusSeconds(600), "Engine is busy");
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         store.upsertAll(List.of(waiting));
         when(scanLimitProperties.getMaxConcurrentSpiderScans()).thenReturn(0);
         ScanJobQueueService restored = launches.guarded(new ScanJobQueueService(activeScanService, spiderScanService,
@@ -1570,7 +1666,7 @@ public class ScanJobQueueServiceTest {
                 Map.of("targetUrl", "http://example.com"), now.minusSeconds(300), 2);
         waiting.markWaitingForEngine(now.minusSeconds(181), now.minusSeconds(1), "Engine is busy");
         waiting.claim("another-worker", now, now.plusSeconds(60));
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         store.upsertAll(List.of(waiting));
         ScanJobQueueService restored = launches.guarded(new ScanJobQueueService(activeScanService, spiderScanService,
                 ajaxSpiderService, urlValidationService, scanLimitProperties, 2, false, store));
@@ -1588,14 +1684,15 @@ public class ScanJobQueueServiceTest {
     void configuredZeroEngineBusyWaitFailsImmediatelyWithoutConsumingAttempts() {
         when(ajaxSpiderService.startAjaxSpiderJobTracked(anyString(), anyString(), any(), any(NativeScanLaunch.class)))
                 .thenThrow(new EngineBusyException("Engine is busy", null));
-        SqliteScanJobStore configuredStore = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore configuredStore = TestPostgresJobStore.freshStore();
         new ApplicationContextRunner()
                 .withBean(ActiveScanService.class, () -> activeScanService)
                 .withBean(SpiderScanService.class, () -> spiderScanService)
                 .withBean(AjaxSpiderService.class, () -> ajaxSpiderService)
                 .withBean(UrlValidationService.class, () -> urlValidationService)
                 .withBean(ScanLimitProperties.class, () -> scanLimitProperties)
-                .withBean(SqliteScanJobStore.class, () -> configuredStore)
+                .withBean(ScanJobStore.class, () -> configuredStore)
+                .withBean(EngineScanExecution.class, () -> mock(EngineScanExecution.class))
                 .withBean(ScanJobLaunchSafety.class, () -> launches.safetyForStore(configuredStore))
                 .withUserConfiguration(ScanJobQueueService.class)
                 .withPropertyValues("zap.scan.queue.engine-busy-max-wait-ms=0")
@@ -1611,16 +1708,18 @@ public class ScanJobQueueServiceTest {
 
     @ParameterizedTest
     @MethodSource("cancellationWindowSettings")
-    void configuredCancellationWindowAppliesToAjaxAndNativeReceipts(long expectedWaitMs, String[] properties) {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+    void configuredCancellationWindowAppliesToAjaxAndCompanionReceipts(long expectedWaitMs, String[] properties) {
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob source = new ScanJob("configured-active", ScanJobType.ACTIVE_SCAN,
                 Map.of("targetUrl", "http://example.com/source"), Instant.now(), 3);
-        source.markRunning("old-configured");
-        source.restoreLaunchAttempt(new ScanJob.LaunchAttempt("configuration-active", "configuration-controller", Instant.now(), 0));
+        var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        source.markRunning("7");
+        source.restoreLaunchAttempt(new ScanJob.LaunchAttempt("configuration-active", "configuration-controller", Instant.now(), 0)
+                .withAcceptanceOrigin(origin));
         ScanJob ajax = runningAjaxJob("configured-ajax", Instant.now());
         ajax.restoreLaunchAttempt(new ScanJob.LaunchAttempt("configuration-ajax", "configuration-controller", Instant.now(), 0));
         store.upsertAll(List.of(source, ajax));
-        doThrow(new ZapApiException("Stop failed", null)).when(activeScanService).stopActiveScanJob("old-configured");
+        TestPostgresJobStore.saveObservation(source, EngineState.RUNNING, 35);
         doThrow(new ZapApiException("Stop failed", null)).when(ajaxSpiderService).stopAjaxSpiderJob();
         when(ajaxSpiderService.isAjaxSpiderRunning()).thenReturn(true);
         new ApplicationContextRunner()
@@ -1629,7 +1728,8 @@ public class ScanJobQueueServiceTest {
                 .withBean(AjaxSpiderService.class, () -> ajaxSpiderService)
                 .withBean(UrlValidationService.class, () -> urlValidationService)
                 .withBean(ScanLimitProperties.class, () -> scanLimitProperties)
-                .withBean(SqliteScanJobStore.class, () -> store)
+                .withBean(ScanJobStore.class, () -> store)
+                .withBean(EngineScanExecution.class, () -> mock(EngineScanExecution.class))
                 .withBean(ScanJobLaunchSafety.class, ScanJobQueueServiceTest::mockSafetyForConfigurationTests)
                 .withUserConfiguration(ScanJobQueueService.class)
                 .withInitializer(context -> {
@@ -1658,7 +1758,9 @@ public class ScanJobQueueServiceTest {
                     ScanJob cancelledAjax = store.load(ajax.getId()).orElseThrow();
                     assertEquals(Duration.ofMillis(expectedWaitMs), Duration.between(cancelledActive.getCancelRequestedAt(), cancelledActive.getCancelDeadlineAt()));
                     assertEquals(Duration.ofMillis(expectedWaitMs), Duration.between(cancelledAjax.getCancelRequestedAt(), cancelledAjax.getCancelDeadlineAt()));
-                    assertEquals(cancelledActive.getCancelDeadlineAt(), cancelledActive.getCancelNextAttemptAt());
+                    // The mocked companion boundary leaves the request awaiting its first reservation.
+                    assertTrue(cancelledActive.isCancellationPending());
+                    assertEquals(cancelledActive.getCancelRequestedAt(), cancelledActive.getCancelNextAttemptAt());
                     assertEquals(cancelledAjax.getCancelDeadlineAt(), cancelledAjax.getCancelNextAttemptAt());
                     cancelledActive.recordCancellationFailure("Previous cancellation window ended");
                     cancelledAjax.recordCancellationFailure("Previous cancellation window ended");
@@ -1673,7 +1775,9 @@ public class ScanJobQueueServiceTest {
                     assertTrue(retriedAjax.isCancellationPending());
                     assertEquals(Duration.ofMillis(expectedWaitMs), Duration.between(retried.getCancelRequestedAt(), retried.getCancelDeadlineAt()));
                     assertEquals(Duration.ofMillis(expectedWaitMs), Duration.between(retriedAjax.getCancelRequestedAt(), retriedAjax.getCancelDeadlineAt()));
-                    verify(activeScanService, times(2)).stopActiveScanJob("old-configured");
+                    assertEquals(retried.getCancelRequestedAt(), retried.getCancelNextAttemptAt());
+                    verify(activeScanService, never()).stopActiveScanJob(any());
+                    verify(activeScanService, never()).stopActiveScanJob(any(), any());
                     verify(ajaxSpiderService, times(2)).stopAjaxSpiderJob();
                 });
     }
@@ -1713,7 +1817,8 @@ public class ScanJobQueueServiceTest {
                 .withBean(SpiderScanService.class, () -> spiderScanService)
                 .withBean(UrlValidationService.class, () -> urlValidationService)
                 .withBean(ScanLimitProperties.class, () -> scanLimitProperties)
-                .withBean(SqliteScanJobStore.class, SqliteScanJobStore::inMemory)
+                .withBean(ScanJobStore.class, TestPostgresJobStore::freshStore)
+                .withBean(EngineScanExecution.class, () -> mock(EngineScanExecution.class))
                 .withBean(ScanJobLaunchSafety.class, ScanJobQueueServiceTest::mockSafetyForConfigurationTests)
                 .withUserConfiguration(ScanJobQueueService.class)
                 .withPropertyValues("zap.scan.queue.cancel-max-wait-ms=" + waitMs)
@@ -1723,7 +1828,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void followerReplicaCanCancelQueuedJob() {
-        SqliteScanJobStore sharedJobStore = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore sharedJobStore = TestPostgresJobStore.freshStore();
         SharedLeadershipState leadershipState = new SharedLeadershipState("node-a");
         TestQueueLeadershipCoordinator leaderCoordinator = new TestQueueLeadershipCoordinator("node-a", leadershipState);
         TestQueueLeadershipCoordinator followerCoordinator = new TestQueueLeadershipCoordinator("node-b", leadershipState);
@@ -1755,14 +1860,14 @@ public class ScanJobQueueServiceTest {
         String cancelMessage = followerService.cancelScanJob(jobId);
         ScanJob cancelledJob = followerService.getJobForTesting(jobId);
 
-        assertTrue(cancelMessage.contains("cancelled"));
+        assertThat(cancelMessage).contains("Job ID: " + jobId, "Status: CANCELLED");
         assertNotNull(cancelledJob);
         assertEquals(ScanJobStatus.CANCELLED, cancelledJob.getStatus());
     }
 
     @Test
     void queuedJobsPersistQueuePositionInScanJobStore() {
-        SqliteScanJobStore scanJobStore = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore scanJobStore = TestPostgresJobStore.freshStore();
         when(scanLimitProperties.getMaxConcurrentActiveScans()).thenReturn(0);
 
         ScanJobQueueService storeBackedService = launches.guarded(new ScanJobQueueService(
@@ -1794,7 +1899,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void statusReadCanUseScanJobStoreWithoutQueueSnapshotRestore() {
-        SqliteScanJobStore scanJobStore = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore scanJobStore = TestPostgresJobStore.freshStore();
         when(scanLimitProperties.getMaxConcurrentSpiderScans()).thenReturn(0);
 
         ScanJob storedJob = ScanJob.restore(
@@ -1833,7 +1938,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void failoverPromotesFollowerAndResumesQueuedDispatchWithoutDuplicateStart() {
-        SqliteScanJobStore sharedJobStore = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore sharedJobStore = TestPostgresJobStore.freshStore();
         SharedLeadershipState leadershipState = new SharedLeadershipState("node-a");
         TestQueueLeadershipCoordinator leaderCoordinator = new TestQueueLeadershipCoordinator("node-a", leadershipState);
         TestQueueLeadershipCoordinator followerCoordinator = new TestQueueLeadershipCoordinator("node-b", leadershipState);
@@ -1880,7 +1985,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void expiredRunningClaimRemainsHeldUntilOwnershipIsReconciled() {
-        SqliteScanJobStore sharedJobStore = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore sharedJobStore = TestPostgresJobStore.freshStore();
         SharedLeadershipState leadershipState = new SharedLeadershipState("node-a");
         TestQueueLeadershipCoordinator leaderCoordinator = new TestQueueLeadershipCoordinator("node-a", leadershipState);
         TestQueueLeadershipCoordinator followerCoordinator = new TestQueueLeadershipCoordinator("node-b", leadershipState);
@@ -1924,6 +2029,7 @@ public class ScanJobQueueServiceTest {
 
     @Test
     void cancelQueuedJobMarksCancelled() {
+        var service = defaultQueue();
         when(scanLimitProperties.getMaxConcurrentActiveScans()).thenReturn(0);
 
         String response = service.queueActiveScan("http://example.com", "true", null, null);
@@ -1932,96 +2038,387 @@ public class ScanJobQueueServiceTest {
         String cancelMessage = service.cancelScanJob(jobId);
         ScanJob job = service.getJobForTesting(jobId);
 
-        assertTrue(cancelMessage.contains("cancelled"));
+        assertThat(cancelMessage).contains("Job ID: " + jobId, "Status: CANCELLED");
         assertEquals(ScanJobStatus.CANCELLED, job.getStatus());
         verify(activeScanService, never()).startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class));
     }
 
     @Test
-    void cancelRunningJobStopsZapScan() {
-        when(activeScanService.startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(startReplies("A-stop"));
+    void observedStopWinsOverLateCancellation() {
+        var service = defaultQueue();
+        ScanJob.AcceptanceOrigin origin = stubObservedAcceptance();
+        ScanWorkflowService workflow = workflow(service);
+        String first = workflow.startAttack("https://example.invalid", "true", null, "stop", null);
+        String jobId = extractJobId(first);
+        String operationId = operationId(first);
+        TestPostgresJobStore.saveObservation(service.getJobForTesting(jobId), EngineState.STOPPED_OUTCOME_UNKNOWN, 35);
+        when(activeScanService.getActiveScanProgressPercent("7", origin)).thenReturn(100);
 
-        String response = service.queueActiveScan("http://example.com", "true", null, null);
-        String jobId = extractJobId(response);
+        assertThat(workflow.getOperationStatus(operationId)).contains("Status: STOPPED", "Outcome: UNCONFIRMED", "Progress: 35%");
+        assertThat(workflow.startAttack("https://example.invalid", "true", null, "stop", null))
+                .contains("Job ID: " + jobId, "Status: STOPPED", "Outcome: UNCONFIRMED", "Progress: 35%")
+                .doesNotContain("Status: UNKNOWN", "CONFIRMED_COMPLETE", "Stop if needed");
+        assertThat(service.getJobForTesting(jobId).getStatus()).isEqualTo(ScanJobStatus.RUNNING);
+        assertThat(workflow.stopOperation(operationId))
+                .contains("Operation ID: " + operationId, "Status: STOPPED", "Outcome: UNCONFIRMED", "Progress: 35%")
+                .doesNotContain("CANCELLED", "stop requested");
+        ScanJob settled = service.getJobForTesting(jobId);
+        assertThat(settled.getStatus()).isEqualTo(ScanJobStatus.STOPPED);
+        assertThat(settled.getLastKnownProgress()).isEqualTo(35);
+        assertThat(settled.getCancelRequestedAt()).isNull();
+        assertThat(settled.getClaimOwnerId()).isNull();
 
-        String cancelMessage = service.cancelScanJob(jobId);
-        ScanJob job = service.getJobForTesting(jobId);
+        assertThat(workflow.stopOperation(operationId))
+                .contains("already terminal with status STOPPED", "Status: STOPPED", "Outcome: UNCONFIRMED", "Progress: 35%")
+                .doesNotContain("CANCELLED", "stop requested");
+        assertThat(service.getJobForTesting(jobId).getCompletedAt()).isEqualTo(settled.getCompletedAt());
+        assertThat(workflow.getOperationStatus(operationId)).contains("Status: STOPPED", "Outcome: UNCONFIRMED", "Progress: 35%");
+        verify(activeScanService, never()).stopActiveScanJob(anyString(), any());
+        verify(activeScanService, never()).stopActiveScanJob(anyString());
+        verify(activeScanService, never()).getActiveScanProgressPercent("7", origin);
+    }
 
-        assertTrue(cancelMessage.contains("Status: CANCELLED"));
-        assertEquals(ScanJobStatus.CANCELLED, job.getStatus());
-        verify(activeScanService).stopActiveScanJob("A-stop");
+    @Test
+    void activeStopDuringTheRequestPreservesUnconfirmedCauseAndMeasuredProgress() {
+        var service = defaultQueue();
+        ScanJob.AcceptanceOrigin origin = stubObservedAcceptance();
+        String jobId = extractJobId(service.queueActiveScan("https://example.invalid", "true", null, null));
+        ScanJob running = service.getJobForTesting(jobId);
+        TestPostgresJobStore.saveObservation(running, EngineState.RUNNING, 35);
+        var deliveries = new AtomicInteger();
+        when(companion.prepareObservedCrawlStop("ascan", "7", origin)).thenReturn(() -> {
+            deliveries.incrementAndGet();
+            assertThat(new JdbcTemplate(TestPostgresJobStore.dataSource()).update("""
+                    UPDATE scan_engine_observations SET engine_state = 'STOPPED_OUTCOME_UNKNOWN',
+                        observed_seq = 2, source_observed_at = CURRENT_TIMESTAMP WHERE observation_run_id = ?
+                    """, origin.observationRunId().toString())).isOne();
+        });
+        when(activeScanService.getActiveScanProgressPercent("7", origin)).thenReturn(100);
+
+        for (String response : List.of(service.cancelScanJob(jobId), service.getScanJobStatus(jobId))) {
+            assertThat(response).contains("Status: STOPPED", "Outcome: UNCONFIRMED", "Progress: 35%")
+                    .doesNotContain("CANCELLED", "SUCCEEDED", "Progress: 100%");
+        }
+        assertThat(deliveries).hasValue(1);
+        assertThat(service.getJobForTesting(jobId).getCancelRequestedAt()).isNotNull();
+        verify(activeScanService, never()).stopActiveScanJob(anyString(), any());
+        verify(activeScanService, never()).getActiveScanProgressPercent(anyString(), any());
+    }
+
+    @Test
+    void verifiedFinishBeforeCancellationPreservesSuccessfulCompletion() {
+        var service = defaultQueue();
+        stubObservedAcceptance();
+        ScanWorkflowService workflow = workflow(service);
+        String first = workflow.startAttack("https://example.invalid", "true", null, null, null);
+        String jobId = extractJobId(first);
+        String id = operationId(first);
+        TestPostgresJobStore.saveObservation(service.getJobForTesting(jobId), EngineState.FINISHED, 100);
+
+        for (String response : List.of(workflow.stopOperation(id), workflow.stopOperation(id), workflow.getOperationStatus(id))) {
+            assertThat(response).contains("Operation ID: " + id, "Status: SUCCEEDED", "Outcome: CONFIRMED_COMPLETE", "Progress: 100%")
+                    .doesNotContain("CANCELLED", "stop requested", "cancellation pending");
+        }
+        ScanJob settled = service.getJobForTesting(jobId);
+        assertThat(settled.getStatus()).isEqualTo(ScanJobStatus.SUCCEEDED);
+        assertThat(settled.getCancelRequestedAt()).isNull();
+        verify(activeScanService, never()).stopActiveScanJob(anyString(), any());
+        verify(activeScanService, never()).stopActiveScanJob(anyString());
+    }
+
+    @Test
+    void retryAfterUnconfirmedCancellationDoesNotReopenAnObservedStop() {
+        var service = defaultQueue();
+        stubObservedAcceptance();
+        String jobId = extractJobId(service.queueActiveScan("https://example.invalid", "true", null, null));
+        ScanJob expired = service.getJobForTesting(jobId);
+        Instant now = Instant.now();
+        expired.requestCancellation(now.minusSeconds(40), now.minusSeconds(10));
+        expired.recordCancellationFailure("previous request unconfirmed");
+        TestPostgresJobStore.sameDatabaseStore().upsertAll(List.of(expired));
+        Instant originalRequest = service.getJobForTesting(jobId).getCancelRequestedAt();
+        TestPostgresJobStore.saveObservation(expired, EngineState.STOPPED_OUTCOME_UNKNOWN, 35);
+
+        assertThat(service.cancelScanJob(jobId)).contains("Status: STOPPED", "Progress: 35%", "Outcome: UNCONFIRMED");
+        assertThat(service.getJobForTesting(jobId).getCancelRequestedAt()).isEqualTo(originalRequest);
+        verify(activeScanService, never()).stopActiveScanJob(anyString(), any());
+    }
+
+    @Test
+    void heldStopSettlesWithoutRecordingANewCancellation() {
+        var service = defaultQueue();
+        stubObservedAcceptance();
+        String jobId = extractJobId(service.queueActiveScan("https://example.invalid", "true", null, null));
+        ScanJob held = service.getJobForTesting(jobId);
+        held.markLaunchUnknown("controller unavailable");
+        TestPostgresJobStore.sameDatabaseStore().upsertAll(List.of(held));
+        TestPostgresJobStore.saveObservation(held, EngineState.STOPPED_OUTCOME_UNKNOWN, 35);
+
+        assertThat(service.cancelScanJob(jobId)).contains("Status: STOPPED", "Outcome: UNCONFIRMED", "Progress: 35%");
+        ScanJob settled = service.getJobForTesting(jobId);
+        assertThat(settled.getStatus()).isEqualTo(ScanJobStatus.STOPPED);
+        assertThat(settled.getCancelRequestedAt()).isNull();
+        verify(activeScanService, never()).stopActiveScanJob(anyString(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"other-session", "future"})
+    void invalidObservationCannotAuthorizeAnActiveStopOrConfirmIt(String evidence) {
+        var service = defaultQueue();
+        var origin = stubObservedAcceptance();
+        String target = "https://example.invalid";
+        String jobId = extractJobId(service.queueActiveScan(target, "true", null, "retry"));
+        ScanJob sample = service.getJobForTesting(jobId);
+        if ("other-session".equals(evidence)) {
+            var other = new ScanJob.AcceptanceOrigin(origin.instanceId(), UUID.randomUUID(), origin.observationRunId());
+            sample.restoreLaunchAttempt(new ScanJob.LaunchAttempt("other", "peer", Instant.now(), 0)
+                    .withAcceptanceOrigin(other));
+        }
+        TestPostgresJobStore.saveObservation(sample, EngineState.STOPPED_OUTCOME_UNKNOWN, 35);
+        if ("future".equals(evidence)) {
+            new JdbcTemplate(TestPostgresJobStore.dataSource()).update("""
+                    UPDATE scan_engine_observations SET source_observed_at = CURRENT_TIMESTAMP + INTERVAL '1 hour'
+                    WHERE observation_run_id = ?
+                    """, origin.observationRunId().toString());
+        }
+
+        assertThat(service.queueActiveScan(target, "true", null, "retry"))
+                .contains("Job ID: " + jobId, "Status: UNKNOWN").doesNotContain("35%", "Status: STOPPED");
+        when(activeScanService.getActiveScanProgressPercent("7", origin)).thenReturn(100);
+        assertThat(service.cancelScanJob(jobId)).doesNotContain("Status: CANCELLED", "Status: STOPPED", "Status: SUCCEEDED");
+        assertThat(service.getJobForTesting(jobId).isCancellationPending()).isTrue();
+        verifyNoInteractions(companion);
+        verify(activeScanService, never()).stopActiveScanJob(anyString(), any());
+    }
+
+    @Test
+    void retryUsesFreshProgressForOriginalOperation() {
+        var service = defaultQueue();
+        stubObservedAcceptance();
+        ScanWorkflowService workflow = workflow(service);
+        String target = "https://example.invalid";
+        String first = workflow.startAttack(target, "true", null, "retry", null);
+        String jobId = extractJobId(first);
+        String originalId = operationId(first);
+        assertThat(workflow.startAttack(target, "true", null, "retry", null))
+                .contains("Status: UNKNOWN", "Outcome: UNCONFIRMED");
+
+        TestPostgresJobStore.saveObservation(service.getJobForTesting(jobId), EngineState.RUNNING, 70);
+        String replay = workflow.startAttack(target, "true", null, "retry", null);
+        assertThat(replay).contains("Admission: existing job returned for idempotent retry", "Job ID: " + jobId,
+                        "Status: RUNNING", "Progress: 70%")
+                .doesNotContain("Status: UNKNOWN", "Outcome: UNCONFIRMED");
+        for (String id : List.of(originalId, operationId(replay))) {
+            assertThat(workflow.getOperationStatus(id))
+                    .contains("Operation ID: " + id, "Job ID: " + jobId, "Status: RUNNING", "Progress: 70%");
+        }
+        assertThat(service.listJobsSnapshot()).hasSize(1);
+        verify(activeScanService).startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class));
+        verify(activeScanService, never()).getActiveScanProgressPercent(anyString(), any());
+
+        service.setScanJobAccessBoundary(job -> false);
+        assertThrows(IllegalArgumentException.class, () -> workflow.startAttack(target, "true", null, "retry", null));
+        assertThrows(IllegalArgumentException.class, () -> workflow.stopOperation(originalId));
+        verify(activeScanService, never()).stopActiveScanJob(anyString(), any());
+    }
+
+    private ScanWorkflowService workflow(ScanJobQueueService service) {
+        ToolActionAvailability actions = mock(ToolActionAvailability.class);
+        when(actions.canCall(anyString())).thenReturn(true);
+        return new ScanWorkflowService(service, mock(AuthSessionService.class),
+                new ZapEngineAdapter(), new GatewayRecordFactory(), actions,
+                TestOperationSupport.ids(), mock(ApiImportReceipts.class));
+    }
+
+    private String operationId(String response) {
+        return response.lines().filter(line -> line.startsWith("Operation ID: "))
+                .map(line -> line.substring("Operation ID: ".length())).findFirst().orElseThrow();
+    }
+
+    private ScanJob.AcceptanceOrigin stubObservedAcceptance() {
+        var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        when(activeScanService.startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class)))
+                .thenAnswer(observedAcceptance(origin));
+        return origin;
+    }
+
+    private static Answer<String> observedAcceptance(ScanJob.AcceptanceOrigin origin) {
+        return invocation -> {
+            NativeScanLaunch receipt = launch(invocation);
+            receipt.beforeDispatch();
+            receipt.accepted("7", origin);
+            return "7";
+        };
+    }
+
+    private static void publishStopObservation(ScanJob.AcceptanceOrigin origin, EngineState state) {
+        assertThat(new JdbcTemplate(TestPostgresJobStore.dataSource()).update("""
+                UPDATE scan_engine_observations SET engine_state = ?, observed_seq = 2,
+                    source_observed_at = CURRENT_TIMESTAMP WHERE observation_run_id = ?
+                """, state.name(), origin.observationRunId().toString())).isOne();
+    }
+
+    private void verifyNoNativeStops() {
+        verify(activeScanService, never()).stopActiveScanJob(any());
+        verify(activeScanService, never()).stopActiveScanJob(any(), any());
+        verify(spiderScanService, never()).stopSpiderScanJob(any());
+        verify(spiderScanService, never()).stopSpiderScanJob(any(), any());
+        verify(clientSpiderService, never()).stopClientSpiderJob(any());
+        verify(clientSpiderService, never()).stopClientSpiderJob(any(), any());
+        verify(ajaxSpiderService, never()).stopAjaxSpiderJob();
+        verify(ajaxSpiderService, never()).stopAjaxSpiderJob(any());
+    }
+
+    private String queueNumberedJob(ScanJobQueueService service, ScanJobType type, Answer<String> accepted) {
+        String target = "https://example.invalid";
+        return extractJobId(switch (type) {
+            case ACTIVE_SCAN -> {
+                when(activeScanService.startActiveScanJob(any(), any(), any(), any(NativeScanLaunch.class)))
+                        .thenAnswer(accepted);
+                yield service.queueActiveScan(target, "true", null, null);
+            }
+            case ACTIVE_SCAN_AS_USER -> {
+                when(activeScanService.startActiveScanAsUserJob(any(), any(), any(), any(), any(), any(NativeScanLaunch.class)))
+                        .thenAnswer(accepted);
+                yield service.queueActiveScanAsUser("1", "2", target, "true", null, null);
+            }
+            case SPIDER_SCAN -> {
+                when(spiderScanService.startSpiderScanJob(any(), any(NativeScanLaunch.class))).thenAnswer(accepted);
+                yield service.queueSpiderScan(target, null);
+            }
+            case SPIDER_SCAN_AS_USER -> {
+                when(spiderScanService.startSpiderScanAsUserJob(any(), any(), any(), any(), any(), any(), any(NativeScanLaunch.class)))
+                        .thenAnswer(accepted);
+                yield service.queueSpiderScanAsUser("1", "2", target, null, "true", null, null);
+            }
+            case CLIENT_SPIDER -> {
+                when(clientSpiderService.startClientSpiderJob(any(), any(), any(), any(), any(NativeScanLaunch.class)))
+                        .thenAnswer(accepted);
+                yield service.queueClientSpiderScan(target, null, null);
+            }
+            case AJAX_SPIDER -> throw new AssertionError("AJAX has no individually addressable scan ID");
+        });
     }
 
     @ParameterizedTest
     @EnumSource(value = ScanJobType.class, names = "AJAX_SPIDER", mode = EnumSource.Mode.EXCLUDE)
-    void nativeCancellationPersistsIntentAndRetriesOnlyTheRequestedScan(ScanJobType type) {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
-        ScanJob running = new ScanJob("cancel-native", type,
-                Map.of("targetUrl", "http://example.com/native"), Instant.now(), 3);
-        running.incrementAttempts();
-        running.markRunning("scan-cancel");
-        ScanJob other = new ScanJob("other-native", type,
-                Map.of("targetUrl", "http://example.com/other"), Instant.now(), 3);
-        other.markRunning("scan-other");
-        store.upsertAll(List.of(running, other));
-        AtomicInteger stops = new AtomicInteger();
-        if (type.isActiveFamily()) {
-            doAnswer(invocation -> {
-                if (stops.incrementAndGet() == 1) throw new ZapApiException("Stop failed", null);
-                when(activeScanService.getActiveScanProgressPercent("scan-cancel")).thenReturn(100);
-                return null;
-            }).when(activeScanService).stopActiveScanJob("scan-cancel");
-        } else if (type == ScanJobType.CLIENT_SPIDER) {
-            doAnswer(invocation -> {
-                if (stops.incrementAndGet() == 1) throw new ZapApiException("Stop failed", null);
-                when(clientSpiderService.getClientSpiderProgressPercent("scan-cancel")).thenReturn(100);
-                return null;
-            }).when(clientSpiderService).stopClientSpiderJob("scan-cancel");
-        } else {
-            doAnswer(invocation -> {
-                if (stops.incrementAndGet() == 1) throw new ZapApiException("Stop failed", null);
-                when(spiderScanService.getSpiderScanProgressPercent("scan-cancel")).thenReturn(100);
-                return null;
-            }).when(spiderScanService).stopSpiderScanJob("scan-cancel");
-        }
-        ScanJobQueueService queue = newNativeCancellationService(store, false);
-        try {
-            String response = assertDoesNotThrow(() -> queue.cancelScanJob(running.getId()));
-            ScanJob pending = store.load(running.getId()).orElseThrow();
-            assertTrue(response.contains("cancellation pending"));
-            assertEquals(ScanJobStatus.RUNNING, pending.getStatus());
-            assertTrue(pending.isCancellationPending());
-            assertEquals(1, pending.getCancelAttemptCount());
-            Instant requestedAt = pending.getCancelRequestedAt();
-            Instant deadline = pending.getCancelDeadlineAt();
-            Instant retryAt = pending.getCancelNextAttemptAt();
-            assertTrue(retryAt.isAfter(requestedAt));
+    void currentOwnerRefusesUnverifiedRunWithoutArmingCancellation(ScanJobType type) {
+        var service = defaultQueue();
+        String id = queueNumberedJob(service, type, startReplies("7"));
+        ScanJob accepted = service.getJobForTesting(id);
+        assertEquals(ScanJobStatus.RUNNING, accepted.getStatus());
+        assertTrue(accepted.hasLiveClaim(Instant.now()));
+        assertNull(accepted.acceptanceOrigin());
 
-            queue.cancelScanJob(running.getId());
-            ScanJob unchanged = store.load(running.getId()).orElseThrow();
-            assertEquals(requestedAt, unchanged.getCancelRequestedAt());
-            assertEquals(deadline, unchanged.getCancelDeadlineAt());
-            assertEquals(retryAt, unchanged.getCancelNextAttemptAt());
-            assertEquals(1, stops.get(), "Repeated cancellation must preserve the saved backoff");
-            assertEquals(2, store.list().size(), "Cancellation must update the existing job");
+        assertThat(service.cancelScanJob(id)).contains("Stop: unavailable").doesNotContain("cancellation pending", "CANCELLED");
+        service.processQueueOnceForTesting();
 
-            unchanged.deferCancellationAttempt(Instant.now().minusSeconds(1));
-            store.upsertAll(List.of(unchanged));
-            queue.processQueueOnceForTesting();
-            ScanJob cancelled = store.load(running.getId()).orElseThrow();
-            assertEquals(ScanJobStatus.CANCELLED, cancelled.getStatus());
-            assertFalse(cancelled.isCancellationPending());
-            assertEquals("scan-cancel", cancelled.getZapScanId());
-            assertEquals(1, cancelled.getAttempts());
-            assertEquals(2, stops.get());
-            assertEquals(ScanJobStatus.RUNNING, store.load(other.getId()).orElseThrow().getStatus());
-            verify(activeScanService, never()).stopActiveScanJob("scan-other");
-            verify(spiderScanService, never()).stopSpiderScanJob("scan-other");
-            verify(clientSpiderService, never()).stopClientSpiderJob("scan-other");
-            verify(ajaxSpiderService, never()).stopAjaxSpiderJob();
-        } finally {
-            queue.shutdownExecutor();
+        ScanJob unchanged = service.getJobForTesting(id);
+        assertEquals(ScanJobStatus.RUNNING, unchanged.getStatus());
+        assertEquals("7", unchanged.getZapScanId());
+        assertNull(unchanged.getCancelRequestedAt());
+        assertNull(unchanged.getCancelNextAttemptAt());
+        verifyNoInteractions(companion);
+        verifyNoNativeStops();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ScanJobType.class, names = "AJAX_SPIDER", mode = EnumSource.Mode.EXCLUDE)
+    void recoveryClearsUnverifiedStopRetriesImmediatelyAndHoldsCapacity(ScanJobType type) {
+        Instant now = Instant.now();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
+        ScanJob accepted = new ScanJob("accepted", type, Map.of("targetUrl", "https://example.invalid"), now, 3);
+        accepted.beginLaunch(new ScanJob.LaunchAttempt("old", "former-controller", now, 0));
+        accepted.markRunning("7");
+        ScanJob legacy = new ScanJob("legacy", type, accepted.getParameters(), now, 3);
+        legacy.markRunning("legacy-id");
+        for (ScanJob job : List.of(accepted, legacy)) {
+            job.requestCancellation(now, now.plusSeconds(60));
+            job.scheduleCancellationRetry(now.plusSeconds(30), "Previous stop unconfirmed");
         }
+        store.upsertAll(List.of(accepted, legacy));
+        ScanJobQueueService recovered = launches.guarded(new ScanJobQueueService(activeScanService, spiderScanService,
+                ajaxSpiderService, clientSpiderService, urlValidationService, scanLimitProperties,
+                new ScanJobQueueService.RetryPolicy(3, 0, 0, 1),
+                new ScanJobQueueService.RetryPolicy(3, 0, 0, 1), false, store,
+                new SingleNodeQueueLeadershipCoordinator()), companion);
+
+        assertThat(store.load("accepted").orElseThrow().getStatus()).isEqualTo(ScanJobStatus.TRACKING_LOST);
+        assertThat(store.load("legacy").orElseThrow().getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
+        for (ScanJob job : List.of(accepted, legacy)) {
+            ScanJob held = store.load(job.getId()).orElseThrow();
+            assertFalse(held.isCancellationPending());
+            assertNull(held.getCancelNextAttemptAt());
+            assertThat(recovered.cancelScanJob(job.getId())).contains("Stop: unavailable");
+        }
+        recovered.processQueueOnceForTesting();
+        assertThat(store.listUnfinished()).hasSize(2);
+        for (ScanJob job : List.of(accepted, legacy)) {
+            ScanJob held = store.load(job.getId()).orElseThrow();
+            assertTrue(held.isReconcilableHold());
+            assertEquals(job.getZapScanId(), held.getZapScanId());
+            assertTrue(held.isCancellationRequested());
+            assertNull(held.getCancelNextAttemptAt());
+            assertEquals(1, held.getCancelAttemptCount());
+        }
+        verifyNoInteractions(companion);
+        verifyNoNativeStops();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ScanJobType.class, names = "AJAX_SPIDER", mode = EnumSource.Mode.EXCLUDE)
+    void companionStopRetriesDiscoveryOnceAndOnlyDispatchesToTheRequestedRun(ScanJobType type) {
+        var service = defaultQueue();
+        var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        String id = queueNumberedJob(service, type, observedAcceptance(origin));
+        ScanJob running = service.getJobForTesting(id);
+        TestPostgresJobStore.saveObservation(running, EngineState.RUNNING, 35);
+        var store = TestPostgresJobStore.sameDatabaseStore();
+        Instant now = Instant.now();
+        var other = new ScanJob("other", type, running.getParameters(), now, 3);
+        other.beginLaunch(new ScanJob.LaunchAttempt("other-attempt", "other-controller", now, 0)
+                .withAcceptanceOrigin(new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())));
+        other.markRunning("7");
+        other.claim("other-worker", now, now.plusSeconds(60));
+        store.upsertAll(List.of(other));
+
+        String component = type.isActiveFamily() ? "ascan" : type == ScanJobType.CLIENT_SPIDER ? "clientSpider" : "spider";
+        var deliveries = new AtomicInteger();
+        when(companion.prepareObservedCrawlStop(component, "7", origin))
+                .thenThrow(new IllegalStateException("Discovery unavailable before dispatch"))
+                .thenReturn(deliveries::incrementAndGet);
+        assertThat(service.cancelScanJob(id)).contains("Stop: pending");
+        ScanJob pending = store.load(id).orElseThrow();
+        assertTrue(pending.isCancellationPending());
+        assertEquals(ScanJobStatus.RUNNING, pending.getStatus());
+        assertNull(pending.getLaunchAttempt().crawlStop());
+        assertThat(deliveries).hasValue(0);
+
+        service.processQueueOnceForTesting();
+        assertThat(service.cancelScanJob(id)).contains("Stop Delivery: acknowledged").doesNotContain("Status: CANCELLED");
+        ScanJob acknowledged = store.load(id).orElseThrow();
+        assertEquals(pending.getCancelRequestedAt(), acknowledged.getCancelRequestedAt());
+        assertEquals(pending.getCancelDeadlineAt(), acknowledged.getCancelDeadlineAt());
+        assertEquals(acknowledged.getCancelDeadlineAt(), acknowledged.getCancelNextAttemptAt());
+        assertTrue(acknowledged.isCancellationPending());
+        assertEquals(ScanJobStatus.RUNNING, acknowledged.getStatus());
+
+        boolean http = type == ScanJobType.SPIDER_SCAN || type == ScanJobType.SPIDER_SCAN_AS_USER;
+        publishStopObservation(origin, http ? EngineState.CANCELLED : EngineState.STOPPED_OUTCOME_UNKNOWN);
+        service.processQueueOnceForTesting();
+        ScanJob stopped = store.load(id).orElseThrow();
+        assertEquals(http ? ScanJobStatus.CANCELLED : ScanJobStatus.STOPPED, stopped.getStatus());
+        assertEquals(35, stopped.getLastKnownProgress());
+        assertFalse(stopped.isCancellationPending());
+        assertEquals("7", stopped.getZapScanId());
+        assertEquals(1, stopped.getAttempts());
+        assertEquals(2, store.list().size());
+        assertEquals(ScanJobStatus.RUNNING, store.load(other.getId()).orElseThrow().getStatus());
+        assertNull(store.load(other.getId()).orElseThrow().getCancelRequestedAt());
+        assertThat(deliveries).hasValue(1);
+        verify(companion, times(2)).prepareObservedCrawlStop(component, "7", origin);
+        verifyNoMoreInteractions(companion);
+        verifyNoNativeStops();
     }
 
     @Test
@@ -2153,7 +2550,12 @@ public class ScanJobQueueServiceTest {
         return null;
     }
 
-    private static final class FailingUpdateScanJobStore extends SqliteScanJobStore {
+    private static final class FailingUpdateScanJobStore extends PostgresScanJobStore {
+        private FailingUpdateScanJobStore() {
+            super(TestPostgresJobStore.dataSource(), TestPostgresJobStore.defaultProperties(),
+                    new tools.jackson.databind.ObjectMapper());
+            TestPostgresJobStore.truncate();
+        }
         @Override
         public Optional<ScanJob> updateClaimedJob(
                 String jobId,

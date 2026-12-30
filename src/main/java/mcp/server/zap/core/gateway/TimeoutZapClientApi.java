@@ -32,12 +32,12 @@ import java.util.StringJoiner;
 /**
  * Applies per-connection timeouts to the SDK's generated API endpoints. ClientApi 1.17.0
  * keeps its HTTP transport private, so the three public response entry points are overridden.
- * Scan START requests use an explicitly retry-disabled transport: losing their reply must not
- * transmit a second START. Other operations retain the existing transport behavior.
+ * API imports, scan starts and companion stops disable retries and redirects. Losing a reply must
+ * never cause a second delivery. Other operations retain the existing transport behavior.
  */
 public final class TimeoutZapClientApi extends ClientApi {
     private final Proxy proxy;
-    private final HttpHost scanStartProxy;
+    private final HttpHost singleAttemptProxy;
     private final String apiKey;
     private final int connectTimeoutMs;
     private final int readTimeoutMs;
@@ -54,7 +54,7 @@ public final class TimeoutZapClientApi extends ClientApi {
         this.connectTimeoutMs = requirePositive(connectTimeoutMs, "connect-timeout-ms");
         this.readTimeoutMs = requirePositive(readTimeoutMs, "read-timeout-ms");
         this.proxy = new Proxy(Proxy.Type.HTTP, new InetSocketAddress(host, port));
-        this.scanStartProxy = new HttpHost("http", host, port);
+        this.singleAttemptProxy = new HttpHost("http", host, port);
         this.apiKey = apiKey;
     }
 
@@ -117,8 +117,9 @@ public final class TimeoutZapClientApi extends ClientApi {
             if (get && params != null) {
                 url += "?" + encoded;
             }
-            if (isScanStart(component, type, method)) {
-                return requestScanStart(requestMethod, url, encoded.toString());
+            boolean crawlStop = "mcpzap".equals(component) && "action".equals(type) && "crawlStop".equals(method);
+            if (crawlStop || isScanStart(component, type, method) || isImport(component, type, method)) {
+                return requestOnce(requestMethod, url, encoded.toString(), crawlStop);
             }
             connection = (HttpURLConnection) URI.create(url).toURL().openConnection(proxy);
             connection.setConnectTimeout(connectTimeoutMs);
@@ -154,21 +155,24 @@ public final class TimeoutZapClientApi extends ClientApi {
         }
     }
 
-    private byte[] requestScanStart(String requestMethod, String url, String encoded) throws IOException {
+    private byte[] requestOnce(String requestMethod, String url, String encoded, boolean crawlStop) throws IOException {
+        int limit = crawlStop ? EngineScanExecution.COMPANION_STOP_TIMEOUT_MS : Integer.MAX_VALUE;
+        Timeout connect = Timeout.ofMilliseconds(Math.min(connectTimeoutMs, limit));
+        Timeout read = Timeout.ofMilliseconds(Math.min(readTimeoutMs, limit));
         BasicHttpClientConnectionManager manager = new BasicHttpClientConnectionManager();
         manager.setConnectionConfig(ConnectionConfig.custom()
-                .setConnectTimeout(Timeout.ofMilliseconds(connectTimeoutMs))
-                .setSocketTimeout(Timeout.ofMilliseconds(readTimeoutMs))
+                .setConnectTimeout(connect)
+                .setSocketTimeout(read)
                 .build());
         RequestConfig config = RequestConfig.custom()
-                .setConnectionRequestTimeout(Timeout.ofMilliseconds(connectTimeoutMs))
-                .setResponseTimeout(Timeout.ofMilliseconds(readTimeoutMs))
+                .setConnectionRequestTimeout(connect)
+                .setResponseTimeout(read)
                 .setAuthenticationEnabled(false)
                 .build();
         // One request owns this connection manager; closing the client also closes its sockets.
         try (var client = HttpClients.custom()
                 .setConnectionManager(manager)
-                .setProxy(scanStartProxy)
+                .setProxy(singleAttemptProxy)
                 .setDefaultRequestConfig(config)
                 .disableAutomaticRetries()
                 .disableRedirectHandling()
@@ -183,21 +187,42 @@ public final class TimeoutZapClientApi extends ClientApi {
                         ContentType.APPLICATION_FORM_URLENCODED));
                 request.setHeader("Content-Type", "application/x-www-form-urlencoded");
             }
-            return client.execute(request, response -> {
-                int status = response.getCode();
-                if (status >= 300 && status < 400) {
-                    throw new IOException("ZAP scan START returned HTTP " + status + "; redirect was not followed");
+            // A slow stream can evade socket inactivity timeouts. Only cancellation runs on
+            // the timer thread. Delivery stays synchronous outside the queue transaction.
+            Thread deadline = crawlStop ? Thread.startVirtualThread(() -> {
+                try {
+                    Thread.sleep(EngineScanExecution.COMPANION_STOP_TIMEOUT_MS);
+                    request.cancel();
+                } catch (InterruptedException finished) {
+                    Thread.currentThread().interrupt();
                 }
-                if (response.getEntity() == null) {
-                    throw new IOException("ZAP returned HTTP " + status + " without a response body");
-                }
-                return EntityUtils.toByteArray(response.getEntity());
-            });
+            }) : null;
+            try {
+                return client.execute(request, response -> {
+                    int status = response.getCode();
+                    if (status >= 300 && status < 400) {
+                        throw new IOException("ZAP returned HTTP " + status + " without following the redirect");
+                    }
+                    if (response.getEntity() == null) {
+                        throw new IOException("ZAP returned HTTP " + status + " without a response body");
+                    }
+                    return EntityUtils.toByteArray(response.getEntity());
+                });
+            } finally {
+                if (deadline != null) deadline.interrupt();
+            }
         }
+    }
+
+    private static boolean isImport(String component, String type, String method) {
+        // The generated SDK sends these mutations as GET. A dropped response can replay a GET.
+        return "action".equals(type) && ("importFile".equals(method) || "importUrl".equals(method))
+                && ("openapi".equals(component) || "graphql".equals(component) || "soap".equals(component));
     }
 
     private static boolean isScanStart(String component, String type, String method) {
         if (!"action".equals(type)) return false;
+        if ("mcpzap".equals(component)) return "crawlStart".equals(method) || "scanStart".equals(method);
         if ("clientSpider".equals(component)) return "scan".equals(method);
         return ("scan".equals(method) || "scanAsUser".equals(method))
                 && ("ascan".equals(component) || "spider".equals(component) || "ajaxSpider".equals(component));

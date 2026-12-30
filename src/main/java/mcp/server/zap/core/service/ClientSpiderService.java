@@ -4,10 +4,11 @@ import mcp.server.zap.core.gateway.NativeScanLaunch;
 
 import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.gateway.EngineScanExecution;
+import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
 import mcp.server.zap.core.gateway.EngineScanExecution.ClientSpiderScanRequest;
 import org.springframework.stereotype.Service;
 
-/** Queued Client Spider execution and legacy native status and stop operations. */
+/** Queued Client Spider execution. */
 @Service
 public class ClientSpiderService {
     private final EngineScanExecution engineScanExecution;
@@ -22,7 +23,7 @@ public class ClientSpiderService {
         this.scanLimitProperties = scanLimitProperties;
     }
 
-public String startClientSpiderJob(String targetUrl, Integer maxDepth, String contextName, String userName, NativeScanLaunch launch) {
+    public String startClientSpiderJob(String targetUrl, Integer maxDepth, String contextName, String userName, NativeScanLaunch launch) {
         String normalizedContextName = normalizeOptionalName(contextName);
         String normalizedUserName = normalizeOptionalName(userName);
         if ((normalizedContextName == null) != (normalizedUserName == null)) {
@@ -44,34 +45,20 @@ public String startClientSpiderJob(String targetUrl, Integer maxDepth, String co
                 : engineScanExecution.startClientSpiderScan(request, launch);
     }
 
-    public String getClientSpiderStatus(String scanId) {
-        String normalizedScanId = requireScanId(scanId);
-        int progress = getClientSpiderProgressPercent(normalizedScanId);
-        boolean finished = progress >= 100;
-        return String.format(
-                "Direct Client Spider scan status:%n"
-                        + "Scan ID: %s%n"
-                        + "Progress: %d%%%n"
-                        + "%s",
-                normalizedScanId, progress,
-                finished
-                        ? "Scan is no longer running. ZAP reports 100% for stopped scans as well. "
-                                + "Run 'zap_passive_scan_wait' before reading findings or generating reports."
-                        : "");
-    }
-
     public int getClientSpiderProgressPercent(String scanId) {
         return engineScanExecution.readClientSpiderProgressPercent(requireScanId(scanId));
     }
 
-    public String stopClientSpider(String scanId) {
-        String normalizedScanId = requireScanId(scanId);
-        stopClientSpiderJob(normalizedScanId);
-        return "Direct Client Spider stop requested.\nScan ID: " + normalizedScanId;
+    public int getClientSpiderProgressPercent(String scanId, AcceptanceOrigin origin) {
+        return engineScanExecution.readClientSpiderProgressPercent(requireScanId(scanId), origin);
     }
 
     public void stopClientSpiderJob(String scanId) {
         engineScanExecution.stopClientSpiderScan(requireScanId(scanId));
+    }
+
+    public void stopClientSpiderJob(String scanId, AcceptanceOrigin origin) {
+        engineScanExecution.stopClientSpiderScan(requireScanId(scanId), origin);
     }
 
     private String normalizeOptionalName(String name) {

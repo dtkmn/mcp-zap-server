@@ -26,7 +26,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verifyNoInteractions;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.ai.tool.ToolCallbackProvider;
@@ -82,8 +84,7 @@ class McpToolAuthorizationJwtIntegrationTest {
     private static Path reportDirectory;
     private static Path reportFile;
 
-    @LocalServerPort
-    private int port;
+    private WebTestClient http;
 
     @Autowired
     private McpToolRegistry mcpActiveToolRegistry;
@@ -105,8 +106,8 @@ class McpToolAuthorizationJwtIntegrationTest {
     }
 
     @BeforeAll
-    static void createReportFile() throws Exception {
-        reportDirectory = Files.createTempDirectory("mcp-authz-reports").toRealPath();
+    static void createReportFile(@TempDir Path directory) throws Exception {
+        reportDirectory = directory.toRealPath();
         reportFile = reportDirectory
                 .resolve("workspaces")
                 .resolve("reporter-client")
@@ -120,12 +121,13 @@ class McpToolAuthorizationJwtIntegrationTest {
         registry.add("zap.report.directory", () -> reportDirectory.toString());
     }
 
-    private WebTestClient client() {
-        return WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
+    @BeforeEach
+    void prepareClient(@LocalServerPort int port) {
+        http = WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
     }
 
     private EntityExchangeResult<String> exchangeWithJwt(String token, String body) {
-        return client().post()
+        return http.post()
                 .uri("/mcp")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE + "," + MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -159,7 +161,7 @@ class McpToolAuthorizationJwtIntegrationTest {
     }
 
     private String issueAccessToken(String apiKey) {
-        EntityExchangeResult<Map> result = client().post()
+        EntityExchangeResult<Map> result = http.post()
                 .uri("/auth/token")
                 .header("X-API-Key", apiKey)
                 .exchange()
@@ -176,7 +178,7 @@ class McpToolAuthorizationJwtIntegrationTest {
     void toolsListRequiresDiscoveryScope() throws Exception {
         String token = issueAccessToken("no-list-api-key");
 
-        client().post()
+        http.post()
                 .uri("/mcp")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE + "," + MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -205,7 +207,7 @@ class McpToolAuthorizationJwtIntegrationTest {
                 )
         ));
 
-        client().post()
+        http.post()
                 .uri("/mcp")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .header("Mcp-Session-Id", sessionId)
@@ -243,7 +245,7 @@ class McpToolAuthorizationJwtIntegrationTest {
                 "error", Map.of("code", -32602, "message", "Unknown tool")
         ));
 
-        client().post()
+        http.post()
                 .uri("/mcp")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .header("Mcp-Session-Id", sessionId)
@@ -276,7 +278,7 @@ class McpToolAuthorizationJwtIntegrationTest {
                 protectionProperties.setEnabled(protection);
                 String request = OBJECT_MAPPER.writeValueAsString(Map.of("jsonrpc", "2.0", "id", "retired-jwt",
                         "method", "tools/call", "params", Map.of("name", "zap_active_scan_start", "arguments", Map.of())));
-                EntityExchangeResult<String> response = client().post().uri("/mcp")
+                EntityExchangeResult<String> response = http.post().uri("/mcp")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token).header("Mcp-Session-Id", session)
                         .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE + "," + MediaType.TEXT_EVENT_STREAM_VALUE)
                         .contentType(MediaType.APPLICATION_JSON).bodyValue(request).exchange()
@@ -295,7 +297,7 @@ class McpToolAuthorizationJwtIntegrationTest {
         clearInvocations(scanExecution, ajaxExecution);
         String request = OBJECT_MAPPER.writeValueAsString(Map.of("jsonrpc", "2.0", "id", "no-scope-escalation", "method", "tools/call",
                 "params", Map.of("name", "zap_attack_start", "arguments", Map.of("targetUrl", "https://example.com"))));
-        client().post().uri("/mcp").header(HttpHeaders.AUTHORIZATION, "Bearer " + token).header("Mcp-Session-Id", session)
+        http.post().uri("/mcp").header(HttpHeaders.AUTHORIZATION, "Bearer " + token).header("Mcp-Session-Id", session)
                 .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE + "," + MediaType.TEXT_EVENT_STREAM_VALUE)
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(request).exchange().expectStatus().isForbidden()
                 .expectBody().jsonPath("$.error").isEqualTo("insufficient_scope")
@@ -331,7 +333,7 @@ class McpToolAuthorizationJwtIntegrationTest {
         clearInvocations(findingAccess);
         String request = OBJECT_MAPPER.writeValueAsString(Map.of("jsonrpc", "2.0", "id", "scoped-findings", "method", "tools/call",
                 "params", Map.of("name", tool, "arguments", Map.of("baseUrl", "https://unowned.example"))));
-        client().post().uri("/mcp").header(HttpHeaders.AUTHORIZATION, "Bearer " + token).header("Mcp-Session-Id", session)
+        http.post().uri("/mcp").header(HttpHeaders.AUTHORIZATION, "Bearer " + token).header("Mcp-Session-Id", session)
                 .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE + "," + MediaType.TEXT_EVENT_STREAM_VALUE)
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(request).exchange().expectStatus().isForbidden()
                 .expectBody().jsonPath("$.error").isEqualTo("insufficient_scope")
@@ -347,7 +349,7 @@ class McpToolAuthorizationJwtIntegrationTest {
     void staleExpertSettingStillDiscoversOnlyTheCurrentTools() throws Exception {
         String token = issueAccessToken("lister-api-key");
         String sessionId = initializeSession(token);
-        EntityExchangeResult<String> result = client().post()
+        EntityExchangeResult<String> result = http.post()
                 .uri("/mcp")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .header("Mcp-Session-Id", sessionId)
@@ -365,7 +367,8 @@ class McpToolAuthorizationJwtIntegrationTest {
         for (JsonNode tool : OBJECT_MAPPER.readTree(json).path("result").path("tools")) {
             advertisedNames.add(tool.path("name").asString());
         }
-        assertThat(advertisedNames).hasSize(29).contains("zap_passive_scan_status", "zap_findings_snapshot",
+        assertThat(advertisedNames).hasSize(27).contains("zap_operation_status", "zap_operation_stop",
+                        "zap_passive_scan_status", "zap_findings_snapshot",
                         "zap_findings_diff", "zap_scan_job_reconcile")
                 .doesNotContain("zap_scan_job_reconciliation_status")
                 .doesNotContainAnyElementsOf(RetiredExpertTools.NAMES)
@@ -389,7 +392,7 @@ class McpToolAuthorizationJwtIntegrationTest {
                 )
         ));
 
-        client().post()
+        http.post()
                 .uri("/mcp")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .header("Mcp-Session-Id", sessionId)
@@ -431,7 +434,7 @@ class McpToolAuthorizationJwtIntegrationTest {
         String request = OBJECT_MAPPER.writeValueAsString(Map.of(
                 "jsonrpc", "2.0", "method", "tools/call", "id", 2,
                 "params", Map.of("name", tool, "arguments", arguments)));
-        String body = client().post().uri("/mcp")
+        String body = http.post().uri("/mcp")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .header("Mcp-Session-Id", sessionId)
                 .header("MCP-Protocol-Version", "2025-03-26")

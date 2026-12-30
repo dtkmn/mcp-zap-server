@@ -119,7 +119,28 @@ curl -X POST http://localhost:7456/auth/refresh \
   }'
 ```
 
-Refresh tokens are one-time use. Reusing a consumed refresh token is rejected.
+Use the returned refresh token for the next exchange. Each refresh token works once.
+
+From v0.20.0, refresh requires a configured key with the same client ID,
+effective workspace and set of scopes as the original exchange. Replacing a
+key with an equivalent one keeps refresh working. A broader key, even one
+with `*`, cannot replace a more restricted grant.
+
+If an API key is compromised, replace it and revoke affected access and
+refresh tokens. If you cannot identify all affected tokens, review the
+[JWT signing key rotation procedure](../jwt-key-rotation-runbook/) and its
+impact on Operation IDs.
+
+If the grant changes or the refresh token predates v0.20.0, refresh returns
+HTTP `401`. Exchange the current API key at `/auth/token` for a new pair.
+Upgrade every replica serving `/auth/refresh` together and use the same
+client mappings on each. Earlier versions cannot enforce this check.
+
+Removing a key does not revoke existing access tokens. The server resolves
+their workspace from the current client configuration on each request.
+Use a distinct client ID for a new workspace. Before reassigning an existing
+ID, revoke its access tokens on all replicas or wait until they expire,
+including the clock skew allowance.
 
 ### 5. Revoke a token
 
@@ -164,20 +185,15 @@ Tradeoff:
 
 ### Postgres
 
-Use this when you run multiple MCP replicas and need revocation state shared across them.
+Set `JWT_REVOCATION_STORE_BACKEND=postgres` and configure the same
+`JWT_REVOCATION_STORE_POSTGRES_URL` on every replica to share revocations
+and retain them across restarts. In v0.20.0, jobs always use PostgreSQL.
+JWT revocation storage still defaults to `in-memory`.
 
-Tradeoff:
-
-- shared revocation decisions across replicas
-- survives process restarts
-- introduces a database dependency
-
-When jobs and revocations share a PostgreSQL database, MCP creates the default
-`jwt_token_revocation` table as part of job database migration at startup.
-With SQLite jobs and PostgreSQL revocations, set `SPRING_FLYWAY_ENABLED=true`
-and point `SPRING_FLYWAY_URL`, `SPRING_FLYWAY_USER`, and
-`SPRING_FLYWAY_PASSWORD` at the revocation database, or migrate
-that database separately. A custom revocation table must match the bundled schema.
+The job database migrations create the default `jwt_token_revocation` table.
+If you use a separate PostgreSQL database for revocations, provision its table
+before starting MCP. A custom table must match the bundled schema. Grant the
+revocation account `SELECT`, `INSERT`, `UPDATE` and `DELETE` on that table.
 
 <a id="development-postgresql-failure-behavior"></a>
 

@@ -4,8 +4,22 @@ This Helm chart deploys the MCP ZAP Server (Model Context Protocol server for ZA
 
 ## Chart And Image Versions
 
-Chart `0.19.0` selects `ghcr.io/dtkmn/mcp-zap-server:v0.19.0` by default.
-Verify that the image supports the architecture of your Kubernetes nodes.
+This chart targets `ghcr.io/dtkmn/mcp-zap-server:v0.20.0`. The MCP server and
+companion installer use the same image, even when the installer runs without
+an MCP Deployment. Keep older releases on their matching chart.
+
+Before the release image is available, use an image built from the same source
+and accessible to each node. Set `mcp.image.repository` and `mcp.image.tag`
+to that image. If you preload `mcp-zap-server:dev` on every node, set
+`mcp.image.repository=mcp-zap-server`, `mcp.image.tag=dev` and
+`mcp.image.pullPolicy=Never`. Verify the image architecture matches the nodes.
+
+**Before upgrading to v0.20.0**, provision a private ZAP home, the dedicated
+PostgreSQL writer Secret and database access for both pods. Apply V19 and
+grant the [report permissions](../../docs/src/content/docs/scanning/findings-and-reports.md#postgresql-permissions).
+Use current values when upgrading from a release that disabled the home,
+companion or observations. Existing databases stay opted out of automatic
+report saving until you [enable it](#postgresql-reports).
 
 **Upgrading to v0.19.0 requires a maintenance window.** Stop all older MCP
 workers sharing the engine or queue before starting the new version. Read the
@@ -73,9 +87,23 @@ do not execute commands inside the container.
 
 ## Prerequisites
 
-- Kubernetes 1.23+
-- Helm 3.8+
-- PV provisioner support for the workspace and, with SQLite jobs, the separate MCP job database
+- Kubernetes 1.36 or later
+- Helm 4.3.3 or later, using a [supported Helm and Kubernetes pair](https://helm.sh/docs/topics/version_skew/)
+- A private RWO or RWOP volume for the managed ZAP home, plus a workspace volume when using file reports or shared staging
+- PostgreSQL 16+ database for shared job queue, history, and companion scan observations
+
+These minimums apply to this chart for both single-instance and multi-replica
+installations. Before upgrading from an older release, check `helm version --short`
+and the server version in `kubectl version`. For example, Helm 4.3.3 supports
+Kubernetes 1.36 and 1.37. Upgrade the cluster or Helm first if necessary.
+
+For an offline compatibility check, pass the target cluster's version to
+`helm template`. Replace `1.36.0` and `values.yaml` with your server version
+and your installation values. This checks rendering without applying resources.
+
+```sh
+helm template mcp-zap ./helm/mcp-zap-server --kube-version 1.36.0 -f values.yaml >/dev/null
+```
 
 ## Installation
 
@@ -100,20 +128,147 @@ existing credentials during upgrades; replacing the signing secret invalidates
 existing JWTs. Configure your MCP client with the generated MCP API key through
 your normal secret-management process.
 
-### Quick Start (Local Development - kind/minikube)
+### Prepare PostgreSQL
+
+For the local example, run Flyway through V19 as the dedicated migration
+owner, including `beforeMigrate.sql` from `helm/mcp-zap-server/files/db/postgresql`.
+Verify the migration history before proceeding. The [HA example](#examples)
+uses the Helm migration Job instead. Both examples keep MCP disabled until
+the database permissions and ZAP registration are in place.
+
+Provision two additional Secrets in the release namespace for the local
+example. Use different login roles and the same database and schema.
+
+| Secret | Required keys |
+| --- | --- |
+| `mcp-zap-database` for MCP | `ZAP_SCAN_JOBS_STORE_POSTGRES_URL`, `ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME`, `ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD` and a persistent `MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET` |
+| `mcp-zap-observer` for the companion | `MCPZAP_OBSERVATION_POSTGRES_URL`, `MCPZAP_OBSERVATION_POSTGRES_USERNAME`, `MCPZAP_OBSERVATION_POSTGRES_PASSWORD` |
+
+Give each instance its own writer login and Secret, including when multiple
+releases share a namespace. Preserve the signing key and caller mappings on
+upgrades. Generate a new key only for a new installation.
+
+Save this example as `postgres-values.yaml` after replacing the example address
+and port with the database destinations allowed by your network policy.
+It assumes the database has already been migrated.
+
+```yaml
+zap:
+  config:
+    existingSecret:
+      name: mcp-zap-runtime
+mcp:
+  security:
+    existingSecret:
+      name: mcp-zap-runtime
+  zapClient:
+    existingSecret:
+      name: mcp-zap-runtime
+  envFrom:
+    - secretRef:
+        name: mcp-zap-database
+  env:
+    - name: SPRING_FLYWAY_ENABLED
+      value: "false"
+networkPolicy:
+  mcp:
+    egress:
+      extraEgress: &databaseEgress
+        - to:
+            - ipBlock:
+                cidr: 192.0.2.1/32
+          ports:
+            - protocol: TCP
+              port: 5432
+  zap:
+    egress:
+      extraEgress: *databaseEgress
+```
+
+### Initialize the managed ZAP home
+
+For a new single-instance release, first install ZAP with MCP disabled.
+Use the same image and storage settings in both stages. For a source build,
+set `mcp.image.repository` and `mcp.image.tag` in your values file to the
+matching build for both the installer and the server. If using a custom
+values file, include it in this step too.
 
 ```bash
 helm install mcp-zap ./helm/mcp-zap-server \
   --namespace mcp-zap \
-  --set zap.config.existingSecret.name=mcp-zap-runtime \
-  --set mcp.zapClient.existingSecret.name=mcp-zap-runtime \
-  --set mcp.security.existingSecret.name=mcp-zap-runtime
+  --values postgres-values.yaml \
+  --set mcp.enabled=false
+
+kubectl logs -n mcp-zap deployment/mcp-zap-mcp-zap-server-zap -c install-companion-addon
+```
+
+For custom policies, mount each `.policy` file read-only with `subPath` under
+the ZAP home's `policies/` directory (by default `/home/zap/.ZAP/policies`).
+Keep the directory writable so ZAP can install its bundled policies.
+
+If the installer reports a permissions error on a reused volume, have the
+storage administrator grant the ZAP user (UID 1000 by default) read, write
+and traversal access to that directory. Preserve the claim and existing files.
+Once MCP is ready, check the policy name and enabled rules with
+`zap_scan_policies_list` and `zap_scan_policy_view`.
+
+### Grant access and bind the writer
+
+The installer creates or reuses `mcpzap-state/instance-id` on the private
+home volume. Use the `instanceId` UUID logged by `install-companion-addon`.
+If the log has expired, an authorized storage administrator can read that
+file on the private home volume without modifying it. Confirm the intended
+database is at V19. Flyway applies the schema only.
+
+As the migration owner, grant the runtime and companion logins access as
+shown below. Replace the example names with the actual PostgreSQL login
+names. Both logins need database connection access, `NOSUPERUSER` and
+`NOBYPASSRLS`. Keep schema ownership and creation rights with the migrator.
+
+```sql
+GRANT USAGE ON SCHEMA public TO mcp_runtime, mcp_zap_observer;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.scan_jobs,
+    public.scan_history_entries TO mcp_runtime;
+GRANT SELECT ON TABLE public.scan_engine_observations TO mcp_runtime;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.scan_engine_observations TO mcp_zap_observer;
+-- Only for PostgreSQL JWT revocation, including the HA preset.
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.jwt_token_revocation TO mcp_runtime;
+```
+
+Apply the [authentication and import grants](#database-migrations-and-upgrade-commands)
+for the features you use. Apply the [V19 report permissions](../../docs/src/content/docs/scanning/findings-and-reports.md#postgresql-permissions)
+for both logins. MCP needs `EXECUTE` on `mcp_zap_configure_reports` at
+startup even when you opt out of automatic saving.
+
+For new registrations, replace `<instance-uuid>` with the logged UUID.
+For existing installations, verify the reader and writer mappings and add
+only missing rows. Resolve any conflicting roles or UUIDs before continuing.
+
+```sql
+INSERT INTO public.scan_engine_observation_readers (reader_role)
+VALUES ('mcp_runtime');
+INSERT INTO public.scan_engine_observation_writers (writer_role, instance_id)
+VALUES ('mcp_zap_observer', '<instance-uuid>');
+```
+
+The [observation permissions](../../docs/src/content/docs/operations/scan-queue-retry-policy.md#companion-progress-observations)
+use the actual login role. Keep writer and reader registration tables private
+to the migration owner. Once these steps are complete, choose **one** of
+the following MCP configurations for the staged release.
+
+### Quick Start (Local Development - kind/minikube)
+
+```bash
+helm upgrade mcp-zap ./helm/mcp-zap-server \
+  --namespace mcp-zap \
+  --values postgres-values.yaml \
+  --set mcp.enabled=true
 
 kubectl port-forward -n mcp-zap svc/mcp-zap-mcp-zap-server-mcp 7456:7456
 ```
 
-Connect to `http://localhost:7456/mcp` with the `X-API-Key` header. The default
-NetworkPolicy allows ZAP DNS traffic only. Before scanning, configure the
+Connect to `http://localhost:7456/mcp` with the `X-API-Key` header. The example
+allows ZAP DNS and database traffic. Before scanning, configure the
 authorized target CIDRs and ports under `networkPolicy.zap.egress.extraEgress`;
 private targets also need the matching URL-validation settings.
 
@@ -139,22 +294,21 @@ across MCP replicas sharing one ZAP engine. See the [crawl limits reference](../
 
 ### JWT Deployment
 
-After provisioning the same Secret, enable JWT explicitly:
+After [granting access and binding the writer](#grant-access-and-bind-the-writer),
+enable JWT with the following settings.
 
 ```bash
-helm install mcp-zap ./helm/mcp-zap-server \
+helm upgrade mcp-zap ./helm/mcp-zap-server \
   --namespace mcp-zap \
-  --set zap.config.existingSecret.name=mcp-zap-runtime \
-  --set mcp.zapClient.existingSecret.name=mcp-zap-runtime \
-  --set mcp.security.existingSecret.name=mcp-zap-runtime \
+  --values postgres-values.yaml \
+  --set mcp.enabled=true \
   --set mcp.security.mode=jwt \
   --set mcp.security.jwt.enabled=true
 ```
 
-These are alternative installs for a new release; use `helm upgrade` with your
-saved configuration for an existing release. The JWT example keeps the service
-on `ClusterIP`. For production, configure a controlled TLS ingress, allowed
-ingress sources and scan-target egress, then complete the
+The JWT example keeps the service on `ClusterIP`. For production, configure
+a controlled TLS ingress, allowed ingress sources and scan-target egress,
+then complete the
 [production checklist](../../docs/src/content/docs/operations/production-checklist.md).
 
 ### Custom Values File
@@ -208,12 +362,15 @@ networkPolicy:
 Replace the example hostname, TLS Secret, and ingress-controller namespace with
 your deployment's values. Add approved scan-target egress as described above.
 
-Install with custom values:
+After [granting access and binding the writer](#grant-access-and-bind-the-writer),
+enable MCP with the same custom values.
 
 ```bash
-helm install mcp-zap ./helm/mcp-zap-server \
+helm upgrade mcp-zap ./helm/mcp-zap-server \
   --namespace mcp-zap \
-  --values custom-values.yaml
+  --values postgres-values.yaml \
+  --values custom-values.yaml \
+  --set mcp.enabled=true
 ```
 
 ## Configuration
@@ -223,6 +380,7 @@ helm install mcp-zap ./helm/mcp-zap-server \
 | Parameter | Description | Default |
 |-----------|-------------|---------|
 | `mcp.replicaCount` | Number of MCP server replicas | `1` |
+| `mcp.recordedRuns.existingClaim` | Dedicated shared PVC mounted read-only on MCP replicas for operator-published run status and reports | `""` |
 | `mcp.security.mode` | Authentication mode (none/api-key/jwt) | `api-key` |
 | `mcp.security.apiKey` | MCP API key when not using `mcp.security.existingSecret` | `""` |
 | `mcp.service.type` | Kubernetes service type | `ClusterIP` |
@@ -230,6 +388,8 @@ helm install mcp-zap ./helm/mcp-zap-server \
 | `mcp.autoscaling.maxReplicas` | Maximum replicas for autoscaling | `1` |
 | `mcp.security.allowPlaceholderApiKey` | Opt in to placeholder MCP API keys; from `v0.15.0`, requires nonempty active Spring profiles all among `local`, `dev`, and `test` | `false` |
 | `mcp.streamableHttp.sessionAffinity.provider` | Sticky-session preset for multi-replica streamable MCP (`aws-nlb`, `ingress-nginx`, `service-client-ip`) | `""` |
+| `mcp.terminationGracePeriodSeconds` | Total time for the pre-stop delay and shutdown | `60` |
+| `mcp.preStopSleepSeconds` | [Delay before MCP shutdown](#rolling-mcp-pod-replacement) in seconds. Set `0` to disable. | `null` (automatic) |
 | `networkPolicy.mcp.enabled` | Enable MCP ingress and egress NetworkPolicy boundary | `true` |
 | `networkPolicy.mcp.egress.extraEgress` | Operator-approved MCP egress rules for Postgres, JWKS, or other dependencies | `[]` |
 | `mcp.image.tag` | MCP image tag | chart `appVersion` |
@@ -249,12 +409,16 @@ helm install mcp-zap ./helm/mcp-zap-server \
 | `zap.persistence.size` | Size of chart-managed persistent volume | `10Gi` |
 | `zap.persistence.existingClaim` | Reuse an existing workspace PVC | `""` |
 | `zap.persistence.storageClass` | Workspace StorageClass; empty uses the cluster default | `""` |
-| `mcp.profiles` | Active Spring profiles for MCP. Include `postgres` to use PostgreSQL for jobs and history. | `[]` (SQLite) |
-| `mcp.launchSafety.persistence.existingClaim` | Use an independently provisioned MCP-only PVC for the SQLite job database | `""` |
-| `mcp.launchSafety.persistence.storageClass` | SQLite StorageClass (empty uses the cluster default) | `""` |
-| `mcp.launchSafety.persistence.size` | Size of the chart-managed SQLite PVC | `64Mi` |
-| `mcp.launchSafety.persistence.retainOnDelete` | Retain the chart-managed SQLite PVC on Helm uninstall | `true` |
-| `zap.persistence.shareWithMcp` | Share reports and retained operator-managed automation files with MCP | `true` |
+| `mcp.profiles` | Active Spring profiles for MCP (`postgres` is required and added automatically if omitted; `sqlite` was removed in v0.20.0). | `[postgres]` |
+| `zap.persistence.shareWithMcp` | Share file reports and operator-managed automation files with MCP | `true` |
+| `zap.persistence.home.enabled` | Private persistent identity volume required for managed ZAP | `true` |
+| `zap.companionAddon.enabled` | Install the companion from the MCP image for managed ZAP | `true` |
+| `zap.observations.enabled` | Publish progress and eligible reports from managed ZAP | `true` |
+| `zap.observations.postgres.existingSecret.name` | Dedicated writer Secret for this instance | `mcp-zap-observer` |
+| `mcp.reports.autoSave` | Keep the stored policy or explicitly select `true` or `false` | `auto` |
+| `mcp.reports.retentionDays` | Days from the first successful save. Blank keeps the stored value | Initially `7` |
+| `mcp.reports.storageBudgetMiB` | Shared payload budget across all workspaces and replicas. Blank keeps the stored value | Initially `1024` |
+| `mcp.reports.retainedEnabled` | Separate on-demand file export requiring a shared workspace | `false` |
 | `zap.persistence.retainOnDelete` | Retain chart-managed PVC on Helm uninstall | `true` |
 | `zap.persistence.workspaceSubPath` | Optional PVC directory for reports and automation; migrate existing root-layout files before changing it | `""` |
 | `zap.persistence.automationSubdirectory` | Automation directory relative to the shared mount | `automation` |
@@ -270,6 +434,37 @@ See [values.yaml](values.yaml) for all available options.
 [values-gcp.yaml](values-gcp.yaml) is a single-MCP TLS ingress reference.
 For multiple MCP replicas with shared PostgreSQL and TLS ingress, see [values-ha.yaml](values-ha.yaml). These examples require operator-provisioned infrastructure.
 Before exposing the service broadly, run the [production checklist](../../docs/src/content/docs/operations/production-checklist.md).
+
+### PostgreSQL Reports
+
+With `mcp.reports.autoSave: auto`, a fresh MCP schema starts with automatic
+saving enabled. An upgrade or an installation pointing at an existing schema
+starts disabled unless already configured. An explicit `true` or `false`
+updates the database policy. Returning to `auto` preserves that decision
+across restarts. Blank retention and budget fields also preserve prior values.
+Use consistent settings on all replicas. Opting out preserves unexpired
+reports and keeps progress observations active.
+
+For a completed active scan, check `zap_operation_status` with the original
+Operation ID. When the report is available, supply that same ID to
+`zap_report_read` or `zap_report_read_chunk` through any authorized MCP pod.
+This works after a ZAP restart once the companion has saved the run's JSON.
+No shared report volume or manual export is required. File reports remain in
+place and are never copied automatically.
+
+Each report is limited to 50 MiB. The application warns when usage reaches
+80% of the shared limit. If a report cannot fit after expiry cleanup, only
+that save fails. The completed scan and other unexpired reports remain
+available. Plan separately for database overhead, logs and backup retention.
+
+Set `zap.observations.postgres.url` to a credential-free PostgreSQL JDBC URL
+or leave it blank. The chart reuses a literal `ZAP_SCAN_JOBS_STORE_POSTGRES_URL`
+from `mcp.env` for a single host and database with optional `sslmode` and
+`currentSchema`. If supplied in both places, simple URLs must match. For
+indirect or more complex URLs, use the writer Secret's `urlKey`. Keep the
+writer login separate from MCP and migration credentials. With an external
+engine, set `zap.enabled=false` and `zap.persistence.shareWithMcp=false`.
+Install the matching companion and configure its writer on that engine.
 
 ### Shared Report Storage
 
@@ -311,9 +506,9 @@ Set `zap.persistence.existingClaim` to reuse your claim and declare its actual
 access mode. Verify both UID/GID 1000 processes can read and write the filesystem.
 `ReadWriteOncePod` cannot support this two-pod sharing design.
 
-Set `zap.persistence.shareWithMcp=false` only when using an external engine or
-an alternative file-transfer/mount arrangement. Without shared storage, ordinary
-scan calls can work, but generated-report readback needs that alternative. Do not override the chart's shared-directory variables
+Set `zap.persistence.shareWithMcp=false` if you only need PostgreSQL reports
+and no other shared files. Reading a generated file from another pod still
+requires access to that file. Do not override the chart's shared-directory variables
 through `mcp.env`; configure `zap.persistence.mountPath` and
 `zap.persistence.automationSubdirectory` instead.
 
@@ -326,27 +521,9 @@ or update commands that would still run on every start.
 
 ### Scan Launch Safety Storage
 
-| Job backend | Job storage | Controller requirements |
-| --- | --- | --- |
-| `sqlite` (default) | One private SQLite database on the MCP-only PVC | One controller. The chart uses `Recreate`, briefly interrupting service during replacement. |
-| `postgres` | Shared PostgreSQL database for jobs and history, migrated through V11 | Supports multiple controllers. The chart omits the SQLite PVC. |
+PostgreSQL is the sole runtime database for scan jobs, history, and companion observations (SQLite support was removed in v0.20.0).
 
-Set `mcp.profiles: [prod, postgres]` to activate both profiles. The chart uses
-this list to choose storage and the rollout strategy, and passes the profiles
-to MCP as a startup argument. With an empty list, the pod uses `default,sqlite`.
-With `[prod]`, it uses `prod,sqlite`. An imported profile group that activates
-both `sqlite` and `postgres` makes MCP stop before opening a database.
-On upgrade, move any `mcp.scan.jobs.store.backend` or job backend environment
-setting into this list. Keep profile settings out of imported Secrets, ConfigMaps
-and JVM options. SQLite and PostgreSQL maintain separate queues.
-
-For SQLite, the chart mounts the `mcp-data` volume at `/var/lib/mcp-zap` in
-the MCP pod only. It sets `MCP_DATA_DIRECTORY` to `/var/lib/mcp-zap/data` so
-MCP can create a private directory with mode `0700` for jobs and report
-history. The shared workspace and content import mounts cannot use
-`/var/lib/mcp-zap`, a parent directory or a subdirectory of that mount.
-The default claim name ends in `-mcp-data`. Continue to configure the claim
-through `mcp.launchSafety.persistence`.
+Set `mcp.profiles: [prod, postgres]` (default `[postgres]`). The chart passes the profile list to MCP as a startup argument and ensures `postgres` is active; passing `sqlite` fails chart rendering. On upgrade, remove any legacy `mcp.scan.jobs.store.backend` or `mcp.launchSafety.persistence` settings and configure PostgreSQL credentials via `mcp.env` / `mcp.envFrom` and `migrations`. Keep profile settings out of imported Secrets, ConfigMaps and JVM options.
 
 To keep Operation IDs valid across restarts and replicas, share a signing
 secret. The HA preset already supplies `JWT_SECRET` to every replica. For a
@@ -365,25 +542,8 @@ mcp:
 
 Changing the key invalidates existing [Operation IDs](../../docs/src/content/docs/operations/scan-queue-retry-policy.md#operation-id-signing).
 
-**Replacing the in-memory queue is a breaking change.** Pause submissions and
-finish or stop outstanding work on the old installation. Confirm the outcome
-of any uncertain launch before stopping all old controllers. Preserve the old
-MCP-only claim and the existing ZAP workspace claim. If Helm manages the old
-queue claim, verify its retention before changing the release. Provision a
-fresh private PVC for SQLite. Set
-`mcp.launchSafety.persistence.existingClaim` to the new claim's name.
-The new queue starts empty. Use that same PVC on every subsequent SQLite
-restart and upgrade.
-
-Use `mcp.launchSafety.persistence.storageClass` or the cluster default to
-provision storage with working SQLite file locks for one controller. Size the
-claim for retained jobs and monitor its free space. To reuse an existing PVC,
-set `mcp.launchSafety.persistence.existingClaim` to its actual name in the
-release namespace and verify that the MCP UID/GID (`1000:1000` by default)
-can read and write it. Use a claim separate from the ZAP workspace.
-
 Preserve the job database across replacement and reinstallation.
-An uncertain launch keeps its slot. Only a `TRACKING_LOST` job is eligible for
+An uncertain launch keeps its slot. Only a `TRACKING_LOST` or unprojected `START_OUTCOME_UNKNOWN` job is eligible for
 [operator reconciliation](../../docs/src/content/docs/operations/scan-queue-retry-policy.md#operator-reconciliation)
 after independently confirming the original execution stopped. Never discard
 recovery state to bypass a hold.
@@ -574,10 +734,8 @@ This guidance assumes an existing EKS cluster. Start from
 explicit MCP image containing the features you need. For a standard EKS cluster
 using EC2 Linux workers, provision the
 [EBS CSI driver and its IAM permissions](https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html),
-and select a working RWO StorageClass with `WaitForFirstConsumer` binding for both
-`zap.persistence.storageClass` and `mcp.launchSafety.persistence.storageClass`
-when using SQLite jobs. They provision separate workspace and MCP-only database
-claims; see [Scan Launch Safety Storage](#scan-launch-safety-storage). MCP and
+and select a working RWO StorageClass with `WaitForFirstConsumer` binding for
+`zap.persistence.storageClass` and `zap.persistence.home.storageClass`. MCP and
 ZAP must fit on the same worker for the shared RWO workspace; leave capacity for
 cluster system pods. EKS Auto Mode has a different EBS provisioner; use the
 storage configuration appropriate to your cluster.
@@ -623,8 +781,8 @@ mcp:
       provider: ingress-nginx
 ```
 
-Merge these settings into the existing `mcp` mapping. Affinity preserves MCP
-transport sessions. Configure the shared PostgreSQL job store and network
+Merge these settings into the existing `mcp` mapping. Affinity routes a session's
+requests to the same pod while it is available. Configure the shared PostgreSQL job store and network
 access for multiple replicas, along with shared history and revocation stores as needed. When JWT support is enabled, the chart requires
 `mcp.security.jwt.revocation.backend=postgres` and a PostgreSQL URL whenever
 multiple replicas can run, including an HPA with minimum 1 and maximum above 1.
@@ -670,6 +828,31 @@ verify their effective behaviour with your controller. See the
 [AWS NLB documentation](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/edit-target-group-attributes.html).
 
 Without that affinity, one MCP client can initialize on replica A and send follow-up requests to replica B, which does not have that in-memory transport session.
+
+### Rolling MCP pod replacement
+
+For planned replacements, keep `maxUnavailable: 0` and allow capacity for the
+extra pod requested by `maxSurge: 1`. The chart uses a native
+`preStop.sleep` hook by default for `RollingUpdate`. The retiring
+MCP pod keeps serving briefly while Kubernetes withdraws it from Service
+routing. The hook applies to pods **created with the new template**. The first
+upgrade still retires pods with their old shutdown settings and can briefly
+interrupt requests. Schedule that upgrade during a quiet period.
+
+With the default 60-second grace period the delay is 10 seconds. Automatic
+mode shortens it to leave 30 seconds for shutdown and skips it when the grace
+period is 30 seconds or less or the replacement strategy is `Recreate`.
+To tune it, set `mcp.preStopSleepSeconds` to a whole number below the grace
+period. Leave enough time for active requests to finish. Set it to `0` if the
+cluster disables the [native sleep feature](https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/).
+Check the delay against your actual ingress or load balancer. Forced deletion
+can bypass graceful shutdown.
+
+An MCP transport session belongs to one pod. If a replacement returns HTTP
+`404` for the old `Mcp-Session-Id`, initialize a new session on the same Service
+and reuse the original **Operation ID** for status and saved reports. For a
+partial report, continue with the last confirmed `nextOffset` and pass the
+saved `artifactSha256` as `expectedSha256`. Avoid resubmitting the job.
 
 ## Accessing the Service
 
@@ -719,17 +902,9 @@ old worker remains before running `helm upgrade`. PostgreSQL deployments
 normally use `RollingUpdate`, which can overlap workers. Even v0.18.0 workers
 with launch receipts cannot read a `TRACKING_LOST` job written by v0.19.0.
 
-Back up and verify restoration of the job database and any launch journal
-separately from the report workspace. For PostgreSQL, keep the `postgres` profile
+Back up and verify restoration of the PostgreSQL job database
+separately from the report workspace. Keep the `postgres` profile
 in `mcp.profiles` and [migrate the shared database](#database-migrations-and-upgrade-commands).
-For SQLite jobs, retain the private job-storage claim and use one MCP
-controller with `Recreate`. Existing claims must still be writable by MCP.
-If changing a chart-managed job-storage PVC to `existingClaim`, preserve its retention
-and Helm ownership before removing it from the release, as with the workspace
-procedure below; keep the job and workspace claims separate.
-
-For an in-memory installation, follow the [fresh SQLite cutover](#scan-launch-safety-storage)
-before starting the new controller.
 
 Check the queue after replacement. A healthy deployment can still have held
 jobs. Keep older controllers offline while the store contains jobs in states
@@ -831,9 +1006,53 @@ changing the claim or its ownership**.
 
 ### Database migrations and upgrade commands
 
-Apply all PostgreSQL migrations through V11. V9 adds launch receipts
-(`launch_attempt_json`), V10 is SQLite-only and V11 indexes job and report
-history. MCP runs Flyway on startup with the `postgres` profile by default.
+**Changing migration owners on upgrade.** If the previous HA deployment used
+the MCP runtime login to run Flyway, stop the old workers and back up the
+database. Have the DBA transfer ownership of the application schema, Flyway
+history and application tables, sequences and functions to the dedicated
+migrator before running the new hook. Check role memberships and remove
+inherited ownership or creation rights from the runtime and writer. Changing
+the Secret alone cannot transfer ownership. Keep the existing ZAP home and
+database, then [verify permissions and bindings](#grant-access-and-bind-the-writer)
+before starting the new MCP replicas.
+
+Apply all PostgreSQL migrations through V19. V9 adds launch receipts
+(`launch_attempt_json`), V11 indexes job and report history, and V12–V13 add
+companion scan observation tables and row-level security. V14 stores prepared
+authentication references. V15 records each queued job's destination. V16
+allows the companion to record confirmed HTTP Spider cancellations after
+worker loss. V17 distinguishes a measured 0% from missing progress. For a
+custom job table, add the same `zero_progress_measured BOOLEAN NOT NULL DEFAULT FALSE`
+column before starting MCP. Install the matching companion on each ZAP instance before
+accepting new work. For deployments with authentication profiles, grant
+`SELECT, INSERT, DELETE` on `prepared_auth_sessions` to the MCP runtime role
+after migration and before starting the replicas. Add-on writers and `PUBLIC`
+must have no access. Keep profiles, credential sources and caller mappings
+consistent across replicas. Set `MCP_AUTH_SESSION_TTL` in `mcp.env` to
+override the default 30-minute lifetime for newly prepared IDs.
+
+V18 adds `api_import_receipts`. Run the following as the table owner after
+migration, substituting your MCP runtime role. Keep add-on writers and
+`PUBLIC` off this table. The migration Job does not grant runtime access.
+
+```sql
+GRANT SELECT,
+      INSERT (receipt_id, requester_id, workspace_id, definition_type, source_kind),
+      UPDATE (outcome, instance_id, session_id, updated_at)
+ON TABLE public.api_import_receipts TO mcp_runtime;
+```
+
+V19 adds PostgreSQL report storage. Include `beforeMigrate.sql` with the
+migrations so Flyway can identify a fresh schema. Apply the
+[report grants](../../docs/src/content/docs/scanning/findings-and-reports.md#postgresql-permissions)
+before starting MCP. Provision the writer and reader bindings for
+[companion observations](../../docs/src/content/docs/operations/scan-queue-retry-policy.md#companion-progress-observations).
+
+Keep the original database, Operation ID signing key and client and workspace
+mappings on every replica. `zap_operation_status` reads the receipt with
+`zap:scan:read` even when the importing replica is offline.
+
+MCP runs Flyway on startup with the `postgres` profile by default.
 Set `migrations.enabled=true` to run migrations in the
 Helm Job instead. The chart then sets `SPRING_FLYWAY_ENABLED=false` on the MCP
 pods. If you apply the SQL outside the chart, leave the Job disabled and set
@@ -852,29 +1071,28 @@ the migration hook can complete successfully before Helm deletes that former
 ordinary resource with the same name. The ConfigMap may therefore be absent after
 the first upgrade to hooks; the next migration hook recreates it.
 
-Before choosing **one** of these commands for the v0.19.0 upgrade, verify
-that [all older workers are stopped](#preserve-launch-ownership-before-replacing-controllers)
-and that the values file selects the intended database.
+For a single-instance upgrade, verify that
+[older workers are stopped](#preserve-launch-ownership-before-replacing-controllers).
+Use the original database, storage, identity and signing key in your values
+files. Select a matching MCP image with V19 support. If your existing release
+needs the companion installer, use `helm upgrade` for the
+[managed home step](#initialize-the-managed-zap-home) with MCP disabled and
+both values files. Confirm the migration and
+[writer binding](#grant-access-and-bind-the-writer) before enabling MCP.
 
 ```bash
-# Upgrade with new values
 helm upgrade mcp-zap ./helm/mcp-zap-server \
   --namespace mcp-zap \
-  --values custom-values.yaml
-
-# Upgrade with an explicit MCP image tag
-helm upgrade mcp-zap ./helm/mcp-zap-server \
-  --namespace mcp-zap \
+  --values postgres-values.yaml \
   --values custom-values.yaml \
-  --set mcp.image.tag=v0.19.0
+  --set mcp.enabled=true
 ```
 
 ## Uninstalling
 
 Before uninstalling, pause submissions, stop controllers and preserve required
-workspace, journal and database state. The chart retains its workspace PVC by
-default (`zap.persistence.retainOnDelete=true`) and, for SQLite jobs, its
-separate database PVC (`mcp.launchSafety.persistence.retainOnDelete=true`). Check
+workspace and PostgreSQL database state. The chart retains its workspace PVC by
+default (`zap.persistence.retainOnDelete=true`). Check
 `helm get manifest` for each chart-managed claim's stored
 `helm.sh/resource-policy: keep` annotation before uninstalling. Helm's
 uninstall filtering uses the stored release manifest; an annotation added only
@@ -899,11 +1117,9 @@ helm uninstall mcp-zap --namespace mcp-zap
 
 For reinstallation, identify the actual retained claims rather than relying on
 names derived from a new release. Set `zap.persistence.existingClaim` to the
-workspace and, for SQLite jobs, set
-`mcp.launchSafety.persistence.existingClaim` to the **separate** job-storage claim.
-Keep both in the release namespace with the verified permissions and access
-modes. For PostgreSQL, keep `postgres` in `mcp.profiles`, reconnect to the
-preserved database and apply pending migrations through V11. History lives
+workspace claim in the release namespace with verified permissions and access
+modes. Keep `postgres` in `mcp.profiles`, reconnect to the
+preserved PostgreSQL database and apply pending migrations. History lives
 in the job database. Preserve any separate
 JWT-revocation database too.
 
@@ -914,18 +1130,29 @@ escape a hold. Verify backup/restore and engine recovery separately.
 
 ## Monitoring
 
-MCP liveness checks its TCP listener independently of ZAP. Readiness uses aggregate
-`/actuator/health`, so an engine outage stops normal traffic without itself forcing
-MCP restarts. TCP liveness does not prove every application operation is healthy.
-From MCP `v0.15.0`, health probes also reconcile ZAP's configured user-agent,
-connection timeout and supported DNS TTL.
-MCP remains unready if mandatory settings cannot be applied, and retries after
-ZAP starts or restarts. Outbound scan, import and authentication-test
-starts perform the same reconciliation, including requests on an existing MCP
-session. These settings affect ZAP's outbound traffic; MCP-to-ZAP API timeouts
-remain separately controlled by `mcp.zapClient`.
-If opting back into HTTP liveness, clear `mcp.livenessProbe.tcpSocket` and supply
-an appropriate `httpGet`; avoid dependency health as a process restart trigger.
+| Check | Default | What it tells you |
+| --- | --- | --- |
+| Liveness | TCP on the MCP port | The process accepts connections. An engine outage alone does not restart MCP. |
+| Readiness and optional startup | `GET /actuator/health/readiness` | MCP accepts traffic and its PostgreSQL connection is healthy. The probe does not contact ZAP. |
+| Aggregate diagnostics | `GET /actuator/health` | Checks application dependencies including the primary ZAP and its required network settings. Monitor this separately. |
+
+If the primary ZAP goes offline, readiness can stay `UP` while aggregate health
+reports `DOWN`. Reconnect to the same MCP Service and use the original Operation ID
+to read the last saved status and any available report. Replicas need the same
+signing secret, database and caller mappings. Only file reports also require
+access to the same files. A ready pod cannot
+guarantee that a specific report exists or that its engine can accept new work.
+
+MCP checks ZAP's user agent, connection timeout and supported DNS TTL at startup,
+on aggregate health requests and before outbound scan, import and authentication
+test operations. Required settings still have to succeed for those operations.
+MCP-to-ZAP API timeouts are configured separately under `mcp.zapClient`.
+
+If an older image returns `401` or `404` for the new path, set both
+`mcp.readinessProbe.httpGet.path` and `mcp.startupProbe.httpGet.path` to
+`/actuator/health` until the image is upgraded. Remove these overrides after
+upgrading, since they make routing depend on the primary ZAP again. Keep TCP
+liveness independent of both dependencies.
 
 Check deployment status:
 
@@ -1023,9 +1250,15 @@ The local path keeps API-key authentication enabled.
 
 Provision an RDS database and supply its credentials and generated runtime
 secrets through your deployment environment before running these commands.
-Replace the database placeholders, ingress hostname/controller namespace and
-database CIDRs in the copied values file, and add authorized scan-target egress.
+Replace `databaseUrl`, the ingress hostname/controller namespace and database
+CIDRs in the copied values file, and add authorized scan-target egress. Supply
+the database CA trust configuration required by `sslmode=verify-full`.
 Provision the TLS Secret and an RWX PVC matching `zap.persistence.existingClaim`.
+Use separate logins for `mcp-zap-rds` (MCP runtime), `mcp-zap-migrator`
+(schema owner) and `mcp-zap-observer` (the companion). The first two Secrets
+use the same key names with different values. For upgrades from a shared
+login, [transfer ownership](#database-migrations-and-upgrade-commands) before
+running the hook.
 The database, ingress controller, certificates, filesystem and network
 infrastructure are not created by this chart.
 
@@ -1037,54 +1270,65 @@ infrastructure are not created by this chart.
 : "${MCP_API_KEY:?Set a generated MCP API key}"
 : "${JWT_SECRET:?Set a generated JWT signing secret}"
 
-# 1) Create runtime secret for RDS credentials used by Flyway + MCP shared Postgres access
+# 1) Create the MCP runtime database Secret
 kubectl create namespace mcp-zap-prod
 kubectl create secret generic mcp-zap-rds \
   --namespace mcp-zap-prod \
   --from-literal=RDS_USERNAME="${RDS_USERNAME}" \
   --from-literal=RDS_PASSWORD="${RDS_PASSWORD}"
 
-# 2) Copy and edit HA values file (replace <rds-endpoint> and <db>)
+# 2) Provision mcp-zap-migrator (RDS_USERNAME and RDS_PASSWORD for Flyway)
+# and mcp-zap-observer (the dedicated writer keys described above).
+# Copy and edit the HA values, including databaseUrl and databaseEgress.
 cp ./helm/mcp-zap-server/values-ha.yaml /tmp/mcp-zap-values-ha.yaml
 $EDITOR /tmp/mcp-zap-values-ha.yaml
 
 # values-ha.yaml uses TLS nginx ingress and a stable client hash.
 # Provision the TLS Secret and RWX workspace claim before installation.
 
-# 3) Deploy chart with HA reference values + runtime secrets
+# 3) Create the runtime Secret
 kubectl create secret generic mcp-zap-runtime \
   --namespace mcp-zap-prod \
   --from-literal=ZAP_API_KEY="${ZAP_API_KEY}" \
   --from-literal=MCP_API_KEY="${MCP_API_KEY}" \
   --from-literal=JWT_SECRET="${JWT_SECRET}"
 
-helm upgrade --install mcp-zap ./helm/mcp-zap-server \
+# 4) Run the migration hook and initialize ZAP before enabling MCP
+helm install mcp-zap ./helm/mcp-zap-server \
   --namespace mcp-zap-prod \
-  --values /tmp/mcp-zap-values-ha.yaml
+  --values /tmp/mcp-zap-values-ha.yaml \
+  --set mcp.enabled=false
 
-# 4) Look for failed migration jobs and check MCP leadership
-kubectl get jobs -n mcp-zap-prod
+kubectl logs -n mcp-zap-prod deployment/mcp-zap-mcp-zap-server-zap -c install-companion-addon
+```
+
+**Before enabling any MCP replica**, verify the Flyway history through V19
+on the intended database. Helm deletes successful migration Jobs. The hook
+does not grant access or register logins. Use the migration owner to
+[grant access and bind the writer](#grant-access-and-bind-the-writer) with
+the runtime login from `mcp-zap-rds`, the writer from `mcp-zap-observer` and
+the UUID logged above. Confirm the report function grants and reader
+registration. Keep the same chart, values, credentials and ZAP home for
+the next step so the hook finds no pending migrations.
+
+```bash
+helm upgrade mcp-zap ./helm/mcp-zap-server \
+  --namespace mcp-zap-prod \
+  --values /tmp/mcp-zap-values-ha.yaml \
+  --set mcp.enabled=true
+
 kubectl get pods -n mcp-zap-prod -l app.kubernetes.io/name=mcp-server
 kubectl logs -n mcp-zap-prod -l app.kubernetes.io/name=mcp-server | grep -E "leadership acquired|leadership released"
 ```
 
-Helm deletes the migration Job on success. Verify that the Helm command
-succeeded and the Flyway history in the intended PostgreSQL database records
-successful migrations through V11. An empty Jobs list alone cannot confirm this.
-
 ### Example 3: GKE with Ingress + TLS
 
-Provision an ingress-nginx controller and a TLS Secret for your hostname, then
-use the [custom values example](#custom-values-file). That example includes
-runtime Secret references and permits the ingress-controller namespace through
-the MCP NetworkPolicy. Configure your certificate issuer separately if you use
-cert-manager.
-
-```bash
-helm install mcp-zap ./helm/mcp-zap-server \
-  --namespace mcp-zap \
-  --values custom-values.yaml
-```
+Provision an ingress-nginx controller and a TLS Secret for your hostname.
+Follow the [custom values example](#custom-values-file) with both
+`postgres-values.yaml` and `custom-values.yaml` through installation and the
+final upgrade. The example references the runtime Secrets and permits the
+ingress-controller namespace through the MCP NetworkPolicy. Configure your
+certificate issuer separately if you use cert-manager.
 
 ## Security Best Practices
 

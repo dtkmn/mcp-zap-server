@@ -125,6 +125,10 @@ ensure_writable_workspace_dirs \
 export LOCAL_ZAP_WORKSPACE_FOLDER="${local_workspace_folder}"
 export ZAP_API_KEY="${ZAP_API_KEY:-$(random_hex)}"
 export MCP_API_KEY="${MCP_API_KEY:-$(random_hex)}"
+export POSTGRES_ADMIN_PASSWORD="${POSTGRES_ADMIN_PASSWORD:-$(random_hex)}"
+export POSTGRES_MIGRATOR_PASSWORD="${POSTGRES_MIGRATOR_PASSWORD:-$(random_hex)}"
+export POSTGRES_MCP_PASSWORD="${POSTGRES_MCP_PASSWORD:-$(random_hex)}"
+export POSTGRES_ZAP_OBSERVER_PASSWORD="${POSTGRES_ZAP_OBSERVER_PASSWORD:-$(random_hex)}"
 export MCP_SERVER_IMAGE="${MCP_SERVER_IMAGE:-}"
 export ZAP_IMAGE="${ZAP_IMAGE:-}"
 

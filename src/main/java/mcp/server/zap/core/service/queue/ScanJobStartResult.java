@@ -9,11 +9,12 @@ public record ScanJobStartResult(
         boolean success,
         String scanId,
         String error,
-        boolean engineBusy
+        boolean engineBusy,
+        boolean routingRefused
 ) {
     public ScanJobStartResult(String jobId, ScanJobType type, ScanJobClaimToken claimToken,
                               boolean success, String scanId, String error) {
-        this(jobId, type, claimToken, success, scanId, error, false);
+        this(jobId, type, claimToken, success, scanId, error, false, false);
     }
 
     public static ScanJobStartResult success(ScanJobStartTarget target, String scanId) {
@@ -25,6 +26,10 @@ public record ScanJobStartResult(
     }
 
     public static ScanJobStartResult busy(ScanJobStartTarget target, String reason) {
-        return new ScanJobStartResult(target.jobId(), target.type(), target.claimToken(), false, null, reason, true);
+        return new ScanJobStartResult(target.jobId(), target.type(), target.claimToken(), false, null, reason, true, false);
+    }
+
+    public static ScanJobStartResult refused(ScanJobStartTarget target, String reason) {
+        return new ScanJobStartResult(target.jobId(), target.type(), target.claimToken(), false, null, reason, false, true);
     }
 }

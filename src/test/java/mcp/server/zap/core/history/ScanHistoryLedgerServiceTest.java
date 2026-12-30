@@ -5,6 +5,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -13,11 +14,13 @@ import mcp.server.zap.core.configuration.ApiKeyProperties;
 import mcp.server.zap.core.configuration.ScanHistoryLedgerProperties;
 import mcp.server.zap.core.gateway.GatewayRecordFactory;
 import mcp.server.zap.core.gateway.TargetDescriptor;
+import mcp.server.zap.core.model.ScanEngineObservation.EngineState;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.ScanHistoryMcpToolsService;
-import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
+import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import mcp.server.zap.core.service.protection.RequestIdentityHolder;
 import mcp.server.zap.extension.api.evidence.EvidenceMetadataEnricher;
@@ -26,14 +29,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.ai.tool.method.MethodToolCallbackProvider;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ScanHistoryLedgerServiceTest {
     private ScanHistoryStore historyStore;
-    private SqliteScanJobStore scanJobStore;
+    private PostgresScanJobStore scanJobStore;
     private final ScanHistoryLedgerProperties ledgerProperties = properties();
     private ScanHistoryLedgerService service;
     private ObjectMapper objectMapper;
@@ -41,7 +49,7 @@ class ScanHistoryLedgerServiceTest {
     @BeforeEach
     void setUp() {
         RequestIdentityHolder.set("client-a", "client-a");
-        scanJobStore = SqliteScanJobStore.inMemory();
+        scanJobStore = TestPostgresJobStore.freshStore();
         historyStore = scanJobStore.historyStore();
         objectMapper = new ObjectMapper().rebuild().findAndAddModules().build();
         service = new ScanHistoryLedgerService(
@@ -57,7 +65,6 @@ class ScanHistoryLedgerServiceTest {
     @AfterEach
     void tearDown() {
         RequestIdentityHolder.clear();
-        scanJobStore.close();
     }
 
     @Test
@@ -95,7 +102,8 @@ class ScanHistoryLedgerServiceTest {
     @Test
     void cursorOrdersEqualTimesAcrossJobsAndReportsEvenWhenNewerHistoryArrives() {
         var tool = new ScanHistoryMcpToolsService(service);
-        Instant at = Instant.now().minusSeconds(60);
+        // Keep the tie within retention and exactly representable by PostgreSQL and the ISO filter.
+        Instant at = Instant.now().minusSeconds(60).truncatedTo(ChronoUnit.SECONDS).plus(1, ChronoUnit.MICROS);
         scanJobStore.upsertAll(List.of(
                 new ScanJob("7", ScanJobType.SPIDER_SCAN, Map.of(), at, 1, "client-a", null),
                 new ScanJob("8", ScanJobType.SPIDER_SCAN, Map.of(), at, 1, "client-a", null)));
@@ -103,7 +111,8 @@ class ScanHistoryLedgerServiceTest {
             historyStore.append(new ScanHistoryEntry(id, at, "report_artifact", "report", "generated", "zap",
                     null, "artifact", null, null, null, "/reports/7.html", null, "client-a", "client-a", Map.of()));
         }
-        String from = at.atOffset(ZoneOffset.ofHours(10)).toString();
+        var boundary = at.atOffset(ZoneOffset.ofHours(10));
+        String from = boundary.toString();
         var callback = Arrays.stream(MethodToolCallbackProvider.builder().toolObjects(tool).build().getToolCallbacks())
                 .filter(item -> "zap_scan_history_list".equals(item.getToolDefinition().name())).findFirst().orElseThrow();
         var initial = Map.of("limit", 1, "from", from);
@@ -117,6 +126,9 @@ class ScanHistoryLedgerServiceTest {
         String last = tool.listHistory(null, null, null, 1, from, null, nextCursor(second));
         assertThat(last).contains("1. hist_7 ").doesNotContain("Next cursor:");
         assertThat(tool.listHistory(null, null, null, 2, null, from, null)).contains("Entries Returned: 0");
+        String afterTie = boundary.plusNanos(1).toString();
+        assertThat(tool.listHistory(null, null, null, 2, afterTie, null, null))
+                .contains("Entries Returned: 1", "Artifact: /new.html");
 
         assertThatThrownBy(() -> service.listHistory(null, "queued", null, 1, from, null, firstCursor))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("cursor");
@@ -168,8 +180,283 @@ class ScanHistoryLedgerServiceTest {
     }
 
     @Test
+    void historyProjectsStoppedCoverageWithoutAnOperationStatusRead() {
+        var active = storedSuccess("active", ScanJobType.ACTIVE_SCAN);
+        var http = storedSuccess("http", ScanJobType.SPIDER_SCAN);
+        scanJobStore.upsertAll(List.of(active, http));
+        TestPostgresJobStore.saveObservation(active, EngineState.STOPPED_OUTCOME_UNKNOWN, 35);
+        TestPostgresJobStore.saveObservation(http, EngineState.STOPPED_OUTCOME_UNKNOWN, null);
+        service.recordReportArtifact("/reports/run.html", "html", "https://example.test/run", Map.of());
+
+        assertThat(service.getHistoryEntry("job:active"))
+                .contains("Status: stopped", "lastKnownProgress: 35", "scanOutcome: unknown")
+                .doesNotContain("crawlOutcome", "lastKnownProgress: 100");
+        assertThat(service.getHistoryEntry("job:http"))
+                .contains("Status: stopped", "progress: unknown", "crawlOutcome: unknown")
+                .doesNotContain("lastKnownProgress");
+        assertThat(service.exportCustomerHandoff("review", null, 10))
+                .contains("Readiness: CAVEAT", "Stopped, progress 35%, scan outcome unknown",
+                        "Stopped, progress unknown, crawl outcome unknown", "Verify coverage before sign-off")
+                .doesNotContain("Succeeded", "100%", "Browser crawl");
+        var release = objectMapper.readTree(service.exportReleaseEvidence("review", null, 10));
+        assertThat(release.at("/summary/byStatus/stopped").asInt()).isEqualTo(2);
+        assertThat(release.at("/warnings").toString()).contains("Verify coverage before sign-off");
+        assertThat(release.at("/entries").findValuesAsString("lastKnownProgress")).containsExactly("35");
+    }
+
+    @Test
+    void historyAndTargetAccessRespectAStopBeforeTheNextPollButKeepPendingCancellation() {
+        var active = runningJob("active", ScanJobType.ACTIVE_SCAN);
+        active.recordTransientError("Awaiting verified terminal status from the ZAP companion.");
+        scanJobStore.upsertAll(List.of(active));
+        TestPostgresJobStore.saveObservation(active, EngineState.STOPPED_OUTCOME_UNKNOWN, 35);
+        assertThat(service.listHistory("scan_job", "running", null, 1)).contains("Entries Returned: 0");
+        assertThat(service.listHistory("scan_job", "stopped", null, 1)).contains("job:active ");
+        assertThat(service.getHistoryEntry("job:active")).contains("Status: stopped", "lastKnownProgress: 35")
+                .doesNotContain("Awaiting verified terminal status");
+
+        service.setScanHistoryAccessBoundary(entry -> !"stopped".equals(entry.status()));
+        assertThat(service.visibleScanTargetBaseUrls()).isEmpty();
+        assertThat(service.hasVisibleScanEvidenceForTarget("https://example.test/run")).isFalse();
+
+        var pending = runningJob("pending", ScanJobType.SPIDER_SCAN);
+        pending.requestCancellation(Instant.now(), Instant.now().plusSeconds(30));
+        scanJobStore.upsertAll(List.of(pending));
+        TestPostgresJobStore.saveObservation(pending, EngineState.STOPPED_OUTCOME_UNKNOWN, 75);
+        assertThat(service.listHistory("scan_job", "running", null, 1))
+                .contains("job:pending ").doesNotContain("job:active", "Next cursor:");
+        assertThat(service.visibleScanTargetBaseUrls()).containsExactly("https://example.test/run");
+    }
+
+    @Test
+    void statusPagesSkipConflictingSuccessesAcrossBatchesAndDoNotAdvertiseEmptyPages() {
+        ledgerProperties.setMaxListEntries(40);
+        var older = storedSuccess("a-http", ScanJobType.SPIDER_SCAN);
+        var jobs = new ArrayList<ScanJob>();
+        jobs.add(older);
+        for (int i = 0; i < 40; i++) jobs.add(storedSuccess("b-" + i, ScanJobType.ACTIVE_SCAN));
+        var newer = storedSuccess("c-active", ScanJobType.ACTIVE_SCAN);
+        jobs.add(newer);
+        scanJobStore.upsertAll(jobs);
+        TestPostgresJobStore.saveObservation(newer, EngineState.STOPPED_OUTCOME_UNKNOWN, 35);
+        TestPostgresJobStore.saveObservation(older, EngineState.STOPPED_OUTCOME_UNKNOWN, 61);
+        TestPostgresJobStore.saveObservation(jobs.get(1), EngineState.FINISHED, 100);
+
+        String first = service.listHistory("scan_job", "STOPPED", null, 1);
+        assertThat(first).contains("1. job:c-active ", "Scan Outcome: unknown", "Progress: 35%")
+                .doesNotContain("job:b-", "100%");
+        String last = service.listHistory("scan_job", "STOPPED", null, 1, null, null, nextCursor(first));
+        assertThat(last).contains("1. job:a-http ", "Crawl Outcome: unknown").doesNotContain("Next cursor:");
+        assertThat(service.listHistory("scan_job", "succeeded", null, 40))
+                .contains("Entries Returned: 40", "job:b-0 ")
+                .doesNotContain("job:c-active", "job:a-http", "Next cursor:");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "TRACKING_LOST,ACTIVE_SCAN,35,35%",
+            "TRACKING_LOST,SPIDER_SCAN,0,0%",
+            "START_OUTCOME_UNKNOWN,CLIENT_SPIDER,,unknown",
+            "START_OUTCOME_UNKNOWN,AJAX_SPIDER,,unavailable"
+    })
+    void historyFirstShowsVerifiedStopWithoutReleasingTheQueueHold(
+            ScanJobStatus hold, ScanJobType type, Integer progress, String expected) {
+        var job = heldJob("held", type, hold);
+        scanJobStore.upsertAll(List.of(job));
+        TestPostgresJobStore.saveObservation(job, EngineState.STOPPED_OUTCOME_UNKNOWN, progress);
+
+        assertThat(readStoppedHistory("zap_scan_history_list").asString())
+                .contains("job:held ", "Status: stopped", "Queue Control State: " + hold, "Progress: " + expected)
+                .doesNotContain("Tracking lost.", "Next cursor:");
+        assertThat(service.listHistory("scan_job", hold.name(), null, 1)).contains("Entries Returned: 0");
+        assertThat(service.getHistoryEntry("job:held"))
+                .contains("Status: stopped", "queueControlState: " + hold, "reconciliationVersion: 0")
+                .doesNotContain("lastError:", "Tracking lost.");
+        var exported = readStoppedHistory("zap_scan_history_export");
+        assertThat(exported.at("/entries/0/status").asString()).isEqualTo("stopped");
+        var metadata = exported.at("/entries/0/metadata");
+        assertThat(metadata.path("queueControlState").asString()).isEqualTo(hold.name());
+        if (progress == null) {
+            assertThat(metadata.has("lastKnownProgress")).isFalse();
+            assertThat(metadata.path("progress").asString()).isEqualTo(expected);
+        } else {
+            assertThat(metadata.path("lastKnownProgress").asString()).isEqualTo(progress.toString());
+        }
+        assertThat(service.exportCustomerHandoff("review", null, 1))
+                .contains("Stopped, progress " + expected, "outcome unknown (ZAP reports stopped)",
+                        "Terminal queued scans: 0", "[ ] No unfinished queued scans", "queue slot still held")
+                .doesNotContain("wait for completion", "Tracking lost.");
+        var release = objectMapper.readTree(service.exportReleaseEvidence("review", null, 1));
+        assertThat(release.at("/summary/byStatus/stopped").asInt()).isOne();
+        assertThat(release.at("/summary/nonTerminalScanJobs").asInt()).isOne();
+        assertThat(release.at("/warnings").toString()).contains("queue slot").doesNotContain("wait for completion");
+        var stored = scanJobStore.load("held").orElseThrow();
+        assertThat(stored.getStatus()).isEqualTo(hold);
+        assertThat(stored.getCompletedAt()).isNull();
+        assertThat(stored.getLaunchAttempt().resolutionVersion()).isZero();
+
+        service.setScanHistoryAccessBoundary(entry -> !"stopped".equals(entry.status()));
+        assertThat(service.listHistory("scan_job", null, null, 1)).contains("Entries Returned: 0");
+        assertThat(service.visibleScanTargetBaseUrls()).isEmpty();
+        assertThatThrownBy(() -> service.getHistoryEntry("job:held")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private JsonNode readStoppedHistory(String toolName) {
+        var tool = new ScanHistoryMcpToolsService(service);
+        var callback = Arrays.stream(MethodToolCallbackProvider.builder().toolObjects(tool).build().getToolCallbacks())
+                .filter(item -> toolName.equals(item.getToolDefinition().name())).findFirst().orElseThrow();
+        var schema = objectMapper.readTree(callback.getToolDefinition().inputSchema());
+        assertThat(schema.at("/properties/status/description").asString()).contains("stopped");
+        var filters = Map.of("evidenceType", "scan_job", "status", "STOPPED", "limit", 1);
+        return objectMapper.readTree(callback.call(objectMapper.writeValueAsString(filters)));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ScanJobStatus.class, names = {"START_OUTCOME_UNKNOWN", "TRACKING_LOST"})
+    void heldStatusPaginationSkipsProjectedStopsAndNeverOffersAnEmptyPage(ScanJobStatus hold) {
+        var older = heldJob("a-held", ScanJobType.ACTIVE_SCAN, hold);
+        var middle = heldJob("b-held", ScanJobType.ACTIVE_SCAN, hold);
+        var newer = heldJob("c-held", ScanJobType.ACTIVE_SCAN, hold);
+        scanJobStore.upsertAll(List.of(older, middle, newer));
+        TestPostgresJobStore.saveObservation(older, EngineState.STOPPED_OUTCOME_UNKNOWN, 21);
+        TestPostgresJobStore.saveObservation(newer, EngineState.STOPPED_OUTCOME_UNKNOWN, 54);
+
+        assertThat(service.listHistory("scan_job", hold.name(), null, 1))
+                .contains("job:b-held ").doesNotContain("job:a-held ", "job:c-held ", "Next cursor:");
+        String first = service.listHistory("scan_job", "stopped", null, 1);
+        assertThat(first).contains("job:c-held ", "Progress: 54%").doesNotContain("job:b-held ", "job:a-held ");
+        assertThat(service.listHistory("scan_job", "stopped", null, 1, null, null, nextCursor(first)))
+                .contains("job:a-held ", "Progress: 21%").doesNotContain("Next cursor:", "job:c-held ", "job:b-held ");
+    }
+
+    @Test
+    void stopRequiresTheExactReceiptAndANonFutureObservationAfterAStopReservation() {
+        var hold = ScanJobStatus.TRACKING_LOST;
+        var other = heldJob("other", ScanJobType.ACTIVE_SCAN, hold);
+        var wrongComponent = heldJob("wrong-component", ScanJobType.CLIENT_SPIDER, hold);
+        var otherSession = heldJob("other-session", ScanJobType.ACTIVE_SCAN, hold);
+        var fenced = heldJob("fenced", ScanJobType.ACTIVE_SCAN, hold);
+        var future = heldJob("future", ScanJobType.ACTIVE_SCAN, hold);
+        var origin = other.getLaunchAttempt().acceptanceOrigin();
+        wrongComponent.restoreLaunchAttempt(other.getLaunchAttempt());
+        otherSession.restoreLaunchAttempt(new ScanJob.LaunchAttempt("other-session", "fixture", Instant.now(), 0)
+                .withAcceptanceOrigin(new ScanJob.AcceptanceOrigin(origin.instanceId(), UUID.randomUUID(),
+                        origin.observationRunId())));
+        var attempt = fenced.getLaunchAttempt();
+        fenced.restoreLaunchAttempt(new ScanJob.LaunchAttempt(attempt.id(), attempt.controllerId(), attempt.dispatchedAt(),
+                1, null, null, attempt.acceptanceOrigin(), new ScanJob.CrawlStop(1, true)));
+        scanJobStore.upsertAll(List.of(other, wrongComponent, otherSession, fenced, future));
+        for (var job : List.of(other, fenced, future)) {
+            TestPostgresJobStore.saveObservation(job, EngineState.STOPPED_OUTCOME_UNKNOWN, 35);
+        }
+        new JdbcTemplate(TestPostgresJobStore.dataSource()).update("""
+                UPDATE scan_engine_observations SET source_observed_at = CURRENT_TIMESTAMP + INTERVAL '1 day'
+                WHERE observation_run_id = ?
+                """, future.getLaunchAttempt().acceptanceOrigin().observationRunId().toString());
+
+        assertThat(service.listHistory("scan_job", "stopped", null, 5))
+                .contains("Entries Returned: 1", "job:other ");
+        assertThat(service.listHistory("scan_job", "tracking_lost", null, 5))
+                .contains("job:wrong-component ", "job:other-session ", "job:fenced ", "job:future ")
+                .doesNotContain("job:other ");
+    }
+
+    @Test
+    void invisibleObservationCannotBeMistakenForAnAbsentObservation() {
+        var job = storedSuccess("saved", ScanJobType.ACTIVE_SCAN);
+        scanJobStore.upsertAll(List.of(job));
+        TestPostgresJobStore.saveObservation(job, EngineState.STOPPED_OUTCOME_UNKNOWN, 35);
+        var dataSource = TestPostgresJobStore.dataSource();
+        new TransactionTemplate(new DataSourceTransactionManager(dataSource)).executeWithoutResult(transaction -> {
+            transaction.setRollbackOnly();
+            var jdbc = new JdbcTemplate(dataSource);
+            jdbc.execute("CREATE ROLE history_reader_fixture NOLOGIN");
+            jdbc.execute("GRANT SELECT ON scan_jobs, scan_engine_observations TO history_reader_fixture");
+            jdbc.execute("SET LOCAL SESSION AUTHORIZATION history_reader_fixture");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM scan_engine_observations", Integer.class)).isZero();
+            assertThatThrownBy(() -> service.getHistoryEntry("job:saved"))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("observation access");
+        });
+        assertThat(service.getHistoryEntry("job:saved")).contains("Status: stopped", "lastKnownProgress: 35");
+    }
+
+    @Test
+    void historyNeverCombinesAnOldQueueHoldWithANewerCompanionStop() {
+        var job = heldJob("held", ScanJobType.ACTIVE_SCAN, ScanJobStatus.TRACKING_LOST);
+        scanJobStore.upsertAll(List.of(job));
+        service.setScanJobAccessBoundary(candidate -> {
+            // Simulate a concurrent reconciliation between the two reads.
+            job.confirmTrackingLostStopped(new ScanJob.StopConfirmation("operator", "Verified termination"));
+            scanJobStore.upsertAll(List.of(job));
+            TestPostgresJobStore.saveObservation(job, EngineState.STOPPED_OUTCOME_UNKNOWN, 35);
+            return true;
+        });
+        assertThatThrownBy(() -> service.getHistoryEntry("job:held"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("changed");
+        service.setScanJobAccessBoundary(null);
+        assertThat(service.getHistoryEntry("job:held")).contains("Status: cancelled").doesNotContain("queueControlState");
+    }
+
+    @Test
+    void observationReadFailureCannotSilentlyPresentStaleHistoryAndTheNextReadRecovers() {
+        var job = heldJob("held", ScanJobType.ACTIVE_SCAN, ScanJobStatus.TRACKING_LOST);
+        scanJobStore.upsertAll(List.of(job));
+        TestPostgresJobStore.saveObservation(job, EngineState.STOPPED_OUTCOME_UNKNOWN, 35);
+        var dataSource = TestPostgresJobStore.dataSource();
+        new TransactionTemplate(new DataSourceTransactionManager(dataSource)).executeWithoutResult(transaction -> {
+            transaction.setRollbackOnly();
+            // Shadow the observation table on this connection only. Ordinary job reads still work.
+            new JdbcTemplate(dataSource).execute("CREATE TEMP TABLE scan_engine_observations (x int) ON COMMIT DROP");
+            RequestIdentityHolder.set("other", "other");
+            assertThatThrownBy(() -> service.getHistoryEntry("job:held")).isInstanceOf(IllegalArgumentException.class);
+            RequestIdentityHolder.set("client-a", "client-a");
+            assertThatThrownBy(() -> service.getHistoryEntry("job:held")).isInstanceOf(DataAccessException.class);
+        });
+        assertThat(service.getHistoryEntry("job:held")).contains("Status: stopped", "lastKnownProgress: 35");
+        assertThat(scanJobStore.load("held").orElseThrow().getStatus()).isEqualTo(ScanJobStatus.TRACKING_LOST);
+    }
+
+    @Test
+    void lostTrackingWithoutACompanionDistinguishesMeasuredZeroFromMissingProgress() {
+        var unknown = new ScanJob("unknown", ScanJobType.ACTIVE_SCAN, Map.of(), Instant.now(), 1, "client-a", null);
+        var zero = new ScanJob("zero", ScanJobType.ACTIVE_SCAN, Map.of(), Instant.now(), 1, "client-a", null);
+        unknown.markRunning("7");
+        zero.markRunning("8");
+        zero.updateProgress(0);
+        unknown.markTrackingLost();
+        zero.markTrackingLost();
+        scanJobStore.upsertAll(List.of(unknown, zero));
+
+        assertThat(service.getHistoryEntry("job:unknown")).contains("progress: unknown")
+                .doesNotContain("Last known progress:", "lastKnownProgress:");
+        assertThat(service.getHistoryEntry("job:zero")).contains("Last known progress: 0%.", "lastKnownProgress: 0");
+    }
+
+    private ScanJob heldJob(String id, ScanJobType type, ScanJobStatus hold) {
+        var job = runningJob(id, type);
+        if (hold == ScanJobStatus.TRACKING_LOST) job.markTrackingLost();
+        else job.markLaunchUnknown("Awaiting a verified receipt.");
+        return job;
+    }
+
+    private ScanJob storedSuccess(String id, ScanJobType type) {
+        var job = runningJob(id, type);
+        job.markSucceeded(100);
+        return job;
+    }
+
+    private ScanJob runningJob(String id, ScanJobType type) {
+        var job = new ScanJob(id, type, Map.of("targetUrl", "https://example.test/run"),
+                Instant.now(), 1, "client-a", null);
+        job.beginLaunch(new ScanJob.LaunchAttempt(UUID.randomUUID().toString(), "fixture", Instant.now(), 0)
+                .withAcceptanceOrigin(new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())));
+        job.markRunning("7");
+        return job;
+    }
+
+    @Test
     void ajaxHistoryDoesNotPresentQueueLifecycleAsCrawlProgress() {
-        for (ScanJobStatus status : List.of(ScanJobStatus.SUCCEEDED, ScanJobStatus.CANCELLED)) {
+        for (ScanJobStatus status : List.of(ScanJobStatus.STOPPED, ScanJobStatus.SUCCEEDED, ScanJobStatus.CANCELLED)) {
             ScanJob job = new ScanJob(
                     "ajax-" + status,
                     ScanJobType.AJAX_SPIDER,
@@ -180,7 +467,9 @@ class ScanHistoryLedgerServiceTest {
                     null
             );
             job.markRunning("ajax-spider:1");
-            if (status == ScanJobStatus.SUCCEEDED) {
+            if (status == ScanJobStatus.STOPPED) {
+                job.markStopped(100);
+            } else if (status == ScanJobStatus.SUCCEEDED) {
                 job.markSucceeded(100);
             } else {
                 job.updateProgress(100);
@@ -195,10 +484,12 @@ class ScanHistoryLedgerServiceTest {
 
             assertThat(detail).contains("progress: unavailable").doesNotContain("lastKnownProgress");
             assertThat(handoff).contains("progress unavailable").doesNotContain("100%");
-            if (status == ScanJobStatus.SUCCEEDED) {
-                assertThat(detail).contains("crawlOutcome: unknown (ZAP reports stopped)");
-                assertThat(service.listHistory("scan_job", "succeeded", null, 10))
+            if (status == ScanJobStatus.STOPPED || status == ScanJobStatus.SUCCEEDED) {
+                assertThat(detail).contains("Status: stopped", "crawlOutcome: unknown (ZAP reports stopped)");
+                assertThat(service.listHistory("scan_job", "stopped", null, 10))
                         .contains("Crawl Outcome: unknown (ZAP reports stopped)");
+                assertThat(service.listHistory("scan_job", "succeeded", null, 10))
+                        .doesNotContain("job:ajax-" + status);
                 assertThat(handoff).contains("crawl outcome unknown (ZAP reports stopped)")
                         .contains("Browser crawl completion is unconfirmed")
                         .contains("Readiness: CAVEAT");
@@ -214,14 +505,15 @@ class ScanHistoryLedgerServiceTest {
         ScanJob job = new ScanJob("client-job", ScanJobType.CLIENT_SPIDER,
                 Map.of("targetUrl", "https://spa.example.com/client"), Instant.now(), 3, "client-a", null);
         job.markRunning("7");
-        job.markSucceeded(100);
+        job.markStopped(100);
         scanJobStore.upsertAll(List.of(job));
         service.recordReportArtifact("/zap/wrk/client.html", "traditional-html-plus",
                 job.getParameters().get("targetUrl"), Map.of());
 
         assertThat(service.getHistoryEntry("job:client-job"))
-                .contains("Backend Reference: 7", "lastKnownProgress: 100", "crawlOutcome: unknown (ZAP reports stopped)")
-                .doesNotContain("authenticated: true");
+                .contains("Status: stopped", "Backend Reference: 7", "lastKnownProgress: 100",
+                        "crawlOutcome: unknown (ZAP reports stopped)")
+                .doesNotContain("authenticated: true", "Status: succeeded");
         assertThat(service.exportCustomerHandoff("client-check", "/client", 10))
                 .contains("crawl outcome unknown (ZAP reports stopped)", "Browser crawl completion is unconfirmed", "Readiness: CAVEAT");
     }
@@ -263,10 +555,14 @@ class ScanHistoryLedgerServiceTest {
         job.confirmTrackingLostStopped(new ScanJob.StopConfirmation("operator", "Verified the original execution ended"));
         scanJobStore.upsertAll(List.of(job));
 
+        Instant completedAt = scanJobStore.loadStrict(job.getId()).orElseThrow().getCompletedAt();
+        assertThat(completedAt).isNotNull().isEqualTo(job.getCompletedAt());
         assertThat(service.getHistoryEntry("job:job-7"))
-                .contains("Status: cancelled", "Recorded At: " + job.getCompletedAt(), "confirmedStoppedBy: operator",
+                .contains("Status: cancelled", "Recorded At: " + completedAt + "\n", "confirmedStoppedBy: operator",
                         "confirmationReason: Verified the original execution ended", "scanOutcome: unknown")
                 .doesNotContain("lastKnownProgress", "launchAttemptId", "reconciliationVersion");
+        assertThat(service.listHistory("scan_job", null, null, 1, job.getCompletedAt().toString(), null, null))
+                .contains("1. job:job-7 [scan_job]");
     }
 
     @Test
@@ -303,6 +599,45 @@ class ScanHistoryLedgerServiceTest {
                 parameters, Instant.now(), 1, "client-a", null)));
         assertThat(service.visibleScanTargetBaseUrls()).containsExactly(target);
         assertThat(service.hasVisibleScanEvidenceForTarget(target)).isTrue();
+    }
+
+    @Test
+    void remappingTheSameRequesterCannotMoveJobHistoryOrSupplyTargetEvidence() {
+        String privateTarget = "https://private.example.test/app";
+        String legacyTarget = "https://legacy.example.test/app";
+        Instant now = Instant.now();
+        var pinned = new ScanJob("pinned", ScanJobType.SPIDER_SCAN, Map.of("targetUrl", privateTarget),
+                now.minusSeconds(1), 1, "client-a", null).restoreRoutingIntent(
+                new ScanJob.RoutingIntent(UUID.randomUUID(), UUID.randomUUID(), null, "client-a"));
+        var legacy = new ScanJob("legacy", ScanJobType.SPIDER_SCAN, Map.of("targetUrl", legacyTarget),
+                now, 1, "client-a", null);
+        scanJobStore.upsertAll(List.of(pinned, legacy));
+        assertThat(service.getHistoryEntry("job:pinned")).contains("Workspace: client-a");
+        assertThat(service.hasVisibleScanEvidenceForTarget(privateTarget)).isTrue();
+
+        var moved = new ApiKeyProperties.ApiKeyClient();
+        moved.setClientId("client-a");
+        moved.setWorkspaceId("team-b");
+        var keys = new ApiKeyProperties();
+        keys.setApiKeys(List.of(moved));
+        var peerStore = TestPostgresJobStore.sameDatabaseStore();
+        var peer = new ScanHistoryLedgerService(peerStore.historyStore(), peerStore, properties(),
+                new ClientWorkspaceResolver(keys), new GatewayRecordFactory(), objectMapper);
+        RequestIdentityHolder.set("client-a", "team-b");
+        // A hidden lookahead row must not advertise a next page. Legacy jobs keep their existing mapping.
+        assertThat(peer.listHistory("scan_job", null, null, 1))
+                .contains("job:legacy").doesNotContain("Next cursor:", "job:pinned");
+        assertThat(peer.visibleScanTargetBaseUrls()).containsExactly(legacyTarget);
+        assertThat(peer.hasVisibleScanEvidenceForTarget(privateTarget)).isFalse();
+        assertThatThrownBy(() -> peer.getHistoryEntry("job:pinned")).hasMessageContaining("No scan history entry");
+
+        peer.setScanJobAccessBoundary(job -> {
+            assertThat(job.getId()).isNotEqualTo("pinned");
+            return true;
+        });
+        peer.setScanHistoryAccessBoundary(entry -> true);
+        assertThatThrownBy(() -> peer.getHistoryEntry("job:pinned")).hasMessageContaining("No scan history entry");
+        assertThat(peer.visibleScanTargetBaseUrls()).containsExactly(legacyTarget);
     }
 
     @Test

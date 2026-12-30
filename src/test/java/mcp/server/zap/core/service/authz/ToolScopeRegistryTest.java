@@ -35,9 +35,11 @@ class ToolScopeRegistryTest {
     void retainedFindingsAndLifecycleToolsKeepTheirReadAndStopScopes() {
         assertThat(registry.getRequiredScopes("zap_findings_snapshot")).containsExactly("zap:alerts:read");
         assertThat(registry.getRequiredScopes("zap_findings_diff")).containsExactly("zap:alerts:read");
-        assertThat(registry.getRequiredScopes("zap_crawl_status")).containsExactly("zap:scan:read");
-        assertThat(registry.getRequiredScopes("zap_crawl_stop")).containsExactly("zap:scan:stop");
+        assertThat(registry.getRequiredScopes("zap_operation_status")).containsExactly("zap:scan:read");
+        assertThat(registry.getRequiredScopes("zap_operation_stop")).containsExactly("zap:scan:stop");
         assertThat(registry.getRequiredScopes("zap_scan_job_reconcile")).containsExactly("zap:scan:queue:reconcile");
+        assertThat(registry.getRequiredScopes("zap_recorded_run_status")).containsExactly("zap:scan:read");
+        assertThat(registry.getRequiredScopes("zap_recorded_run_report_chunk")).containsExactly("zap:report:read");
         assertThat(registry.getRequiredScopes("zap_scan_job_reconciliation_status")).isNull();
     }
 

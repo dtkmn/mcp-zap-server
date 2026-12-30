@@ -1,14 +1,15 @@
 package mcp.server.zap.core.gateway;
 
 import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 import mcp.server.zap.core.configuration.AddonMaintenanceProperties;
 import mcp.server.zap.core.exception.ZapApiException;
+import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -37,6 +38,7 @@ import java.util.LinkedHashMap;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -49,32 +51,33 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TimeoutZapClientApiTest {
-    @TempDir Path maintenanceDirectory;
     private HttpServer server;
     private ExecutorService executor;
     private ClientApi client;
     private final CountDownLatch releaseResponse = new CountDownLatch(1);
 
-    @BeforeEach
-    void setUp() throws IOException {
-        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        executor = Executors.newVirtualThreadPerTaskExecutor();
-        server.setExecutor(executor);
-        server.start();
-        client = new TimeoutZapClientApi("127.0.0.1", server.getAddress().getPort(), "test-key", 500, 200);
+    private void serve(String path, HttpHandler handler) throws IOException {
+        if (server == null) {
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            executor = Executors.newVirtualThreadPerTaskExecutor();
+            server.setExecutor(executor);
+            server.start();
+            client = new TimeoutZapClientApi("127.0.0.1", server.getAddress().getPort(), "test-key", 500, 200);
+        }
+        server.createContext(path, handler);
     }
 
     @AfterEach
     void tearDown() {
         releaseResponse.countDown();
-        server.stop(0);
-        executor.shutdownNow();
+        if (server != null) server.stop(0);
+        if (executor != null) executor.shutdownNow();
     }
 
     @Test
     void generatedEndpointsPreserveProxyRoutingKeyAndEncodedParameters() throws Exception {
         AtomicReference<Map<String, String>> received = new AtomicReference<>();
-        server.createContext("/xml/core/action/accessUrl/", exchange -> {
+        serve("/xml/core/action/accessUrl/", exchange -> {
             received.set(Map.of("key", exchange.getRequestHeaders().getFirst("X-ZAP-API-Key"),
                     "host", exchange.getRequestHeaders().getFirst("Host"),
                     "method", exchange.getRequestMethod(), "query", exchange.getRequestURI().getRawQuery()));
@@ -103,9 +106,9 @@ class TimeoutZapClientApiTest {
             "ascan, bad_api_key, , false"
     })
     void classifiesOnlyMissingIdsFromTheMatchingStatusEndpoint(
-            String component, String code, String detail, boolean missing) {
+            String component, String code, String detail, boolean missing) throws IOException {
         AtomicReference<String> query = new AtomicReference<>();
-        server.createContext("/xml/" + component + "/view/status/", exchange -> {
+        serve("/xml/" + component + "/view/status/", exchange -> {
             query.set(exchange.getRequestURI().getRawQuery());
             String detailAttribute = detail == null ? "" : " detail=\"" + detail + "\"";
             respond(exchange, 400, "<Result type=\"exception\" code=\"" + code + "\"" + detailAttribute
@@ -146,32 +149,102 @@ class TimeoutZapClientApiTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"openapi-file", "openapi-url", "graphql-file", "graphql-url", "soap-file", "soap-url"})
+    void generatedImportsMustNotReplayWhenTheAcknowledgementIsLost(String endpoint) throws Exception {
+        try (LostResponseServer lost = new LostResponseServer(LostReply.EOF)) {
+            var api = new TimeoutZapClientApi("127.0.0.1", lost.port(), "test-key", 500, 500);
+            String url = "https://definition.invalid/";
+            Executable send = switch (endpoint) {
+                case "openapi-file" -> () -> api.openapi.importFile("fixture", null);
+                case "openapi-url" -> () -> api.openapi.importUrl(url, null);
+                case "graphql-file" -> () -> api.graphql.importFile(url, "fixture");
+                case "graphql-url" -> () -> api.graphql.importUrl(url, url);
+                case "soap-file" -> () -> api.soap.importFile("fixture");
+                case "soap-url" -> () -> api.soap.importUrl(url);
+                default -> throw new AssertionError(endpoint);
+            };
+            assertThrows(ClientApiException.class, send);
+            assertEquals(1, lost.requests.get(), "One receipt must not represent a replayed import");
+            assertEquals(1, lost.accepted.get());
+            assertNull(lost.failure.get());
+        }
+    }
+
     static Stream<Arguments> scanStartFailures() {
-        return Arrays.stream(ScanStart.values())
-                .flatMap(endpoint -> Arrays.stream(LostReply.values()).map(reply -> Arguments.of(endpoint, reply)));
+        // Every route must reject a replay. After routing, all XML starts share one transport per verb.
+        return Arrays.stream(ScanStart.values()).flatMap(endpoint -> Arrays.stream(LostReply.values())
+                .filter(reply -> reply == LostReply.EOF || endpoint == ScanStart.ACTIVE
+                        || endpoint == ScanStart.COMPANION_CRAWL)
+                .map(reply -> Arguments.of(endpoint, reply)));
     }
 
     @ParameterizedTest
     @EnumSource(ScanStart.class)
     void generatedScanStartsKeepSuccessfulXmlReplies(ScanStart endpoint) throws Exception {
         AtomicInteger requests = new AtomicInteger();
+        AtomicReference<String> method = new AtomicReference<>();
         String value = endpoint == ScanStart.AJAX_SPIDER || endpoint == ScanStart.AJAX_SPIDER_AS_USER ? "OK" : "123";
-        server.createContext("/", exchange -> {
+        serve("/", exchange -> {
             exchange.getRequestBody().readAllBytes();
             requests.incrementAndGet();
+            method.set(exchange.getRequestMethod());
             respond(exchange, 200, "<Result>" + value + "</Result>");
         });
 
         ApiResponseElement result = (ApiResponseElement) endpoint.start(client);
 
+        assertEquals(endpoint == ScanStart.COMPANION_CRAWL ? "POST" : "GET", method.get());
         assertEquals(value, result.getValue());
         assertEquals(1, requests.get());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"spider", "clientSpider", "ajaxSpider"})
+    void companionCrawlAcknowledgementPreservesItsOriginThroughTheXmlTransport(String component) throws Exception {
+        UUID instance = UUID.randomUUID();
+        UUID session = UUID.randomUUID();
+        AtomicReference<Map<String, String>> received = new AtomicReference<>();
+        AtomicReference<String> method = new AtomicReference<>();
+        AtomicReference<String> apiKey = new AtomicReference<>();
+        AtomicInteger requests = new AtomicInteger();
+        boolean ajax = "ajaxSpider".equals(component);
+        serve("/xml/mcpzap/action/crawlStart/", exchange -> {
+            requests.incrementAndGet();
+            method.set(exchange.getRequestMethod());
+            apiKey.set(exchange.getRequestHeaders().getFirst("X-ZAP-API-Key"));
+            received.set(decode(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+            respond(exchange, 200, "<crawlStart type=\"set\"><instanceId>" + instance
+                    + "</instanceId><sessionId>" + session + "</sessionId><result>"
+                    + (ajax ? "OK" : "7") + "</result>"
+                    + (ajax ? "" : "<scanId>7</scanId>") + "</crawlStart>");
+        });
+        AtomicInteger intents = new AtomicInteger();
+        AtomicReference<AcceptanceOrigin> acceptedOrigin = new AtomicReference<>();
+        NativeScanLaunch launch = new NativeScanLaunch() {
+            @Override public void beforeDispatch() { intents.incrementAndGet(); }
+            @Override public void accepted(String scanId) { fail("Origin must remain attached to the acknowledgement"); }
+            @Override public void accepted(String scanId, AcceptanceOrigin origin) { acceptedOrigin.set(origin); }
+        };
+        String target = "http://fixture.invalid/a?q=spaces + &unicode=你好";
+
+        var acknowledgement = CrawlStartAcknowledgement.start(ZapInstanceRouter.single(client).selectClientForStart(launch),
+                component, "scan", Map.of("url", target),
+                launch, () -> { throw new AssertionError("A successful companion reply must not start again"); });
+        acknowledgement.accepted(launch, ajax ? "ajax-spider:local" : "7");
+
+        assertEquals("POST", method.get());
+        assertEquals("test-key", apiKey.get());
+        assertEquals(Map.of("component", component, "action", "scan", "url", target), received.get());
+        assertEquals(1, requests.get());
+        assertEquals(1, intents.get());
+        assertEquals(new AcceptanceOrigin(instance, session), acceptedOrigin.get());
     }
 
     @Test
     void generatedScanStartPreservesGetKeyAndEncodedParameters() throws Exception {
         AtomicReference<Map<String, String>> received = new AtomicReference<>();
-        server.createContext("/", exchange -> {
+        serve("/", exchange -> {
             received.set(Map.of("key", exchange.getRequestHeaders().getFirst("X-ZAP-API-Key"),
                     "host", exchange.getRequestHeaders().getFirst("Host"),
                     "method", exchange.getRequestMethod(), "query", exchange.getRequestURI().getRawQuery()));
@@ -189,10 +262,10 @@ class TimeoutZapClientApiTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {302, 307, 308, 401, 407})
-    void scanStartsDoNotFollowRedirectsOrAuthenticationChallenges(int status) throws Exception {
+    @CsvSource({"302,false", "307,false", "308,false", "401,false", "407,false", "307,true"})
+    void singleAttemptActionsDoNotFollowRedirectsOrAuthenticationChallenges(int status, boolean stop) throws Exception {
         AtomicInteger requests = new AtomicInteger();
-        server.createContext("/", exchange -> {
+        serve("/", exchange -> {
             exchange.getRequestBody().readAllBytes();
             requests.incrementAndGet();
             if (status < 400) exchange.getResponseHeaders().set("Location", "http://zap/xml/ascan/action/scan/");
@@ -202,11 +275,74 @@ class TimeoutZapClientApiTest {
                     : "<Result type=\"exception\" code=\"bad_api_key\" detail=\"challenge\">Authentication required</Result>");
         });
 
-        ClientApiException failure = assertThrows(ClientApiException.class, () -> ScanStart.ACTIVE.start(client));
+        Executable request = stop
+                ? () -> client.callApi("POST", "mcpzap", "action", "crawlStop", Map.of())
+                : () -> ScanStart.ACTIVE.start(client);
+        ClientApiException failure = assertThrows(ClientApiException.class, request);
 
         if (status < 400) assertInstanceOf(IOException.class, failure.getCause());
         else assertEquals("bad_api_key", failure.getCode());
         assertEquals(1, requests.get());
+    }
+
+    @Test
+    void lostStopAcknowledgementDoesNotReplayTheRequest() throws Exception {
+        try (LostResponseServer lost = new LostResponseServer(LostReply.EOF)) {
+            ClientApi api = new TimeoutZapClientApi("127.0.0.1", lost.port(), "test-key", 500, 200);
+            assertThrows(ClientApiException.class, () -> api.callApi("POST", "mcpzap", "action", "crawlStop", Map.of()));
+            assertEquals(1, lost.requests.get());
+            assertEquals(1, lost.accepted.get());
+            assertNull(lost.failure.get());
+        }
+    }
+
+    @Test
+    void slowStopReplyCannotKeepTheReceiptLockIndefinitely() throws IOException {
+        AtomicInteger requests = new AtomicInteger();
+        serve("/", exchange -> {
+            try (exchange) {
+                exchange.getRequestBody().readAllBytes();
+                requests.incrementAndGet();
+                exchange.sendResponseHeaders(200, 0);
+                for (int i = 0; i < 70 && !releaseResponse.await(100, TimeUnit.MILLISECONDS); i++) {
+                    exchange.getResponseBody().write(' ');
+                    exchange.getResponseBody().flush();
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        var api = new TimeoutZapClientApi("127.0.0.1", server.getAddress().getPort(), "test-key", 5000, 10000);
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () ->
+                assertThrows(ClientApiException.class, () -> api.callApi("POST", "mcpzap", "action", "crawlStop", Map.of())));
+        assertEquals(1, requests.get());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"true", "false", "unknown"})
+    void onlyUncertainStopDeliveryQuarantinesMaintenanceActions(String reply, @TempDir Path directory) throws Exception {
+        var origin = new AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        var params = new AtomicReference<Map<String, String>>();
+        boolean unknown = "unknown".equals(reply);
+        serve("/xml/mcpzap/action/reportContext/", exchange -> respond(exchange, 200,
+                "<reportContext type=\"set\"><instanceId>" + origin.instanceId() + "</instanceId><sessionId>"
+                        + origin.sessionId() + "</sessionId></reportContext>"));
+        serve("/xml/mcpzap/action/crawlStop/", exchange -> {
+            params.set(decode(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+            respond(exchange, unknown ? 500 : 200, unknown
+                    ? "<Result type=\"exception\" code=\"bad_state\">Unknown</Result>"
+                    : "<crawlStop>" + reply + "</crawlStop>");
+        });
+        var gate = maintenanceGate(directory);
+        var api = new TimeoutZapClientApi("127.0.0.1", server.getAddress().getPort(), "test-key", 500, 1000, gate);
+        var stop = new ZapEngineScanExecution(api).prepareObservedCrawlStop("spider", "7", origin);
+        if ("true".equals(reply)) stop.run();
+        else assertThrows(ZapApiException.class, stop::run);
+        assertEquals(Map.of("instanceId", origin.instanceId().toString(), "sessionId", origin.sessionId().toString(),
+                "observationRunId", origin.observationRunId().toString(), "component", "spider", "scanId", "7"), params.get());
+        assertEquals(unknown, gate.isQuarantined());
+        if (unknown) assertThrows(ClientApiException.class, () -> ZapInstanceRouter.readContext(api));
+        else assertEquals(origin.sessionId(), ZapInstanceRouter.readContext(api).sessionId());
     }
 
     @ParameterizedTest
@@ -243,7 +379,7 @@ class TimeoutZapClientApiTest {
     void scanStartPostPreservesFormEncodingKeyAndErrorCodes() throws Exception {
         AtomicReference<Map<String, String>> received = new AtomicReference<>();
         AtomicReference<String> body = new AtomicReference<>();
-        server.createContext("/", exchange -> {
+        serve("/", exchange -> {
             received.set(Map.of("key", exchange.getRequestHeaders().getFirst("X-ZAP-API-Key"),
                     "method", exchange.getRequestMethod(), "contentType", exchange.getRequestHeaders().getFirst("Content-Type")));
             body.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
@@ -271,7 +407,7 @@ class TimeoutZapClientApiTest {
     void otherOperationsKeepTheirGetParameters(String component, String type, String method) throws Exception {
         AtomicReference<String> receivedMethod = new AtomicReference<>();
         AtomicReference<String> query = new AtomicReference<>();
-        server.createContext("/", exchange -> {
+        serve("/", exchange -> {
             receivedMethod.set(exchange.getRequestMethod());
             query.set(exchange.getRequestURI().getRawQuery());
             respond(exchange, 200, "<Result>OK</Result>");
@@ -283,21 +419,19 @@ class TimeoutZapClientApiTest {
     }
 
     @Test
-    void maintenanceGateCoversGeneratedXmlPostOtherAndJsonActionsBeforeHttpDispatch() throws Exception {
+    void maintenanceGateCoversGeneratedXmlPostOtherAndJsonActionsBeforeHttpDispatch(@TempDir Path directory) throws Exception {
         AtomicInteger httpRequests = new AtomicInteger();
-        server.createContext("/", exchange -> {
+        serve("/", exchange -> {
             httpRequests.incrementAndGet();
             respond(exchange, 200, "<Result>OK</Result>");
         });
-        AddonMaintenanceProperties properties = new AddonMaintenanceProperties();
-        properties.setUpdatesEnabled(true);
-        properties.setStateDirectory(maintenanceDirectory.toString());
-        EngineMaintenanceGate gate = new EngineMaintenanceGate(properties);
+        var gate = maintenanceGate(directory);
         ClientApi guarded = new TimeoutZapClientApi("127.0.0.1", server.getAddress().getPort(), "test-key", 500, 200, gate);
         gate.withMaintenance(() -> {
             var attempts = executor.submit(() -> {
                 assertThrows(EngineBusyException.class, () -> guarded.core.accessUrl("http://fixture.invalid", "true"));
                 assertThrows(EngineBusyException.class, () -> guarded.callApi("POST", "openapi", "action", "importFile", Map.of()));
+                assertThrows(EngineBusyException.class, () -> guarded.callApi("POST", "mcpzap", "action", "crawlStop", Map.of()));
                 assertThrows(EngineBusyException.class, () -> guarded.callApiOther("reports", "action", "generate", Map.of()));
                 assertThrows(EngineBusyException.class, () -> guarded.callApiJson("authentication", "action", "test", Map.of()));
             });
@@ -308,14 +442,11 @@ class TimeoutZapClientApiTest {
     }
 
     @Test
-    void generatedScanBusyResponseRemainsRetriableWithMaintenanceEnabled() throws Exception {
-        server.createContext("/xml/spider/action/scan/", exchange -> respond(exchange, 400,
+    void generatedScanBusyResponseRemainsRetriableWithMaintenanceEnabled(@TempDir Path directory) throws Exception {
+        serve("/xml/spider/action/scan/", exchange -> respond(exchange, 400,
                 "<Result type=\"exception\" code=\"scan_in_progress\" detail=\"busy\">Scan running</Result>"));
-        server.createContext("/xml/core/action/accessUrl/", exchange -> respond(exchange, 200, "<Result>OK</Result>"));
-        AddonMaintenanceProperties properties = new AddonMaintenanceProperties();
-        properties.setUpdatesEnabled(true);
-        properties.setStateDirectory(maintenanceDirectory.toString());
-        EngineMaintenanceGate gate = new EngineMaintenanceGate(properties);
+        serve("/xml/core/action/accessUrl/", exchange -> respond(exchange, 200, "<Result>OK</Result>"));
+        var gate = maintenanceGate(directory);
         ClientApi guarded = new TimeoutZapClientApi("127.0.0.1", server.getAddress().getPort(), "test-key", 500, 200, gate);
         ClientApiException failure = assertThrows(ClientApiException.class,
                 () -> guarded.spider.scan("http://fixture.invalid", "1", "true", "", "false"));
@@ -329,7 +460,7 @@ class TimeoutZapClientApiTest {
         AtomicReference<String> body = new AtomicReference<>();
         AtomicReference<String> method = new AtomicReference<>();
         AtomicReference<String> contentType = new AtomicReference<>();
-        server.createContext("/", exchange -> {
+        serve("/", exchange -> {
             body.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             method.set(exchange.getRequestMethod());
             contentType.set(exchange.getRequestHeaders().getFirst("Content-Type"));
@@ -355,7 +486,7 @@ class TimeoutZapClientApiTest {
     void emptyPostRequestsSendFormContentTypeAndZeroContentLength(boolean nullParameters) throws Exception {
         AtomicReference<Map<String, String>> received = new AtomicReference<>();
         AtomicReference<String> body = new AtomicReference<>();
-        server.createContext("/xml/mcpzap/action/reportSession/", exchange -> {
+        serve("/xml/mcpzap/action/reportSession/", exchange -> {
             received.set(Map.of(
                     "method", exchange.getRequestMethod(),
                     "contentType", String.valueOf(exchange.getRequestHeaders().getFirst("Content-Type")),
@@ -378,13 +509,13 @@ class TimeoutZapClientApiTest {
     @Test
     void otherAndJsonResponsesRetainTheirBytes() throws Exception {
         byte[] report = {0, 1, 2, (byte) 255};
-        server.createContext("/other/", exchange -> {
+        serve("/other/", exchange -> {
             exchange.sendResponseHeaders(200, report.length);
             try (var output = exchange.getResponseBody()) {
                 output.write(report);
             }
         });
-        server.createContext("/JSON/", exchange -> respond(exchange, 200, "{\"name\":\"café\"}"));
+        serve("/JSON/", exchange -> respond(exchange, 200, "{\"name\":\"café\"}"));
 
         assertArrayEquals(report, client.callApiOther("core", "other", "report", null));
         assertEquals("{\"name\":\"café\"}", client.callApiJson("core", "view", "version", Map.of()));
@@ -392,10 +523,10 @@ class TimeoutZapClientApiTest {
 
     @ParameterizedTest
     @CsvSource({"xml,false", "xml,true", "other,false", "other,true", "JSON,false", "JSON,true"})
-    void stalledHeadersAndBodiesTimeOutWithoutRetrying(String format, boolean sendPartialBody) {
+    void stalledHeadersAndBodiesTimeOutWithoutRetrying(String format, boolean sendPartialBody) throws IOException {
         AtomicInteger requests = new AtomicInteger();
         CountDownLatch requestReceived = new CountDownLatch(1);
-        server.createContext("/", exchange -> {
+        serve("/", exchange -> {
             requests.incrementAndGet();
             requestReceived.countDown();
             try (exchange) {
@@ -412,15 +543,14 @@ class TimeoutZapClientApiTest {
             }
         });
 
+        Executable request = switch (format) {
+            case "xml" -> () -> client.core.version();
+            case "other" -> () -> client.callApiOther("core", "other", "report", null);
+            case "JSON" -> () -> client.callApiJson("core", "view", "version", null);
+            default -> fail("Unknown response format");
+        };
         ClientApiException error = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                () -> assertThrows(ClientApiException.class, () -> {
-                    switch (format) {
-                        case "xml" -> client.core.version();
-                        case "other" -> client.callApiOther("core", "other", "report", null);
-                        case "JSON" -> client.callApiJson("core", "view", "version", null);
-                        default -> fail("Unknown response format");
-                    }
-                }));
+                () -> assertThrows(ClientApiException.class, request));
 
         assertEquals(0, requestReceived.getCount());
         assertInstanceOf(SocketTimeoutException.class, error.getCause());
@@ -429,13 +559,20 @@ class TimeoutZapClientApiTest {
     }
 
     @Test
-    void rejectsXmlExternalEntities() {
-        server.createContext("/", exchange -> respond(exchange, 200,
+    void rejectsXmlExternalEntities() throws IOException {
+        serve("/", exchange -> respond(exchange, 200,
                 "<!DOCTYPE version [<!ENTITY xxe SYSTEM 'http://127.0.0.1/forbidden'>]><version>&xxe;</version>"));
 
         ClientApiException error = assertThrows(ClientApiException.class, () -> client.core.version());
 
         assertTrue(error.getCause().getMessage().contains("DOCTYPE"));
+    }
+
+    private static EngineMaintenanceGate maintenanceGate(Path directory) {
+        var properties = new AddonMaintenanceProperties();
+        properties.setUpdatesEnabled(true);
+        properties.setStateDirectory(directory.toString());
+        return new EngineMaintenanceGate(properties);
     }
 
     private static Map<String, String> decode(String encoded) {
@@ -457,6 +594,12 @@ class TimeoutZapClientApiTest {
     }
 
     private enum ScanStart {
+        COMPANION_CRAWL {
+            @Override ApiResponse start(ClientApi api) throws ClientApiException {
+                return api.callApi("POST", "mcpzap", "action", "crawlStart",
+                        Map.of("component", "ajaxSpider", "action", "scan", "url", "http://fixture.invalid"));
+            }
+        },
         ACTIVE {
             @Override ApiResponse start(ClientApi api) throws ClientApiException {
                 return api.ascan.scan("http://fixture.invalid", "true", "false", "", null, null);

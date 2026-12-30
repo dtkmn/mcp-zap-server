@@ -31,7 +31,7 @@ for Spring Boot.
 If you copy the sample into its own project, also copy that file to
 `gradle/libs.versions.toml` under the new project root.
 
-Local extension API dependency example (version `0.19.0`, resolved from a locally
+Local extension API dependency example (version `0.20.0`, resolved from a locally
 staged Maven repository): the sample reads the artifact from
 `build/extension-api-public-preview-publication`. The optional root build task
 passes the current project version explicitly. Outside this repository, pass

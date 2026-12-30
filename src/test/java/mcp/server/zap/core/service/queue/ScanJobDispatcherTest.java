@@ -16,7 +16,8 @@ import mcp.server.zap.core.gateway.ScanTrackingLostException;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
-import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
+import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.zaproxy.clientapi.core.ClientApiException;
@@ -31,7 +32,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class ScanJobDispatcherTest {
-    private final SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+    private final PostgresScanJobStore store = TestPostgresJobStore.freshStore();
     private ScanJobRuntimeExecutor runtimeExecutor;
     private ScanJobLaunchSafety safety;
     private ScanJobDispatcher dispatcher;
@@ -41,7 +42,7 @@ class ScanJobDispatcherTest {
     @BeforeEach
     void setUp() {
         runtimeExecutor = mock(ScanJobRuntimeExecutor.class);
-        safety = new ScanJobLaunchSafety(store);
+        safety = new ScanJobLaunchSafety(store, mock(ScanJobRouting.class));
         safety.configureWorker("worker", 30_000);
         safety.recover();
         dispatcher = new ScanJobDispatcher(runtimeExecutor, Executors.newFixedThreadPool(2));
@@ -56,7 +57,6 @@ class ScanJobDispatcherTest {
     void tearDown() {
         dispatcher.close();
         safety.close();
-        store.close();
     }
 
     private Map<String, CompletableFuture<Void>> dispatch(ScanJobWorkPlan plan) {
@@ -122,7 +122,7 @@ class ScanJobDispatcherTest {
         assertEquals(attemptId, saved.getLaunchAttempt().id());
         assertEquals(1, saved.getAttempts());
         verify(runtimeExecutor).startScan(eq(target), any(NativeScanLaunch.class));
-        verify(runtimeExecutor, never()).stopScan(any(), any());
+        verify(runtimeExecutor, never()).stopAjaxSpider(any());
     }
 
     @Test

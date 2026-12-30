@@ -56,6 +56,7 @@ class OpenApiContentImportServiceTest {
         engine = mock(EngineApiImportAccess.class);
         policy = mock(UrlValidationService.class);
         workspace = mock(ClientWorkspaceResolver.class);
+        when(workspace.resolveCurrentClientId()).thenReturn("fixture-owner");
         when(workspace.resolveCurrentWorkspaceId()).thenReturn("workspace-a");
         when(engine.importOpenApiFile(any())).thenReturn(new EngineApiImportAccess.ImportResult(List.of()));
         properties = new OpenApiContentImportProperties();
@@ -86,6 +87,20 @@ class OpenApiContentImportServiceTest {
 
         assertThat(service.importContent(CONTENT, TARGET)).contains("completed with no reported import warnings")
                 .doesNotContain("private-definition", root.toString(), "/zap/content-test");
+        assertThat(stagedDirectories()).isEmpty();
+    }
+
+    @Test
+    void stagingMustStillBeSafeAfterWaitingForTheReceiptWrite() {
+        when(workspace.resolveCurrentClientId()).thenAnswer(invocation -> {
+            Path staged = stagedDirectories().getFirst().resolve("definition.json");
+            Files.setPosixFilePermissions(staged, PosixFilePermissions.fromString("rw-r--r--"));
+            return "fixture-owner";
+        });
+        assertThatThrownBy(() -> service.importContent(CONTENT, TARGET))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("staging changed")
+                .hasMessageContaining("Status: FAILED").hasMessageContaining("Operation ID: zop_");
+        verifyNoInteractions(engine);
         assertThat(stagedDirectories()).isEmpty();
     }
 
@@ -125,8 +140,20 @@ class OpenApiContentImportServiceTest {
         when(engine.importOpenApiFile(any())).thenThrow(new ZapApiException("private staged content", new org.zaproxy.clientapi.core.ClientApiException(
                 "private-definition", code, "/zap/content-test/private-location")));
         assertThatThrownBy(() -> service.importContent(CONTENT, TARGET))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("ZAP").hasMessageContaining(expectedMessage)
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Status: FAILED")
+                .hasMessageContaining("ZAP").hasMessageContaining(expectedMessage)
                 .hasMessageNotContaining("private-definition").hasMessageNotContaining("/zap/content-test").hasNoCause();
+        assertThat(stagedDirectories()).isEmpty();
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"no_implementor", "bad_action"})
+    void unavailableImportHandlerRejectsBeforeDispatchAndReleasesStaging(String code) {
+        when(engine.importOpenApiFile(any())).thenThrow(new ZapApiException("private staged content",
+                new org.zaproxy.clientapi.core.ClientApiException("private-definition", code, "private-location")));
+        assertThatThrownBy(() -> service.importContent(CONTENT, TARGET))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("Status: FAILED")
+                .hasMessageContaining("import action is unavailable").hasMessageNotContaining("private").hasNoCause();
         assertThat(stagedDirectories()).isEmpty();
     }
 
@@ -313,7 +340,8 @@ class OpenApiContentImportServiceTest {
     }
 
     private OpenApiContentImportService createService() {
-        var created = new OpenApiContentImportService(engine, policy, properties, workspace, clock);
+        var created = new OpenApiContentImportService(engine, policy, properties, workspace,
+                TestOperationSupport.receipts(engine, new OperationIds(workspace, "")), clock);
         services.add(created);
         return created;
     }

@@ -2,6 +2,9 @@ buildscript {
     // Apply the CVE-2026-124077 fix to both the CycloneDX plugin and Boot-managed tests.
     def commonsCodecVersion = '1.23.0'
     project.ext.set('commons-codec.version', commonsCodecVersion)
+    // Apply the CVE-2026-135460 and CVE-2026-135461 fixes to both the server and Boot's buildpack tooling.
+    def httpClient5Version = '5.6.6'
+    project.ext.set('httpclient5.version', httpClient5Version)
 
     repositories {
         mavenCentral()
@@ -13,6 +16,7 @@ buildscript {
 
         constraints {
             classpath("commons-codec:commons-codec:$commonsCodecVersion")
+            classpath("org.apache.httpcomponents.client5:httpclient5:$httpClient5Version")
             classpath('com.google.guava:guava:33.8.0-jre') {
                 because 'CycloneDX pulls in Guava through Maven Core. Address CVE-2026-102554 and CVE-2026-118042.'
             }
@@ -31,7 +35,7 @@ plugins {
 }
 
 group = 'mcp.server.zap'
-version = '0.19.0'
+version = '0.20.0'
 def extensionApiPublicationVersion = version.toString()
 
 springBoot {
@@ -47,6 +51,8 @@ java {
 }
 
 sourceSets {
+    // The server and companion compile the same wire format into their own artifacts.
+    main.java.srcDir 'src/main/report'
     sampleExtension {
         java {
             srcDir 'examples/extensions/policy-metadata-extension/src/main/java'
@@ -92,7 +98,6 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework:spring-aop'
     implementation 'org.aspectj:aspectjweaver'
-    implementation 'io.arconia:arconia-data-jdbc-sqlite:0.33.0'
     implementation('org.zaproxy:zap-clientapi:1.17.0') {
         exclude group: 'org.jdom', module: 'jdom'
     }
@@ -101,7 +106,6 @@ dependencies {
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
     runtimeOnly 'io.micrometer:micrometer-registry-prometheus'
     runtimeOnly 'org.postgresql:postgresql'
-    runtimeOnly 'org.xerial:sqlite-jdbc'
 
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
@@ -224,7 +228,12 @@ tasks.register('dockerTest', Test) {
     def zapTestImage = providers.environmentVariable('ZAP_TEST_IMAGE').orElse('')
     inputs.property('zapTestImage', zapTestImage)
     environment 'ZAP_TEST_IMAGE', zapTestImage.get()
-    dependsOn tasks.named('testClasses')
+    def addonArchive = project(':zap-addon').tasks.named('jar', Jar).flatMap { it.archiveFile }
+    dependsOn tasks.named('testClasses'), project(':zap-addon').tasks.named('jar')
+    inputs.file(addonArchive)
+    doFirst {
+        systemProperty 'mcpzap.addon.archive', addonArchive.get().asFile.absolutePath
+    }
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     useJUnitPlatform {

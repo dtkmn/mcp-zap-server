@@ -1,17 +1,23 @@
 package mcp.server.zap.core.service;
 
+import java.util.UUID;
+import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.gateway.EngineAjaxSpiderExecution;
 import mcp.server.zap.core.gateway.EngineAjaxSpiderExecution.AjaxSpiderScanRequest;
 import mcp.server.zap.core.gateway.EngineAjaxSpiderExecution.AjaxSpiderStatus;
 import mcp.server.zap.core.gateway.EngineBusyException;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
+import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobType;
-import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
+import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.queue.ScanJobClaimToken;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Instant;
 import java.util.List;
@@ -63,6 +69,47 @@ class AjaxSpiderServiceTest {
         verify(ajaxSpiderExecution).startAjaxSpider(new AjaxSpiderScanRequest("http://target"), launch);
         verify(launch).beforeDispatch();
         verify(launch).accepted("ajax-spider:1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 2, 15})
+    void configuredDurationReachesTheGatewayWhileLifecycleLockIsHeld(int minutes) {
+        ScanLimitProperties limits = new ScanLimitProperties();
+        limits.setMaxSpiderScanDurationInMins(minutes);
+        service = new AjaxSpiderService(ajaxSpiderExecution, urlValidationService, limits);
+        ScanJob job = claimedAjaxJob("duration", Instant.now());
+        AtomicBoolean lockHeld = new AtomicBoolean();
+        setLockedSnapshot(job, lockHeld);
+        when(ajaxSpiderExecution.startAjaxSpider(any(AjaxSpiderScanRequest.class))).thenAnswer(invocation -> {
+            assertThat(lockHeld).isTrue();
+            assertThat(invocation.<AjaxSpiderScanRequest>getArgument(0))
+                    .isEqualTo(new AjaxSpiderScanRequest("http://target", minutes));
+            return "ajax-spider:duration";
+        });
+
+        assertThat(service.startAjaxSpiderJobTracked("http://target", job.getId(), ScanJobClaimToken.from(job), launch))
+                .isEqualTo("ajax-spider:duration");
+        assertThat(lockHeld).isFalse();
+        verify(launch).accepted("ajax-spider:duration");
+    }
+
+    @Test
+    void compatibilityRequestUsesTheProductDefaultDuration() {
+        assertThat(new AjaxSpiderScanRequest("http://target").maxDurationMinutes())
+                .isEqualTo(new ScanLimitProperties().getMaxSpiderScanDurationInMins());
+    }
+
+    @Test
+    void negativeDurationIsRejectedBeforeAnyEngineEffect() {
+        ScanLimitProperties limits = new ScanLimitProperties();
+        limits.setMaxSpiderScanDurationInMins(-1);
+        service = new AjaxSpiderService(ajaxSpiderExecution, urlValidationService, limits);
+        ScanJob job = claimedAjaxJob("invalid-duration", Instant.now());
+        setStoredJobs(job);
+
+        assertThatThrownBy(() -> service.startAjaxSpiderJobTracked("http://target", job.getId(), ScanJobClaimToken.from(job), launch))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("zero (unlimited) or greater");
+        verifyNoInteractions(ajaxSpiderExecution, launch);
     }
 
     @Test
@@ -324,7 +371,7 @@ class AjaxSpiderServiceTest {
     }
 
     private void setStoredJobs(ScanJob... jobs) {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         store.upsertAll(List.of(jobs));
         service.setScanJobStore(store);
     }
@@ -344,31 +391,15 @@ class AjaxSpiderServiceTest {
     }
 
     @Test
-    void getAjaxSpiderStatusFormatsGatewayStatus() {
-        when(ajaxSpiderExecution.readAjaxSpiderStatus()).thenReturn(new AjaxSpiderStatus("running", "3", true));
+    void runningStateAndStopForwardAcceptanceOrigin() {
+        var origin = new AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        when(ajaxSpiderExecution.readAjaxSpiderStatus(origin))
+                .thenReturn(new AjaxSpiderStatus("running", "3", true), new AjaxSpiderStatus("stopped", "3", false));
 
-        String result = service.getAjaxSpiderStatus();
+        assertThat(service.isAjaxSpiderRunning(origin)).isTrue();
+        service.stopAjaxSpiderJob(origin);
+        assertThat(service.isAjaxSpiderRunning(origin)).isFalse();
 
-        assertThat(result)
-                .contains("AJAX Spider Status: running")
-                .contains("Pages/URLs discovered: 3")
-                .contains("Scan is in progress...");
-        assertThat(service.isAjaxSpiderRunning()).isTrue();
-    }
-
-    @Test
-    void stoppedCrawlDoesNotClaimSuccessfulCompletion() {
-        when(ajaxSpiderExecution.readAjaxSpiderStatus()).thenReturn(new AjaxSpiderStatus("stopped", "2", false));
-
-        service.stopAjaxSpider();
-        String result = service.getAjaxSpiderStatus();
-
-        assertThat(result)
-                .contains("AJAX Spider Status: stopped")
-                .contains("Pages/URLs discovered: 2")
-                .contains("ZAP does not distinguish completion from cancellation or failure")
-                .doesNotContain("Scan completed", "100%");
-        assertThat(service.isAjaxSpiderRunning()).isFalse();
-        verify(ajaxSpiderExecution).stopAjaxSpider();
+        verify(ajaxSpiderExecution).stopAjaxSpider(origin);
     }
 }

@@ -16,7 +16,6 @@ import mcp.server.zap.core.gateway.ZapEngineAddonAccess.Addon;
 import mcp.server.zap.core.gateway.ZapEngineAddonAccess.Inventory;
 import mcp.server.zap.core.gateway.ZapEngineAddonAccess.PassiveRule;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
-import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import mcp.server.zap.core.service.protection.RequestIdentityHolder;
 import org.springframework.core.env.Environment;
 import org.springframework.security.access.AccessDeniedException;
@@ -158,8 +157,7 @@ public class AddonMaintenanceService {
             throw new AccessDeniedException("Add-on updates require enforced authentication, an exact maintenance scope and an approved operator client identity; wildcard grants do not authorize updates.");
         }
         if (!properties.isExclusiveEngine() || properties.getControllerReplicas() != 1
-                || !"single-node".equals(normalizedBackend("zap.scan.queue.coordinator.backend", "single-node"))
-                || !(jobStore instanceof SqliteScanJobStore)) {
+                || !"single-node".equals(normalizedBackend("zap.scan.queue.coordinator.backend", "single-node"))) {
             throw new AccessDeniedException("Add-on updates support only an operator-declared exclusive engine with one controller and single-node coordination.");
         }
     }

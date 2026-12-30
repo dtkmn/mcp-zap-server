@@ -19,7 +19,8 @@ import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.authz.ToolActionAvailability;
-import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
+import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import mcp.server.zap.core.service.protection.RequestIdentityHolder;
 import mcp.server.zap.extension.api.evidence.EvidenceMetadataEnricher;
@@ -43,7 +44,7 @@ class FindingsSummaryLifecycleTest {
 
     private final GatewayRecordFactory records = new GatewayRecordFactory();
     private ScanHistoryStore history;
-    private SqliteScanJobStore jobs;
+    private PostgresScanJobStore jobs;
     private EngineFindingAccess findingAccess;
     private FindingsService findings;
     private SecurityMcpToolsService securityTools;
@@ -51,7 +52,7 @@ class FindingsSummaryLifecycleTest {
     @BeforeEach
     void setUp() {
         RequestIdentityHolder.set(WORKSPACE, WORKSPACE);
-        jobs = SqliteScanJobStore.inMemory();
+        jobs = TestPostgresJobStore.freshStore();
         history = jobs.historyStore();
         StaticListableBeanFactory dependencies = new StaticListableBeanFactory();
         ScanHistoryLedgerService ledger = new ScanHistoryLedgerService(
@@ -76,7 +77,6 @@ class FindingsSummaryLifecycleTest {
     @AfterEach
     void tearDown() {
         RequestIdentityHolder.clear();
-        jobs.close();
     }
 
     @ParameterizedTest

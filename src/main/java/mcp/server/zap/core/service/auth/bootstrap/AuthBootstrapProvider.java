@@ -11,5 +11,8 @@ public interface AuthBootstrapProvider {
 
     AuthSessionPrepareResult prepare(AuthBootstrapRequest request);
 
+    /** Rebuild the descriptor from the local profile without repeating preparation or resolving a secret. */
+    PreparedAuthSession restore(AuthBootstrapRequest request, String sessionId, String contextId, String userId);
+
     AuthSessionValidationResult validate(PreparedAuthSession session);
 }

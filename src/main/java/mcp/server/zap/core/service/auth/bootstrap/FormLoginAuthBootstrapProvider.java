@@ -56,7 +56,7 @@ public class FormLoginAuthBootstrapProvider implements AuthBootstrapProvider {
         validateUrls(request.allowedOrigin(), targetUrl, loginUrl);
 
         String contextName = profileId + CONTEXT_NAME_SUFFIX;
-        String zapUserName = hasText(request.zapUserName()) ? request.zapUserName().trim() : DEFAULT_USER_NAME;
+        String zapUserName = userName(request);
         boolean browserAuthentication = request.authKind() == AuthBootstrapKind.BROWSER;
         String authMethodConfigParams;
         if (browserAuthentication) {
@@ -98,22 +98,7 @@ public class FormLoginAuthBootstrapProvider implements AuthBootstrapProvider {
         Map<String, Object> userSummary = contextUserService.upsertUser(contextId, zapUserName, authCredentialsConfigParams, true);
         String userId = stringValue(userSummary.get("userId"));
 
-        PreparedAuthSession session = new PreparedAuthSession(
-                UUID.randomUUID().toString(),
-                profileId,
-                request.authKind(),
-                providerId(),
-                new TargetDescriptor(TargetDescriptor.Kind.WEB, targetUrl, contextName),
-                request.allowedOrigin(),
-                trimToNull(request.credentialReference()),
-                contextName,
-                contextId,
-                zapUserName,
-                userId,
-                null,
-                loginUrl,
-                true
-        );
+        PreparedAuthSession session = restore(request, UUID.randomUUID().toString(), contextId, userId);
 
         List<String> warnings = new ArrayList<>();
         warnings.add(browserAuthentication
@@ -124,8 +109,23 @@ public class FormLoginAuthBootstrapProvider implements AuthBootstrapProvider {
     }
 
     @Override
+    public PreparedAuthSession restore(AuthBootstrapRequest request, String sessionId, String contextId, String userId) {
+        String contextName = request.profileId() + CONTEXT_NAME_SUFFIX;
+        return new PreparedAuthSession(sessionId, request.profileId(), request.authKind(), providerId(),
+                new TargetDescriptor(TargetDescriptor.Kind.WEB, request.targetUrl(), contextName),
+                request.allowedOrigin(), request.credentialReference(), contextName, contextId, userName(request),
+                userId, null, request.loginUrl(), true);
+    }
+
+    private String userName(AuthBootstrapRequest request) {
+        return hasText(request.zapUserName()) ? request.zapUserName().trim() : DEFAULT_USER_NAME;
+    }
+
+    @Override
     public AuthSessionValidationResult validate(PreparedAuthSession session) {
         requireSessionOrigin(session);
+        urlValidationService.validateUrl(session.target().baseUrl());
+        urlValidationService.validateUrl(session.loginUrl());
         Map<String, Object> result = session.authKind() == AuthBootstrapKind.BROWSER
                 ? contextUserService.testUserAuthentication(session.contextId(), session.userId(), session.target().baseUrl())
                 : contextUserService.testUserAuthentication(session.contextId(), session.userId());

@@ -39,7 +39,7 @@ This is a deployment-level trust boundary, not tenant isolation:
 
 - every principal with `zap:auth:session:write` can select every auth profile configured in that deployment
 - profile IDs are selectors, not per-caller or per-workspace access controls
-- prepared session IDs are sensitive capabilities; do not log, share, or expose them beyond the scan workflow that created them
+- keep prepared session IDs private, even though MCP checks both the caller and workspace on every lookup
 - run separate MCP ZAP deployments for tenants or teams that must not share credential authority
 
 Keep the profile in external Spring configuration and keep the secret itself in an environment variable or mounted file:
@@ -72,6 +72,44 @@ Wildcard references and inline secrets are not supported. Use one profile per ap
 
 The ZAP context name is derived from the unique profile ID with an `-auth` suffix. Its scope is the profile's immutable `allowed-origin`, so preparing the same profile for another path cannot rewrite the live scope behind an earlier session or queued job. Different profiles still receive different contexts.
 
+## Reusing a prepared session
+
+This section applies to builds with the V14 PostgreSQL migration. On
+`v0.19.0`, prepared IDs exist only in the MCP process that created them.
+
+If an MCP server stops, reconnect to another replica as the **same caller in the
+same workspace**. Pass the original ID as `sessionId` to
+`zap_auth_session_validate`. A new MCP connection can reuse an existing
+`authSessionId`. The connection's own transport session is separate.
+
+All replicas must share PostgreSQL, use the same profile configuration and
+credentials, and enforce the same client and workspace mappings. Enable MCP
+authentication for shared deployments. Anonymous clients have no distinct
+identity. For form and browser profiles, configure the **same verified primary
+ZAP instance** on every replica. Its original session and the companion add-on
+must still be available. MCP rejects a different primary or session, even if
+the original instance is reachable as a secondary. Header profiles only
+validate the configured credential reference.
+
+The ID expires **30 minutes after preparation** by default. Set
+`MCP_AUTH_SESSION_TTL` (for example, `15m`) or
+`mcp.server.auth.bootstrap.session-ttl` on every MCP replica to change this
+for new sessions. Use a positive duration. Reads and validation never extend
+the lifetime. Expiry blocks reuse of the ID. It does not log out the website,
+cancel accepted work or invalidate an Operation ID. MCP removes expired
+records in batches during later preparations.
+
+PostgreSQL stores ownership, a profile fingerprint and the applicable ZAP
+identifiers. It does not store the password, cookies, credential reference or
+a successful login verdict. Always validate again before relying on a login.
+If PostgreSQL is unavailable, restore access before retrying. After an upgrade
+from process-local sessions, prepare and validate a new ID.
+
+Each profile shares one ZAP context. Avoid concurrent changes to that context
+or mixing profile revisions across replicas. After a profile or credential
+change, reload all replicas and prepare a fresh session. Changing a secret
+behind an unchanged reference does not invalidate previously issued IDs.
+
 ## Browser Authentication for Client Spider
 
 Add a separate browser profile to the same deployment configuration:
@@ -98,18 +136,24 @@ Set the existing `ZAP_API_READ_TIMEOUT_MS=60000` for browser-auth deployments (`
 
 **Missing browser-storage findings:** If ZAP reports that a storage observation
 has no saved page record, follow the
-[browser-storage troubleshooting steps and native API example](../client-spider/#browser-storage-alerts-missing-during-login).
-You can ask the same ZAP session to visit the application's home page before
-browser login; a full spider run is not needed. The scanner does not visit that page
-automatically before login. It is a troubleshooting option, not an
-authentication prerequisite; still validate a fresh protected response below.
+[browser-storage troubleshooting steps](../client-spider/#browser-storage-alerts-missing-during-login).
+MCP has no standalone previsit tool and does not automatically visit the home page
+before login; do not call ZAP's API directly. Review ZAP's logs alongside the
+findings report and still validate a fresh protected response below.
+
+For browser verification, choose a protected page with a **non-sensitive,
+static path** such as `https://shop.example.com/account`. MCP saves the path
+so another replica can verify the same page using just the ID. Never include
+secrets in path segments. MCP rejects user information, queries, fragments,
+session parameters and nested percent escapes. Even a navigation query like
+`/index.php?page=account` is rejected. Choose another protected page if needed.
 
 1. Call `zap_auth_session_prepare` with `profileId: shop-browser` and a protected target URL whose response matches the configured logged-in indicator.
 2. Call `zap_auth_session_validate` with the returned session ID and confirm `Valid: true`. This configures ZAP's native authentication polling against the prepared target and logs in. Success requires both a positive ZAP verdict and a match for the configured logged-in indicator in the fresh response headers or body. A missing verdict or positive indicator leaves the result `Valid: false`, `Outcome: authentication_unconfirmed`; an explicit negative verdict is `authentication_failed`.
 3. Call `zap_crawl_start` with the target URL, `strategy: client`, and that `authSessionId`.
-4. Use the returned operation ID for `zap_crawl_status` and `zap_crawl_stop`. Verify that protected pages were reached and returned authenticated content before trusting crawl coverage; a stopped crawl or successful start response does not prove authentication. Wait for passive scanning before reviewing findings.
+4. Use the returned operation ID for `zap_operation_status` and `zap_operation_stop`. Verify that protected pages were reached and returned authenticated content before trusting crawl coverage; a stopped crawl or successful start response does not prove authentication. Wait for passive scanning before reviewing findings.
 
-The server queues the crawl with the prepared ZAP context and user on either storage backend. Browser profiles currently support Client Spider only: `auto`, HTTP, AJAX, and active scans reject them. Keep a `kind: form` profile for the existing HTTP/active authentication paths. Authentication Helper, Client Side Integration, Selenium, Firefox, and WebDriver must be available in ZAP; API configuration of browser authentication requires ZAP 2.16.1 or newer.
+The server queues the crawl with the prepared ZAP context and user in PostgreSQL. Browser profiles currently support Client Spider only: `auto`, HTTP, AJAX, and active scans reject them. Keep a `kind: form` profile for the existing HTTP/active authentication paths. Authentication Helper, Client Side Integration, Selenium, Firefox, and WebDriver must be available in ZAP; API configuration of browser authentication requires ZAP 2.16.1 or newer.
 
 ## Upgrade Migration: Profiles Are Explicit
 
@@ -162,10 +206,9 @@ java -Dspring.ai.mcp.server.type=sync \
   --spring.config.additional-location=file:/etc/mcp-zap/auth-profiles.yml
 ```
 
-Do not make the additional location optional: a missing profile file should fail
-the deployment. Stop and restart the process through its normal supervisor whenever
-the profile or secret changes. Prepared session IDs are in memory and do not survive
-that restart.
+Require the additional location so a missing profile file fails the deployment.
+Restart the process through its normal supervisor whenever the profile or secret
+changes, then prepare and validate a new ID.
 
 ### Docker Compose
 
@@ -229,9 +272,11 @@ kubectl -n "$NAMESPACE" create secret generic mcp-zap-auth-profile \
 Each protected file must contain only the raw secret value, without a trailing
 newline.
 
-The example below uses the SQLite job store for a single MCP controller.
-For an existing PostgreSQL deployment, keep `postgres` in `mcp.profiles`
-and preserve its database connection settings when adding an authentication profile.
+The pinned `v0.19.0` example below configures a login profile only.
+For shared authentication references, use a build with the V14 migration,
+keep `postgres` in `mcp.profiles` and preserve your database settings.
+Apply the [MCP runtime grants](../../operations/scan-queue-retry-policy/)
+before enabling the profile.
 
 Merge this into the values used by the deployment as `auth-profile-values.yml`:
 
@@ -502,7 +547,7 @@ authenticated scan.
 }
 ```
 
-`zap_crawl_start` accepts prepared form-login sessions with `strategy=http` or `auto`, and prepared browser sessions with `strategy=client`. AJAX crawl (`strategy=browser`) with `authSessionId` is not supported. A browser session cannot currently be used for active scanning.
+`zap_crawl_start` accepts prepared form-login sessions with `strategy=http` or `auto`, and prepared browser sessions with `strategy=client`. AJAX crawl (`strategy=browser`, deprecated for new crawls) with `authSessionId` is not supported; see [Migrating from AJAX Spider to Client Spider](../ajax-to-client-spider-migration/). A browser session cannot currently be used for active scanning.
 
 ### 4. Attack as the Prepared Session
 
@@ -562,7 +607,7 @@ Authentication profiles do not provide arbitrary script or custom login-step con
 - `Auth profile ... is invalid`: fix the operator configuration before retrying.
 - `likelyAuthenticated` is not `true`: indicators, field names, credentials, target behavior, or ZAP diagnostics are wrong or indeterminate.
 - Header session validates but crawl is still unauthenticated: the scanner does not automatically send bearer or API-key headers.
-- Crawl strategy `browser` rejects auth: this selects AJAX Spider, which does not support `authSessionId`. For Client Spider, use `strategy=client` with a `kind: browser` profile as described above.
+- Crawl strategy `browser` rejects auth: this selects AJAX Spider (deprecated for new crawls), which does not support `authSessionId`. For Client Spider, use `strategy=client` with a `kind: browser` profile as described above, or see [Migrating from AJAX Spider to Client Spider](../ajax-to-client-spider-migration/).
 
 If you are debugging an incident, use the
 [Auth Bootstrap Failure Runbook](https://github.com/dtkmn/mcp-zap-server/blob/main/docs/operator/runbooks/AUTH_BOOTSTRAP_FAILURE_RUNBOOK.md).

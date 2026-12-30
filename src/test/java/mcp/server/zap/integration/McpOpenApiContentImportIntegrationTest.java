@@ -14,6 +14,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import mcp.server.zap.core.gateway.EngineApiImportAccess;
 import mcp.server.zap.core.gateway.EngineApiImportAccess.FileImportRequest;
 import mcp.server.zap.core.gateway.EngineApiImportAccess.ImportResult;
+import mcp.server.zap.core.gateway.EngineBusyException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -131,12 +132,29 @@ class McpOpenApiContentImportIntegrationTest extends AbstractMcpProtectionIntegr
         assertThat(result.getStatus().value()).isEqualTo(200);
         JsonNode envelope = responseEnvelope(result);
         assertThat(envelope.path("result").path("isError").asBoolean()).isFalse();
-        assertThat(envelope.path("result").path("content").path(0).path("text").asString())
-                .contains("Source Kind: content", "contents withheld", "completed with no reported import warnings");
+        String response = envelope.path("result").path("content").path(0).path("text").asString();
+        assertThat(response).contains("Source Kind: content", "contents withheld", "completed with no reported import warnings",
+                "Operation ID: zop_", "Status: COMPLETED");
         assertPrivateResponse(result);
         verify(engine).importOpenApiFile(any(FileImportRequest.class));
         assertThat(stagedFile.get()).isNotNull();
         assertThat(Files.exists(stagedFile.get().getParent())).isFalse();
+    }
+
+    @Test
+    void maintenanceRefusalReturnsAFailedReceiptAndReleasesTheStagedDefinition() throws Exception {
+        String session = initializeSession(IMPORT_KEY);
+        when(engine.importOpenApiFile(any(FileImportRequest.class)))
+                .thenThrow(new EngineBusyException(PRIVATE_MARKER, null));
+        var result = callTool(IMPORT_KEY, session, TOOL_NAME, arguments(definition(false)));
+        assertThat(result.getStatus().value()).isEqualTo(200);
+        var response = responseEnvelope(result).path("result");
+        assertThat(response.path("isError").asBoolean()).isTrue();
+        assertThat(response.path("content").path(0).path("text").asString())
+                .contains("Operation ID: zop_", "Status: FAILED", "maintenance", "did not start")
+                .doesNotContain("OUTCOME_UNKNOWN");
+        assertPrivateResponse(result);
+        verify(engine).importOpenApiFile(any(FileImportRequest.class));
     }
 
     @Test

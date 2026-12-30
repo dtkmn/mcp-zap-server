@@ -168,6 +168,52 @@ by the shared nonroot UID. OnRootMismatch preserves their restrictive modes.
 {{- $persistence := .Values.zap.persistence -}}
 {{- if or $persistence.workspaceSubPath $persistence.contentImport.enabled -}}
 initContainers:
+{{- include "mcp-zap-server.workspaceInitializationContainer" . }}
+{{- end -}}
+{{- end }}
+
+{{- define "mcp-zap-server.zapInitContainers" -}}
+{{- $persistence := .Values.zap.persistence -}}
+{{- $needsWorkspaceInit := and $persistence.enabled (or $persistence.workspaceSubPath $persistence.contentImport.enabled) -}}
+{{- $companion := dig "companionAddon" "enabled" false (.Values.zap | default dict) -}}
+{{- $zapHome := include "mcp-zap-server.zapHome" . | fromYaml -}}
+{{- if or $needsWorkspaceInit $companion -}}
+initContainers:
+{{- if $needsWorkspaceInit }}
+{{- include "mcp-zap-server.workspaceInitializationContainer" . }}
+{{- end }}
+{{- if $companion }}
+- name: install-companion-addon
+  image: "{{ .Values.mcp.image.repository }}:{{ default .Chart.AppVersion .Values.mcp.image.tag }}"
+  imagePullPolicy: {{ .Values.mcp.image.pullPolicy }}
+  command:
+  - /usr/bin/java
+  - -XX:-UsePerfData
+  - -jar
+  - /app/app.jar
+  args:
+  - --install-companion
+  - --zap-home
+  - {{ $zapHome.mountPath | quote }}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: [ALL]
+    seccompProfile:
+      type: RuntimeDefault
+  volumeMounts:
+  - name: zap-home
+    mountPath: {{ $zapHome.mountPath | quote }}
+{{- end }}
+{{- end -}}
+{{- end }}
+
+{{- define "mcp-zap-server.workspaceInitializationContainer" -}}
+{{- $persistence := .Values.zap.persistence -}}
 - name: initialize-shared-directories
   image: {{ include "mcp-zap-server.zap.image" . | quote }}
   imagePullPolicy: {{ .Values.zap.image.pullPolicy }}
@@ -216,7 +262,6 @@ initContainers:
   volumeMounts:
   - name: zap-data
     mountPath: /shared
-{{- end -}}
 {{- end }}
 
 {{/*
@@ -249,6 +294,12 @@ true
 {{- if or (hasPrefix "zapscanjobslaunchsafety" $name) (has $name (list "mcpdatadirectory" "zapscanlaunchjournaldirectory")) -}}true{{- end -}}
 {{- end }}
 
+{{- define "mcp-zap-server.validateReportOverride" -}}
+{{- if has . (list "zapreportautosave" "zapreportretentiondays" "zapreportstoragebudgetmib") -}}
+{{- fail "mcp.env, JVM options and SPRING_APPLICATION_JSON must not override mcp.reports" -}}
+{{- end -}}
+{{- end }}
+
 {{/*
 Reject explicit Spring JSON overrides of chart-owned security controls.
 Other JSON configuration, including bootstrap authentication profiles, remains supported.
@@ -257,8 +308,12 @@ Other JSON configuration, including bootstrap authentication profiles, remains s
 {{- range $key, $value := .values -}}
 {{- $property := printf "%s%s" $.prefix $key -}}
 {{- $normalized := regexReplaceAll "[^a-z0-9]" (lower $property) "" -}}
+{{- include "mcp-zap-server.validateReportOverride" $normalized -}}
+{{- if eq $normalized "zapobservationsdirectory" -}}
+{{- fail "SPRING_APPLICATION_JSON must not override the recorded runs directory managed by mcp.recordedRuns.existingClaim" -}}
+{{- end -}}
 {{- if or (eq (include "mcp-zap-server.isDatabaseSelectionProperty" $property) "true") (eq (include "mcp-zap-server.isLaunchSafetyProperty" $property) "true") -}}
-{{- fail (printf "SPRING_APPLICATION_JSON must not override launch ownership property %s; use mcp.profiles or mcp.launchSafety" $property) -}}
+{{- fail (printf "SPRING_APPLICATION_JSON must not override launch ownership property %s; use mcp.profiles" $property) -}}
 {{- end -}}
 {{- if eq (include "mcp-zap-server.isSecurityProperty" $property) "true" -}}
 {{- fail (printf "SPRING_APPLICATION_JSON must not override %s; configure chart-owned security through mcp.security" $property) -}}
@@ -275,7 +330,56 @@ Other JSON configuration, including bootstrap authentication profiles, remains s
 {{- end -}}
 {{- end }}
 
-{{- define "mcp-zap-server.dataMount" -}}/var/lib/mcp-zap{{- end }}
+{{- define "mcp-zap-server.recordedRunsMount" -}}/var/run/mcp-zap-observations{{- end }}
+
+{{/* Older --reuse-values releases may have no recordedRuns section. */}}
+{{- define "mcp-zap-server.recordedRunsClaim" -}}
+{{- $runs := .Values.mcp.recordedRuns | default dict -}}
+{{- if not (kindIs "map" $runs) -}}
+{{- fail "mcp.recordedRuns must be a map with an existingClaim" -}}
+{{- end -}}
+{{- $claim := dig "existingClaim" "" $runs -}}
+{{- $dnsName := "^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" -}}
+{{- if or (not (kindIs "string" $claim)) (gt (len $claim) 253) (and $claim (not (regexMatch $dnsName $claim))) -}}
+{{- fail "mcp.recordedRuns.existingClaim must be empty or a valid PVC name" -}}
+{{- end -}}
+{{- $claim -}}
+{{- end }}
+
+{{/* Old --reuse-values releases can predate the managed home volume. */}}
+{{- define "mcp-zap-server.zapHome" -}}
+{{- $defaults := dict "enabled" true "accessMode" "ReadWriteOnce" "size" "1Gi" "mountPath" "/home/zap/.ZAP" "retainOnDelete" true -}}
+{{- $home := mergeOverwrite $defaults (.Values.zap.persistence.home | default dict) -}}
+{{- if not .Values.zap.enabled -}}{{- $_ := set $home "enabled" false -}}{{- end -}}
+{{- toYaml $home -}}
+{{- end }}
+
+{{/* Never copy runtime credentials or arbitrary JDBC parameters into the ZAP pod.
+     When the jobs URL is indirect or more complex, use the dedicated writer Secret. */}}
+{{- define "mcp-zap-server.observationUrl" -}}
+{{- $safe := "^jdbc:postgresql://[a-zA-Z0-9.-]+(:[0-9]+)?/[a-zA-Z0-9._-]+([?](sslmode|currentSchema)=[a-zA-Z0-9._-]+(&(sslmode|currentSchema)=[a-zA-Z0-9._-]+)*)?$" -}}
+{{- $url := trim (default "" .Values.zap.observations.postgres.url) -}}
+{{- if and $url (not (regexMatch $safe $url)) -}}
+{{- fail "zap.observations.postgres.url must be a PostgreSQL JDBC URL without credentials. Use the dedicated writer Secret for advanced connection settings" -}}
+{{- end -}}
+{{- range .Values.mcp.env -}}
+{{- if and (eq .name "ZAP_SCAN_JOBS_STORE_POSTGRES_URL") (regexMatch $safe (default "" .value | toString)) -}}
+{{- if and $url (ne $url .value) -}}
+{{- fail "zap.observations.postgres.url and ZAP_SCAN_JOBS_STORE_POSTGRES_URL must use the same PostgreSQL URL" -}}
+{{- end -}}
+{{- $url = .value -}}
+{{- end -}}
+{{- end -}}
+{{- $url -}}
+{{- end }}
+
+{{- define "mcp-zap-server.workspaceClaim" -}}
+{{- default (printf "%s-zap-pvc" (include "mcp-zap-server.fullname" .)) .Values.zap.persistence.existingClaim -}}
+{{- end }}
+
+{{- define "mcp-zap-server.homeClaim" -}}
+{{- default (printf "%s-zap-home-pvc" (include "mcp-zap-server.fullname" .)) (.Values.zap.persistence.home | default dict).existingClaim -}}
+{{- end }}
 
 {{/* Compare whole directory components, including the same directory and either parent. */}}
 {{- define "mcp-zap-server.mountsOverlap" -}}
@@ -288,8 +392,12 @@ Other JSON configuration, including bootstrap authentication profiles, remains s
 Validate security-sensitive Helm values before rendering resources.
 */}}
 {{- define "mcp-zap-server.validate" -}}
+{{- $applicationTag := default .Chart.AppVersion .Values.mcp.image.tag | toString -}}
+{{- if and (or .Values.mcp.enabled .Values.zap.enabled) (regexMatch `^v?0\.([0-9]|1[0-9])\.[0-9]+([-+@]|$)` $applicationTag) -}}
+{{- fail "mcp.image.tag predates the v0.20.0 PostgreSQL and companion installer. Use the matching chart and image, or build from the same source." -}}
+{{- end -}}
 {{- if hasKey (dig "jobs" "store" (dict) .Values.mcp.scan) "backend" -}}
-{{- fail "mcp.scan.jobs.store.backend was removed; use mcp.profiles: [postgres] for PostgreSQL or [] for SQLite" -}}
+{{- fail "mcp.scan.jobs.store.backend was removed; PostgreSQL is the only supported job store (use mcp.profiles: [postgres])" -}}
 {{- end -}}
 {{- if not (kindIs "slice" .Values.mcp.profiles) -}}
 {{- fail "mcp.profiles must be a list of Spring profile names, e.g. [prod, postgres]" -}}
@@ -299,8 +407,8 @@ Validate security-sensitive Helm values before rendering resources.
 {{- fail "Each mcp.profiles entry must be one Spring profile name, e.g. [prod, postgres]" -}}
 {{- end -}}
 {{- end -}}
-{{- if and (has "sqlite" .Values.mcp.profiles) (has "postgres" .Values.mcp.profiles) -}}
-{{- fail "Choose only one database profile in mcp.profiles: sqlite or postgres" -}}
+{{- if has "sqlite" .Values.mcp.profiles -}}
+{{- fail "SQLite storage was removed in v0.20.0; remove sqlite from mcp.profiles and configure PostgreSQL" -}}
 {{- end -}}
 {{- $securityMode := lower (default "api-key" .Values.mcp.security.mode) -}}
 {{- $mcpSecurityEnabled := .Values.mcp.security.enabled -}}
@@ -321,8 +429,21 @@ Validate security-sensitive Helm values before rendering resources.
 {{- $revocationBackend := lower (trim $revocation.backend) -}}
 {{- $sharedWorkspace := and .Values.zap.persistence.enabled .Values.zap.persistence.shareWithMcp -}}
 {{- $contentImport := .Values.zap.persistence.contentImport -}}
-{{- $zapHome := .Values.zap.persistence.home -}}
-{{- $retainedReports := .Values.mcp.reports.retainedEnabled -}}
+{{- $zapHome := include "mcp-zap-server.zapHome" . | fromYaml -}}
+{{- if and (hasKey .Values.mcp "reports") (not (kindIs "map" .Values.mcp.reports)) -}}
+{{- fail "mcp.reports must be a map. Set mcp.reports.autoSave=false to disable automatic saving" -}}
+{{- end -}}
+{{- $reports := .Values.mcp.reports | default dict -}}
+{{- $retainedReports := dig "retainedEnabled" false $reports -}}
+{{- if not (has (dig "autoSave" "auto" $reports | toString) (list "auto" "true" "false")) -}}
+{{- fail "mcp.reports.autoSave must be auto, true or false" -}}
+{{- end -}}
+{{- range $key, $limit := dict "retentionDays" 36500 "storageBudgetMiB" 8796093022207 -}}
+{{- $value := dig $key "" $reports | toString -}}
+{{- if and $value (or (not (regexMatch "^[1-9][0-9]{0,12}$" $value)) (gt (int64 $value) $limit)) -}}
+{{- fail (printf "mcp.reports.%s must be blank or an integer from 1 to %d" $key $limit) -}}
+{{- end -}}
+{{- end -}}
 {{- $workspaceSubPath := .Values.zap.persistence.workspaceSubPath -}}
 {{- if not (kindIs "bool" $contentImport.enabled) -}}
 {{- fail "zap.persistence.contentImport.enabled must be a boolean" -}}
@@ -334,8 +455,14 @@ Validate security-sensitive Helm values before rendering resources.
 {{- fail "mcp.reports.retainedEnabled must be a boolean" -}}
 {{- end -}}
 {{- if $zapHome.enabled -}}
-{{- if not .Values.zap.enabled -}}
-{{- fail "zap.persistence.home.enabled requires zap.enabled=true" -}}
+{{- $homeClaim := include "mcp-zap-server.homeClaim" . -}}
+{{- if and .Values.zap.persistence.enabled (eq $homeClaim (include "mcp-zap-server.workspaceClaim" .)) -}}
+{{- fail "ZAP home requires a private claim separate from the ZAP/report workspace claim" -}}
+{{- end -}}
+{{- range .Values.zap.config.extraArgs -}}
+{{- if eq (lower (toString .)) "-dir" -}}
+{{- fail "Set the ZAP home directory with zap.persistence.home.mountPath when zap.persistence.home.enabled=true" -}}
+{{- end -}}
 {{- end -}}
 {{- if not (has $zapHome.accessMode (list "ReadWriteOnce" "ReadWriteOncePod")) -}}
 {{- fail "zap.persistence.home must be private to one ZAP instance; use ReadWriteOnce or ReadWriteOncePod" -}}
@@ -350,8 +477,69 @@ Validate security-sensitive Helm values before rendering resources.
 {{- fail "zap.persistence.home.mountPath must not overlap zap.persistence.contentImport.mountPath" -}}
 {{- end -}}
 {{- end -}}
+{{- $companionAddonEnabled := dig "companionAddon" "enabled" false (.Values.zap | default dict) -}}
+{{- if not (kindIs "bool" $companionAddonEnabled) -}}
+{{- fail "zap.companionAddon.enabled must be a boolean" -}}
+{{- end -}}
+{{- $zapObservations := dig "observations" (dict) (.Values.zap | default dict) -}}
+{{- $zapObsEnabled := dig "enabled" false $zapObservations -}}
+{{- if not (kindIs "bool" $zapObsEnabled) -}}
+{{- fail "zap.observations.enabled must be a boolean" -}}
+{{- end -}}
+{{- if .Values.zap.enabled -}}
+{{- if not (and $zapHome.enabled $companionAddonEnabled $zapObsEnabled) -}}
+{{- fail "Managed ZAP requires zap.persistence.home.enabled=true, zap.companionAddon.enabled=true and zap.observations.enabled=true. Supply current values and a dedicated writer Secret before upgrading" -}}
+{{- end -}}
+{{- $obsSecret := trimAll " " (default "" (dig "postgres" "existingSecret" "name" "" $zapObservations)) -}}
+{{- if not $obsSecret -}}
+{{- fail "zap.observations.postgres.existingSecret.name is required when zap.observations.enabled=true" -}}
+{{- end -}}
+{{- if has $obsSecret (list $zapSecretName $mcpSecretName $mcpZapSecretName .Values.migrations.postgres.existingSecret.name $revocation.postgres.existingSecret.name) -}}
+{{- fail "Use a dedicated ZAP observation writer Secret separate from the runtime and migration Secrets" -}}
+{{- end -}}
+{{- range .Values.mcp.envFrom -}}
+{{- if eq $obsSecret (dig "secretRef" "name" "" .) -}}
+{{- fail "The dedicated ZAP observation writer Secret must not be imported by MCP" -}}
+{{- end -}}
+{{- end -}}
+{{- range .Values.mcp.env -}}
+{{- if eq $obsSecret (dig "valueFrom" "secretKeyRef" "name" "" .) -}}
+{{- fail "Use a dedicated ZAP observation writer Secret separate from MCP credentials" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if and (.Values.zap.reports | default dict).retainedEnabled (not $retainedReports) -}}
+{{- fail "Use mcp.reports.retainedEnabled to enable retained reports" -}}
+{{- end -}}
 {{- if and $retainedReports (not (and .Values.mcp.enabled .Values.zap.enabled $sharedWorkspace)) -}}
 {{- fail "mcp.reports.retainedEnabled requires chart-managed MCP and ZAP with zap.persistence.enabled=true and shareWithMcp=true" -}}
+{{- end -}}
+{{- $recordedClaim := include "mcp-zap-server.recordedRunsClaim" . -}}
+{{- if $recordedClaim -}}
+{{- if not .Values.mcp.enabled -}}
+{{- fail "mcp.recordedRuns.existingClaim requires mcp.enabled=true" -}}
+{{- end -}}
+{{- if or (and .Values.zap.persistence.enabled (eq $recordedClaim (include "mcp-zap-server.workspaceClaim" .)))
+          (and $zapHome.enabled (eq $recordedClaim (include "mcp-zap-server.homeClaim" .))) -}}
+{{- fail "mcp.recordedRuns.existingClaim must be separate from the workspace and ZAP home claims" -}}
+{{- end -}}
+{{- range .Values.zap.extraVolumes -}}
+{{- if and $.Values.zap.enabled (eq $recordedClaim (.persistentVolumeClaim | default dict).claimName) -}}
+{{- fail "mcp.recordedRuns.existingClaim must not be shared with zap.extraVolumes" -}}
+{{- end -}}
+{{- end -}}
+{{- $recordedMount := include "mcp-zap-server.recordedRunsMount" . -}}
+{{- $paths := list -}}
+{{- if .Values.zap.persistence.enabled -}}{{- $paths = append $paths .Values.zap.persistence.mountPath -}}{{- end -}}
+{{- if $zapHome.enabled -}}{{- $paths = append $paths $zapHome.mountPath -}}{{- end -}}
+{{- if $contentImport.enabled -}}{{- $paths = append $paths $contentImport.mountPath -}}{{- end -}}
+{{- range $paths -}}
+{{/* /var/run commonly aliases /run on Linux. */}}
+{{- if or (include "mcp-zap-server.mountsOverlap" (list $recordedMount .))
+          (include "mcp-zap-server.mountsOverlap" (list (trimPrefix "/var" $recordedMount) .)) -}}
+{{- fail (printf "Recorded runs mount %s must not overlap storage path %s" $recordedMount .) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- if hasKey .Values.podLabels "mcp-zap-server.io/workspace" -}}
 {{- fail "podLabels must not override the chart-owned mcp-zap-server.io/workspace label" -}}
@@ -436,13 +624,6 @@ Validate security-sensitive Helm values before rendering resources.
 {{- if or (not (hasPrefix "/" $mountPath)) (eq $mountPath "/") (regexMatch "(^|/)[.][.]?(/|$)" $mountPath) -}}
 {{- fail "zap.persistence.mountPath must be an absolute non-root directory without dot segments" -}}
 {{- end -}}
-{{- if not (has "postgres" .Values.mcp.profiles) -}}
-{{- $dataMount := include "mcp-zap-server.dataMount" . -}}
-{{- if or (include "mcp-zap-server.mountsOverlap" (list $dataMount $mountPath))
-          (and $contentImport.enabled (include "mcp-zap-server.mountsOverlap" (list $dataMount $contentImport.mountPath))) -}}
-{{- fail (printf "Shared workspace and content import paths must be separate from the private MCP data mount %s" $dataMount) -}}
-{{- end -}}
-{{- end -}}
 {{- $automationSubdirectory := .Values.zap.persistence.automationSubdirectory -}}
 {{- if not (kindIs "string" $automationSubdirectory) -}}
 {{- fail "zap.persistence.automationSubdirectory must be a nonempty portable relative directory without dot segments" -}}
@@ -455,8 +636,12 @@ Validate security-sensitive Helm values before rendering resources.
 {{- if .Values.mcp.enabled -}}
 {{- range .Values.mcp.env -}}
 {{- $name := regexReplaceAll "[^a-z0-9]" (lower .name) "" -}}
+{{- include "mcp-zap-server.validateReportOverride" $name -}}
+{{- if eq $name "zapobservationsdirectory" -}}
+{{- fail "mcp.env must not override the recorded runs directory managed by mcp.recordedRuns.existingClaim" -}}
+{{- end -}}
 {{- if eq (include "mcp-zap-server.isLaunchSafetyProperty" .name) "true" -}}
-{{- fail (printf "mcp.env must not override chart-owned storage or launch safety variable %s; use mcp.launchSafety" .name) -}}
+{{- fail (printf "mcp.env must not override chart-owned storage or launch safety variable %s" .name) -}}
 {{- end -}}
 {{- if eq (include "mcp-zap-server.isDatabaseSelectionProperty" .name) "true" -}}
 {{- fail (printf "Remove %s from mcp.env and set mcp.profiles so the MCP pod and its storage use the same database" .name) -}}
@@ -487,8 +672,12 @@ Validate security-sensitive Helm values before rendering resources.
 {{- range regexFindAll "-D[^=[:space:]]+" .value -1 -}}
 {{- $property := trimPrefix "-D" . -}}
 {{- $normalized := regexReplaceAll "[^a-z0-9]" (lower $property) "" -}}
+{{- include "mcp-zap-server.validateReportOverride" $normalized -}}
+{{- if eq $normalized "zapobservationsdirectory" -}}
+{{- fail "JVM options must not override the recorded runs directory managed by mcp.recordedRuns.existingClaim" -}}
+{{- end -}}
 {{- if or (eq (include "mcp-zap-server.isDatabaseSelectionProperty" $property) "true") (eq (include "mcp-zap-server.isLaunchSafetyProperty" $property) "true") -}}
-{{- fail (printf "JVM options must not override launch ownership property %s; use mcp.profiles or mcp.launchSafety" $property) -}}
+{{- fail (printf "JVM options must not override launch ownership property %s; use mcp.profiles" $property) -}}
 {{- end -}}
 {{- if or (eq (include "mcp-zap-server.isSecurityProperty" $property) "true") (eq $normalized "springapplicationjson") -}}
 {{- fail (printf "JVM options must not override chart-owned security property %s; use mcp.security or validated SPRING_APPLICATION_JSON" $property) -}}

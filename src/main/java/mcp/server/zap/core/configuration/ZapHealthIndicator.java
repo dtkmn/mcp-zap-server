@@ -25,7 +25,7 @@ public class ZapHealthIndicator implements ReactiveHealthIndicator {
     }
 
     /**
-     * Reconcile network defaults on the blocking-I/O scheduler before reporting ready.
+     * Reconcile network defaults for aggregate health. MCP readiness excludes this indicator.
      */
     @Override
     public Mono<Health> health() {

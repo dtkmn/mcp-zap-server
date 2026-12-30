@@ -1,6 +1,6 @@
 ---
 name: scan-local-target
-description: Check local MCP ZAP scanner readiness before a requested crawl or scan in Codex, Cursor, Claude Code, Gemini CLI or Antigravity. Use for scanning a local Docker scanner target, including requests to crawl a site and generate a report and recovery after Docker or scanner changes. Preserve the selected client settings and require approval for recovery actions.
+description: Check local MCP ZAP scanner readiness before a requested crawl or scan in Codex, Cursor, Claude Code or Antigravity. Use for scanning a local Docker scanner target, including requests to crawl a site and generate a report and recovery after Docker or scanner changes. Preserve the selected client settings and require approval for recovery actions.
 ---
 
 # Check readiness and run the requested local workflow
@@ -11,9 +11,11 @@ requested. A successful installation or earlier scan is not proof of current
 readiness. This is an agent workflow; it does not intercept calls sent directly
 to a separately configured MCP server.
 
-For a pure status-only request, call `zap_passive_scan_status` once through the
-requested client's selected scanner connection and stop. Do not add setup,
-preflight commands, recovery or another client's status call to that request.
+For a scanner health or connection check, call `zap_passive_scan_status` once
+through the requested client's selected scanner connection and stop. For the
+status of an existing crawl or active scan, call `zap_operation_status` with
+its original `operationId`. Do not add setup, preflight commands, recovery,
+new work or another client's status call to either request.
 
 ## Identify the installation and request
 
@@ -42,10 +44,10 @@ preflight commands, recovery or another client's status call to that request.
    `scripts/check-scanner-release.sh --directory <absolute-scanner-directory>`
    with Bash and a bounded command deadline. Resolve the script relative to this
    skill's installed plugin directory, not inside the scanner checkout. It
-   verifies the checkout and setup files against the cached `v0.19.0` release
+   verifies the checkout and setup files against the cached `v0.20.0` release
    commit. Only a missing release record requires a lookup at GitHub. It also
-   checks the effective Compose image and any existing scanner container for
-   this directory against `dtkmn/mcp-zap-server:v0.19.0` or its matching GHCR
+   checks the bootstrap and server images and any existing scanner container for
+   this directory against `dtkmn/mcp-zap-server:v0.20.0` or its matching GHCR
    image. Require exit 0 and `COMPATIBLE`. If it blocks or times out, preserve
    the selected installation and use its own deployment procedure; do not fetch,
    switch versions, replace files or change client settings to make it pass.
@@ -68,16 +70,18 @@ preflight commands, recovery or another client's status call to that request.
    list, terminal HTTP request, or status from another client is not this
    proof. Check that the native call returns successfully; completion or backlog
    values describe existing passive work and are not permission to start more.
-4. If tools are absent, authentication fails or the client connection is stale,
-   stop before any crawl or scan. Use only the registered MCP connection for
+4. Before submitting work, check that the selected MCP server advertises
+   `zap_operation_status` and `zap_operation_stop`. Discovery does not grant
+   permission to call them. If either tool is missing, report the version
+   mismatch and stop. Keep an older server paired with its matching plugin.
+   If authentication fails or the connection is stale, stop before any crawl or scan. Use only the registered MCP connection for
    scanner operations. Offer reconnection of this server, preserving
    settings and approvals. Codex may need a new session or app restart. In
    Cursor, use the selected server's Reload control under **Customize → MCPs**
    when available. In Claude Code inspect `/mcp` and use its reconnect action
-   when offered, otherwise request a new local session. In Gemini CLI, run
-   `/mcp refresh` (or inspect `/mcp`) and retry once after reconnection. In
-   Antigravity, refresh the connection under **Additional Options (`...`) > MCP
-   Servers** (or `/mcp` in `agy`). Do not restart the
+   when offered, otherwise request a new local session. In Antigravity, refresh
+   the connection under **Additional Options (`...`) > MCP Servers** (or `/mcp`
+   in `agy`). Do not restart the
    user's app automatically. After the identified connection fix, recheck
    preflight and make one new native status call; do not retry in a loop.
 
@@ -101,8 +105,7 @@ preflight commands, recovery or another client's status call to that request.
   manual recovery path instead of executing checkout helpers. Never use
   `--force`, delete settings, remove volumes or prune
   resources. Explain which images and services the verified checkout starts.
-  The published `v0.19.0` bootstrap includes both demo apps. Where demos
-  are optional, keep them disabled during scanner recovery. If a requested
+  Keep the optional demo apps disabled during scanner recovery. If a requested
   demo is unavailable, report that separately and wait for approval before
   starting it. Recheck preflight after recovery and
   verify the selected client's status before proceeding.
@@ -149,7 +152,7 @@ request into crawl calls. Keep the exact authorized target URL for every pass.
   browser or add-on is unavailable, report which pass could not run. Never
   switch to anonymous crawling or a different spider to finish it.
 
-Poll `zap_crawl_status` with the Operation ID returned by each start. A queued
+Poll `zap_operation_status` with the Operation ID returned by each start. A queued
 HTTP pass succeeds only when its status reply contains an unqualified
 `Status: SUCCEEDED`. While it is `QUEUED` (including waiting for capacity),
 `STARTING` or `RUNNING`, poll the same ID.
@@ -157,11 +160,16 @@ A start acknowledgement or progress percentage alone does not establish success.
 
 Stop the sequence on failure, denial, timeout, missing status, or cancellation
 (including pending or unconfirmed cancellation). If a start returns no ID or
-a job is held with `START_OUTCOME_UNKNOWN`, report the uncertainty. Do not
-submit a replacement or start the second pass. If the user asks to stop, end the sequence and call
-`zap_crawl_stop` with the current pass’s Operation ID if it is still outstanding,
+a job is held with `START_OUTCOME_UNKNOWN` (including when `Status: RUNNING`,
+`Status: FINISHED`, or `Status: STOPPED` is projected from a matching companion
+observation alongside `Queue Control State: START_OUTCOME_UNKNOWN`), stop new
+workflow actions and report the hold: do not submit a replacement, start the
+next pass, or assume this replica can cancel or adopt the scan. Read-only
+`zap_operation_status` checks with the same original
+Operation ID remain permitted. If the user asks to stop, end the sequence and call
+`zap_operation_stop` with the current pass’s Operation ID if it is still outstanding,
 even if the next pass would otherwise be eligible. Report a Client Spider result marked
-stopped or outcome unknown as such, even when progress reaches 100%.
+`Status: STOPPED` / `Outcome: UNCONFIRMED` as unconfirmed, even when progress reaches 100%.
 
 If a job reports `TRACKING_LOST`, stop the workflow and report its Operation ID
 and last known progress. Use `zap_scan_job_reconcile` only when the user
@@ -170,7 +178,11 @@ original execution stopped. Record that reason. A missing scan ID alone
 does not establish that the execution stopped.
 
 Follow the server's Next Actions within the user's request. For a crawl or active
-scan already in progress, poll its existing Operation ID. Generate or retrieve
+scan already in progress, use `zap_operation_status` with its existing
+`operationId`. Use `zap_operation_stop` only when the user requests a stop.
+Check the same ID for the final outcome. If a required tool is absent, report
+the missing tool and check client and server versions. Do not retry with a different tool
+name or start a replacement job. Generate or retrieve
 reports only when requested. Preserve target restrictions and
 client settings throughout. The packaged local client uses the `*` grant for the standard
 scanner tools. Use them only for the requested target and workflow. Preserve any explicit per-client restrictions.

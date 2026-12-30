@@ -18,7 +18,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class ToolScopeRegistry {
     public static final String TOOLS_LIST_ACTION = McpToolAuthorizer.TOOLS_LIST_ACTION;
+    public static final String OPERATION_STATUS = "zap_operation_status";
+    public static final String OPERATION_STOP = "zap_operation_stop";
     public static final String RECONCILE_SCOPE = "zap:scan:queue:reconcile";
+    public static final String RECORDED_STATUS = "zap_recorded_run_status";
+    public static final String RECORDED_REPORT = "zap_recorded_run_report_chunk";
     public static final McpToolCapability SCAN_ADMISSION_CAPABILITY = McpToolCapability.of("scan.guided");
 
     private static final McpToolSurface DEFAULT_SURFACE = McpToolSurface.of("default");
@@ -40,12 +44,10 @@ public class ToolScopeRegistry {
 
         // Target import, crawling, active scans, and reports
         register(rules, "zap_target_import", "zap:api:import");
+        register(rules, OPERATION_STATUS, "zap:scan:read");
+        register(rules, OPERATION_STOP, "zap:scan:stop");
         register(rules, "zap_crawl_start", List.of(SCAN_ADMISSION_CAPABILITY), "zap:scan:crawl:run");
-        register(rules, "zap_crawl_status", "zap:scan:read");
-        register(rules, "zap_crawl_stop", "zap:scan:stop");
         register(rules, "zap_attack_start", List.of(SCAN_ADMISSION_CAPABILITY), "zap:scan:attack:run");
-        register(rules, "zap_attack_status", "zap:scan:read");
-        register(rules, "zap_attack_stop", "zap:scan:stop");
         register(rules, "zap_scan_policies_list", "zap:scan:policy:read");
         register(rules, "zap_scan_policy_view", "zap:scan:policy:read");
         register(rules, "zap_auth_session_prepare", "zap:auth:session:write");
@@ -60,6 +62,8 @@ public class ToolScopeRegistry {
         register(rules, "zap_scan_job_reconcile", RECONCILE_SCOPE);
         register(rules, "zap_scan_history_list", "zap:scan:read");
         register(rules, "zap_scan_history_get", "zap:scan:read");
+        register(rules, RECORDED_STATUS, "zap:scan:read");
+        register(rules, RECORDED_REPORT, "zap:report:read");
         register(rules, "zap_scan_history_export", "zap:scan:read");
         register(rules, "zap_scan_history_release_evidence", "zap:scan:read");
         register(rules, "zap_scan_history_customer_handoff", "zap:scan:read");

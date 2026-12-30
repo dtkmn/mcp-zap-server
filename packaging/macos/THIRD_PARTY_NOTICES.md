@@ -84,8 +84,6 @@ below rather than replacing it with the SBOM label.
 | `ST4-4.3.4.jar` | `org.antlr:ST4:4.3.4` | BSD three-clause text; see metadata note | [source](https://repo.maven.apache.org/maven2/org/antlr/ST4/4.3.4/ST4-4.3.4-sources.jar) |
 | `antlr-runtime-3.5.3.jar` | `org.antlr:antlr-runtime:3.5.3` | BSD three-clause text | [source](https://repo.maven.apache.org/maven2/org/antlr/antlr-runtime/3.5.3/antlr-runtime-3.5.3-sources.jar) |
 | `antlr4-runtime-4.13.1.jar` | `org.antlr:antlr4-runtime:4.13.1` | BSD-3-Clause | [source](https://repo.maven.apache.org/maven2/org/antlr/antlr4-runtime/4.13.1/antlr4-runtime-4.13.1-sources.jar) |
-| `arconia-core-annotations-0.33.0.jar` | `io.arconia:arconia-core-annotations:0.33.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/arconia/arconia-core-annotations/0.33.0/arconia-core-annotations-0.33.0-sources.jar) |
-| `arconia-data-jdbc-sqlite-0.33.0.jar` | `io.arconia:arconia-data-jdbc-sqlite:0.33.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/arconia/arconia-data-jdbc-sqlite/0.33.0/arconia-data-jdbc-sqlite-0.33.0-sources.jar) |
 | `aspectjweaver-1.9.27.jar` | `org.aspectj:aspectjweaver:1.9.27` | EPL-2.0; included BSD-3-Clause / Apache-1.1 notices | [source](https://repo.maven.apache.org/maven2/org/aspectj/aspectjweaver/1.9.27/aspectjweaver-1.9.27-sources.jar) |
 | `checker-qual-3.55.1.jar` | `org.checkerframework:checker-qual:3.55.1` | MIT | [source](https://repo.maven.apache.org/maven2/org/checkerframework/checker-qual/3.55.1/checker-qual-3.55.1-sources.jar) |
 | `classmate-1.8.0.jar` | `com.fasterxml:classmate:1.8.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/fasterxml/classmate/1.8.0/classmate-1.8.0-sources.jar) |
@@ -94,7 +92,7 @@ below rather than replacing it with the SBOM label.
 | `flyway-core-12.11.0.jar` | `org.flywaydb:flyway-core:12.11.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/flywaydb/flyway-core/12.11.0/flyway-core-12.11.0-sources.jar) |
 | `flyway-database-postgresql-12.11.0.jar` | `org.flywaydb:flyway-database-postgresql:12.11.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/flywaydb/flyway-database-postgresql/12.11.0/flyway-database-postgresql-12.11.0-sources.jar) |
 | `hibernate-validator-9.1.6.Final.jar` | `org.hibernate.validator:hibernate-validator:9.1.6.Final` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/hibernate/validator/hibernate-validator/9.1.6.Final/hibernate-validator-9.1.6.Final-sources.jar) |
-| `httpclient5-5.6.5.jar` | `org.apache.httpcomponents.client5:httpclient5:5.6.5` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/httpcomponents/client5/httpclient5/5.6.5/httpclient5-5.6.5-sources.jar) |
+| `httpclient5-5.6.6.jar` | `org.apache.httpcomponents.client5:httpclient5:5.6.6` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/httpcomponents/client5/httpclient5/5.6.6/httpclient5-5.6.6-sources.jar) |
 | `httpcore5-5.4.4.jar` | `org.apache.httpcomponents.core5:httpcore5:5.4.4` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5/5.4.4/httpcore5-5.4.4-sources.jar) |
 | `httpcore5-h2-5.4.4.jar` | `org.apache.httpcomponents.core5:httpcore5-h2:5.4.4` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/httpcomponents/core5/httpcore5-h2/5.4.4/httpcore5-h2-5.4.4-sources.jar) |
 | `itu-1.14.0.jar` | `com.ethlo.time:itu:1.14.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/com/ethlo/time/itu/1.14.0/itu-1.14.0-sources.jar) |
@@ -221,7 +219,6 @@ below rather than replacing it with the SBOM label.
 | `spring-tx-7.1.0.jar` | `org.springframework:spring-tx:7.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-tx/7.1.0/spring-tx-7.1.0-sources.jar) |
 | `spring-web-7.1.0.jar` | `org.springframework:spring-web:7.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-web/7.1.0/spring-web-7.1.0-sources.jar) |
 | `spring-webflux-7.1.0.jar` | `org.springframework:spring-webflux:7.1.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/springframework/spring-webflux/7.1.0/spring-webflux-7.1.0-sources.jar) |
-| `sqlite-jdbc-3.53.4.0.jar` | `org.xerial:sqlite-jdbc:3.53.4.0` | Apache-2.0 and BSD-2-Clause (Zentus code) | [source](https://repo.maven.apache.org/maven2/org/xerial/sqlite-jdbc/3.53.4.0/sqlite-jdbc-3.53.4.0-sources.jar) |
 | `swagger-annotations-jakarta-2.2.38.jar` | `io.swagger.core.v3:swagger-annotations-jakarta:2.2.38` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/io/swagger/core/v3/swagger-annotations-jakarta/2.2.38/swagger-annotations-jakarta-2.2.38-sources.jar) |
 | `tomcat-embed-el-11.0.27.jar` | `org.apache.tomcat.embed:tomcat-embed-el:11.0.27` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/apache/tomcat/embed/tomcat-embed-el/11.0.27/tomcat-embed-el-11.0.27-sources.jar) |
 | `zap-clientapi-1.17.0.jar` | `org.zaproxy:zap-clientapi:1.17.0` | Apache-2.0 | [source](https://repo.maven.apache.org/maven2/org/zaproxy/zap-clientapi/1.17.0/zap-clientapi-1.17.0-sources.jar) |
@@ -255,10 +252,9 @@ Original locations:
 - `BOOT-INF/lib/hibernate-validator-9.1.6.Final.jar!/META-INF/license.txt`
 - `BOOT-INF/lib/log4j-to-slf4j-2.26.1.jar!/META-INF/LICENSE`
 - `BOOT-INF/lib/log4j-api-2.26.1.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/httpclient5-5.6.5.jar!/META-INF/LICENSE`
+- `BOOT-INF/lib/httpclient5-5.6.6.jar!/META-INF/LICENSE`
 - `BOOT-INF/lib/httpcore5-5.4.4.jar!/META-INF/LICENSE`
 - `BOOT-INF/lib/httpcore5-h2-5.4.4.jar!/META-INF/LICENSE`
-- `BOOT-INF/lib/sqlite-jdbc-3.53.4.0.jar!/META-INF/maven/org.xerial/sqlite-jdbc/LICENSE`
 - `BOOT-INF/lib/prometheus-metrics-config-1.10.0.jar!/META-INF/LICENSE`
 - `BOOT-INF/lib/prometheus-metrics-core-1.10.0.jar!/META-INF/LICENSE`
 - `BOOT-INF/lib/prometheus-metrics-exposition-formats-1.10.0.jar!/META-INF/LICENSE`
@@ -5347,7 +5343,7 @@ subcomponent's license, as noted in the license.txt file.
 
 Original locations:
 
-- `BOOT-INF/lib/httpclient5-5.6.5.jar!/META-INF/NOTICE`
+- `BOOT-INF/lib/httpclient5-5.6.6.jar!/META-INF/NOTICE`
 
 ````text
 Apache HttpClient
@@ -5413,38 +5409,6 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
 LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE,  ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-````
-
-### E071: LICENSE.zentus
-
-Original locations:
-
-- `BOOT-INF/lib/sqlite-jdbc-3.53.4.0.jar!/META-INF/maven/org.xerial/sqlite-jdbc/LICENSE.zentus`
-
-````text
-Copyright (c) 2006, David Crawshaw.  All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions
-are met:
-
-1. Redistributions of source code must retain the above copyright
-   notice, this list of conditions and the following disclaimer.
-2. Redistributions in binary form must reproduce the above copyright
-   notice, this list of conditions and the following disclaimer in the
-   documentation and/or other materials provided with the distribution.
-
-THIS SOFTWARE IS PROVIDED BY THE REGENTS AND CONTRIBUTORS ``AS IS'' AND
-ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
-ARE DISCLAIMED.  IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
-OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
-HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
-LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
-OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
-SUCH DAMAGE.
 ````
 
 ### E072: NOTICE
@@ -5975,12 +5939,6 @@ Applies to:
 Upstream text: [itu](https://raw.githubusercontent.com/ethlo/itu/v1.14.0/LICENSE).
 
 License: Apache-2.0; complete standard text in E001.
-
-### U021: Arconia 0.33.0
-
-`arconia-core-annotations-0.33.0.jar` and `arconia-data-jdbc-sqlite-0.33.0.jar`
-are licensed under Apache-2.0. See the [upstream license](https://github.com/arconia-io/arconia/blob/v0.33.0/LICENSE)
-and the full Apache License in [E001](#e001-license).
 
 ### U022: HikariCP 7.1.0
 

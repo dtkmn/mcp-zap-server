@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.exception.ZapApiException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.zaproxy.clientapi.core.ApiResponse;
 import org.zaproxy.clientapi.core.ApiResponseElement;
@@ -22,19 +23,25 @@ import org.zaproxy.clientapi.core.ClientApiException;
 @Component
 public class ZapEngineContextAccess implements EngineContextAccess {
 
-    private final ClientApi zap;
+    private final ZapInstanceRouter router;
+
+    @Autowired
+    public ZapEngineContextAccess(ZapInstanceRouter router) {
+        this.router = router;
+    }
 
     public ZapEngineContextAccess(ClientApi zap) {
-        this.zap = zap;
+        this(ZapInstanceRouter.single(zap));
     }
 
     @Override
     public List<ContextSnapshot> listContexts() {
+        ClientApi zap = router.verifiedPrimary().client();
         try {
-            List<String> names = listContextNames();
+            List<String> names = listContextNames(zap);
             List<ContextSnapshot> contexts = new ArrayList<>();
             for (String contextName : names) {
-                contexts.add(loadContext(contextName));
+                contexts.add(loadContext(zap, contextName));
             }
             return List.copyOf(contexts);
         } catch (ClientApiException e) {
@@ -45,13 +52,17 @@ public class ZapEngineContextAccess implements EngineContextAccess {
 
     @Override
     public ContextMutationResult upsertContext(ContextMutation mutation) {
+        var primary = router.verifiedPrimary();
+        ClientApi zap = primary.client();
         try {
             boolean created = false;
-            if (!listContextNames().contains(mutation.contextName())) {
+            if (!listContextNames(zap).contains(mutation.contextName())) {
+                primary.verifyBeforeDispatch();
                 zap.context.newContext(mutation.contextName());
                 created = true;
             }
 
+            primary.verifyBeforeDispatch();
             zap.context.setContextRegexs(
                     mutation.contextName(),
                     toJsonArray(mutation.includeRegexes()),
@@ -59,10 +70,11 @@ public class ZapEngineContextAccess implements EngineContextAccess {
             );
 
             if (mutation.inScope() != null) {
+                primary.verifyBeforeDispatch();
                 zap.context.setContextInScope(mutation.contextName(), Boolean.toString(mutation.inScope()));
             }
 
-            return new ContextMutationResult(loadContext(mutation.contextName()), created);
+            return new ContextMutationResult(loadContext(zap, mutation.contextName()), created);
         } catch (ClientApiException e) {
             log.error("Failed to upsert context '{}': {}", mutation.contextName(), e.getMessage(), e);
             throw new ZapApiException("Failed to upsert context " + mutation.contextName(), e);
@@ -71,6 +83,7 @@ public class ZapEngineContextAccess implements EngineContextAccess {
 
     @Override
     public List<UserSnapshot> listUsers(String contextId) {
+        ClientApi zap = router.verifiedPrimary().client();
         try {
             ApiResponse response = zap.users.usersList(contextId);
             if (!(response instanceof ApiResponseList list)) {
@@ -93,16 +106,19 @@ public class ZapEngineContextAccess implements EngineContextAccess {
 
     @Override
     public UserMutationResult upsertUser(UserMutation mutation) {
+        var primary = router.verifiedPrimary();
+        ClientApi zap = primary.client();
         try {
-            UserRecord existing = findUserByName(mutation.contextId(), mutation.userName());
+            UserRecord existing = findUserByName(zap, mutation.contextId(), mutation.userName());
             boolean created = false;
             String userId;
 
             if (existing == null) {
+                primary.verifyBeforeDispatch();
                 ApiResponse createResponse = zap.users.newUser(mutation.contextId(), mutation.userName());
                 userId = extractFirstValue(createResponse, "userId", "id");
                 if (!hasText(userId)) {
-                    UserRecord fromList = findUserByName(mutation.contextId(), mutation.userName());
+                    UserRecord fromList = findUserByName(zap, mutation.contextId(), mutation.userName());
                     if (fromList == null || !hasText(fromList.userId())) {
                         String message = "Unable to resolve user ID for newly created user: " + mutation.userName();
                         throw new ZapApiException(message, new IllegalStateException(message));
@@ -119,6 +135,7 @@ public class ZapEngineContextAccess implements EngineContextAccess {
             }
 
             if (hasText(mutation.authCredentialsConfigParams())) {
+                primary.verifyBeforeDispatch();
                 zap.users.setAuthenticationCredentials(
                         mutation.contextId(),
                         userId,
@@ -127,6 +144,7 @@ public class ZapEngineContextAccess implements EngineContextAccess {
             }
 
             if (mutation.enabled() != null) {
+                primary.verifyBeforeDispatch();
                 zap.users.setUserEnabled(mutation.contextId(), userId, Boolean.toString(mutation.enabled()));
             }
 
@@ -147,6 +165,8 @@ public class ZapEngineContextAccess implements EngineContextAccess {
 
     @Override
     public AuthenticationConfigResult configureContextAuthentication(AuthenticationConfigRequest request) {
+        var primary = router.verifiedPrimary();
+        ClientApi zap = primary.client();
         try {
             zap.authentication.setAuthenticationMethod(
                     request.contextId(),
@@ -155,9 +175,11 @@ public class ZapEngineContextAccess implements EngineContextAccess {
             );
 
             if (request.loggedInIndicatorRegex() != null) {
+                primary.verifyBeforeDispatch();
                 zap.authentication.setLoggedInIndicator(request.contextId(), request.loggedInIndicatorRegex());
             }
             if (request.loggedOutIndicatorRegex() != null) {
+                primary.verifyBeforeDispatch();
                 zap.authentication.setLoggedOutIndicator(request.contextId(), request.loggedOutIndicatorRegex());
             }
 
@@ -176,6 +198,7 @@ public class ZapEngineContextAccess implements EngineContextAccess {
 
     @Override
     public void configureAutoDetectSessionManagement(String contextId) {
+        ClientApi zap = router.verifiedPrimary().client();
         try {
             zap.sessionManagement.setSessionManagementMethod(contextId, "autoDetectSessionManagement", "");
         } catch (ClientApiException e) {
@@ -191,19 +214,28 @@ public class ZapEngineContextAccess implements EngineContextAccess {
 
     @Override
     public AuthenticationDiagnostics testUserAuthentication(String contextId, String userId, String verificationUrl) {
+        var primary = router.verifiedPrimary();
+        ClientApi zap = primary.client();
         try {
             boolean verifyProtectedUrl = hasText(verificationUrl);
             if (verifyProtectedUrl) {
+                String contextName = contextNameForId(zap, contextId);
+                primary.verifyBeforeDispatch();
                 zap.context.setContextCheckingStrategy(
-                        contextNameForId(contextId), "POLL_URL", verificationUrl, "", "", "60", "REQUESTS");
+                        contextName, "POLL_URL", verificationUrl, "", "", "60", "REQUESTS");
+                primary.verifyBeforeDispatch();
             }
             ApiResponse authResponse = zap.users.authenticateAsUser(contextId, userId);
-            ApiResponse verificationResponse = verifyProtectedUrl ? zap.users.pollAsUser(contextId, userId) : null;
+            ApiResponse verificationResponse = null;
+            if (verifyProtectedUrl) {
+                primary.verifyBeforeDispatch();
+                verificationResponse = zap.users.pollAsUser(contextId, userId);
+            }
             ApiResponse authStateResponse = zap.users.getAuthenticationState(contextId, userId);
 
             Boolean likelyAuthenticated;
             if (verifyProtectedUrl) {
-                likelyAuthenticated = verifyAuthenticationResponse(contextId, verificationResponse);
+                likelyAuthenticated = verifyAuthenticationResponse(zap, contextId, verificationResponse);
             } else {
                 likelyAuthenticated = parseBoolean(
                         extractFirstValue(authStateResponse, "lastPollResult", "authenticated", "loggedIn")
@@ -228,7 +260,7 @@ public class ZapEngineContextAccess implements EngineContextAccess {
         }
     }
 
-    private Boolean verifyAuthenticationResponse(String contextId, ApiResponse response) throws ClientApiException {
+    private Boolean verifyAuthenticationResponse(ClientApi zap, String contextId, ApiResponse response) throws ClientApiException {
         if (!(response instanceof ApiResponseSet set)) {
             return null;
         }
@@ -249,8 +281,8 @@ public class ZapEngineContextAccess implements EngineContextAccess {
         return matched ? Boolean.TRUE : null;
     }
 
-    private String contextNameForId(String contextId) throws ClientApiException {
-        for (String contextName : listContextNames()) {
+    private String contextNameForId(ClientApi zap, String contextId) throws ClientApiException {
+        for (String contextName : listContextNames(zap)) {
             ApiResponse response = zap.context.context(contextName);
             if (response instanceof ApiResponseSet set && contextId.equals(set.getStringValue("id"))) {
                 return contextName;
@@ -259,12 +291,12 @@ public class ZapEngineContextAccess implements EngineContextAccess {
         throw new ClientApiException("Unable to resolve the ZAP context name for ID " + contextId);
     }
 
-    private List<String> listContextNames() throws ClientApiException {
+    private List<String> listContextNames(ClientApi zap) throws ClientApiException {
         ApiResponse response = zap.context.contextList();
         return extractStringList(response).stream().filter(this::hasText).toList();
     }
 
-    private ContextSnapshot loadContext(String contextName) throws ClientApiException {
+    private ContextSnapshot loadContext(ClientApi zap, String contextName) throws ClientApiException {
         ApiResponse contextResponse = zap.context.context(contextName);
         String contextId = extractFirstValue(contextResponse, "id", "contextId");
         Boolean inScope = parseBoolean(extractFirstValue(contextResponse, "inScope", "isInScope", "booleanInScope"));
@@ -275,7 +307,7 @@ public class ZapEngineContextAccess implements EngineContextAccess {
         return new ContextSnapshot(contextName, contextId, inScope, includes, excludes);
     }
 
-    private UserRecord findUserByName(String contextId, String userName) throws ClientApiException {
+    private UserRecord findUserByName(ClientApi zap, String contextId, String userName) throws ClientApiException {
         ApiResponse response = zap.users.usersList(contextId);
         if (!(response instanceof ApiResponseList list)) {
             return null;

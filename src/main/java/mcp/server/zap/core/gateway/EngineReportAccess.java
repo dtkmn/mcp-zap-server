@@ -2,6 +2,7 @@ package mcp.server.zap.core.gateway;
 
 import java.util.List;
 import java.util.UUID;
+import mcp.server.zap.core.exception.QueueRoutingException;
 
 /**
  * Gateway-facing access contract for engine generated reports.
@@ -9,6 +10,11 @@ import java.util.UUID;
 public interface EngineReportAccess {
 
     List<String> listReportTemplates();
+
+    /** Configured routing cannot infer a job's origin from the primary engine. */
+    default boolean requiresAcceptedOrigin() {
+        return false;
+    }
 
     /** Opaque identity for this engine session, unavailable on a stock installation. */
     UUID reportSession();
@@ -33,6 +39,15 @@ public interface EngineReportAccess {
         public ReportContext {
             if (sessionId == null) {
                 throw new IllegalArgumentException("Report context requires a session ID");
+            }
+        }
+
+        public void requireDestination(ReportContext current) {
+            if (current == null || instanceId == null || !instanceId.equals(current.instanceId())) {
+                throw new QueueRoutingException("The worker's ZAP primary conflicts with the queued destination.");
+            }
+            if (!sessionId.equals(current.sessionId())) {
+                throw new QueueRoutingException("The original queued ZAP session is no longer available.");
             }
         }
     }

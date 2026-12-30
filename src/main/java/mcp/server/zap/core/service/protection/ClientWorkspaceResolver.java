@@ -12,14 +12,13 @@ import org.springframework.stereotype.Service;
 import java.util.HashSet;
 import java.util.Set;
 
+import static mcp.server.zap.core.configuration.ApiKeyProperties.ANONYMOUS_CLIENT_ID;
+
 /**
  * Resolves client and workspace identity from authentication plus configured client metadata.
  */
 @Service
 public class ClientWorkspaceResolver implements WorkspaceIdentityResolver {
-    private static final String DEFAULT_CLIENT_ID = "anonymous";
-    private static final String DEFAULT_WORKSPACE_ID = "default-workspace";
-
     private final ApiKeyProperties apiKeyProperties;
 
     public ClientWorkspaceResolver(ApiKeyProperties apiKeyProperties) {
@@ -43,37 +42,23 @@ public class ClientWorkspaceResolver implements WorkspaceIdentityResolver {
 
     public String resolveClientId(Authentication authentication) {
         if (authentication == null || !hasText(authentication.getName())) {
-            return DEFAULT_CLIENT_ID;
+            return ANONYMOUS_CLIENT_ID;
         }
         return authentication.getName().trim();
     }
 
     @Override
     public String resolveWorkspaceId(String clientId) {
-        if (!hasText(clientId)) {
-            return DEFAULT_WORKSPACE_ID;
-        }
-
-        for (ApiKeyProperties.ApiKeyClient client : apiKeyProperties.getApiKeys()) {
-            if (client != null && clientId.equals(client.getClientId())) {
-                if (hasText(client.getWorkspaceId())) {
-                    return client.getWorkspaceId().trim();
-                }
-                return clientId.trim();
-            }
-        }
-
-        return DEFAULT_CLIENT_ID.equals(clientId) ? DEFAULT_WORKSPACE_ID : clientId.trim();
+        return apiKeyProperties.resolveWorkspaceId(clientId);
     }
 
     /** Queue rows store requester IDs, while ledger entries already carry the resolved workspace. */
     public Set<String> requesterIdsForWorkspace(String workspaceId) {
         Set<String> candidates = new HashSet<>();
         candidates.add(workspaceId);
-        candidates.add(DEFAULT_CLIENT_ID);
+        candidates.add(ANONYMOUS_CLIENT_ID);
         for (var client : apiKeyProperties.getApiKeys()) {
-            if (hasText(client.getClientId()) && hasText(client.getWorkspaceId())
-                    && workspaceId.equals(client.getWorkspaceId().trim())) {
+            if (hasText(client.getClientId()) && workspaceId.equals(client.effectiveWorkspaceId())) {
                 candidates.add(client.getClientId());
             }
         }

@@ -29,14 +29,13 @@ import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.configuration.OpenApiContentImportProperties;
-import mcp.server.zap.core.exception.ZapApiException;
 import mcp.server.zap.core.gateway.EngineApiImportAccess;
+import mcp.server.zap.core.service.ApiImportReceiptStore.Outcome;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.zaproxy.clientapi.core.ClientApiException;
 
 /** Stages definitions for synchronous ZAP import; uncertain calls retain bounded recovery files. */
 @Slf4j
@@ -51,6 +50,7 @@ public class OpenApiContentImportService {
     private final OpenApiContentImportProperties properties;
     private final ClientWorkspaceResolver workspaceResolver;
     private final Clock clock;
+    private final ApiImportReceipts receipts;
     private final Semaphore inFlight = new Semaphore(4);
     // All filesystem mutations and lease changes are serialized, but engine calls are not.
     private final Set<Path> activeDirectories = new HashSet<>();
@@ -69,18 +69,20 @@ public class OpenApiContentImportService {
 
     @Autowired
     public OpenApiContentImportService(EngineApiImportAccess engine, UrlValidationService urlValidationService,
-                                       OpenApiContentImportProperties properties, ClientWorkspaceResolver workspaceResolver) {
-        this(engine, urlValidationService, properties, workspaceResolver, Clock.systemUTC());
+                                       OpenApiContentImportProperties properties, ClientWorkspaceResolver workspaceResolver,
+                                       ApiImportReceipts receipts) {
+        this(engine, urlValidationService, properties, workspaceResolver, receipts, Clock.systemUTC());
     }
 
     OpenApiContentImportService(EngineApiImportAccess engine, UrlValidationService urlValidationService,
                                 OpenApiContentImportProperties properties, ClientWorkspaceResolver workspaceResolver,
-                                Clock clock) {
+                                ApiImportReceipts receipts, Clock clock) {
         this.engine = engine;
         this.policy = new OpenApiContentPolicy(urlValidationService);
         this.properties = properties;
         this.workspaceResolver = workspaceResolver;
         this.clock = clock;
+        this.receipts = receipts;
     }
 
     @PostConstruct
@@ -141,41 +143,34 @@ public class OpenApiContentImportService {
             byte[] definition = policy.prepare(source, hostOverride);
             directory = stage(definition, workspace);
             String zapPath = zapRoot.resolve(directory.getFileName()).resolve(DEFINITION_FILE).toString();
-            checkReadyForDispatch(directory);
+            var attempt = receipts.begin("openapi", "content");
             EngineApiImportAccess.ImportResult result;
             try {
+                checkReadyForDispatch(directory);
                 dispatched = true;
                 result = engine.importOpenApiFile(new EngineApiImportAccess.FileImportRequest(zapPath, hostOverride.trim()));
                 if (result == null || !result.recognized()) {
                     throw new IllegalStateException("Missing or unexpected import response");
                 }
             } catch (RuntimeException e) {
-                if (e instanceof ZapApiException apiFailure && !apiFailure.mayHaveDispatched()) {
-                    completed = true;
-                    throw new IllegalStateException("ZAP network configuration is not ready. Import did not start; retry when the MCP server is healthy");
+                if (!dispatched) {
+                    String receipt = receipts.finish(attempt, Outcome.FAILED, null);
+                    throw new IllegalStateException(receipt + "\nOpenAPI content staging changed before dispatch. Import did not start.");
                 }
-                String code = engineErrorCode(e);
-                if ("does_not_exist".equals(code)) {
-                    completed = true;
-                    throw new IllegalArgumentException("ZAP could not read the staged definition; check the shared mount mapping and reader permissions. Import did not start");
-                }
-                if ("illegal_parameter".equals(code)) {
-                    completed = true;
-                    throw new IllegalArgumentException("ZAP rejected an import parameter; check the target URL and shared mount configuration. Import did not start");
-                }
-                if ("bad_external_data".equals(code)) {
-                    completed = true;
-                    throw new IllegalArgumentException("ZAP rejected the staged OpenAPI definition. Review the supported definition format and restricted content contract");
-                }
+                var rejection = ApiImportReceipts.rejection(e, true);
+                completed = rejection != null;
+                String receipt = receipts.finish(attempt, completed ? Outcome.FAILED : Outcome.OUTCOME_UNKNOWN, null);
+                if (rejection != null) throw rejection.withReceipt(receipt);
                 log.warn("OpenAPI content import outcome is unconfirmed; bounded staging retained for recovery");
-                throw new IllegalStateException("OpenAPI content import outcome is unconfirmed. ZAP may still be processing it. Review imported endpoints and inspect the ZAP session before retrying. The staged definition is retained until configured cleanup");
+                throw new IllegalStateException(receipt + "\nOpenAPI content import outcome is unconfirmed. ZAP may still be processing it. Review imported endpoints and inspect the ZAP session before retrying. The staged definition is retained until configured cleanup");
             }
             // ZAP's OpenAPI import is synchronous. A returned warning list can mean partial import.
             completed = true;
             int messages = result.values().size();
-            return messages == 0
+            String receipt = receipts.finish(attempt, ApiImportReceipts.outcome("openapi", result), result.context());
+            return receipt + "\n" + (messages == 0
                     ? "OpenAPI content import completed with no reported import warnings. Review imported endpoints before starting an active scan."
-                    : "OpenAPI content import returned " + messages + " ZAP warning/error message(s); import may be partial. Message contents are withheld because they can contain definition data or internal paths. Review the imported endpoints and ZAP diagnostics before proceeding.";
+                    : "OpenAPI content import returned " + messages + " ZAP warning/error message(s); import may be partial. Message contents are withheld because they can contain definition data or internal paths. Review the imported endpoints and ZAP diagnostics before proceeding.");
         } finally {
             if (directory != null) {
                 finish(directory, completed || !dispatched);
@@ -393,15 +388,6 @@ public class OpenApiContentImportService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is unavailable");
         }
-    }
-
-    private static String engineErrorCode(Throwable failure) {
-        for (int depth = 0; failure != null && depth < 8; depth++, failure = failure.getCause()) {
-            if (failure instanceof ClientApiException apiFailure && apiFailure.getCode() != null) {
-                return apiFailure.getCode().toLowerCase(java.util.Locale.ROOT);
-            }
-        }
-        return null;
     }
 
     @PreDestroy

@@ -9,11 +9,11 @@ import mcp.server.zap.core.gateway.EngineApiImportAccess.UrlImportRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -35,34 +35,35 @@ class OpenApiTargetPolicyTest {
         policy = new UrlValidationService();
         ReflectionTestUtils.setField(policy, "whitelist", List.of());
         ReflectionTestUtils.setField(policy, "blacklist", List.of());
-        service = new OpenApiService(engine, policy, mock(OpenApiContentImportService.class));
+        service = new OpenApiService(engine, policy, mock(OpenApiContentImportService.class),
+                TestOperationSupport.receipts(engine));
         when(engine.importOpenApiUrl(any())).thenReturn(new ImportResult(List.of()));
         when(engine.importOpenApiFile(any())).thenReturn(new ImportResult(List.of()));
     }
 
-    static Stream<Arguments> blockedTargets() {
+    static Stream<String> blockedTargets() {
         return Stream.of(
                 "http://127.0.0.1/api", "https://[::1]/api", "http://10.1.2.3/api",
                 "http://169.254.169.254/api", "http://0.0.0.0/api", "http://224.0.0.1/api",
                 "127.0.0.1:8080/api", "//127.0.0.1/api", "[::1]:8080/api",
-                "10.1.2.3/api", "169.254.169.254/api")
-                .flatMap(target -> Stream.of(Arguments.of(false, target), Arguments.of(true, target)));
+                "10.1.2.3/api", "169.254.169.254/api");
     }
 
-    static Stream<Arguments> malformedTargets() {
+    static Stream<String> malformedTargets() {
         return Stream.of("https://", "/dev/v3/", "https:///dev/v3/", "ftp://8.8.8.8/api",
                         "http:8.8.8.8", "https://user@8.8.8.8/api", "8.8.8.8/api?key=value",
                         "https://8.8.8.8/api#fragment", "https://8.8.8.8:65536/api",
                         "https://8.8.8.8:bad/api", "https://8.8.8.8\\@127.0.0.1/api",
-                        "https://%38.8.8.8/api", "://8.8.8.8/api", "8.8.8.8/api//v1")
-                .flatMap(target -> Stream.of(Arguments.of(false, target), Arguments.of(true, target)));
+                        "https://%38.8.8.8/api", "://8.8.8.8/api", "8.8.8.8/api//v1");
     }
 
     @ParameterizedTest
     @MethodSource({"blockedTargets", "malformedTargets"})
-    void blockedOrMalformedOverrideNeverReachesEngine(boolean file, String target) {
-        assertThrows(IllegalArgumentException.class, () -> importSpec(file, target));
-        verifyNoInteractions(engine);
+    void blockedOrMalformedOverrideNeverReachesEngine(String target) {
+        assertAll("Rejected target " + target,
+                () -> assertThrows(IllegalArgumentException.class, () -> importSpec(false, target), "URL import"),
+                () -> assertThrows(IllegalArgumentException.class, () -> importSpec(true, target), "File import"),
+                () -> verifyNoInteractions(engine));
     }
 
     @ParameterizedTest

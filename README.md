@@ -22,19 +22,42 @@
 
 `mcp-zap-server` exposes ZAP through MCP over streamable HTTP so agentic tools can run operator-controlled security workflows without brittle glue scripts or unsafe scanner access.
 
-## MCP ZAP Server v0.19.0
+## Choose your installation
 
-Use a single local scanner with SQLite or share a PostgreSQL queue across MCP
-workers. Both store scan jobs and report history. In v0.19.0 you can page
-through that history, filter by date and reconcile jobs that ZAP can no
-longer identify.
+**Source checkout (v0.20.0).** Run `./dev.sh` from a separate checkout with
+Docker running. It builds one local image for setup and MCP, prepares private
+settings and starts PostgreSQL, ZAP and MCP. Follow the
+[source setup guide](./docs/getting-started/SELF_SERVE_FIRST_RUN.md#source-development)
+to connect your client. Use this path until the matching release is published.
+
+**Published releases.** Use the same tag for the checkout, server image and
+client package. The [v0.19.0 instructions](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/README.md)
+remain available for installations on that version. Keep existing settings,
+keys and volumes in the original directory.
 
 [Latest release and downloads](https://github.com/dtkmn/mcp-zap-server/releases/latest) · [Documentation](https://danieltse.org/mcp-zap-server/)
 
-**Upgrading from v0.18.0?** Read the [v0.19.0 upgrade guide](./docs/releases/RELEASE_NOTES_0.19.0.md)
-before replacing the server. The old in-memory queue does not transfer to
-SQLite. PostgreSQL deployments must select the `postgres` profile and stop
-all old workers before the new ones start.
+> **[v0.20.0 advance notice](https://github.com/dtkmn/mcp-zap-server/discussions/455)**
+>
+> Direct Operation IDs issued before v0.18.0 will stop working when you upgrade
+> to v0.20.0 or later. Finish or stop any remaining direct operations and save
+> any final status you need before upgrading.
+>
+> **Client migration for v0.20.0** — Use `zap_operation_status` and
+> `zap_operation_stop` with the original queued ID. Keep the PostgreSQL job
+> and signing key. [Update clients and review tool permissions](./docs/src/content/docs/getting-started/tool-migration.md#status-and-stop-in-v0200)
+> before switching.
+>
+> **Report storage in v0.20.0** — Fresh installations automatically save
+> eligible active-scan JSON in PostgreSQL for seven days, up to 1 GiB total.
+> Upgrades start with saving off. [Apply V19 and review the storage settings](./docs/src/content/docs/scanning/findings-and-reports.md#automatic-postgresql-reports)
+> before starting the new server.
+
+**Upgrading to v0.20.0?** PostgreSQL is required even for a single MCP server.
+Stop old workers before migrating and keep the original database and signing
+key. There is no automatic import from SQLite or an in-memory queue.
+Read [Moving to PostgreSQL](./docs/src/content/docs/operations/scan-queue-retry-policy.md#moving-to-postgresql)
+before replacing the server.
 
 An experimental [headless Apple Silicon package](./docs/getting-started/MACOS_PACKAGE.md)
 bundles Java and ZAP for HTTP workflows. This maintainer-supplied preview is unsigned.
@@ -56,7 +79,7 @@ Prerequisites:
 - Git, Bash, OpenSSL and curl for manual setup
 - An MCP client that supports Streamable HTTP and custom headers
 
-Use the same version for the scanner image, repository checkout and client package.
+The following setup paths use published releases. Use `./dev.sh` for a source build.
 
 | Client | Setup |
 | --- | --- |
@@ -128,19 +151,19 @@ permissions and standalone OCI use.
 The [MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.dtkmn%2Fmcp-zap-server/versions/latest)
 publishes separately from GitHub and the container registries. Check that the
 listed version matches the image you deploy. The [registry manifest](./.mcp/server.json)
-in this checkout targets v0.19.0.
+in this checkout targets v0.20.0. Use it only after the corresponding images are available.
 
 Docker Compose remains the easiest installation path because the MCP server is designed to operate with a ZAP sidecar and explicit auth keys. The OCI package metadata is for advanced standalone installs where ZAP is already running and reachable from the MCP container.
 
 ## What You Get
 
-The following capabilities apply to v0.19.0.
+The following capabilities describe the v0.20.0 source checkout.
 
 - **Scan tools** for crawling, active and passive scanning, API imports, findings, reports and scan history.
 - **Scan controls** for inspecting policies, setting up authentication and tracking or stopping queued scans.
 - **Authentication**: API key mode by default, optional JWT mode with refresh and revocation support.
 - **Runtime policy bundles**: configured dry-run and enforcement modes for MCP tool calls.
-- **Scan queue and history**: queued active, traditional spider, AJAX Spider, and Client Spider jobs with launch-ownership holds, local SQLite or shared PostgreSQL storage, and evidence export.
+- **Scan queue and history**: PostgreSQL stores queued jobs, launch receipts and report history for one MCP server or multiple replicas.
 - **Extension contracts**: experimental policy, protection, evidence metadata, and extension metadata APIs with sample extension packaging.
 - **Operational guardrails**: request body limits, rate limits, workspace quotas, tool-scope authorization, structured logs, metrics, and audit events.
 - **Deployment paths**: local Docker Compose, published JVM container images, and Helm charts for Kubernetes.
@@ -228,7 +251,7 @@ require their own adapters and explicit capability boundaries.
 
 ## Documentation Map
 
-The guides cover v0.19.0. For older deployments, select the matching
+The guides cover the current source unless a specific release is named. For older deployments, select the matching
 [release notes and documentation](./docs/releases/README.md).
 
 Start here:
@@ -249,6 +272,7 @@ Scanning:
 - [API Schema Imports](https://danieltse.org/mcp-zap-server/scanning/api-schema-imports/)
 - [AJAX Spider](https://danieltse.org/mcp-zap-server/scanning/ajax-spider/)
 - [Client Spider](https://danieltse.org/mcp-zap-server/scanning/client-spider/)
+- [Migrating from AJAX Spider to Client Spider](https://danieltse.org/mcp-zap-server/scanning/ajax-to-client-spider-migration/)
 - [Findings and Reports](https://danieltse.org/mcp-zap-server/scanning/findings-and-reports/)
 
 Operations:

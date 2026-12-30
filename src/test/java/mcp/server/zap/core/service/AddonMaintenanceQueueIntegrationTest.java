@@ -7,6 +7,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import mcp.server.zap.core.configuration.AddonMaintenanceProperties;
@@ -17,11 +18,14 @@ import mcp.server.zap.core.gateway.EngineScanExecution;
 import mcp.server.zap.core.gateway.TimeoutZapClientApi;
 import mcp.server.zap.core.gateway.ZapEngineRuntimeAccess;
 import mcp.server.zap.core.gateway.ZapEngineScanExecution;
+import mcp.server.zap.core.gateway.ZapInstanceRouter;
+import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 /** Exercises the real queued service, initialization aspect, engine adapter and guarded transport. */
@@ -30,9 +34,9 @@ class AddonMaintenanceQueueIntegrationTest {
     @TempDir Path directory;
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
+    @CsvSource({"false,false", "true,false", "true,true"})
     void maintenanceDefersQueuedStartsWithoutHttpOrRetryConsumptionAndReleaseAllowsStart(
-            boolean networkDefaultsNeedUpdate) throws Exception {
+            boolean networkDefaultsNeedUpdate, boolean pinned) throws Exception {
         var properties = new AddonMaintenanceProperties();
         properties.setStateDirectory(directory.toString());
         properties.setUpdatesEnabled(true);
@@ -41,6 +45,9 @@ class AddonMaintenanceQueueIntegrationTest {
         defaults.setUserAgent("maintenance-test-agent");
         var actionRequests = new AtomicInteger();
         var scanStarts = new AtomicInteger();
+        var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID());
+        String identity = "<instanceId>" + origin.instanceId() + "</instanceId><sessionId>"
+                + origin.sessionId() + "</sessionId>";
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         try (var httpExecutor = Executors.newVirtualThreadPerTaskExecutor()) {
             server.setExecutor(httpExecutor);
@@ -58,23 +65,34 @@ class AddonMaintenanceQueueIntegrationTest {
                     }
                     default -> "OK";
                 };
-                byte[] body = ("<Result>" + value + "</Result>").getBytes(StandardCharsets.UTF_8);
+                String response = switch (path) {
+                    case "/xml/mcpzap/action/reportContext/" -> "<reportContext type=\"set\">" + identity + "</reportContext>";
+                    case "/xml/mcpzap/action/crawlStart/" -> {
+                        if (!pinned) yield "<Result type=\"exception\" code=\"no_implementor\">Missing companion</Result>";
+                        scanStarts.incrementAndGet();
+                        yield "<crawlStart type=\"set\">" + identity + "<result>77</result><scanId>77</scanId></crawlStart>";
+                    }
+                    default -> "<Result>" + value + "</Result>";
+                };
+                byte[] body = response.getBytes(StandardCharsets.UTF_8);
                 exchange.sendResponseHeaders(200, body.length);
                 try (var output = exchange.getResponseBody()) { output.write(body); }
             });
             server.start();
             var client = new TimeoutZapClientApi("127.0.0.1", server.getAddress().getPort(), "test-key", 500, 1000, gate);
-            var initialization = new ZapInitializationService(new ZapEngineRuntimeAccess(client), defaults);
-            var proxy = new AspectJProxyFactory(new ZapEngineScanExecution(client));
+            var router = ZapInstanceRouter.fromConfiguration(client, "127.0.0.1", server.getAddress().getPort(),
+                    "test-key", 500, 1000, pinned ? origin.instanceId() + "=127.0.0.1" : "", gate);
+            var initialization = new ZapInitializationService(new ZapEngineRuntimeAccess(router), defaults);
+            var proxy = new AspectJProxyFactory(new ZapEngineScanExecution(router));
             proxy.setProxyTargetClass(true);
             proxy.addAspect(initialization);
             EngineScanExecution execution = proxy.getProxy();
             var limits = new ScanLimitProperties();
             var validation = mock(UrlValidationService.class);
             var spider = new SpiderScanService(execution, validation, limits);
-            var queue = launches.guarded(new ScanJobQueueService(mock(ActiveScanService.class), spider, validation, limits,
+            var queue = launches.guarded(new ScanJobQueueService(mock(ActiveScanService.class), spider, null, validation, limits,
                     new ScanJobQueueService.RetryPolicy(1, 0, 0, 1),
-                    new ScanJobQueueService.RetryPolicy(1, 0, 0, 1), false));
+                    new ScanJobQueueService.RetryPolicy(1, 0, 0, 1), false, TestPostgresJobStore.freshStore()));
             try {
                 String jobId = gate.withMaintenance(() -> {
                     String response = queue.queueSpiderScan("http://fixture.invalid", null);
@@ -95,6 +113,7 @@ class AddonMaintenanceQueueIntegrationTest {
                 assertThat(running.getStatus()).isEqualTo(ScanJobStatus.RUNNING);
                 assertThat(running.getAttempts()).isEqualTo(1);
                 assertThat(running.getZapScanId()).isEqualTo("77");
+                assertThat(running.acceptanceOrigin()).isEqualTo(pinned ? origin : null);
                 assertThat(scanStarts.get()).isEqualTo(1);
                 assertThat(actionRequests.get()).isPositive();
                 assertThat(gate.isQuarantined()).isFalse();

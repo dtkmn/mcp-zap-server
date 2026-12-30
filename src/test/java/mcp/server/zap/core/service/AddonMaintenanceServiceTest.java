@@ -25,7 +25,6 @@ import mcp.server.zap.core.gateway.ZapEngineAddonAccess.Inventory;
 import mcp.server.zap.core.gateway.ZapEngineAddonAccess.PassiveRule;
 import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
-import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import mcp.server.zap.core.service.protection.RequestIdentityHolder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,7 +60,7 @@ class AddonMaintenanceServiceTest {
         environment = new MockEnvironment();
         engine = mock(ZapEngineAddonAccess.class);
         gate = new EngineMaintenanceGate(properties);
-        service = new AddonMaintenanceService(engine, gate, properties, authorization, environment, mock(SqliteScanJobStore.class));
+        service = new AddonMaintenanceService(engine, gate, properties, authorization, environment, mock(PostgresScanJobStore.class));
         before = inventory(addon("pscanrules", "76.0.0", "INSTALLED"));
         after = inventory(addon("pscanrules", "77.0.0", "INSTALLED"));
         when(engine.inventory()).thenReturn(before, after);
@@ -138,11 +137,11 @@ class AddonMaintenanceServiceTest {
         verifyNoInteractions(engine);
     }
 
-    @ParameterizedTest @ValueSource(classes = {PostgresScanJobStore.class, ScanJobStore.class})
-    void onlyLocalJobStoreCanAuthorizeUpdates(Class<? extends ScanJobStore> storeType) {
-        service = new AddonMaintenanceService(engine, gate, properties, authorization, environment, mock(storeType));
-        assertThatThrownBy(this::update).isInstanceOf(AccessDeniedException.class);
-        verifyNoInteractions(engine);
+    @Test void postgresJobStoreWithSingleNodeCoordinatorAllowsUpdates() throws Exception {
+        service = new AddonMaintenanceService(engine, gate, properties, authorization, environment, mock(PostgresScanJobStore.class));
+        environment.setProperty("zap.scan.queue.coordinator.backend", "single-node");
+        assertThat(update().status()).isEqualTo("configured");
+        verify(engine).install("pscanrules");
     }
 
     @ParameterizedTest @ValueSource(strings = {"POSTGRES", " postgres ", "unknown", "", "single_node"})

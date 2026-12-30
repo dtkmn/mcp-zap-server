@@ -80,7 +80,9 @@ includes raw IDs, treat them as diagnostics, not as the main workflow.
 
 ### 1. Optional Target Import
 
-Use `zap_target_import` when you have an API definition.
+Use `zap_target_import` when you have an API definition. Keep its Operation ID
+to read the [import receipt](../api-schema-imports/#import-receipts) with
+`zap_operation_status`. A later crawl or active scan gets its own ID.
 
 Use this for:
 
@@ -141,16 +143,17 @@ Recommended parameters:
 - `authSessionId`: only when you prepared and validated a form-login or browser
   session; it must match the strategy above
 
-`strategy=browser` means AJAX Spider, not a browser authentication profile;
-it rejects `authSessionId`. See [Client Spider](../client-spider/) for
-JavaScript crawling without authentication and deployment prerequisites.
+`strategy=browser` means AJAX Spider (deprecated for new crawls), not a browser
+authentication profile; it rejects `authSessionId`. See
+[Client Spider](../client-spider/) for JavaScript crawling and prerequisites,
+and [Migrating from AJAX Spider to Client Spider](../ajax-to-client-spider-migration/)
+when moving existing browser crawls.
 
-Pass the returned `Operation ID` to `zap_crawl_status`. The ZAP scan ID is for engine diagnostics.
+Pass the returned `Operation ID` to `zap_operation_status`. The ZAP scan ID is for engine diagnostics.
 
 ### 4. Poll Crawl Status
 
-Call `zap_crawl_status` until the response says the crawl is complete or tells
-you to continue polling.
+Call `zap_operation_status` with the crawl’s `operationId`. Follow the returned guidance for a running or held job.
 
 For a browser-authenticated Client Spider crawl, verify that protected pages
 returned content as the expected user, then continue to step 6 for passive
@@ -183,8 +186,7 @@ A prepared browser session cannot be used here. Authenticated active
 testing requires a separately prepared and validated form-login session for
 targets that support that login flow.
 
-Then poll with `zap_attack_status` until the response says the attack is
-complete or tells you what to fix.
+Use `zap_operation_status` with the Operation ID returned by the active scan. Keep it separate from the earlier crawl’s ID.
 
 If a scan fails or is cancelled, do not proceed as if you have clean evidence.
 Fix the target, auth, policy, or scan configuration first.
@@ -334,9 +336,9 @@ start an active scan.
 
 | ID | Why it appears | What to do with it |
 | --- | --- | --- |
-| Operation ID | Stable handle for `zap_crawl_status`, `zap_attack_status`, and stop tools. | Pass this ID to the matching status or stop tool. |
-| ZAP scan ID | Engine diagnostic from the underlying ZAP adapter. | Use this when inspecting the scan on the ZAP engine. |
-| Queue job ID | Worker job handle stored in SQLite or PostgreSQL. | Use this when inspecting a job in the server queue. |
+| Operation ID | Identifies an API import, queued crawl or active scan. | Pass it to `zap_operation_status`. Only crawls and active scans support `zap_operation_stop`. |
+| ZAP scan ID | Diagnostic number local to a ZAP instance and session. | Use the original Operation ID through MCP for status and stop requests. |
+| Queue job ID | Job reference in PostgreSQL. | Use it for queue diagnostics through MCP. |
 | Scan history entry ID | Evidence ledger record. | Use it when reading a specific ledger entry. |
 | Report path | Local or mounted report artifact location. | Use it for report readback or artifact collection. |
 
@@ -346,19 +348,16 @@ lower-level IDs.
 ## Queued Execution Evidence
 
 New crawls and active scans always use the queue and return
-`Execution Mode: queue`, with either SQLite or PostgreSQL storage. Acceptance
-records a job; it does not prove ZAP has started it. Poll the Operation ID to
+`Execution Mode: queue`. Acceptance records a job in PostgreSQL.
+Check its Operation ID to confirm when ZAP starts it and
 follow the actual lifecycle. An uncertain start remains held for recovery and
 must not be submitted again automatically.
 
-Both SQLite and PostgreSQL retain queue records across server restarts. Keep
-the job store and the private operation-signing key to continue looking up an
-existing Operation ID. The job database also contains the scan-history ledger.
-Back up the report files separately.
-
-Clients can still check status or stop a scan using a valid Operation ID
-from an older direct scan. Their records do not establish the terminal lifecycle of a queued job;
-preserve that distinction when reviewing older evidence.
+Keep PostgreSQL, the Operation ID signing key and the caller's client and
+workspace mapping across restarts. The database contains import receipts,
+queue records and scan history. Back up report files separately.
+Review [older direct handles](../../getting-started/tool-migration/#existing-operation-handles)
+before upgrading to v0.20.0.
 
 ## What Ships Today
 
@@ -393,6 +392,7 @@ Not today:
 - [MCP Client Authentication](../../getting-started/mcp-client-authentication/)
 - [Form-Login Target Authentication](../../getting-started/form-login-target-authentication/)
 - [Client Spider](../client-spider/)
+- [Migrating from AJAX Spider to Client Spider](../ajax-to-client-spider-migration/)
 - [Authenticated Scanning Reference](../authenticated-scanning-best-practices/)
 - [Scan Execution](../scan-execution-modes/)
 - [Passive Scan](../passive-scan/)

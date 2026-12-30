@@ -1,22 +1,28 @@
 # Private EC2 example
 
-This example targets MCP ZAP Server `v0.19.0` and ZAP 2.17.1.
+This example targets MCP ZAP Server `v0.20.0` and ZAP 2.17.1.
 It uses a dedicated Amazon Linux 2023 x86_64 instance
 and serves one trusted MCP client through AWS Session Manager. It publishes no
 container ports. The included `smoke-target`
 is an owned API for checking crawling, OpenAPI import and reports
 without granting scanning containers Internet access.
 
-The [AWS deployment walkthrough](../../docs/operator/runbooks/AWS_EC2_COMPOSE_GUIDE.md)
-is the canonical guide for IAM, EC2, image selection, secrets, private client
-access, verification and cleanup. Set `MCP_ZAP_IMAGE` to the verified v0.19.0
-digest reference in `.env`. Read the [upgrade guide](../../docs/releases/RELEASE_NOTES_0.19.0.md)
+Use the digest of a matching source build until the v0.20.0 image is available.
+Use `.env.example` as a template. In the private `.env`, set `MCP_ZAP_IMAGE`
+to that digest reference and provide four distinct PostgreSQL passwords,
+the API keys and the signing secret. The bootstrap and MCP services must use
+the same image.
+Follow the [PostgreSQL upgrade instructions](../../docs/src/content/docs/operations/scan-queue-retry-policy.md#moving-to-postgresql)
 before changing an existing installation.
+
+For the [v0.19.0 walkthrough](../../docs/operator/runbooks/AWS_EC2_COMPOSE_GUIDE.md),
+use the [matching example files](https://github.com/dtkmn/mcp-zap-server/tree/v0.19.0/examples/aws-ec2).
+Its image and storage settings are incompatible with this checkout.
 
 | File | Purpose |
 | --- | --- |
-| `compose.yaml` | Required MCP image reference, pinned supporting images, isolated network, memory limits and aligned workspace paths. |
-| `.env.example` | Required MCP image digest, separate MCP and ZAP API keys, a persistent Operation ID signing secret and default crawl limits. |
+| `compose.yaml` | Required MCP image reference, pinned supporting images, private ZAP control network, isolated target network, memory limits and aligned workspace paths. |
+| `.env.example` | Required MCP image digest, separate MCP and ZAP API keys, PostgreSQL passwords, a persistent Operation ID signing secret and default crawl limits. |
 | `setup-host.sh` | Root-only host preparation for Amazon Linux 2023 x86_64. |
 | `firewall.sh` | Bridge-scoped host/forward rules, installed persistently by host setup. |
 | `smoke-api.py` | Minimal internal scan fixture; never expose its port. |
@@ -41,14 +47,14 @@ host setup restores the example plan from this source file.
 
 The client identity `ec2-operator` is fixed in Compose. If you change it, change
 both automation directories to the matching `workspaces/<client-id>/automation`
-path. Use the current MCP container IP for SSM remote-host forwarding; Docker
-may assign a different address when a container is recreated.
+path. Use the MCP container address on the `mcp-zap-ec2_isolated` network
+for SSM remote-host forwarding. Docker may assign a different address when
+a container is recreated.
 
-The MCP-only `mcp-data` volume stores the SQLite queue and report history.
-Keep it and the shared report workspace across container replacements.
+The `postgres-data` volume stores the PostgreSQL queue, report history, and companion scan observations.
+Keep it, `./zap-home`, and the shared report workspace across container replacements.
 Keep the same `MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET` so Operation IDs
-remain valid. For upgrades from the old in-memory queue, follow the
-[SQLite cutover instructions](../../docs/src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).
+remain valid.
 
 Stop the application with `sudo docker compose down` from this directory. The
 host workspace, `.env` and named database volume remain on disk. For a temporary trial, terminate the

@@ -27,24 +27,28 @@ for required in aws curl sha256sum python3 ip; do
   fi
 done
 
-# Refuse an overlap with the EC2/VPC routes. The existing example bridge is safe
-# on a repeated invocation; changing the subnet requires updating Compose too.
+# Refuse overlaps with EC2/VPC routes while allowing existing example networks.
 python3 - <<'PY'
 import ipaddress
 import json
 import subprocess
 
-candidate = ipaddress.ip_network("172.30.250.0/24")
+networks = {
+    "br-mcpzap": ("mcp-zap-ec2_isolated", ipaddress.ip_network("172.30.250.0/24")),
+    "br-mcpzap-ctl": ("mcp-zap-ec2_zap-control", ipaddress.ip_network("172.30.251.0/29")),
+    "br-mcpzap-db": ("mcp-zap-ec2_mcp-db", ipaddress.ip_network("172.30.251.8/29")),
+}
 for row in json.loads(subprocess.check_output(["ip", "-j", "route", "show"])):
     destination = row.get("dst", "default")
     if destination == "default":
         continue
     network = ipaddress.ip_network(destination, strict=False)
-    if row.get("dev") == "br-mcpzap" and network == candidate:
+    bridge = row.get("dev")
+    if bridge in networks and network == networks[bridge][1]:
         # Only accept the running network owned by this Compose project. A
         # bridge with the same name belonging to another stack is a collision.
         result = subprocess.run(
-            ["docker", "network", "inspect", "mcp-zap-ec2_isolated"],
+            ["docker", "network", "inspect", networks[bridge][0]],
             capture_output=True, text=True,
         )
         if result.returncode == 0:
@@ -53,12 +57,12 @@ for row in json.loads(subprocess.check_output(["ip", "-j", "route", "show"])):
                 existing.get("Driver") == "bridge"
                 and existing.get("Internal") is True
                 and existing.get("EnableIPv6") is False
-                and existing.get("Options", {}).get("com.docker.network.bridge.name") == "br-mcpzap"
+                and existing.get("Options", {}).get("com.docker.network.bridge.name") == bridge
                 and existing.get("Labels", {}).get("com.docker.compose.project") == "mcp-zap-ec2"
-                and existing.get("IPAM", {}).get("Config", [{}])[0].get("Subnet") == str(candidate)
+                and existing.get("IPAM", {}).get("Config", [{}])[0].get("Subnet") == str(network)
             ):
                 continue
-    if network.version == 4 and candidate.overlaps(network):
+    if network.version == 4 and any(network.overlaps(subnet) for _, subnet in networks.values()):
         raise SystemExit("Example subnet overlaps a host route; select another subnet before proceeding.")
 PY
 
@@ -77,7 +81,7 @@ printf '%s  %s\n' "$compose_sha256" "$compose_download" | sha256sum -c - >/dev/n
 install -m0755 "$compose_download" "$compose_destination"
 
 install -d -o1000 -g1000 -m0750 workspace workspace/workspaces \
-  workspace/workspaces/ec2-operator workspace/workspaces/ec2-operator/automation
+  workspace/workspaces/ec2-operator workspace/workspaces/ec2-operator/automation zap-home
 install -o1000 -g1000 -m0640 automation-plan.yaml \
   workspace/workspaces/ec2-operator/automation/example-plan.yaml
 chmod 0644 smoke-api.py

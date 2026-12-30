@@ -49,7 +49,8 @@ if a and a[0] == 'ps':
             containers = [c for c in containers if c['project'] == project]
         else: raise SystemExit('Unexpected fixture filter')
     pattern = a[a.index('--format') + 1]
-    if pattern == '{{.ID}} {{.Image}}': output('\n'.join(c['id'] + ' ' + c['image'] for c in containers))
+    if pattern == '{{.ID}} {{.Image}} {{.Label "com.docker.compose.service"}}':
+        output('\n'.join(c['id'] + ' ' + c['image'] + ' ' + c['service'] for c in containers))
     if pattern == '{{.ID}}': output('\n'.join(c['id'] for c in containers))
     raise SystemExit('Unexpected fixture format')
 if a[:2] == ['inspect', '--format']:
@@ -59,8 +60,12 @@ if a[:2] == ['inspect', '--format']:
         output('\n'.join([c['image'], c['owner'], c['project'], c['service'], c['compose'],
                          str(c['running']).lower(), c['health'], c['binding'],
                          'MCP_API_KEY=' + c['key'], 'MCP_SECURITY_ENABLED=' + c['enabled'],
-                         'MCP_SECURITY_MODE=' + c['mode'], 'ZAP_API_KEY=' + c['zap_key']]))
-    output('\n'.join([c['owner'], c['service'], str(c['running']).lower(), c['health']]))
+                         'MCP_SECURITY_MODE=' + c['mode'], 'ZAP_API_KEY=' + c['zap_key'], c['image_id']]))
+    fields = [c['owner'], c['service'], str(c['running']).lower(), c['health']]
+    if c['service'] == 'bootstrap':
+        fields += [c['project'], c['compose'], c['image'], c['image_id'], c['status'], str(c['exit']),
+                   json.dumps(c['cmd']), 'bound' if c['binding'] else 'private']
+    output('\n'.join(fields))
 raise SystemExit('Forbidden fixture Docker operation: ' + repr(a))
 '''
 
@@ -110,7 +115,7 @@ class ScannerReadinessTest(unittest.TestCase):
 
     def container(self, identifier, service):
         return {"id": identifier, "image": "dtkmn/mcp-zap-server:v0.16.0" if service == "mcp-server" else "zaproxy/zap-stable:2.17.0",
-                "owner": str(self.directory), "project": "fixture", "service": service,
+                "owner": str(self.directory), "project": "fixture", "service": service, "image_id": "sha256:" + "d" * 64,
                 "compose": str(self.directory / "docker-compose.yml"), "running": True, "health": "healthy",
                 "binding": "7456/tcp=127.0.0.1:7456;" if service == "mcp-server" else "",
                 "key": KEY, "zap_key": ZAP_KEY, "enabled": "true", "mode": "api-key"}
@@ -226,6 +231,31 @@ class ScannerReadinessTest(unittest.TestCase):
         other = self.container("c" * 64, "mcp-server")
         self.state["containers"].append(other)
         self.run_preflight("DUPLICATE_SCANNERS")
+
+    def bootstrap(self):
+        scanner = self.state["containers"][0]
+        scanner["image"] = "dtkmn/mcp-zap-server:v0.20.0"
+        return dict(scanner, id="c" * 64, service="bootstrap", binding="", running=False,
+                    status="exited", exit=0, cmd=["--bootstrap-postgres"])
+
+    def test_completed_bootstrap_is_not_a_second_scanner(self):
+        self.state["containers"].insert(0, self.bootstrap())
+        self.run_preflight("READY")
+
+    def test_only_an_unambiguous_successful_bootstrap_can_be_ignored(self):
+        bootstrap = self.bootstrap()
+        members = self.state["containers"]
+        for override in ({"owner": "/other"}, {"project": "other"}, {"compose": "/other/docker-compose.yml"},
+                         {"image": "dtkmn/mcp-zap-server:v0.19.0"}, {"image_id": "sha256:" + "e" * 64},
+                         {"running": True}, {"status": "created"}, {"exit": 1},
+                         {"cmd": ["--other"]}, {"binding": "7456/tcp=127.0.0.1:7456;"}):
+            with self.subTest(changed=list(override)):
+                self.state["containers"] = [*members, dict(bootstrap, **override)]
+                self.run_preflight("OWNERSHIP_CONFLICT")
+        self.state["containers"] = [*members, bootstrap, dict(bootstrap, id="f" * 64)]
+        self.run_preflight("DUPLICATE_SCANNERS")
+        self.state["containers"] = [bootstrap]
+        self.run_preflight("OWNERSHIP_CONFLICT")
 
     def test_stopped_scanner_checks_all_member_ownership_before_resume_guidance(self):
         self.state["containers"][0]["running"] = False

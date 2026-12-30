@@ -1,6 +1,7 @@
 package mcp.server.zap.integration;
 
 import io.micrometer.core.instrument.MeterRegistry;
+import mcp.server.zap.core.gateway.EngineRuntimeAccess;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
@@ -11,19 +12,34 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.availability.AvailabilityChangeEvent;
+import org.springframework.boot.availability.ReadinessState;
+import org.springframework.boot.health.contributor.Health;
+import org.springframework.boot.jdbc.health.DataSourceHealthIndicator;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -48,8 +64,13 @@ class ObservabilityActuatorIntegrationTest {
     private static Path reportDirectory;
     private static Path reportFile;
 
-    @LocalServerPort
-    private int port;
+    private WebTestClient http;
+
+    @MockitoBean
+    private EngineRuntimeAccess engine;
+
+    @MockitoSpyBean
+    private DataSourceHealthIndicator database;
 
     @Test
     void completedJobGaugeIncludesNewHistoryBetweenQueueTicks(@Autowired ScanJobStore store,
@@ -64,8 +85,8 @@ class ObservabilityActuatorIntegrationTest {
     }
 
     @BeforeAll
-    static void createReportFile() throws Exception {
-        reportDirectory = Files.createTempDirectory("observability-reports").toRealPath();
+    static void createReportFile(@TempDir Path directory) throws Exception {
+        reportDirectory = directory.toRealPath();
         reportFile = reportDirectory
                 .resolve("workspaces")
                 .resolve("obs-workspace")
@@ -80,8 +101,46 @@ class ObservabilityActuatorIntegrationTest {
     }
 
     @Test
+    void readinessTracksTrafficAndDatabaseWhilePrimaryIsOffline(@Autowired ApplicationContext context) {
+        when(engine.readVersion()).thenThrow(new IllegalStateException("primary unavailable"));
+        clearInvocations(engine);
+        http.get().uri("/actuator/health").exchange()
+                .expectStatus().isEqualTo(503)
+                .expectBody().jsonPath("$.status").isEqualTo("DOWN");
+        verify(engine).readVersion();
+        clearInvocations(engine);
+
+        expectReadiness(200, "UP");
+        doReturn(Health.down().withDetail("error", "unavailable").build()).doCallRealMethod().when(database).health();
+        expectReadiness(503, "DOWN");
+        expectReadiness(200, "UP");
+        try {
+            AvailabilityChangeEvent.publish(context, ReadinessState.REFUSING_TRAFFIC);
+            expectReadiness(503, "OUT_OF_SERVICE");
+        } finally {
+            AvailabilityChangeEvent.publish(context, ReadinessState.ACCEPTING_TRAFFIC);
+        }
+        expectReadiness(200, "UP");
+        verifyNoInteractions(engine);
+    }
+
+    private void expectReadiness(int code, String status) {
+        http.get().uri("/actuator/health/readiness").exchange()
+                .expectStatus().isEqualTo(code)
+                .expectBody().json("{\"status\":\"" + status + "\"}", JsonCompareMode.STRICT);
+    }
+
+    @Test
+    void anonymousProbeAccessDoesNotExposeHealthDetailsOrProtectedRoutes() {
+        for (String path : List.of("/actuator/health/db", "/actuator/health/readiness/db", "/actuator/health/liveness",
+                "/actuator/health/zap", "/actuator/metrics", "/mcp")) {
+            http.get().uri(path).exchange().expectStatus().isUnauthorized();
+        }
+    }
+
+    @Test
     void prometheusMetricsAndAuditEndpointReflectObservedTraffic() throws Exception {
-        client().get()
+        http.get()
                 .uri("/actuator/health")
                 .exchange()
                 .expectStatus().value(status -> assertThat(status).isIn(200, 503))
@@ -90,13 +149,13 @@ class ObservabilityActuatorIntegrationTest {
                 .jsonPath("$..version").doesNotExist()
                 .jsonPath("$..error").doesNotExist();
 
-        client().get()
+        http.get()
                 .uri("/auth/validate")
                 .header("X-Correlation-Id", "obs-auth-failure")
                 .exchange()
                 .expectStatus().isUnauthorized();
 
-        client().get()
+        http.get()
                 .uri("/auth/validate")
                 .header("X-API-Key", "observer-api-key")
                 .header("X-Correlation-Id", "obs-auth-success")
@@ -165,8 +224,9 @@ class ObservabilityActuatorIntegrationTest {
                 .contains("zap_report_read");
     }
 
-    private WebTestClient client() {
-        return WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
+    @BeforeEach
+    void prepareClient(@LocalServerPort int port) {
+        http = WebTestClient.bindToServer().baseUrl("http://localhost:" + port).build();
     }
 
     private String initializeSession(String apiKey) throws Exception {
@@ -184,7 +244,7 @@ class ObservabilityActuatorIntegrationTest {
                 )
         ));
 
-        EntityExchangeResult<String> result = client().post()
+        EntityExchangeResult<String> result = http.post()
                 .uri("/mcp")
                 .header("X-API-Key", apiKey)
                 .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE + "," + MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -212,7 +272,7 @@ class ObservabilityActuatorIntegrationTest {
                 )
         ));
 
-        return client().post()
+        return http.post()
                 .uri("/mcp")
                 .header("X-API-Key", apiKey)
                 .header("Mcp-Session-Id", sessionId)
@@ -224,7 +284,7 @@ class ObservabilityActuatorIntegrationTest {
     }
 
     private EntityExchangeResult<String> actuator(String apiKey, String path) {
-        return client().get()
+        return http.get()
                 .uri(path)
                 .header("X-API-Key", apiKey)
                 .exchange()

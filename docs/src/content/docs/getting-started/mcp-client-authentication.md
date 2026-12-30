@@ -124,7 +124,7 @@ After restarting the client, ask in a local task:
 List the available ZAP tools from mcp-zap-server.
 ```
 
-Expected result: tools such as `zap_crawl_start`, `zap_crawl_status`,
+Expected result: tools such as `zap_crawl_start`, `zap_operation_status`,
 `zap_findings_summary`, and `zap_report_generate` are available without an
 authentication error. Then run the [first scan below](#first-scan-and-expected-result).
 If you receive `401`, check the key and whether the Codex process received

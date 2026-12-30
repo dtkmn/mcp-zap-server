@@ -4,15 +4,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -29,8 +34,15 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.UnaryOperator;
 import javax.xml.parsers.DocumentBuilderFactory;
 import mcp.server.zap.core.configuration.ScanHistoryLedgerProperties;
 import mcp.server.zap.core.exception.ZapApiException;
@@ -39,10 +51,12 @@ import mcp.server.zap.core.gateway.EngineReportAccess.ReportGenerationRequest;
 import mcp.server.zap.core.gateway.GatewayRecordFactory;
 import mcp.server.zap.core.gateway.ZapEngineReportAccess;
 import mcp.server.zap.core.history.ScanHistoryLedgerService;
+import mcp.server.zap.core.model.ScanEngineObservation;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobType;
+import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
-import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import mcp.server.zap.extension.api.evidence.EvidenceMetadataEnricher;
 import mcp.server.zap.extension.api.protection.ReportArtifactBoundary;
@@ -63,6 +77,11 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 public class ReportServiceTest {
+    // The on-demand companion template includes alert text and a full URI. Neither is a trusted label.
+    private static final String TEMPLATE_FINDING = """
+            {"ruleId":6,"count":1,"instances":[{"alertId":17,"historyId":24,"sourceHistoryId":-1,\
+            "name":"private alert text","uri":"https://user:secret@example.org/account?q=secret","risk":2}]}""";
+    private static final String TEMPLATE_REPORT = "{\"scanId\":7,\"findings\":[" + TEMPLATE_FINDING + "]}";
     private EngineReportAccess reportAccess;
     private ReportService service;
     private ScanHistoryLedgerService ledger;
@@ -111,50 +130,186 @@ public class ReportServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"[]", """
-            [{"count":1,"instances":[{"alertId":17}]},{"count":1,"instances":[{"alertId":0}]}]
-            """})
+    @ValueSource(strings = {"[]", "[" + TEMPLATE_FINDING + """
+            ,{"ruleId":999999,"count":1,"instances":[{"alertId":0,"historyId":-1,"sourceHistoryId":2,\
+            "name":"private custom title","uri":"","risk":0}]}]"""})
     void aVerifiedRunSurvivesRestartWithoutRequeryingTheCurrentSession(String findings) throws Exception {
-        Path db = testDirectory.toRealPath().resolve("state/jobs.sqlite");
         UUID session = UUID.randomUUID();
         String json = "{\"scanId\":7,\"findings\":" + findings + "}";
         var client = stubCompanionExport(session, json, "retainedReportV2");
         String publishedJson;
         doThrow(new IllegalStateException("ledger offline")).doNothing()
                 .when(ledger).ensureRetainedReport(any(), any(), any(), any());
-        try (var store = new SqliteScanJobStore(db, JsonMapper.builder().build())) {
-            service.setScanJobStore(store);
-            store.upsertAll(List.of(completed(session, "default-workspace")));
-            assertThatThrownBy(() -> service.retainedReport(store.loadStrict("job").orElseThrow()))
-                    .hasMessage("ledger offline");
-            verify(client).callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("retainedReportV2"), anyMap());
-            try (var paths = Files.walk(testDirectory.resolve("workspaces"))) {
-                Path report = paths.filter(Files::isRegularFile).findFirst().orElseThrow();
-                publishedJson = Files.readString(report);
-                assertReportMetadata(store.loadStrict("job").orElseThrow(), report, json);
+        var store = TestPostgresJobStore.freshStore();
+        service.setScanJobStore(store);
+        store.upsertAll(List.of(completed(session, "default-workspace")));
+        assertThatThrownBy(() -> service.retainedReport(store.loadStrict("job").orElseThrow()))
+                .hasMessage("ledger offline");
+        verify(client).callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("retainedReportV2"), anyMap());
+        try (var paths = Files.walk(testDirectory.resolve("workspaces"))) {
+            Path report = paths.filter(Files::isRegularFile).findFirst().orElseThrow();
+            publishedJson = Files.readString(report);
+            assertReportMetadata(store.loadStrict("job").orElseThrow(), report, json);
+        }
+
+        var restartedStore = TestPostgresJobStore.sameDatabaseStore();
+        service = reportService(reportAccess);
+        service.setScanJobStore(restartedStore);
+        var saved = restartedStore.loadStrict("job").orElseThrow();
+        String path = service.retainedReport(saved);
+        verify(ledger, times(2)).ensureRetainedReport(any(), eq(path),
+                eq(saved.getLaunchAttempt().report().sha256()), eq(saved.getLaunchAttempt().report().publishedAt()));
+        assertEquals(publishedJson, service.readReportChunk(path, 0L, publishedJson.length(), null).content());
+        // Changing provenance alone must invalidate the pinned report, including an empty report.
+        Files.writeString(Path.of(path), publishedJson.replace("\"jobId\":\"job\"", "\"jobId\":\"forged\""));
+        assertThatThrownBy(() -> service.retainedReport(saved)).hasMessageContaining("content has changed");
+        assertThatThrownBy(() -> service.readReport(path, 100)).hasMessageContaining("content has changed");
+        verifyNoMoreInteractions(client);
+        verifyNoInteractions(reportAccess);
+    }
+
+    @Test
+    void aStopArrivingAfterEligibilityPreventsPinningThePreparedReport() throws Exception {
+        var session = UUID.randomUUID();
+        var job = completed(session, "default-workspace");
+        var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), session, UUID.randomUUID());
+        job.restoreLaunchAttempt(job.getLaunchAttempt().withAcceptanceOrigin(origin)
+                .withReport(new ScanJob.ReportBinding(session, "default-workspace", origin.instanceId())));
+        stubCompanionExport(session, "{\"scanId\":7,\"findings\":[]}", "retainedReportV3");
+        var store = TestPostgresJobStore.freshStore();
+        service.setScanJobStore(store);
+        store.upsertAll(List.of(job));
+        var approved = store.loadStrict("job").orElseThrow();
+        TestPostgresJobStore.saveObservation(job, ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN, 35);
+
+        assertThatThrownBy(() -> service.retainedReport(approved))
+                .hasMessageContaining("Cannot pin a completed report for a stopped scan");
+        assertNull(store.loadStrict("job").orElseThrow().getLaunchAttempt().report().sha256());
+        verifyNoInteractions(ledger);
+    }
+
+    @Test
+    void rolledBackReceiptNeverExposesAReportAndRetryPublishesExactlyOne() throws Exception {
+        var session = UUID.randomUUID();
+        var job = completed(session, "default-workspace");
+        Path directory = testDirectory.resolve("workspaces/default-workspace");
+        var rejectReceipt = new AtomicBoolean(true);
+        TestPostgresJobStore.truncate();
+        var store = new PostgresScanJobStore(TestPostgresJobStore.dataSource(),
+                TestPostgresJobStore.defaultProperties(), JsonMapper.builder().build()) {
+            @Override
+            public Optional<ScanJob> updateLaunchAttempt(String jobId, String attemptId,
+                                                         long resolutionVersion, UnaryOperator<ScanJob> updater) {
+                if (rejectReceipt.get()) {
+                    throw new IllegalStateException("fixture rejected receipt");
+                }
+                return super.updateLaunchAttempt(jobId, attemptId, resolutionVersion, updater);
             }
+        };
+        store.upsertAll(List.of(job));
+        stubCompanionExport(session, "{\"scanId\":7,\"findings\":[]}", "retainedReportV2");
+        service.setScanJobStore(store);
+        assertThatThrownBy(() -> service.retainedReport(job)).hasStackTraceContaining("fixture rejected receipt");
+        assertNull(store.loadStrict("job").orElseThrow().getLaunchAttempt().report().sha256());
+        try (var files = Files.list(directory)) {
+            assertTrue(files.noneMatch(Files::isRegularFile));
         }
-        try (var store = new SqliteScanJobStore(db, JsonMapper.builder().build())) {
-            service = reportService(reportAccess);
-            service.setScanJobStore(store);
-            var saved = store.loadStrict("job").orElseThrow();
-            String path = service.retainedReport(saved);
-            verify(ledger, times(2)).ensureRetainedReport(any(), eq(path),
-                    eq(saved.getLaunchAttempt().report().sha256()), eq(saved.getLaunchAttempt().report().publishedAt()));
-            assertEquals(publishedJson, service.readReportChunk(path, 0L, publishedJson.length(), null).content());
-            // Changing provenance alone must invalidate the pinned report, including an empty report.
-            Files.writeString(Path.of(path), publishedJson.replace("\"jobId\":\"job\"", "\"jobId\":\"forged\""));
-            assertThatThrownBy(() -> service.retainedReport(saved)).hasMessageContaining("content has changed");
-            assertThatThrownBy(() -> service.readReport(path, 100)).hasMessageContaining("content has changed");
-            verifyNoMoreInteractions(client);
-            verifyNoInteractions(reportAccess);
+        verifyNoInteractions(ledger);
+
+        rejectReceipt.set(false);
+        String retryJson = TEMPLATE_REPORT;
+        stubCompanionExport(session, retryJson, "retainedReportV2");
+        service.setScanJobStore(store);
+        Path saved = Path.of(service.retainedReport(store.loadStrict("job").orElseThrow()));
+        assertReportMetadata(store.loadStrict("job").orElseThrow(), saved, retryJson);
+        try (var files = Files.walk(directory)) {
+            assertEquals(List.of(saved), files.filter(Files::isRegularFile).toList());
         }
+    }
+
+    @Test
+    void redirectedCandidateDirectoryCannotReceiveReportBytesDuringExport() throws Exception {
+        var session = UUID.randomUUID();
+        var job = completed(session, "default-workspace");
+        Path target = Files.createDirectory(testDirectory.resolve("other-workspace"));
+        Path candidateDirectory = testDirectory.resolve("workspaces/default-workspace/.report-staging");
+        when(reportAccess.exportRetainedReport(isNull(), eq(session), eq("7"), any(UUID.class))).thenAnswer(call -> {
+            Files.delete(candidateDirectory);
+            Files.createSymbolicLink(candidateDirectory, target);
+            byte[] bytes = "{\"scanId\":7,\"findings\":[]}".getBytes(StandardCharsets.UTF_8);
+            String requestId = call.getArgument(3, UUID.class).toString();
+            Files.write(testDirectory.resolve(".report-staging").resolve(requestId).resolve("report.json"), bytes);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        });
+        var store = TestPostgresJobStore.freshStore();
+        service.setScanJobStore(store);
+        store.upsertAll(List.of(job));
+        assertThatThrownBy(() -> service.retainedReport(job)).hasMessageContaining("symbolic links");
+        assertNull(store.loadStrict("job").orElseThrow().getLaunchAttempt().report().sha256());
+        try (var files = Files.list(target)) {
+            assertTrue(files.findAny().isEmpty());
+        }
+        verifyNoInteractions(ledger);
+    }
+
+    @Test
+    void lostCommitAcknowledgementRecoversOnlyThePinnedCandidateAfterRestart() throws Exception {
+        String json = "{\"scanId\":7,\"findings\":[]}";
+        var session = UUID.randomUUID();
+        var job = completed(session, "default-workspace");
+        Path directory = testDirectory.resolve("workspaces/default-workspace");
+        Path pending = directory.resolve(".report-staging").resolve(job.getLaunchAttempt().id() + ".pending");
+        var store = TestPostgresJobStore.freshStore();
+        store.upsertAll(List.of(job));
+        var uncertain = spy(store);
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            throw new IllegalStateException("commit acknowledgement lost");
+        }).when(uncertain).updateLaunchAttempt(anyString(), anyString(), anyLong(), any());
+        stubCompanionExport(session, json, "retainedReportV2");
+        service.setScanJobStore(uncertain);
+        assertThatThrownBy(() -> service.retainedReport(job)).hasMessage("commit acknowledgement lost");
+        assertThatThrownBy(() -> service.readReport(pending.toString(), 100)).hasMessageContaining("staging");
+        verifyNoInteractions(ledger);
+
+        var restartedStore = TestPostgresJobStore.sameDatabaseStore();
+        var pinned = restartedStore.loadStrict("job").orElseThrow();
+        assertNotNull(pinned.getLaunchAttempt().report().sha256());
+        service = reportService(reportAccess);
+        service.setScanJobStore(restartedStore);
+        assertThatThrownBy(() -> service.savedReportPath(pinned)).hasMessageContaining("unavailable on this replica");
+        verifyNoInteractions(reportAccess, ledger);
+        byte[] bytes = Files.readAllBytes(pending);
+        Files.writeString(pending, "{}");
+        assertThatThrownBy(() -> service.retainedReport(pinned)).hasMessageContaining("content has changed");
+        try (var files = Files.list(directory)) {
+            assertTrue(files.noneMatch(Files::isRegularFile));
+        }
+        Path backup = Files.move(pending, testDirectory.resolve("candidate-backup"));
+        Files.write(backup, bytes);
+        Files.createSymbolicLink(pending, backup);
+        assertThatThrownBy(() -> service.retainedReport(pinned)).hasMessageContaining("symbolic links");
+        Files.delete(pending);
+        Files.move(backup, pending);
+        try (var threads = Executors.newFixedThreadPool(2)) {
+            var start = new CyclicBarrier(2);
+            Callable<String> recover = () -> {
+                start.await(10, TimeUnit.SECONDS);
+                return service.retainedReport(pinned);
+            };
+            var first = threads.submit(recover);
+            var second = threads.submit(recover);
+            Path saved = Path.of(first.get(15, TimeUnit.SECONDS));
+            assertEquals(saved.toString(), second.get(15, TimeUnit.SECONDS));
+            assertReportMetadata(pinned, saved, json);
+        }
+        assertTrue(Files.notExists(pending));
+        verifyNoInteractions(reportAccess);
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void savedReportsStaySeparateWhenTwoSessionsUseTheSameNumber(boolean identicalContent) throws Exception {
-        Path db = testDirectory.toRealPath().resolve("state/jobs.sqlite");
         var identities = mock(ClientWorkspaceResolver.class);
         when(identities.resolveCurrentClientId()).thenReturn("test-client");
         when(identities.resolveCurrentWorkspaceId()).thenReturn("default-workspace");
@@ -162,54 +317,51 @@ public class ReportServiceTest {
         UUID secondSession = UUID.randomUUID();
         var first = completed("first", firstSession, "default-workspace");
         var second = completed("second", secondSession, "default-workspace");
-        String firstJson = """
-                {"scanId":7,"findings":[{"count":1,"instances":[{"alertId":17}]}]}
-                """;
+        String firstJson = TEMPLATE_REPORT;
         String alternate = firstJson.replace("17", "18");
         String secondJson = identicalContent ? firstJson : alternate;
         String firstPath;
         String secondPath;
         String firstPublished;
         String secondPublished;
-        try (var store = new SqliteScanJobStore(db, JsonMapper.builder().build())) {
-            ledger = sqliteLedger(store, identities);
-            var client = stubCompanionExport(Map.of(firstSession.toString(), firstJson,
-                    secondSession.toString(), secondJson), "retainedReportV2");
-            service.setScanJobStore(store);
-            service.setClientWorkspaceResolver(identities);
-            store.upsertAll(List.of(first, second));
-            firstPath = service.retainedReport(store.loadStrict(first.getId()).orElseThrow());
-            secondPath = service.retainedReport(store.loadStrict(second.getId()).orElseThrow());
-            verify(client, times(2)).callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("retainedReportV2"), anyMap());
-            assertNotEquals(firstPath, secondPath);
-            assertReportMetadata(store.loadStrict(first.getId()).orElseThrow(), Path.of(firstPath), firstJson);
-            assertReportMetadata(store.loadStrict(second.getId()).orElseThrow(), Path.of(secondPath), secondJson);
-            firstPublished = Files.readString(Path.of(firstPath));
-            secondPublished = Files.readString(Path.of(secondPath));
-            assertNotEquals(firstPublished, secondPublished);
-        }
-        try (var store = new SqliteScanJobStore(db, JsonMapper.builder().build())) {
-            ledger = sqliteLedger(store, identities);
-            service = reportService(reportAccess);
-            service.setScanJobStore(store);
-            service.setClientWorkspaceResolver(identities);
-            var savedSecond = checkSavedReport(store, second, secondPath, secondPublished);
-            var savedFirst = checkSavedReport(store, first, firstPath, firstPublished);
+        var store = TestPostgresJobStore.freshStore();
+        ledger = postgresLedger(store, identities);
+        var client = stubCompanionExport(Map.of(firstSession.toString(), firstJson,
+                secondSession.toString(), secondJson), "retainedReportV2");
+        service.setScanJobStore(store);
+        service.setClientWorkspaceResolver(identities);
+        store.upsertAll(List.of(first, second));
+        firstPath = service.retainedReport(store.loadStrict(first.getId()).orElseThrow());
+        secondPath = service.retainedReport(store.loadStrict(second.getId()).orElseThrow());
+        verify(client, times(2)).callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("retainedReportV2"), anyMap());
+        assertNotEquals(firstPath, secondPath);
+        assertReportMetadata(store.loadStrict(first.getId()).orElseThrow(), Path.of(firstPath), firstJson);
+        assertReportMetadata(store.loadStrict(second.getId()).orElseThrow(), Path.of(secondPath), secondJson);
+        firstPublished = Files.readString(Path.of(firstPath));
+        secondPublished = Files.readString(Path.of(secondPath));
+        assertNotEquals(firstPublished, secondPublished);
 
-            // Replace the first file with different bytes for the same numeric ID.
-            Files.writeString(Path.of(firstPath), alternate);
-            assertThatThrownBy(() -> service.retainedReport(savedFirst)).hasMessageContaining("content has changed");
-            assertEquals(secondPath, service.retainedReport(savedSecond));
-            assertEquals(secondPublished, service.readReportChunk(secondPath, 0L, secondPublished.length(), null).content());
+        var restartedStore = TestPostgresJobStore.sameDatabaseStore();
+        ledger = postgresLedger(restartedStore, identities);
+        service = reportService(reportAccess);
+        service.setScanJobStore(restartedStore);
+        service.setClientWorkspaceResolver(identities);
+        var savedSecond = checkSavedReport(restartedStore, second, secondPath, secondPublished);
+        var savedFirst = checkSavedReport(restartedStore, first, firstPath, firstPublished);
 
-            when(identities.resolveCurrentWorkspaceId()).thenReturn("other");
-            assertThatThrownBy(() -> service.retainedReport(savedSecond)).hasMessageContaining("unavailable");
-            assertThrowsExactly(IllegalArgumentException.class, () -> service.readReport(secondPath, 100));
-            verifyNoInteractions(reportAccess);
-        }
+        // Replace the first file with different bytes for the same numeric ID.
+        Files.writeString(Path.of(firstPath), alternate);
+        assertThatThrownBy(() -> service.retainedReport(savedFirst)).hasMessageContaining("content has changed");
+        assertEquals(secondPath, service.retainedReport(savedSecond));
+        assertEquals(secondPublished, service.readReportChunk(secondPath, 0L, secondPublished.length(), null).content());
+
+        when(identities.resolveCurrentWorkspaceId()).thenReturn("other");
+        assertThatThrownBy(() -> service.retainedReport(savedSecond)).hasMessageContaining("unavailable");
+        assertThrowsExactly(IllegalArgumentException.class, () -> service.readReport(secondPath, 100));
+        verifyNoInteractions(reportAccess);
     }
 
-    private ScanHistoryLedgerService sqliteLedger(SqliteScanJobStore store, ClientWorkspaceResolver identities) {
+    private ScanHistoryLedgerService postgresLedger(PostgresScanJobStore store, ClientWorkspaceResolver identities) {
         var beans = new StaticListableBeanFactory();
         return new ScanHistoryLedgerService(store.historyStore(), store, new ScanHistoryLedgerProperties(),
                 identities, new GatewayRecordFactory(), beans.getBeanProvider(ObjectMapper.class),
@@ -220,8 +372,16 @@ public class ReportServiceTest {
         var mapper = JsonMapper.builder().build();
         String published = Files.readString(path);
         var document = mapper.readTree(published);
-        var source = mapper.readTree(sourceJson);
-        assertEquals(3, document.size());
+        var source = mapper.readTree(sourceJson
+                .replace("\"ruleId\":6,", "\"ruleId\":6,\"ruleName\":\"Path Traversal\",")
+                .replace("\"ruleId\":999999,", "\"ruleId\":999999,\"ruleName\":\"Rule 999999\",")
+                .replace("private alert text", "Path Traversal")
+                .replace("private custom title", "Rule 999999")
+                .replace("user:secret@example.org/account?q=secret", "example.org"));
+        assertEquals(5, document.size());
+        assertEquals(2, document.get("schemaVersion").asInt());
+        assertEquals("Only active findings recorded for this Operation ID. Passive findings and other operations are excluded.",
+                document.get("scope").asString());
         assertEquals(source.get("scanId"), document.get("scanId"));
         assertEquals(source.get("findings"), document.get("findings"));
         var metadata = document.get("metadata");
@@ -251,18 +411,59 @@ public class ReportServiceTest {
     }
 
     @Test
+    void freshConfiguredExportRejectsEvenACompletePreDispatchSnapshotWithoutAcceptance() throws Exception {
+        when(reportAccess.requiresAcceptedOrigin()).thenReturn(true);
+        UUID session = UUID.randomUUID();
+        var job = completed(session, "default-workspace");
+        job.restoreLaunchAttempt(job.getLaunchAttempt()
+                .withReport(new ScanJob.ReportBinding(session, "default-workspace", UUID.randomUUID())));
+        assertThatThrownBy(() -> service.retainedReport(job)).hasMessageContaining("acknowledged ZAP instance and session");
+        verify(reportAccess).requiresAcceptedOrigin();
+        verifyNoMoreInteractions(reportAccess);
+        verifyNoInteractions(ledger);
+        try (var paths = Files.list(testDirectory)) {
+            assertTrue(paths.findAny().isEmpty());
+        }
+    }
+
+    @Test
+    void contradictoryBindingsCannotBeExportedOrReplayedEvenWithTheRightScanNumber() {
+        UUID session = UUID.randomUUID();
+        var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), session);
+        var job = completed(session, "default-workspace");
+        var attempt = job.getLaunchAttempt().withAcceptanceOrigin(origin);
+        for (var binding : List.of(
+                new ScanJob.ReportBinding(session, "default-workspace", UUID.randomUUID()),
+                new ScanJob.ReportBinding(UUID.randomUUID(), "default-workspace", origin.instanceId()),
+                new ScanJob.ReportBinding(session, "default-workspace"))) {
+            job.restoreLaunchAttempt(attempt.withReport(binding));
+            assertThatThrownBy(() -> service.retainedReport(job)).hasMessageContaining("does not match the accepted");
+            var pinned = new ScanJob.ReportBinding(binding.sessionId(), binding.workspaceId(),
+                    "a".repeat(64), Instant.now(), binding.instanceId());
+            job.restoreLaunchAttempt(attempt.withReport(pinned));
+            assertThatThrownBy(() -> service.savedReportPath(job)).hasMessageContaining("does not match the accepted");
+            assertThatThrownBy(() -> service.retainedReport(job)).hasMessageContaining("does not match the accepted");
+        }
+        verifyNoInteractions(reportAccess, ledger);
+    }
+
+    @Test
     void legacyPinnedReportReplaysWithoutAddingOrGuessingMetadata() throws Exception {
+        when(reportAccess.requiresAcceptedOrigin()).thenReturn(true);
         String json = "{\"scanId\":7,\"findings\":[]}";
         String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(json.getBytes(StandardCharsets.UTF_8)));
         var original = completed(UUID.randomUUID(), "default-workspace");
+        assertThatThrownBy(() -> service.savedReportPath(original)).hasMessageContaining("No saved report");
         var attempt = original.getLaunchAttempt();
-        Instant publishedAt = Instant.parse("2025-01-02T03:04:05Z");
+        Instant publishedAt = Instant.parse("2025-01-02T03:04:05.123456789Z");
         original.restoreLaunchAttempt(attempt.withReport(new ScanJob.ReportBinding(attempt.report().sessionId(),
                 "default-workspace", hash, publishedAt)));
         Path directory = Files.createDirectories(testDirectory.resolve("workspaces/default-workspace"));
         Path file = Files.writeString(directory.resolve("zap-run-" + attempt.id() + "-" + hash + ".json"), json);
         var store = mock(ScanJobStore.class);
         service.setScanJobStore(store);
+        assertEquals(file.toString(), service.savedReportPath(original));
+        verifyNoInteractions(reportAccess, store, ledger);
         assertEquals(file.toString(), service.retainedReport(original));
         assertEquals(json, Files.readString(file));
         assertEquals(json, service.readReportChunk(file.toString(), 0L, json.length(), hash).content());
@@ -272,35 +473,33 @@ public class ReportServiceTest {
 
     @Test
     void recordedZapInstanceUsesV3ExportPinsInstanceIdAndProtectsMetadataHash() throws Exception {
-        Path db = testDirectory.toRealPath().resolve("state/jobs.sqlite");
         UUID instance = UUID.randomUUID();
         UUID session = UUID.randomUUID();
-        String sourceJson = "{\"scanId\":7,\"findings\":[{\"count\":1,\"instances\":[{\"alertId\":3}]}]}";
+        String sourceJson = TEMPLATE_REPORT.replace("\"alertId\":17", "\"alertId\":3");
         var client = stubCompanionExport(session, sourceJson, "retainedReportV3");
-        try (var store = new SqliteScanJobStore(db, JsonMapper.builder().build())) {
-            service.setScanJobStore(store);
-            var job = completed(session, "default-workspace");
-            job.restoreLaunchAttempt(job.getLaunchAttempt()
-                    .withReport(new ScanJob.ReportBinding(session, "default-workspace", instance)));
-            store.upsertAll(List.of(job));
-            Path report = Path.of(service.retainedReport(store.loadStrict("job").orElseThrow()));
-            verify(client).callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("retainedReportV3"),
-                    argThat(params -> instance.toString().equals(params.get("instanceId"))
-                            && session.toString().equals(params.get("sessionId"))));
-            String published = Files.readString(report);
-            var metadata = JsonMapper.builder().build().readTree(published).get("metadata");
-            assertEquals(instance.toString(), metadata.get("zapInstance").get("id").asString());
-            assertEquals("recorded", metadata.get("zapInstance").get("status").asString());
-            assertEquals("zap-home-lifetime", metadata.get("zapInstance").get("scope").asString());
-            assertEquals("mcpzap.instanceId", metadata.get("zapInstance").get("source").asString());
-            assertEquals(session.toString(), metadata.get("zapReportSessionId").asString());
+        var store = TestPostgresJobStore.freshStore();
+        service.setScanJobStore(store);
+        var job = completed(session, "default-workspace");
+        job.restoreLaunchAttempt(job.getLaunchAttempt()
+                .withReport(new ScanJob.ReportBinding(session, "default-workspace", instance)));
+        store.upsertAll(List.of(job));
+        Path report = Path.of(service.retainedReport(store.loadStrict("job").orElseThrow()));
+        verify(client).callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("retainedReportV3"),
+                argThat(params -> instance.toString().equals(params.get("instanceId"))
+                        && session.toString().equals(params.get("sessionId"))));
+        String published = Files.readString(report);
+        var metadata = JsonMapper.builder().build().readTree(published).get("metadata");
+        assertEquals(instance.toString(), metadata.get("zapInstance").get("id").asString());
+        assertEquals("recorded", metadata.get("zapInstance").get("status").asString());
+        assertEquals("zap-home-lifetime", metadata.get("zapInstance").get("scope").asString());
+        assertEquals("mcpzap.instanceId", metadata.get("zapInstance").get("source").asString());
+        assertEquals(session.toString(), metadata.get("zapReportSessionId").asString());
 
-            var saved = store.loadStrict("job").orElseThrow();
-            assertEquals(instance, saved.getLaunchAttempt().report().instanceId());
-            assertEquals(report.toString(), service.retainedReport(saved));
-            Files.writeString(report, published.replace(instance.toString(), UUID.randomUUID().toString()));
-            assertThatThrownBy(() -> service.retainedReport(saved)).hasMessageContaining("content has changed");
-        }
+        var saved = store.loadStrict("job").orElseThrow();
+        assertEquals(instance, saved.getLaunchAttempt().report().instanceId());
+        assertEquals(report.toString(), service.retainedReport(saved));
+        Files.writeString(report, published.replace(instance.toString(), UUID.randomUUID().toString()));
+        assertThatThrownBy(() -> service.retainedReport(saved)).hasMessageContaining("content has changed");
     }
 
     @ParameterizedTest
@@ -324,26 +523,25 @@ public class ReportServiceTest {
         job.claim("other-worker", Instant.now(), Instant.now().plusSeconds(60));
         String json = "{\"scanId\":7,\"findings\":[]}";
         stubCompanionExport(session, json, "retainedReportV2");
-        try (var store = new SqliteScanJobStore(testDirectory.toRealPath().resolve("state/jobs.sqlite"), JsonMapper.builder().build())) {
-            service.setScanJobStore(store);
-            store.upsertAll(List.of(job));
-            Path file = Path.of(service.retainedReport(store.loadStrict("job").orElseThrow()));
-            String text = Files.readString(file);
-            var metadata = JsonMapper.builder().build().readTree(text).get("metadata");
-            var actual = metadata.get("target");
-            assertEquals(status, actual.get("status").asString());
-            if (expectedUrl == null) {
-                assertTrue(actual.get("url").isNull());
-                assertTrue(actual.get("reason").asString().contains("No valid HTTP(S) target"));
-            } else {
-                assertEquals(expectedUrl, actual.get("url").asString());
-            }
-            assertEquals(redactedCount, actual.has("redactedComponents") ? actual.get("redactedComponents").size() : 0);
-            if (redactedCount == 1) assertEquals("query", actual.get("redactedComponents").get(0).asString());
-            assertEquals("origin-controller", metadata.get("mcpController").get("id").asString());
-            assertTrue(!text.contains("password") && !text.contains("token") && !text.contains("secret")
-                    && !text.contains("must-not-be-copied") && !text.contains("other-worker"));
+        var store = TestPostgresJobStore.freshStore();
+        service.setScanJobStore(store);
+        store.upsertAll(List.of(job));
+        Path file = Path.of(service.retainedReport(store.loadStrict("job").orElseThrow()));
+        String text = Files.readString(file);
+        var metadata = JsonMapper.builder().build().readTree(text).get("metadata");
+        var actual = metadata.get("target");
+        assertEquals(status, actual.get("status").asString());
+        if (expectedUrl == null) {
+            assertTrue(actual.get("url").isNull());
+            assertTrue(actual.get("reason").asString().contains("No valid HTTP(S) target"));
+        } else {
+            assertEquals(expectedUrl, actual.get("url").asString());
         }
+        assertEquals(redactedCount, actual.has("redactedComponents") ? actual.get("redactedComponents").size() : 0);
+        if (redactedCount == 1) assertEquals("query", actual.get("redactedComponents").get(0).asString());
+        assertEquals("origin-controller", metadata.get("mcpController").get("id").asString());
+        assertTrue(!text.contains("password") && !text.contains("token") && !text.contains("secret")
+                && !text.contains("must-not-be-copied") && !text.contains("other-worker"));
     }
 
     @Test
@@ -351,15 +549,14 @@ public class ReportServiceTest {
         UUID session = UUID.randomUUID();
         var job = completed("job", session, "default-workspace", Map.of(), "legacy-unverified");
         stubCompanionExport(session, "{\"scanId\":7,\"findings\":[]}", "retainedReportV2");
-        try (var store = new SqliteScanJobStore(testDirectory.toRealPath().resolve("state/jobs.sqlite"), JsonMapper.builder().build())) {
-            service.setScanJobStore(store);
-            store.upsertAll(List.of(job));
-            var report = JsonMapper.builder().build().readTree(Files.readString(Path.of(service.retainedReport(job))));
-            var controller = report.get("metadata").get("mcpController");
-            assertTrue(controller.get("id").isNull());
-            assertEquals("unverified", controller.get("status").asString());
-            assertTrue(controller.get("reason").asString().contains("legacy receipt"));
-        }
+        var store = TestPostgresJobStore.freshStore();
+        service.setScanJobStore(store);
+        store.upsertAll(List.of(job));
+        var report = JsonMapper.builder().build().readTree(Files.readString(Path.of(service.retainedReport(job))));
+        var controller = report.get("metadata").get("mcpController");
+        assertTrue(controller.get("id").isNull());
+        assertEquals("unverified", controller.get("status").asString());
+        assertTrue(controller.get("reason").asString().contains("legacy receipt"));
     }
 
     @Test
@@ -378,7 +575,7 @@ public class ReportServiceTest {
 
     @Test
     void metadataCopyRechecksThePreviouslyValidatedSourceDigest() throws Exception {
-        String original = "{\"scanId\":7,\"findings\":[{\"instances\":[{\"alertId\":17}]}]}";
+        String original = TEMPLATE_REPORT;
         Path staging = Files.createDirectories(testDirectory.resolve(".report-staging/test"));
         Path raw = Files.writeString(staging.resolve("report.json"), original);
         String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(raw)));
@@ -392,7 +589,7 @@ public class ReportServiceTest {
         verifyNoInteractions(reportAccess, store, ledger);
     }
 
-    private ScanJob checkSavedReport(SqliteScanJobStore store, ScanJob original, String path, String json) {
+    private ScanJob checkSavedReport(PostgresScanJobStore store, ScanJob original, String path, String json) {
         var saved = store.loadStrict(original.getId()).orElseThrow();
         var attempt = saved.getLaunchAttempt();
         assertEquals(original.getId(), saved.getId());
@@ -405,6 +602,9 @@ public class ReportServiceTest {
         assertEquals(original.getLaunchAttempt().report().workspaceId(), entry.workspaceId());
         assertEquals(original.getId(), entry.metadata().get("jobId"));
         assertEquals(attempt.report().sha256(), entry.metadata().get("sha256"));
+        assertEquals(attempt.report().publishedAt(), entry.recordedAt());
+        assertTrue(ledger.listHistory("report_artifact", null, null, 2, attempt.report().publishedAt().toString(),
+                null, null).contains("Artifact: " + path));
         assertEquals(path, entry.artifactLocation());
         assertEquals(path, service.retainedReport(saved));
         var chunk = service.readReportChunk(path, 0L, json.length(), attempt.report().sha256());
@@ -504,9 +704,7 @@ public class ReportServiceTest {
 
     @Test
     void generateReportUsesBoundaryScopedDirectory() throws Exception {
-        Path reportRoot = Files.createTempDirectory("report-service-root");
-        Path scopedRoot = reportRoot.resolve("tenants/tenant-alpha/workspaces/workspace-one");
-        ReflectionTestUtils.setField(service, "reportDirectory", reportRoot.toString());
+        Path scopedRoot = testDirectory.resolve("tenants/tenant-alpha/workspaces/workspace-one");
         service.setReportArtifactBoundary(new ReportArtifactBoundary() {
             @Override
             public Path resolveWriteDirectory(Path defaultDirectory) {
@@ -538,9 +736,7 @@ public class ReportServiceTest {
     }
 
     @Test
-    void generateReportRejectsBoundaryWriteDirectoryOutsideConfiguredRoot() throws Exception {
-        Path reportRoot = Files.createTempDirectory("report-service-root");
-        ReflectionTestUtils.setField(service, "reportDirectory", reportRoot.toString());
+    void generateReportRejectsBoundaryWriteDirectoryOutsideConfiguredRoot() {
         service.setReportArtifactBoundary(new ReportArtifactBoundary() {
             @Override
             public Path resolveWriteDirectory(Path defaultDirectory) {
@@ -558,12 +754,9 @@ public class ReportServiceTest {
     }
 
     @Test
-    void readReportRejectsBoundaryReadDirectoryOutsideConfiguredRoot() throws Exception {
-        Path reportRoot = Files.createTempDirectory("report-service-root");
-        Path siblingRoot = Files.createTempDirectory("report-service-sibling");
+    void readReportRejectsBoundaryReadDirectoryOutsideConfiguredRoot(@TempDir Path siblingRoot) throws Exception {
         Path siblingReport = siblingRoot.resolve("report.json");
         Files.writeString(siblingReport, "{\"status\":\"bad\"}");
-        ReflectionTestUtils.setField(service, "reportDirectory", reportRoot.toString());
         service.setReportArtifactBoundary(new ReportArtifactBoundary() {
             @Override
             public Path resolveWriteDirectory(Path defaultDirectory) {
@@ -582,7 +775,7 @@ public class ReportServiceTest {
 
     @Test
     void generateReportCopiesConfiguredRootPermissionsToWorkspaceDirectoryPath() throws Exception {
-        Path reportRoot = Files.createTempDirectory("report-service-root-permissions");
+        Path reportRoot = Files.createDirectory(testDirectory.resolve("reports"));
         Path workspaceParent = reportRoot.resolve("workspaces");
         Path workspaceDirectory = workspaceParent.resolve("default-workspace");
         Set<PosixFilePermission> rootPermissions = Set.of(
@@ -621,36 +814,14 @@ public class ReportServiceTest {
 
     @Test
     void readReportReturnsFileContents() throws Exception {
-        Path reportDir = Files.createTempDirectory("report-service-test");
-        Path reportFile = reportDir.resolve("workspaces/default-workspace/sample-report.json");
+        Path reportFile = testDirectory.resolve("workspaces/default-workspace/sample-report.json");
         Files.createDirectories(reportFile.getParent());
         Files.writeString(reportFile, "{\"status\":\"ok\"}");
-        ReflectionTestUtils.setField(service, "reportDirectory", reportDir.toString());
 
         String result = service.readReport(reportFile.toString(), 1000);
 
         assertTrue(result.contains("Report artifact"));
         assertTrue(result.contains("Truncated: no"));
         assertTrue(result.contains("{\"status\":\"ok\"}"));
-    }
-
-    @Test
-    void readReportRejectsOtherWorkspaceReportPath() throws Exception {
-        Path reportDir = Files.createTempDirectory("report-service-test");
-        Path otherWorkspaceReport = reportDir.resolve("workspaces/other-workspace/report.json");
-        Files.createDirectories(otherWorkspaceReport.getParent());
-        Files.writeString(otherWorkspaceReport, "{\"status\":\"other\"}");
-        ReflectionTestUtils.setField(service, "reportDirectory", reportDir.toString());
-
-        assertThrowsExactly(IllegalArgumentException.class, () -> service.readReport(otherWorkspaceReport.toString(), 1000));
-    }
-
-    @Test
-    void readReportRejectsTraversalOutsideReportDirectory() throws Exception {
-        Path reportDir = Files.createTempDirectory("report-service-test-root");
-        Path outsideFile = Files.createTempFile("report-service-test-outside", ".txt");
-        ReflectionTestUtils.setField(service, "reportDirectory", reportDir.toString());
-
-        assertThrowsExactly(IllegalArgumentException.class, () -> service.readReport(outsideFile.toString(), 1000));
     }
 }

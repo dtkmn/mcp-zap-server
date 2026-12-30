@@ -1,20 +1,26 @@
 package mcp.server.zap.core.service.queue;
 
+import mcp.server.zap.core.model.ResolvedScanStatus;
+import mcp.server.zap.core.model.ScanEngineObservation.EngineState;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
-import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
+import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,9 +35,151 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 class ScanJobResultApplierTest {
 
+    @ParameterizedTest
+    @EnumSource(ScanJobType.class)
+    void observedStopSurvivesNativeHundredInEitherOrderAndStoreReopen(ScanJobType type) {
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
+        ScanJobResultApplier applier = resultApplier(store, "node-a", 3, 2);
+        Integer pct = type == ScanJobType.AJAX_SPIDER ? null : 35;
+        for (boolean delayed : List.of(false, true)) {
+            ScanJob job = observedJob("stop-" + delayed, type);
+            store.upsertAll(List.of(job));
+            var hundred = ScanJobPollResult.success(pollTarget(job), 100);
+            if (delayed) {
+                applier.applyPollResult(hundred, Instant.now().plusSeconds(30));
+                var pending = store.loadStrict(job.getId()).orElseThrow();
+                assertThat(pending.getStatus()).isEqualTo(ScanJobStatus.RUNNING);
+                assertThat(pending.getClaimOwnerId()).isEqualTo("node-a");
+                assertThat(pending.getLastKnownProgress()).isLessThan(100);
+            }
+            TestPostgresJobStore.saveObservation(job, EngineState.STOPPED_OUTCOME_UNKNOWN, pct);
+            applier.applyPollResult(hundred, Instant.now().plusSeconds(30));
+            var reader = TestPostgresJobStore.sameDatabaseStore();
+            ScanJob stored = reader.loadStrict(job.getId()).orElseThrow();
+            assertThat(stored.getStatus()).isEqualTo(ScanJobStatus.STOPPED);
+            assertThat(stored.getClaimOwnerId()).isNull();
+            assertThat(stored.getLastKnownProgress()).isEqualTo(pct == null ? 0 : pct);
+            assertThat(stored.getLastKnownProgressPercent()).isEqualTo(pct);
+            assertThat(ResolvedScanStatus.resolve(stored, null, Instant.now()).progressPercent()).isEqualTo(pct);
+            var view = ResolvedScanStatus.resolve(stored, reader.loadEngineObservation(stored).orElseThrow(), Instant.now());
+            assertThat(view.outcome()).isEqualTo(ResolvedScanStatus.Outcome.UNCONFIRMED);
+            assertThat(view.progressPercent()).isEqualTo(pct);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ACTIVE_SCAN,RUNNING,RUNNING", "ACTIVE_SCAN,FINISHED,SUCCEEDED",
+            "ACTIVE_SCAN,MISSING,TRACKING_LOST", "SPIDER_SCAN,CANCELLED,RUNNING"})
+    void onlyAffirmativeCompletionCanConfirmAnObservedRunAtNativeHundred(
+            ScanJobType type, EngineState state, ScanJobStatus expected) {
+        var store = TestPostgresJobStore.freshStore();
+        var job = observedJob("terminal", type);
+        store.upsertAll(List.of(job));
+        TestPostgresJobStore.saveObservation(job, state, state == EngineState.FINISHED ? 100 : 42);
+        resultApplier(store, "node-a", 3, 2).applyPollResult(
+                ScanJobPollResult.success(pollTarget(job), 100), Instant.now().plusSeconds(30));
+        var result = store.loadStrict(job.getId()).orElseThrow();
+        assertThat(result.getStatus()).isEqualTo(expected);
+        if (expected == ScanJobStatus.SUCCEEDED) {
+            assertThat(result.getLastKnownProgress()).isEqualTo(100);
+        } else {
+            assertThat(result.getLastKnownProgress()).isLessThan(100);
+        }
+        if (expected == ScanJobStatus.RUNNING) {
+            assertThat(result.getClaimOwnerId()).isEqualTo("node-a");
+            assertThat(result.getClaimFenceId()).isEqualTo(job.getClaimFenceId());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void inFlightClientPollCannotReplaceAStopRequestWithCancellationOrTrackingLoss(boolean lost) {
+        var store = TestPostgresJobStore.freshStore();
+        var job = observedJob("pending-client", ScanJobType.CLIENT_SPIDER);
+        var target = pollTarget(job);
+        Instant now = Instant.now();
+        job.requestCancellation(now, now.plusSeconds(30));
+        store.upsertAll(List.of(job));
+        TestPostgresJobStore.saveObservation(job, EngineState.RUNNING, 35);
+        var stale = lost ? ScanJobPollResult.trackingLost(target) : ScanJobPollResult.success(target, 100);
+        resultApplier(store, "node-a", 3, 2).applyPollResult(stale, now.plusSeconds(30));
+
+        var pending = store.loadStrict(job.getId()).orElseThrow();
+        assertEquals(ScanJobStatus.RUNNING, pending.getStatus());
+        assertTrue(pending.isCancellationPending());
+        assertThat(pending.getLastKnownProgress()).isLessThan(100);
+        assertEquals(job.getClaimFenceId(), pending.getClaimFenceId());
+    }
+
+    @Test
+    void aStopAfterUnconfirmedCancellationDoesNotProveTheRequestSucceeded() {
+        var store = TestPostgresJobStore.freshStore();
+        var job = observedJob("unconfirmed-stop", ScanJobType.CLIENT_SPIDER);
+        job.requestCancellation(Instant.now().minusSeconds(60), Instant.now().minusSeconds(30));
+        job.scheduleCancellationRetry(null, "Cancellation unconfirmed");
+        store.upsertAll(List.of(job));
+        TestPostgresJobStore.saveObservation(job, EngineState.STOPPED_OUTCOME_UNKNOWN, 35);
+        resultApplier(store, "node-a", 3, 2).applyPollResult(
+                ScanJobPollResult.success(pollTarget(job), 100), Instant.now().plusSeconds(30));
+        var stopped = store.loadStrict(job.getId()).orElseThrow();
+        assertThat(stopped.getStatus()).isEqualTo(ScanJobStatus.STOPPED);
+        assertThat(stopped.getLastKnownProgress()).isEqualTo(35);
+    }
+
+    private ScanJob observedJob(String id, ScanJobType type) {
+        var job = runningJob(id, type, 3, type == ScanJobType.AJAX_SPIDER ? "ajax-spider:1" : "7");
+        return job.restoreLaunchAttempt(new ScanJob.LaunchAttempt("attempt-" + id, "node-a", Instant.now(), 0)
+                .withAcceptanceOrigin(new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,STOPPED_OUTCOME_UNKNOWN,35,STOPPED", "true,FINISHED,100,SUCCEEDED",
+            "false,STOPPED_OUTCOME_UNKNOWN,35,STOPPED", "false,FINISHED,100,SUCCEEDED",
+            "true,RUNNING,28,TRACKING_LOST", "false,RUNNING,28,RUNNING"})
+    void aReplacedOrUnavailableEndpointCannotEraseTheOriginalSessionsTerminalEvidence(
+            boolean lost, EngineState state, int percent, ScanJobStatus expected) {
+        var store = TestPostgresJobStore.freshStore();
+        var job = observedJob("original", ScanJobType.ACTIVE_SCAN);
+        job.updateProgress(28);
+        store.upsertAll(List.of(job));
+        TestPostgresJobStore.saveObservation(job, state, percent);
+        var applier = resultApplier(store, "node-a", 3, 2);
+        try (var safety = new ScanJobLaunchSafety(store, mock(ScanJobRouting.class))) {
+            applier.setLaunchSafety(safety);
+            var result = lost ? ScanJobPollResult.trackingLost(pollTarget(job))
+                    : ScanJobPollResult.failure(pollTarget(job), "instance unavailable");
+            applier.applyPollResult(result, Instant.now().plusSeconds(30));
+        }
+        var stored = store.loadStrict(job.getId()).orElseThrow();
+        assertEquals(expected, stored.getStatus());
+        assertEquals(percent, stored.getLastKnownProgress());
+        assertEquals(job.acceptanceOrigin(), stored.acceptanceOrigin());
+    }
+
+    @Test
+    void aClaimAndNativeNumberCannotAuthorizeAPollForADifferentOrigin() {
+        var store = TestPostgresJobStore.freshStore();
+        var job = observedJob("job-7", ScanJobType.ACTIVE_SCAN);
+        store.upsertAll(List.of(job));
+        TestPostgresJobStore.saveObservation(job, EngineState.FINISHED, 100);
+        var applier = resultApplier(store, "node-a", 3, 2);
+        var origin = job.acceptanceOrigin();
+        for (var stale : new ScanJob.AcceptanceOrigin[] {
+                null,
+                new ScanJob.AcceptanceOrigin(UUID.randomUUID(), origin.sessionId(), origin.observationRunId()),
+                new ScanJob.AcceptanceOrigin(origin.instanceId(), UUID.randomUUID(), origin.observationRunId()),
+                new ScanJob.AcceptanceOrigin(origin.instanceId(), origin.sessionId(), UUID.randomUUID())}) {
+            var other = new ScanJobPollTarget(job.getId(), job.getType(), "7", ScanJobClaimToken.from(job), stale);
+            applier.applyPollResult(ScanJobPollResult.success(other, 100), Instant.now().plusSeconds(30));
+            assertThat(store.loadStrict(job.getId()).orElseThrow().getStatus()).isEqualTo(ScanJobStatus.RUNNING);
+        }
+        applier.applyPollResult(ScanJobPollResult.success(pollTarget(job), 100), Instant.now().plusSeconds(30));
+        assertThat(store.loadStrict(job.getId()).orElseThrow().getStatus()).isEqualTo(ScanJobStatus.SUCCEEDED);
+    }
+
     @Test
     void marksRunningJobSucceededWhenPollCompletes() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = runningJob("job-complete", ScanJobType.ACTIVE_SCAN, 3, "active-1");
         store.upsertAll(List.of(job));
 
@@ -47,7 +195,7 @@ class ScanJobResultApplierTest {
 
     @Test
     void keepsRunningJobClaimedWhenPollFails() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = runningJob("job-retry", ScanJobType.ACTIVE_SCAN, 3, "7");
         job.updateProgress(42);
         Instant originalClaimExpiresAt = job.getClaimExpiresAt();
@@ -69,7 +217,7 @@ class ScanJobResultApplierTest {
 
     @Test
     void clearsTransientPollErrorWhenRunningPollRecovers() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = runningJob("job-recovered", ScanJobType.ACTIVE_SCAN, 3, "active-1");
         store.upsertAll(List.of(job));
 
@@ -90,7 +238,7 @@ class ScanJobResultApplierTest {
 
     @Test
     void clearsTransientPollErrorWhenPollCompletes() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = runningJob("job-completed-after-error", ScanJobType.ACTIVE_SCAN, 3, "active-1");
         store.upsertAll(List.of(job));
 
@@ -111,12 +259,12 @@ class ScanJobResultApplierTest {
 
     @Test
     void ignoresStalePollResultAfterSameWorkerReclaimedRunningJob() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = runningJob("job-stale-poll", ScanJobType.ACTIVE_SCAN, 3, "active-1");
         Instant firstClaimAt = Instant.now().minusSeconds(90);
         job.claim("node-a", firstClaimAt, firstClaimAt.plusSeconds(30));
         ScanJobPollTarget staleTarget = pollTarget(job);
-        Instant reclaimedAt = Instant.now().minusSeconds(5);
+        Instant reclaimedAt = postgresNow().minusSeconds(5);
         job.claim("node-a", reclaimedAt, reclaimedAt.plusSeconds(60));
         store.upsertAll(List.of(job));
 
@@ -170,11 +318,11 @@ class ScanJobResultApplierTest {
 
     @Test
     void acceptsResultAfterLeaseRenewalPreservesClaimFence() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = runningJob("job-renewed-result", ScanJobType.ACTIVE_SCAN, 3, "active-1");
         ScanJobPollTarget dispatchedTarget = pollTarget(job);
         store.upsertAll(List.of(job));
-        Instant renewedAt = Instant.now();
+        Instant renewedAt = postgresNow();
         Instant renewedUntil = renewedAt.plusSeconds(90);
         store.renewClaims(
                 "node-a",
@@ -198,11 +346,11 @@ class ScanJobResultApplierTest {
 
     @Test
     void acceptsStartResultAfterLeaseRenewalPreservesClaimFence() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = queuedClaimedJob("job-renewed-start", ScanJobType.ACTIVE_SCAN, 3, "node-a");
         ScanJobClaimToken dispatchedToken = ScanJobClaimToken.from(job);
         store.upsertAll(List.of(job));
-        Instant renewedAt = Instant.now();
+        Instant renewedAt = postgresNow();
         Instant renewedUntil = renewedAt.plusSeconds(90);
         store.renewClaims(
                 "node-a",
@@ -236,7 +384,7 @@ class ScanJobResultApplierTest {
     @ParameterizedTest
     @EnumSource(ScanJobType.class)
     void busyDeferralsPreserveAttemptsAndFirstWaitTimeWhileUsingFamilyBackoff(ScanJobType type) {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = queuedClaimedJob("job-busy", type, 3, "node-a");
         job.incrementAttempts();
         store.upsertAll(List.of(job));
@@ -274,7 +422,7 @@ class ScanJobResultApplierTest {
 
     @Test
     void startAfterBusyDeferralConsumesOnlyTheRealAttemptAndClearsWaitingState() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = queuedClaimedJob("job-ready", ScanJobType.AJAX_SPIDER, 2, "node-a");
         store.upsertAll(List.of(job));
         ScanJobResultApplier applier = busyResultApplier(store, Duration.ofMinutes(3));
@@ -302,7 +450,7 @@ class ScanJobResultApplierTest {
     @ParameterizedTest
     @ValueSource(longs = {0, 3000})
     void busyTimeoutFailsWithoutConsumingStartupAttempts(long maximumWaitMs) {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = queuedClaimedJob("job-timeout", ScanJobType.AJAX_SPIDER, 2, "node-a");
         job.incrementAttempts();
         if (maximumWaitMs > 0) {
@@ -326,7 +474,7 @@ class ScanJobResultApplierTest {
 
     @Test
     void lateBusyResultDoesNotReviveCancelledJob() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = queuedClaimedJob("job-cancelled", ScanJobType.AJAX_SPIDER, 2, "node-a");
         ScanJobStartResult lateResult = ScanJobStartResult.busy(startTarget(job), "Engine is busy");
         job.markCancelled();
@@ -343,10 +491,10 @@ class ScanJobResultApplierTest {
 
     @Test
     void pollDispatchedBeforeCancellationCannotCompletePendingCancellation() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = runningJob("ajax-pending-poll", ScanJobType.AJAX_SPIDER, 2, "ajax-spider:1");
         ScanJobPollResult stalePoll = ScanJobPollResult.success(pollTarget(job), 100);
-        Instant now = Instant.now();
+        Instant now = postgresNow();
         job.requestCancellation(now, now.plusSeconds(30));
         job.scheduleCancellationRetry(now.plusSeconds(1), "Stop not yet accepted");
         store.upsertAll(List.of(job));
@@ -364,7 +512,7 @@ class ScanJobResultApplierTest {
 
     @Test
     void explicitBusyLaunchConfirmsCancellationWithoutSendingGlobalStop() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = queuedClaimedJob("ajax-cancel-rejected", ScanJobType.AJAX_SPIDER, 2, "node-a");
         ScanJobStartResult rejected = ScanJobStartResult.busy(startTarget(job), "scan_in_progress");
         Instant now = Instant.now();
@@ -383,10 +531,10 @@ class ScanJobResultApplierTest {
 
     @Test
     void ambiguousLaunchFailurePreservesCancellationAndAjaxReservation() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = queuedClaimedJob("ajax-cancel-ambiguous", ScanJobType.AJAX_SPIDER, 2, "node-a");
         ScanJobStartResult failed = ScanJobStartResult.failure(startTarget(job), "dispatch timed out");
-        Instant now = Instant.now();
+        Instant now = postgresNow();
         job.beginLaunch(new ScanJob.LaunchAttempt("unknown-attempt", "controller", now, 0));
         job.markLaunchUnknown("dispatch timed out");
         job.requestCancellation(now, now.plusSeconds(30));
@@ -408,7 +556,7 @@ class ScanJobResultApplierTest {
 
     @Test
     void unconfirmedCancellationSurvivesPollingErrorsUntilStoppedIsObserved() {
-        SqliteScanJobStore store = SqliteScanJobStore.inMemory();
+        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
         ScanJob job = runningJob("ajax-unconfirmed", ScanJobType.AJAX_SPIDER, 2, "ajax-spider:1");
         Instant now = Instant.now();
         job.requestCancellation(now.minusSeconds(40), now.minusSeconds(10));
@@ -441,14 +589,15 @@ class ScanJobResultApplierTest {
     }
 
     private ScanJobPollTarget pollTarget(ScanJob job) {
-        return new ScanJobPollTarget(job.getId(), job.getType(), job.getZapScanId(), ScanJobClaimToken.from(job));
+        return new ScanJobPollTarget(job.getId(), job.getType(), job.getZapScanId(),
+                ScanJobClaimToken.from(job), job.acceptanceOrigin());
     }
 
     private ScanJobStartTarget startTarget(ScanJob job) {
         return new ScanJobStartTarget(job.getId(), job.getType(), job.getParameters(), ScanJobClaimToken.from(job));
     }
 
-    private ScanJobResultApplier busyResultApplier(SqliteScanJobStore store, Duration maximumWait) {
+    private ScanJobResultApplier busyResultApplier(PostgresScanJobStore store, Duration maximumWait) {
         return new ScanJobResultApplier(store, "node-a",
                 new ScanJobClaimManager(store, "node-a", ScanJobClaimMetrics.noop()),
                 new ScanJobRetryPolicy(3, 2000, 8000, 2),
@@ -471,8 +620,12 @@ class ScanJobResultApplierTest {
         );
     }
 
+    private static Instant postgresNow() {
+        return Instant.now().truncatedTo(ChronoUnit.MICROS);
+    }
+
     private ScanJob runningJob(String id, ScanJobType type, int maxAttempts, String scanId) {
-        Instant claimAt = Instant.now().minusSeconds(5);
+        Instant claimAt = postgresNow().minusSeconds(5);
         ScanJob job = new ScanJob(
                 id,
                 type,
@@ -499,7 +652,12 @@ class ScanJobResultApplierTest {
         return job;
     }
 
-    private static class FailingUpdateScanJobStore extends SqliteScanJobStore {
+    private static class FailingUpdateScanJobStore extends PostgresScanJobStore {
+        FailingUpdateScanJobStore() {
+            super(TestPostgresJobStore.dataSource(), TestPostgresJobStore.defaultProperties(),
+                    new tools.jackson.databind.ObjectMapper());
+            TestPostgresJobStore.truncate();
+        }
         @Override
         public Optional<ScanJob> updateClaimedJob(
                 String jobId,

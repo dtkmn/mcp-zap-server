@@ -6,11 +6,18 @@ Claude Code, Node.js, npm, Git, or a repository checkout.
 
 ## 1. Get the extension
 
-Choose the scanner version you want from [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases).
-For `v0.19.0`, download these files and their two `.sha256` files under **Assets**.
+This guide targets **v0.20.0**. Before downloading, check [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases)
+for all four assets and [Docker Hub](https://hub.docker.com/r/dtkmn/mcp-zap-server/tags)
+for `dtkmn/mcp-zap-server:v0.20.0` on your platform. If either is missing,
+wait or use the [v0.19.0 bundle and guide](https://github.com/dtkmn/mcp-zap-server/releases/tag/v0.19.0)
+with the v0.19.0 scanner. For source builds, run `./dev.sh` in a separate clean
+checkout and connect an MCP client manually. Do not point the extension at
+the source checkout.
 
-- `mcp-zap-connect-claude-desktop-0.19.0.mcpb` — the extension to install.
-- `mcp-zap-connect-claude-desktop-0.19.0-setup.md` — this matching guide.
+Once available, download both files and their two `.sha256` files under **Assets**.
+
+- `mcp-zap-connect-claude-desktop-0.20.0.mcpb` — the extension to install.
+- `mcp-zap-connect-claude-desktop-0.20.0-setup.md` — this matching guide.
 
 From `v0.18.0` onward, the bundle and guide use the scanner release number.
 Get all four files from the same release and verify both checksums before
@@ -87,25 +94,25 @@ Do not crawl, scan, wait for passive analysis, or generate reports yet.
 2. Review the proposed changes. If you want to proceed, approve setup in chat.
 3. When Claude asks to run **Scanner setup**, choose **Allow once** again.
 
-A fresh setup uses `~/.mcp-zap-server` and downloads the published scanner
-images. The published `0.19.0` bundle uses Docker Hub and starts both demo
-apps. Bundles with the `demos` profile start only MCP and ZAP by default.
-Claude Desktop keeps the configured registry. If Docker Hub rate-limits a
-download, wait for the limit to clear and retry setup in the same directory.
-A healthy existing scanner is reused without replacing its keys or client settings.
+After approval, fresh setup checks the exact scanner image locally and
+downloads it from Docker Hub only if missing. If you see
+`SCANNER_IMAGE_UNAVAILABLE`, setup stopped before creating the installation
+directory. Check availability and Docker access before approving another attempt.
+
+The v0.20.0 bundle uses `~/.mcp-zap-server` for a fresh installation. It starts
+PostgreSQL, runs the database bootstrap and starts ZAP and MCP. The demo apps
+are optional. Keep the PostgreSQL volume, workspace and private `.env` together.
 
 A new installation generates its own credentials. Other clients' settings are
 left unchanged; this does not connect Codex or Cursor to a replacement scanner
 with a different key. Reuse the existing scanner when you want to keep those
 connections working without reconfiguration.
 
-The extension bundles a snapshot of the scanner setup files and defaults.
-Connector `0.19.0` selects `dtkmn/mcp-zap-server:v0.19.0` for new installs.
-Check the [Docker Hub image](https://hub.docker.com/r/dtkmn/mcp-zap-server/tags) for your platform.
-That scanner queues every new crawl and active scan. Reusing an existing
-installation preserves its version, credentials and settings. Read the
-[v0.19.0 upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.19.0/)
-before changing that installation.
+Reusing a healthy scanner preserves its version, credentials and settings.
+Before changing an existing installation, read the
+[PostgreSQL upgrade instructions](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#upgrading-postgresql-in-place).
+[Earlier SQLite jobs](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#moving-to-postgresql)
+do not transfer automatically. Finish existing work and save reports on the original installation before upgrading.
 
 If a prerequisite is missing, resolve it and ask Claude to check again. If it
 reports conflicting ports, credentials, ownership, or customized startup files,
@@ -115,11 +122,17 @@ Docker stack merely to get through setup.
 A successful `zap_passive_scan_status` response confirms the connection. It
 does not start a scan or establish that any website is secure.
 
+For v0.20.0, use the matching connector and server together. Check that both
+`zap_operation_status` and `zap_operation_stop` appear before starting work.
+If either is missing, verify the versions and refresh the tool list. A scanner
+health check cannot tell you the state of an individual job. Use its original
+Operation ID with `zap_operation_status`. See the
+[client migration guide](https://danieltse.org/mcp-zap-server/getting-started/tool-migration/#status-and-stop-in-v0200).
+
 ## 5. Run the first demo scan
 
 This example needs OWASP Juice Shop, a deliberately vulnerable local demo.
-If your installation makes demos optional, follow the
-[demo startup instructions](https://danieltse.org/mcp-zap-server/getting-started/self-serve-first-run/#optional-demo-applications)
+Follow the [demo startup instructions](https://danieltse.org/mcp-zap-server/getting-started/self-serve-first-run/#optional-demo-applications)
 from the scanner directory (`~/.mcp-zap-server` for a fresh installation).
 Once Juice Shop is running, send a separate message.
 

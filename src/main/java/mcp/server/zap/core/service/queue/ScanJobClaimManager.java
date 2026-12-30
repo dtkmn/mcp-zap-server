@@ -64,7 +64,7 @@ public class ScanJobClaimManager {
         synchronized (this) {
             List<ScanJobPollTarget> pollTargets = new ArrayList<>();
             for (ScanJob job : runningJobs) {
-                if (job.isCancellationPending()) {
+                if (job.isCancellationPending() || job.awaitingCompanionStop()) {
                     continue;
                 }
                 if (!hasText(job.getZapScanId())) {
@@ -79,7 +79,8 @@ public class ScanJobClaimManager {
                             job.getId(),
                             job.getType(),
                             job.getZapScanId(),
-                            ScanJobClaimToken.from(job)
+                            ScanJobClaimToken.from(job),
+                            job.acceptanceOrigin()
                     ));
                 }
             }
@@ -91,7 +92,9 @@ public class ScanJobClaimManager {
                             job.getId(),
                             job.getType(),
                             job.getParameters(),
-                            ScanJobClaimToken.from(job)
+                            ScanJobClaimToken.from(job),
+                            job.getRequesterId(),
+                            job.getRoutingIntent()
                     ));
                 }
             }
@@ -145,7 +148,7 @@ public class ScanJobClaimManager {
                 job.getStartedAt(),
                 job.getCompletedAt(),
                 job.getNextAttemptAt(),
-                job.getLastKnownProgress(),
+                job.getLastKnownProgressPercent(),
                 job.getQueuePosition(),
                 job.getClaimOwnerId(),
                 job.getClaimFenceId(),
@@ -157,7 +160,7 @@ public class ScanJobClaimManager {
                 job.getCancelDeadlineAt(),
                 job.getCancelNextAttemptAt(),
                 job.getCancelAttemptCount()
-        ).restoreLaunchAttempt(job.getLaunchAttempt());
+        ).restoreRoutingIntent(job.getRoutingIntent()).restoreLaunchAttempt(job.getLaunchAttempt());
     }
 
     private void recordClaimObservations(

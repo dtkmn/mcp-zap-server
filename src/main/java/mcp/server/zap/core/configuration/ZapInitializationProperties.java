@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Configuration properties for ZAP initialization settings.
- * Reconciled through the Network API at startup, readiness, and outbound operation starts.
+ * Reconciled through the Network API at startup, on aggregate health checks and before outbound work.
  */
 @Data
 @Component

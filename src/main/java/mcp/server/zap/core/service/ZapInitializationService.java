@@ -12,7 +12,7 @@ import org.aspectj.lang.annotation.Before;
 import org.springframework.stereotype.Service;
 
 /**
- * Reconciles configured ZAP network defaults at startup, on health probes, and
+ * Reconciles configured ZAP network defaults at startup, on aggregate health checks and
  * before operations that can send requests to scan targets.
  */
 @Slf4j
@@ -39,7 +39,7 @@ public class ZapInitializationService {
         try {
             ensureInitialized();
         } catch (Exception e) {
-            log.warn("ZAP network configuration is pending; health probes and outbound operations will retry");
+            log.warn("ZAP network configuration is pending. Aggregate health checks and outbound operations will retry.");
             log.debug("Initial ZAP network configuration failed", e);
         }
     }

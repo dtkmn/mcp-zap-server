@@ -196,7 +196,8 @@ public class McpAbuseProtectionService {
                 if (job == null || job.getStatus() == null || job.getStatus().isTerminal()) {
                     continue;
                 }
-                String requesterWorkspace = resolver.resolveWorkspaceId(job.getRequesterId());
+                String requesterWorkspace = job.getRoutingIntent() == null
+                        ? resolver.resolveWorkspaceId(job.getRequesterId()) : job.getRoutingIntent().workspaceId();
                 if (workspaceId.equals(requesterWorkspace)) {
                     count++;
                 }

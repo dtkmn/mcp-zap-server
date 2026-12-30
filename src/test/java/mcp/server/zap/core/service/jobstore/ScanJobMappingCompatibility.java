@@ -137,7 +137,7 @@ final class ScanJobMappingCompatibility {
             assertFalse(ledger.hasVisibleScanEvidenceForTarget(report));
             assertEquals(List.of(direct, newer, queued), ledger.visibleScanTargetBaseUrls());
             // A row-level rule can reject a whole page without hiding the next eligible record.
-            assertEquals(List.of(queued), history.jobTargets(Set.of("client-a"), "example.test",
+            assertEquals(List.of(queued), history.jobTargets("client-a", Set.of("client-a"), "example.test",
                     job -> "7".equals(job.getZapScanId())).toList());
             assertEquals(List.of(direct), history.ledgerTargets("client-a", "example.test",
                     entry -> "7".equals(entry.backendReference())).toList());

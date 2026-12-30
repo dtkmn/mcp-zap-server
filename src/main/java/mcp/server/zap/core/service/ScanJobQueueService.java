@@ -3,15 +3,14 @@ package mcp.server.zap.core.service;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PreDestroy;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
+import mcp.server.zap.core.model.ScanEngineObservation;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
-import mcp.server.zap.core.service.jobstore.SqliteScanJobStore;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import mcp.server.zap.core.service.protection.ScanJobAccessBoundary;
 import mcp.server.zap.core.service.queue.ScanJobClaimManager;
-import mcp.server.zap.core.service.queue.ScanJobClaimToken;
 import mcp.server.zap.core.service.queue.ScanJobClaimMetrics;
 import mcp.server.zap.core.service.queue.ScanJobLaunchSafety;
 import mcp.server.zap.core.service.queue.ScanJobDispatcher;
@@ -36,7 +35,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -89,6 +87,12 @@ public class ScanJobQueueService {
     private ClientWorkspaceResolver clientWorkspaceResolver;
     private ScanJobAccessBoundary scanJobAccessBoundary;
     private ScanJobLaunchSafety launchSafety;
+    private PostgresRetainedReports databaseReports;
+
+    @Autowired(required = false)
+    void setDatabaseReports(PostgresRetainedReports databaseReports) {
+        this.databaseReports = databaseReports;
+    }
 
     void configureLaunchSafety(ScanJobLaunchSafety safety) {
         if (launchSafety != null) throw new IllegalStateException("Launch safety is already configured");
@@ -181,43 +185,6 @@ public class ScanJobQueueService {
                         UrlValidationService urlValidationService,
                         ScanLimitProperties scanLimitProperties,
                         int maxAttempts,
-                        boolean virtualThreadsEnabled) {
-        this(
-                activeScanService,
-                spiderScanService,
-                null,
-                urlValidationService,
-                scanLimitProperties,
-                maxAttempts,
-                virtualThreadsEnabled
-        );
-    }
-
-    ScanJobQueueService(ActiveScanService activeScanService,
-                        SpiderScanService spiderScanService,
-                        AjaxSpiderService ajaxSpiderService,
-                        UrlValidationService urlValidationService,
-                        ScanLimitProperties scanLimitProperties,
-                        int maxAttempts,
-                        boolean virtualThreadsEnabled) {
-        this(
-                activeScanService,
-                spiderScanService,
-                ajaxSpiderService,
-                urlValidationService,
-                scanLimitProperties,
-                maxAttempts,
-                virtualThreadsEnabled,
-                SqliteScanJobStore.inMemory(),
-                new SingleNodeQueueLeadershipCoordinator()
-        );
-    }
-
-    ScanJobQueueService(ActiveScanService activeScanService,
-                        SpiderScanService spiderScanService,
-                        UrlValidationService urlValidationService,
-                        ScanLimitProperties scanLimitProperties,
-                        int maxAttempts,
                         boolean virtualThreadsEnabled,
                         ScanJobStore scanJobStore) {
         this(
@@ -294,47 +261,6 @@ public class ScanJobQueueService {
                 virtualThreadsEnabled,
                 scanJobStore,
                 queueLeadershipCoordinator
-        );
-    }
-
-    ScanJobQueueService(ActiveScanService activeScanService,
-                        SpiderScanService spiderScanService,
-                        UrlValidationService urlValidationService,
-                        ScanLimitProperties scanLimitProperties,
-                        RetryPolicy activeRetryPolicy,
-                        RetryPolicy spiderRetryPolicy,
-                        boolean virtualThreadsEnabled) {
-        this(
-                activeScanService,
-                spiderScanService,
-                null,
-                urlValidationService,
-                scanLimitProperties,
-                activeRetryPolicy,
-                spiderRetryPolicy,
-                virtualThreadsEnabled
-        );
-    }
-
-    ScanJobQueueService(ActiveScanService activeScanService,
-                        SpiderScanService spiderScanService,
-                        AjaxSpiderService ajaxSpiderService,
-                        UrlValidationService urlValidationService,
-                        ScanLimitProperties scanLimitProperties,
-                        RetryPolicy activeRetryPolicy,
-                        RetryPolicy spiderRetryPolicy,
-                        boolean virtualThreadsEnabled) {
-        this(
-                activeScanService,
-                spiderScanService,
-                ajaxSpiderService,
-                urlValidationService,
-                scanLimitProperties,
-                activeRetryPolicy,
-                spiderRetryPolicy,
-                virtualThreadsEnabled,
-                SqliteScanJobStore.inMemory(),
-                new SingleNodeQueueLeadershipCoordinator()
         );
     }
 
@@ -492,10 +418,15 @@ public class ScanJobQueueService {
             String policy,
             String idempotencyKey
     ) {
+        return queueActiveScanAsUser(contextId, userId, targetUrl, recurse, policy, idempotencyKey, null);
+    }
+
+    String queueActiveScanAsUser(String contextId, String userId, String targetUrl, String recurse, String policy,
+                                 String idempotencyKey, String authSessionId) {
         Map<String, String> parameters = userScopedTargetParameters(contextId, userId, targetUrl);
         parameters.put(PARAM_RECURSE, trimToDefault(recurse, "true"));
         parameters.put(PARAM_POLICY, trimToDefault(policy, ""));
-        return submitQueuedScan(ScanJobType.ACTIVE_SCAN_AS_USER, parameters, idempotencyKey);
+        return submitQueuedScan(ScanJobType.ACTIVE_SCAN_AS_USER, parameters, idempotencyKey, authSessionId);
     }
 
     public String queueSpiderScan(
@@ -515,6 +446,11 @@ public class ScanJobQueueService {
 
     public String queueClientSpiderScan(String targetUrl, Integer maxDepth, String contextName,
                                         String userName, String idempotencyKey) {
+        return queueClientSpiderScan(targetUrl, maxDepth, contextName, userName, idempotencyKey, null);
+    }
+
+    String queueClientSpiderScan(String targetUrl, Integer maxDepth, String contextName, String userName,
+                                 String idempotencyKey, String authSessionId) {
         if (maxDepth != null && maxDepth < 0) {
             throw new IllegalArgumentException("Client Spider maxDepth must not be negative");
         }
@@ -531,7 +467,7 @@ public class ScanJobQueueService {
             parameters.put(ScanJobParameterNames.CONTEXT_NAME, normalizedContextName);
             parameters.put(ScanJobParameterNames.USER_NAME, normalizedUserName);
         }
-        return submitQueuedScan(ScanJobType.CLIENT_SPIDER, parameters, idempotencyKey);
+        return submitQueuedScan(ScanJobType.CLIENT_SPIDER, parameters, idempotencyKey, authSessionId);
     }
 
     public String queueSpiderScanAsUser(
@@ -543,18 +479,66 @@ public class ScanJobQueueService {
             String subtreeOnly,
             String idempotencyKey
     ) {
+        return queueSpiderScanAsUser(contextId, userId, targetUrl, maxChildren, recurse, subtreeOnly,
+                idempotencyKey, null);
+    }
+
+    String queueSpiderScanAsUser(String contextId, String userId, String targetUrl, String maxChildren,
+                                 String recurse, String subtreeOnly, String idempotencyKey, String authSessionId) {
         Map<String, String> parameters = userScopedTargetParameters(contextId, userId, targetUrl);
         parameters.put(PARAM_MAX_CHILDREN, trimToDefault(maxChildren, ""));
         parameters.put(PARAM_RECURSE, trimToDefault(recurse, "true"));
         parameters.put(PARAM_SUBTREE_ONLY, trimToDefault(subtreeOnly, "false"));
-        return submitQueuedScan(ScanJobType.SPIDER_SCAN_AS_USER, parameters, idempotencyKey);
+        return submitQueuedScan(ScanJobType.SPIDER_SCAN_AS_USER, parameters, idempotencyKey, authSessionId);
     }
 
     public String getScanJobStatus(
             String jobId
     ) {
         ScanJob job = loadVisibleJob(requireText(jobId, "jobId"));
-        return responseFormatter.formatJobDetail(job, job.getQueuePosition(), Instant.now());
+        return statusResponse(job, loadObservation(job));
+    }
+
+    private String statusResponse(ScanJob job, ScanEngineObservation observation) {
+        Instant now = Instant.now();
+        job = reconcileTerminalStop(job, observation, now);
+        if (job.awaitsCompanionSettlement() && observation != null && launchSafety != null) {
+            Optional<ScanJob> settled = launchSafety.trySettleFromObservation(job, observation, now);
+            if (settled.isPresent()) {
+                job = settled.get();
+                applyCommittedStoredJobs(scanJobStore.listUnfinished());
+            } else if (job.getStatus() == ScanJobStatus.TRACKING_LOST && job.canSettleFromCompanion(observation)) {
+                // Another pod may have resolved this version between our status read and the row lock.
+                job = loadVisibleJob(job.getId());
+                observation = loadObservation(job);
+            }
+        }
+        String reportStatus;
+        if (job.hasDatabaseReport()) {
+            reportStatus = databaseReports == null ? "TEMPORARILY_UNAVAILABLE" : databaseReports.status(job);
+        } else {
+            reportStatus = PostgresRetainedReports.skippedStatus(job);
+        }
+        return responseFormatter.formatJobDetail(job, job.getQueuePosition(), now, observation, reportStatus);
+    }
+
+    private ScanEngineObservation loadObservation(ScanJob job) {
+        return job.hasObservationRun() ? scanJobStore.loadEngineObservation(job).orElse(null) : null;
+    }
+
+    private ScanJob reconcileTerminalStop(ScanJob job) {
+        if (!job.hasObservationRun() || !job.getStatus().isTerminal()) return job;
+        return reconcileTerminalStop(job, scanJobStore.loadEngineObservation(job).orElse(null), Instant.now());
+    }
+
+    private ScanJob reconcileTerminalStop(ScanJob job, ScanEngineObservation observation, Instant now) {
+        if (!job.needsStopCorrection(observation, now)) return job;
+        // Earlier versions could persist success before the terminal sample arrived. Check
+        // the exact receipt again under lock without reopening the run or moving its end time.
+        var attempt = job.getLaunchAttempt();
+        return scanJobStore.updateLaunchAttempt(job.getId(), attempt.id(), attempt.resolutionVersion(),
+                        locked -> locked.correctObservedStop(observation, now))
+                .orElseThrow(() -> new IllegalStateException("Job receipt changed. Retry with the original operation ID"));
     }
 
     ScanJob completedReportJob(String jobId) {
@@ -562,6 +546,7 @@ public class ScanJobQueueService {
         ScanJob job = requireWorkspaceAccess(id, scanJobStore.loadStrict(id)
                 .filter(stored -> Objects.equals(stored.getRequesterId(), resolveRequesterId()))
                 .orElse(null));
+        job = reconcileTerminalStop(job);
         if (!job.getType().isActiveFamily() || job.getStatus() != ScanJobStatus.SUCCEEDED
                 || job.getCompletedAt() == null || job.getCancelRequestedAt() != null || job.trackingWasLost()) {
             throw new IllegalStateException("A retained report requires a successfully completed active scan");
@@ -583,14 +568,15 @@ public class ScanJobQueueService {
         }
     }
 
-    /** Record an authorized operator's confirmation locally. The next queue cycle observes the released slot. */
+    /** Prefer a verified result for lost tracking, otherwise record the authorized confirmation locally. */
     public String confirmTrackingLostStopped(String jobId, String launchAttemptId, long expectedResolutionVersion,
                                              String operatorId, String reason) {
         String id = requireText(jobId, "jobId");
         String attempt = requireText(launchAttemptId, "launchAttemptId");
         ScanJob visible = requireWorkspaceAccess(id, scanJobStore.loadStrict(id).orElse(null));
-        if (visible.getStatus() != ScanJobStatus.TRACKING_LOST) {
-            throw new IllegalStateException("Only a TRACKING_LOST job can be confirmed stopped");
+        if (!visible.isReconcilableHold()) {
+            throw new IllegalStateException(
+                    "Only a TRACKING_LOST or START_OUTCOME_UNKNOWN job can be confirmed stopped");
         }
         ScanJob resolved = requireLaunchSafety().confirmTrackingLostStopped(id, attempt, expectedResolutionVersion,
                 new ScanJob.StopConfirmation(operatorId, reason), job -> requireWorkspaceAccess(id, job));
@@ -600,7 +586,7 @@ public class ScanJobQueueService {
     private ScanJob requireWorkspaceAccess(String id, ScanJob job) {
         if (job == null || !inCurrentWorkspace(job)
                 || (scanJobAccessBoundary != null && !scanJobAccessBoundary.canCurrentRequesterAccess(job))) {
-            throw new IllegalArgumentException("No scan job found for ID: " + id);
+            throw jobNotFound(id);
         }
         return job;
     }
@@ -622,64 +608,111 @@ public class ScanJobQueueService {
         if (stored.getStatus().isTerminal()) {
             return alreadyTerminalResponse(stored);
         }
-        String[] response = new String[1];
-        boolean[] durableCancellation = new boolean[1];
-
+        if (stored.getStatus() == ScanJobStatus.RUNNING && stored.hasBoundRunForStop()
+                && !stored.hasLiveClaim(Instant.now()) && requireLaunchSafety().isForeignLaunch(stored)) {
+            // The caller can arrive before the next queue tick. Fence the expired owner first.
+            launchSafety.refreshHolds();
+        }
+        CancelDecision[] decision = new CancelDecision[1];
         List<ScanJob> committedJobs = updateQueueState(currentState -> {
             ScanJob job = currentState.jobs().get(normalizedJobId);
-            if (job == null) {
-                // Terminal jobs stay in history and can finish concurrently with cancellation.
-                return currentState;
-            }
-            requireVisibleJob(normalizedJobId, job);
-
-            if (job.getStatus() == ScanJobStatus.TRACKING_LOST) {
-                durableCancellation[0] = true;
-                return currentState;
-            }
-
-            Instant now = Instant.now();
-            if (job.hasUnresolvedLaunch()
-                    || (job.getStatus() == ScanJobStatus.RUNNING && hasText(job.getZapScanId()))
-                    || (job.getType() == ScanJobType.AJAX_SPIDER
-                    && (job.getStatus() == ScanJobStatus.RUNNING
-                    || (job.getStatus() == ScanJobStatus.QUEUED
-                    && (job.hasLiveClaim(now) || job.isCancellationRequested()))))) {
-                job.requestCancellation(now, now.plus(cancelMaxWait));
-                durableCancellation[0] = true;
-                return currentState;
-            }
-
-            if (job.getStatus() == ScanJobStatus.QUEUED) {
-                currentState.queuedJobIds().remove(normalizedJobId);
-                job.markCancelled();
-                response[0] = "Scan job cancelled: " + normalizedJobId + " (was QUEUED)";
-                return currentState;
-            }
-
-            if (job.getStatus() == ScanJobStatus.RUNNING) {
-                job.markCancelled();
-                response[0] = "Scan job cancelled: " + normalizedJobId + " (was RUNNING)";
-                return currentState;
-            }
-
-            throw new IllegalStateException("Unexpected unfinished job status during cancellation: " + job.getStatus());
+            // A competing worker may have finished the job. Recompute on every transaction retry.
+            decision[0] = job == null ? new CancelDecision(CancelAction.ALREADY_TERMINAL)
+                    : cancelLockedJob(requireVisibleJob(normalizedJobId, job), currentState);
+            return currentState;
         });
-        if (response[0] == null && !durableCancellation[0]) {
-            ScanJob job = loadVisibleJob(normalizedJobId);
-            if (!job.getStatus().isTerminal()) {
-                throw new IllegalStateException("Scan job changed during cancellation; check its current status");
-            }
-            return alreadyTerminalResponse(job);
-        }
         applyCommittedStoredJobs(committedJobs);
+        CancelDecision committed = decision[0];
+        return switch (committed.action()) {
+            case ALREADY_TERMINAL -> {
+                ScanJob job = loadVisibleJob(normalizedJobId);
+                if (!job.getStatus().isTerminal()) {
+                    throw new IllegalStateException("Scan job changed during cancellation; check its current status");
+                }
+                yield alreadyTerminalResponse(job);
+            }
+            // Reuse the verified sample. Held receipts still go through the ownership checks after commit.
+            case OBSERVED_END -> statusResponse(loadVisibleJob(normalizedJobId), committed.observedEnd());
+            case STOP_UNAVAILABLE -> getScanJobStatus(normalizedJobId);
+            case COMPANION_STOP -> {
+                requireLaunchSafety().processObservedCrawlStop(loadVisibleJob(normalizedJobId));
+                yield getScanJobStatus(normalizedJobId);
+            }
+            case CHECK_STATUS -> {
+                processQueue();
+                yield getScanJobStatus(normalizedJobId);
+            }
+            case CANCELLED_QUEUED -> {
+                processQueue();
+                // Only return the committed cancellation. A stop-only caller cannot request full job details.
+                yield "Job ID: " + normalizedJobId + "\nStatus: CANCELLED\nOutcome: CANCELLED";
+            }
+        };
+    }
 
-        processQueue();
-        if (durableCancellation[0]) {
-            ScanJob job = loadVisibleJob(normalizedJobId);
-            return responseFormatter.formatJobDetail(job, job.getQueuePosition(), Instant.now());
+    private enum CancelAction { ALREADY_TERMINAL, OBSERVED_END, STOP_UNAVAILABLE, COMPANION_STOP, CHECK_STATUS, CANCELLED_QUEUED }
+
+    private record CancelDecision(CancelAction action, ScanEngineObservation observedEnd) {
+        CancelDecision(CancelAction action) { this(action, null); }
+    }
+
+    private CancelDecision cancelLockedJob(ScanJob job, ScanJobQueueState state) {
+        if (job.getStatus() == ScanJobStatus.TRACKING_LOST) {
+            // Never arm a deferred stop from a missing, stale or replaced run. The status
+            // read can still reconcile a verified terminal result from the original receipt.
+            if (!job.hasBoundRunForStop() || scanJobStore.loadEngineObservationStrict(job)
+                    .filter(sample -> sample.isCurrentRunningFor(job, Instant.now(), ScanEngineObservation.DEFAULT_STALE_AFTER))
+                    .isEmpty()) {
+                return new CancelDecision(CancelAction.STOP_UNAVAILABLE);
+            }
         }
-        return response[0];
+
+        // Order the decision by what is visible under the job lock, not by comparing host clocks.
+        // A pending request may have caused the observed stop and still needs confirmation.
+        if (job.hasObservationRun() && !job.isCancellationPending()
+                && (job.getStatus() == ScanJobStatus.RUNNING || job.getStatus() == ScanJobStatus.START_OUTCOME_UNKNOWN)) {
+            ScanEngineObservation sample = scanJobStore.loadEngineObservationStrict(job).orElse(null);
+            if (sample != null && sample.matches(job) && job.followsCrawlStop(sample)
+                    && !sample.hasFutureTimestamp(Instant.now())) {
+                if (job.canSettleFromCompanion(sample)) {
+                    return new CancelDecision(CancelAction.OBSERVED_END, sample);
+                }
+                if (sample.engineState() == ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN) {
+                    if (job.getStatus() == ScanJobStatus.RUNNING) {
+                        job.markStopped(sample.progressPercent());
+                    }
+                    return new CancelDecision(CancelAction.OBSERVED_END, sample);
+                }
+                if (sample.engineState() == ScanEngineObservation.EngineState.FINISHED
+                        && !job.getType().hasUnconfirmedNativeStop()) {
+                    if (job.getStatus() == ScanJobStatus.RUNNING) job.markSucceeded(100);
+                    return new CancelDecision(CancelAction.OBSERVED_END, sample);
+                }
+            }
+        }
+
+        Instant now = Instant.now();
+        // A lost start reply may still arrive. Preserve cancellation intent via the unresolved
+        // launch path below, without trying to stop anything until that receipt is verified.
+        if (job.needsObservedStop()) {
+            if (!job.hasBoundRunForStop()) return new CancelDecision(CancelAction.STOP_UNAVAILABLE);
+            job.requestCancellation(now, now.plus(cancelMaxWait));
+            return new CancelDecision(CancelAction.COMPANION_STOP);
+        }
+        if (job.hasUnresolvedLaunch()
+                || (job.getType() == ScanJobType.AJAX_SPIDER
+                && (job.getStatus() == ScanJobStatus.RUNNING
+                || (job.getStatus() == ScanJobStatus.QUEUED
+                && (job.hasLiveClaim(now) || job.isCancellationRequested()))))) {
+            job.requestCancellation(now, now.plus(cancelMaxWait));
+            return new CancelDecision(CancelAction.CHECK_STATUS);
+        }
+        if (job.getStatus() == ScanJobStatus.QUEUED) {
+            state.queuedJobIds().remove(job.getId());
+            job.markCancelled();
+            return new CancelDecision(CancelAction.CANCELLED_QUEUED);
+        }
+        throw new IllegalStateException("Unexpected unfinished job status during cancellation: " + job.getStatus());
     }
 
     /**
@@ -696,8 +729,10 @@ public class ScanJobQueueService {
         launchSafety.refreshHolds();
         restoreStateFromStore(false);
         Instant now = Instant.now();
+        // Also cover a request that arrived before the previous owner's lease expired.
+        snapshotJobsForClaimObservation().stream().filter(ScanJob::isCancellationPending)
+                .forEach(launchSafety::processObservedCrawlStop);
         processAjaxCancellations(now);
-        processNativeCancellations(Instant.now());
         now = Instant.now();
         expireEngineBusyWaits(now);
         Instant claimUntil = now.plusMillis(claimLeaseMs);
@@ -736,73 +771,6 @@ public class ScanJobQueueService {
         return Objects.requireNonNull(launchSafety, "Queued execution requires configured launch safety");
     }
 
-    private void processNativeCancellations(Instant now) {
-        if (snapshotJobsForClaimObservation().stream().noneMatch(job ->
-                job.getType() != ScanJobType.AJAX_SPIDER && job.isCancellationPending())) {
-            return;
-        }
-        List<ScanJob> claimed = scanJobStore.claimRunningJobs(workerNodeId, now, now.plusMillis(claimLeaseMs));
-        for (ScanJob candidate : claimManager.copyJobs(claimed)) {
-            if (candidate.getType() == ScanJobType.AJAX_SPIDER || !candidate.isCancellationPending()) {
-                continue;
-            }
-            ScanJobClaimToken token = ScanJobClaimToken.from(candidate);
-            ScanJob[] reserved = new ScanJob[1];
-            Instant attemptAt = Instant.now();
-            Optional<ScanJob> committed;
-            try {
-                committed = scanJobStore.updateClaimedJob(candidate.getId(), token, attemptAt, job -> {
-                    reserved[0] = null;
-                    if (!sameCancellation(candidate, job) || !job.isCancellationPending()) {
-                        return job;
-                    }
-                    if (!attemptAt.isBefore(job.getCancelDeadlineAt())) {
-                        job.recordCancellationFailure(cancellationUnconfirmed());
-                        return job;
-                    }
-                    if (attemptAt.isBefore(job.getCancelNextAttemptAt())) {
-                        return job;
-                    }
-                    // Reserve this attempt before IO. Other workers can recover it after the lease,
-                    // while unrelated scan IDs need no shared AJAX lifecycle lock.
-                    job.deferCancellationAttempt(attemptAt.plusMillis(claimLeaseMs).truncatedTo(ChronoUnit.MICROS));
-                    reserved[0] = claimManager.copyJobs(List.of(job)).iterator().next();
-                    return job;
-                });
-            } catch (RuntimeException failure) {
-                Instant failedAt = Instant.now();
-                if (!failedAt.isBefore(candidate.getCancelNextAttemptAt()) && failedAt.isBefore(candidate.getCancelDeadlineAt())) {
-                    log.warn("Native stop withheld after ownership persistence failure; launch receipt remains held");
-                }
-                throw failure;
-            }
-            if (committed.isEmpty() || reserved[0] == null) {
-                continue;
-            }
-            ScanJob expected = reserved[0];
-            RuntimeException stopFailure = null;
-            try {
-                dispatcher.executeStopRequest(ScanJobStopRequest.owned(expected));
-            } catch (RuntimeException e) {
-                stopFailure = e;
-            }
-            Instant finishedAt = Instant.now();
-            RuntimeException failure = stopFailure;
-            scanJobStore.updateClaimedJob(expected.getId(), token, finishedAt, job -> {
-                if (!sameCancellation(expected, job)
-                        || !Objects.equals(expected.getCancelNextAttemptAt(), job.getCancelNextAttemptAt())) {
-                    return job;
-                }
-                applyCancellationResult(job, failure, finishedAt);
-                if (failure != null) {
-                    job.clearClaim();
-                }
-                return job;
-            });
-        }
-        applyCommittedStoredJobs(scanJobStore.listUnfinished());
-    }
-
     private void processAjaxCancellations(Instant now) {
         List<ScanJob> pending = snapshotJobsForClaimObservation().stream()
                 .filter(job -> job.getType() == ScanJobType.AJAX_SPIDER && job.isCancellationPending())
@@ -824,6 +792,7 @@ public class ScanJobQueueService {
                         .findFirst().orElse(null);
                 Instant attemptAt = Instant.now();
                 if (!sameCancellation(candidate, current) || !current.isCancellationPending()
+                        || launchSafety.isForeignLaunch(current)
                         || attemptAt.isBefore(current.getCancelNextAttemptAt())
                         || !attemptAt.isBefore(current.getCancelDeadlineAt())
                         || !hasText(current.getZapScanId())
@@ -988,7 +957,8 @@ public class ScanJobQueueService {
     /**
      * Create a new queued job and trigger dispatch loop.
      */
-    private AdmittedJob enqueueJob(ScanJobType type, Map<String, String> parameters, String idempotencyKey) {
+    private AdmittedJob enqueueJob(ScanJobType type, Map<String, String> parameters, String idempotencyKey,
+                                   String authSessionId) {
         String requesterId = resolveRequesterId();
         String normalizedIdempotencyKey = normalizeIdempotencyKey(idempotencyKey);
         ScanJob candidate = new ScanJob(
@@ -1001,47 +971,71 @@ public class ScanJobQueueService {
                 normalizedIdempotencyKey
         );
 
-        ScanJob admitted = scanJobStore.admitQueuedJob(candidate);
-        boolean idempotentReplay = !candidate.getId().equals(admitted.getId());
-        if (idempotentReplay) {
-            validateIdempotentReplay(admitted, candidate);
-            log.info("Reused existing scan job {} for requester {} idempotency key {}",
-                    admitted.getId(), requesterId, normalizedIdempotencyKey);
-            // A completed retry already has its answer. Dispatching would only affect unrelated jobs.
-            if (admitted.getStatus().isTerminal()) {
-                return new AdmittedJob(admitted, true);
-            }
-        } else {
-            log.info("Enqueued scan job {} ({})", admitted.getId(), type);
+        // A replay is a read. Do not require a healthy local primary or overwrite the winner's intent.
+        if (normalizedIdempotencyKey != null) {
+            var existing = scanJobStore.loadByRequesterAndIdempotencyKey(requesterId, normalizedIdempotencyKey);
+            if (existing.isPresent()) return replay(existing.get(), candidate, authSessionId);
         }
+        // Resolve identity outside the SQL transaction. Admission still serializes concurrent writers.
+        try {
+            candidate.restoreRoutingIntent(requireLaunchSafety().resolveRouting(candidate,
+                    resolveCurrentWorkspaceId(), authSessionId));
+        } catch (RuntimeException failure) {
+            if (normalizedIdempotencyKey != null) {
+                var winner = scanJobStore.loadByRequesterAndIdempotencyKey(requesterId, normalizedIdempotencyKey);
+                if (winner.isPresent()) return replay(winner.get(), candidate, authSessionId);
+            }
+            throw failure;
+        }
+        ScanJob admitted = scanJobStore.admitQueuedJob(candidate);
+        if (!candidate.getId().equals(admitted.getId())) return replay(admitted, candidate, authSessionId);
 
+        log.info("Enqueued scan job {} ({})", admitted.getId(), type);
         dispatchReadyJobs(admitted.getId());
-        return new AdmittedJob(scanJobStore.load(admitted.getId()).orElse(admitted), idempotentReplay);
+        return new AdmittedJob(scanJobStore.load(admitted.getId()).orElse(admitted), false);
     }
 
     private String submitQueuedScan(ScanJobType type, Map<String, String> parameters, String idempotencyKey) {
+        return submitQueuedScan(type, parameters, idempotencyKey, null);
+    }
+
+    private String submitQueuedScan(ScanJobType type, Map<String, String> parameters, String idempotencyKey,
+                                    String authSessionId) {
         requireLaunchSafety();
-        AdmittedJob admission = enqueueJob(type, parameters, idempotencyKey);
-        return responseFormatter.formatSubmission(admission.job(), admission.idempotentReplay(), Instant.now());
+        AdmittedJob admission = enqueueJob(type, parameters, idempotencyKey, authSessionId);
+        ScanEngineObservation observation = loadObservation(admission.job());
+        Instant now = Instant.now();
+        ScanJob job = reconcileTerminalStop(admission.job(), observation, now);
+        return responseFormatter.formatSubmission(job, admission.idempotentReplay(), now, observation);
     }
 
     private String alreadyTerminalResponse(ScanJob job) {
-        return "Scan job " + job.getId() + " is already terminal with status " + job.getStatus() + ".";
+        ScanEngineObservation observation = loadObservation(job);
+        Instant now = Instant.now();
+        job = reconcileTerminalStop(job, observation, now);
+        return responseFormatter.formatAlreadyTerminal(job, now, observation);
     }
 
     private ScanJob loadVisibleJob(String jobId) {
-        return requireVisibleJob(jobId, scanJobStore.loadStrict(jobId).orElse(null));
+        ScanJob job = scanJobStore.loadStrict(jobId).orElseThrow(() -> jobNotFound(jobId));
+        return requireVisibleJob(jobId, job);
     }
 
     private ScanJob requireVisibleJob(String jobId, ScanJob job) {
         if (!canCurrentRequesterAccess(job)) {
-            throw new IllegalArgumentException("No scan job found for ID: " + jobId);
+            throw jobNotFound(jobId);
         }
         return job;
     }
 
+    private static IllegalArgumentException jobNotFound(String jobId) {
+        // Missing and inaccessible jobs must be indistinguishable to the caller.
+        return new IllegalArgumentException("No scan job found for ID: " + jobId);
+    }
+
     private boolean canCurrentRequesterAccess(ScanJob job) {
-        if (job == null) {
+        if (job == null || (job.getRoutingIntent() != null
+                && !job.getRoutingIntent().workspaceId().equals(resolveCurrentWorkspaceId()))) {
             return false;
         }
         if (scanJobAccessBoundary != null) {
@@ -1051,17 +1045,26 @@ public class ScanJobQueueService {
     }
 
     private boolean inCurrentWorkspace(ScanJob job) {
-        return resolveCurrentWorkspaceId().equals(resolveWorkspaceId(job.getRequesterId()));
+        String workspace = resolveCurrentWorkspaceId();
+        return workspace.equals(resolveWorkspaceId(job.getRequesterId()))
+                && (job.getRoutingIntent() == null || workspace.equals(job.getRoutingIntent().workspaceId()));
     }
 
-    private void validateIdempotentReplay(ScanJob existingJob, ScanJob requestedJob) {
-        if (existingJob.getType() != requestedJob.getType()
+    private AdmittedJob replay(ScanJob existingJob, ScanJob requestedJob, String authSessionId) {
+        if (!Objects.equals(existingJob.getRequesterId(), requestedJob.getRequesterId())
+                || !canCurrentRequesterAccess(existingJob)) {
+            throw new IllegalArgumentException("No accessible scan job for this idempotency key");
+        }
+        ScanJob.RoutingIntent intent = existingJob.getRoutingIntent();
+        String originalAuth = intent == null || intent.authSessionId() == null ? null : intent.authSessionId().toString();
+        if (!Objects.equals(originalAuth, authSessionId) || existingJob.getType() != requestedJob.getType()
                 || !existingJob.getParameters().equals(requestedJob.getParameters())) {
             throw new IllegalStateException(
                     "Idempotency key '" + requestedJob.getIdempotencyKey()
                             + "' has already been used for a different queued scan request."
             );
         }
+        return new AdmittedJob(existingJob, true);
     }
 
     private void applyNormalizedStateLocked(ScanJobQueueState state, Instant now) {

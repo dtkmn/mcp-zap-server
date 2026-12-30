@@ -3,7 +3,7 @@ spring:
     mcp:
       server:
         name: mcp-zap-server
-        version: ${MCP_SERVER_VERSION:0.19.0}
+        version: ${MCP_SERVER_VERSION:0.20.0}
         instructions: "Use this server to interact with the ZAP API for security testing."
         protocol: streamable
         resource-change-notification: true
@@ -37,8 +37,6 @@ server:
 #   - api-key: Simple API key authentication (default for HTTP deployments)
 #   - jwt: JWT token-based authentication (recommended for production)
 mcp:
-  data:
-    directory: ${MCP_DATA_DIRECTORY:${user.home}/.mcp-zap/data}
   server:
     request:
       maxBodyBytes: ${MCP_REQUEST_MAX_BODY_BYTES:262144}
@@ -76,6 +74,7 @@ mcp:
             # Only explicit expiration cleanup may be fail-soft; authentication never falls back.
             fail-fast: ${JWT_REVOCATION_STORE_POSTGRES_FAIL_FAST:true}
       bootstrap:
+        session-ttl: ${MCP_AUTH_SESSION_TTL:30m}
         # Profiles are operator-owned configuration. Each profile binds one exact credential
         # reference to one canonical HTTP(S) origin; callers provide only profileId + targetUrl.
         profiles: []
@@ -106,6 +105,8 @@ mcp:
 
 # ZAP Configuration
 zap:
+  observations:
+    directory: ${ZAP_OBSERVATIONS_DIRECTORY:}
   addons:
     updates-enabled: ${ZAP_ADDON_UPDATES_ENABLED:false}
     # Operator assertion: fresh dedicated engine, all activity through one controller.
@@ -121,6 +122,7 @@ zap:
     apiKey: ${ZAP_API_KEY}
     connect-timeout-ms: ${ZAP_API_CONNECT_TIMEOUT_MS:5000}
     read-timeout-ms: ${ZAP_API_READ_TIMEOUT_MS:10000}
+    instances: ${ZAP_INSTANCES:}
   
   scan:
     # Scan Limits and Timeouts
@@ -202,6 +204,10 @@ zap:
   report:
     directory: ${ZAP_REPORT_DIRECTORY:/zap/wrk}
     retained-enabled: ${ZAP_REPORT_RETAINED_ENABLED:false}
+    # 'auto' and blank limits preserve the installation policy in PostgreSQL.
+    auto-save: ${ZAP_REPORT_AUTO_SAVE:auto}
+    retention-days: ${ZAP_REPORT_RETENTION_DAYS:}
+    storage-budget-mib: ${ZAP_REPORT_STORAGE_BUDGET_MIB:}
 
   automation:
     local-directory: ${ZAP_AUTOMATION_LOCAL_DIRECTORY:/zap/wrk/automation}
@@ -215,7 +221,7 @@ zap:
       max-retained-imports: ${ZAP_OPENAPI_CONTENT_MAX_RETAINED_IMPORTS:64}
       retention-minutes: ${ZAP_OPENAPI_CONTENT_RETENTION_MINUTES:60}
   
-  # ZAP Network API defaults reconciled at startup, readiness and outbound starts.
+  # ZAP Network API defaults reconciled at startup, on aggregate health checks and before outbound work.
   initialization:
     userAgent: ${ZAP_USER_AGENT:Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36}
     connectionTimeoutInSecs: ${ZAP_INIT_CONNECTION_TIMEOUT:${ZAP_CONNECTION_TIMEOUT:300}}
@@ -233,12 +239,9 @@ management:
   endpoint:
     health:
       show-details: never
-
----
-# SQLite owns one connection to its local file. Only PostgreSQL needs a pool.
-spring:
-  config:
-    activate:
-      on-profile: "!postgres"
-  autoconfigure:
-    exclude: org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      group:
+        readiness:
+          # A ZAP outage must not withdraw an MCP replica that can serve saved results.
+          include: readinessState,db
+          show-components: never
+          show-details: never

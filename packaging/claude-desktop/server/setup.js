@@ -4,6 +4,7 @@ import { promises as fs } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import desktopPackage from '../package.json' with { type: 'json' };
 
 const MCP_PORT = 7456;
 const URL = `http://127.0.0.1:${MCP_PORT}/mcp`;
@@ -11,7 +12,7 @@ const DOCTOR = 'bin/self-serve-doctor.sh';
 const SCRIPTS = ['bin/bootstrap-local.sh', DOCTOR];
 const FILES = ['docker-compose.yml', '.env.example', ...SCRIPTS];
 const DOCKER_INSTALL = 'https://docs.docker.com/get-docker/';
-const INSPECT_FORMAT = '{"Id":{{json .Id}},"Config":{"Image":{{json .Config.Image}},"Labels":{{json .Config.Labels}},"Env":{{json .Config.Env}}},"State":{{json .State}},"NetworkSettings":{"Ports":{{json .NetworkSettings.Ports}}},"HostConfig":{"PortBindings":{{json .HostConfig.PortBindings}}}}';
+const INSPECT_FORMAT = '{"Id":{{json .Id}},"Image":{{json .Image}},"Config":{"Image":{{json .Config.Image}},"Cmd":{{json .Config.Cmd}},"Labels":{{json .Config.Labels}},"Env":{{json .Config.Env}}},"State":{{json .State}},"NetworkSettings":{"Ports":{{json .NetworkSettings.Ports}}},"HostConfig":{"PortBindings":{{json .HostConfig.PortBindings}},"PublishAllPorts":{{json .HostConfig.PublishAllPorts}}}}';
 const OVERRIDES = ['ZAP_API_KEY', 'MCP_SECURITY_MODE', 'MCP_SECURITY_ENABLED', 'JWT_ENABLED', 'MCP_ZAP_BIND_ADDRESS', 'IMAGE_TAG', 'MCP_IMAGE_REPOSITORY', 'ZAP_IMAGE', 'LOCAL_ZAP_WORKPLACE_FOLDER', 'COMPOSE_PROJECT_NAME'];
 
 const RECOVERY = {
@@ -28,6 +29,7 @@ const RECOVERY = {
   PORT_CONFLICT: ['Another application owns a required port. Let the user choose how to resolve the conflict; do not stop or replace that application.', 'resolve_port_conflict'],
   CONFIRMATION_REQUIRED: ['Ask the user to approve the specific local setup or resume action before scanner_setup(confirm=true). Declining leaves files, containers and settings unchanged.', 'confirm_setup'],
   SETUP_BUSY: ['Wait for the current setup or readiness operation to finish, then request readiness again.', 'wait'],
+  SCANNER_IMAGE_UNAVAILABLE: ['Check Docker access and whether the matching scanner image has been published. Use the matching released extension or wait for publication before approving setup again.', 'manual_review'],
   SETUP_FAILED: ['Inspect private local diagnostics before another explicit setup attempt. Existing files and containers were retained; no automatic retry was performed.', 'manual_review'],
   DOCTOR_FAILED: ['Authenticated readiness failed. Inspect private local diagnostics and resolve the cause before a fresh readiness check. Do not start the requested workflow.', 'manual_review'],
   NATIVE_STATUS_FAILED: ['The harmless native status check failed or returned an invalid/error result. Resolve readiness or authentication, then check again before requesting the original target and scope.', 'check_readiness'],
@@ -196,9 +198,27 @@ export function createSetupController({ env = process.env, platform = process.pl
     const containers = await inventory();
     // A generic Compose service name is not product identity: unrelated apps can
     // also name a service mcp-server. Their published ports remain conflicts.
-    const scanners = containers.filter((container) => /^(?:ghcr\.io\/)?dtkmn\/mcp-zap-server(?::|@|$)/.test(container.Config.Image ?? ''));
+    const images = containers.filter((container) => /^(?:ghcr\.io\/)?dtkmn\/mcp-zap-server(?::|@|$)/.test(container.Config.Image ?? ''));
+    // Compose retains the one-shot bootstrap container after it exits. It uses the same image as MCP.
+    const bootstrap = images.find((container) => labels(container)['com.docker.compose.service'] === 'bootstrap');
+    const scanners = images.filter((container) => container !== bootstrap);
     if (scanners.length > 1) fail('DUPLICATE_SCANNERS', 'More than one scanner installation was found. Select and resolve the duplicate installations before continuing.');
     const scanner = scanners[0];
+    if (bootstrap) {
+      const sameOwner = scanner && ['project', 'project.working_dir', 'project.config_files'].every((suffix) => {
+        const key = 'com.docker.compose.' + suffix;
+        return labels(scanner)[key] && labels(scanner)[key] === labels(bootstrap)[key];
+      });
+      const cmd = bootstrap.Config.Cmd;
+      if (!sameOwner || bootstrap.Config.Image !== scanner.Config.Image ||
+          !/^sha256:[a-f0-9]{64}$/.test(bootstrap.Image) || bootstrap.Image !== scanner.Image ||
+          !Array.isArray(cmd) || cmd.length !== 1 || cmd[0] !== '--bootstrap-postgres' ||
+          bootstrap.HostConfig?.PublishAllPorts !== false || Object.keys(bootstrap.HostConfig.PortBindings ?? {}).length ||
+          Object.values(bootstrap.NetworkSettings?.Ports ?? {}).some((ports) => ports?.length) ||
+          bootstrap.State.Running !== false || bootstrap.State.Status !== 'exited' || bootstrap.State.ExitCode !== 0) {
+        fail('OWNERSHIP_CONFLICT', 'Could not verify a successful bootstrap for this scanner. Review the existing Compose installation before continuing.');
+      }
+    }
     const healthy = Boolean(scanner?.State.Running && scanner.State.Health?.Status === 'healthy');
     const owner = scanner && labels(scanner)['com.docker.compose.project.working_dir'];
     const explicit = env.MCP_ZAP_INSTALL_DIR?.trim();
@@ -212,7 +232,11 @@ export function createSetupController({ env = process.env, platform = process.pl
     if (!/^[a-z0-9][a-z0-9_-]*$/.test(project)) fail('COMPOSE_PROJECT_INVALID', 'The installation directory does not produce a valid Compose project name. Choose a simple directory name.');
     for (const container of containers) {
       const own = labels(container)['com.docker.compose.project'] === project;
-      if (own && labels(container)['com.docker.compose.project.working_dir'] !== directory) fail('OWNERSHIP_CONFLICT', 'Another checkout owns containers with this Compose project name. No containers were changed.');
+      const sameDirectory = labels(container)['com.docker.compose.project.working_dir'] === directory;
+      if (own && !sameDirectory) fail('OWNERSHIP_CONFLICT', 'Another checkout owns containers with this Compose project name. No containers were changed.');
+      if ((own || sameDirectory) && container !== bootstrap && labels(container)['com.docker.compose.service'] === 'bootstrap') {
+        fail('OWNERSHIP_CONFLICT', 'An unexpected bootstrap container belongs to this project or directory. Review the existing Compose installation.');
+      }
       if (container.State.Running && !own && bindings(container).some((binding) => binding.port === MCP_PORT)) fail('PORT_CONFLICT', 'Another Docker installation occupies the MCP port. Preserve it and resolve the conflict before setup.');
     }
     if (scanner) {
@@ -291,6 +315,21 @@ export function createSetupController({ env = process.env, platform = process.pl
 
   async function stage(directory) {
     const contents = await Promise.all(FILES.map(trustedFile));
+    // Resolve the release before creating a directory that could look like an interrupted installation.
+    const settings = parseEnv(contents.find(({ relative }) => relative === '.env.example').bytes.toString());
+    const repository = settings.MCP_IMAGE_REPOSITORY ?? 'dtkmn/mcp-zap-server';
+    if (!/^(?:ghcr\.io\/)?dtkmn\/mcp-zap-server$/.test(repository) ||
+        !/^v\d+\.\d+\.\d+$/.test(settings.IMAGE_TAG) || settings.IMAGE_TAG !== `v${desktopPackage.version}`) {
+      fail('BUNDLE_INCOMPLETE', 'The packaged scanner image must match this extension release. Reinstall the matching extension.');
+    }
+    const image = `${repository}:${settings.IMAGE_TAG}`;
+    let result = await run('docker', ['image', 'inspect', '--format', '{{.Id}}', image]);
+    if (result.code === 1 && !result.timedOut && !result.outputLimit && /no such image/i.test(result.stderr)) {
+      result = await run('docker', ['pull', '--quiet', image], { timeoutMs: 120_000 });
+    }
+    if (result.code !== 0 || result.timedOut || result.outputLimit) {
+      fail('SCANNER_IMAGE_UNAVAILABLE', 'The scanner release image is unavailable. No installation directory was created.');
+    }
     await safeDirectory(directory, true);
     await fs.mkdir(directory, { mode: 0o700 });
     await fs.mkdir(path.join(directory, 'bin'), { mode: 0o700 });

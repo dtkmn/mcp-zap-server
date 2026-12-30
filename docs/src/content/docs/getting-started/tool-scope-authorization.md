@@ -38,6 +38,22 @@ Modes:
 
 `allowWildcard=true` lets a client with `*` pass ordinary tool-scope checks. Keep it enabled for the standard local default. Restricted deployments can turn it off after assigning explicit scopes to every intended client. Add-on updates additionally require their exact operator scope and operator configuration; a wildcard alone does not authorize them.
 
+## Client IDs and workspaces
+
+With authentication enabled, give each key in `mcp.server.auth.apiKeys` a
+nonblank `clientId`. The packaged `MCP_API_KEY` shortcut uses `default-client`
+unless you set `MCP_CLIENT_ID`.
+
+Each client ID must map to one workspace. A missing or blank `workspaceId`
+defaults to the client ID. IDs are case-sensitive and surrounding spaces are
+ignored. If two entries map the same client to different workspaces, startup
+fails. Use a distinct client ID for each workspace and keep the mappings
+consistent across replicas.
+
+To rotate an API key, give the new key the same client ID and workspace as
+the old key. Both keys can work during the transition. Each direct API-key
+request uses the scopes configured for that key.
+
 ## Scope Flow
 
 For API-key clients, scopes live on the configured client entry:
@@ -55,7 +71,10 @@ mcp:
             - zap:alerts:read
 ```
 
-In JWT mode, the access token inherits the same scopes from the source client. JWT does not magically widen permissions.
+An access token issued by `/auth/token` inherits the scopes of the key used
+to request it. Two keys for the same client and workspace can have different
+scopes. Each [JWT refresh](../../security-modes/jwt-authentication/#4-refresh-the-token-pair)
+keeps the original permissions while a matching key remains configured.
 
 ## Quick-Start Permissions
 
@@ -104,6 +123,8 @@ use `zap:scan:attack:run`. Before disabling wildcard acceptance, give every
 intended client its complete explicit scope list,
 including discovery and status where required.
 
+In v0.20.0, `zap_operation_status` and `zap_operation_stop` use the same original Operation ID. Each permission covers both crawls and active scans for the originating client and workspace. Read permission alone cannot cancel a job. Review [tool-specific policy grants](../tool-migration/#review-permissions-before-switching) before upgrading.
+
 Policy inspection uses `zap:scan:policy:read` for `zap_scan_policies_list` and
 `zap_scan_policy_view`. This grant does not permit `zap_attack_start`, change
 policy rules or expand target scope. `zap:scan:read` alone does not grant policy
@@ -125,14 +146,14 @@ Common scopes:
 | `zap:engine:addons:read` | Inspect engine add-ons, Marketplace candidates and passive-rule readiness |
 | `zap:engine:addons:update` | Request an operator-enabled update of an approved installed add-on; exact grant required |
 | `zap:alerts:read` | Read grouped findings, raw instances, snapshots, and diffs |
-| `zap:report:read` | Read summaries and generated report artifacts |
+| `zap:report:read` | Read summaries, saved artifacts, the caller's [per-run reports](../../scanning/findings-and-reports/#automatic-postgresql-reports) and attached recorded-run reports |
 | `zap:report:generate` | Generate reports |
-| `zap:api:import` | Import OpenAPI, GraphQL, and SOAP/WSDL definitions |
+| `zap:api:import` | Import OpenAPI, GraphQL and SOAP/WSDL definitions. Reading the [receipt](../../scanning/api-schema-imports/#import-receipts) later requires `zap:scan:read`. |
 | `zap:scan:crawl:run` | Start a crawl |
 | `zap:scan:attack:run` | Start an active scan |
 | `zap:scan:policy:read` | List configured ZAP active-scan policies and inspect their current rule settings; does not start scans or change rules |
-| `zap:scan:read` | Read scan status, passive backlog, queue job state, scan history evidence, and evidence handoff summaries |
-| `zap:scan:stop` | Stop or cancel a scan operation |
+| `zap:scan:read` | Read the originating client and workspace's import receipts, crawl and active-scan status with `zap_operation_status`, passive backlog, queue job state, scan history evidence, evidence handoff summaries and the caller's published run status |
+| `zap:scan:stop` | Request cancellation of a crawl or active scan with `zap_operation_stop` |
 | `zap:scan:queue:reconcile` | Confirm a tracking-lost scan has stopped and release its slot (approved operator, exact grant) |
 | `zap:auth:session:write` | Prepare authentication sessions |
 | `zap:auth:test` | Validate prepared authentication sessions |

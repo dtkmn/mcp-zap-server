@@ -1,12 +1,10 @@
 package mcp.server.zap.core.service.jobstore;
 
-import io.arconia.data.jdbc.sqlite.dialect.JdbcSqliteDialect;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -24,13 +22,11 @@ import mcp.server.zap.core.history.ScanHistoryEntry;
 import mcp.server.zap.core.history.ScanHistoryStore;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.jdbc.core.JdbcAggregateTemplate;
 import org.springframework.data.jdbc.core.convert.DataAccessStrategy;
 import org.springframework.data.jdbc.core.convert.EntityRowMapper;
 import org.springframework.data.jdbc.core.convert.JdbcConverter;
 import org.springframework.data.jdbc.core.convert.SqlGeneratorSource;
-import org.springframework.data.jdbc.core.dialect.JdbcDialect;
 import org.springframework.data.jdbc.core.dialect.JdbcPostgresDialect;
 import org.springframework.data.jdbc.repository.config.DefaultQueryMappingConfiguration;
 import org.springframework.data.jdbc.repository.config.JdbcConfiguration;
@@ -48,10 +44,9 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Maps one {@link ScanJob} to one database row for both {@link SqliteScanJobStore} and
- * {@link PostgresScanJobStore}. Both stores use the same Spring Data JDBC mapping to read
- * and write jobs, including when a store supplies its own query to lock or select rows.
- * The history ledger uses the same mapping context and connection. The calling store controls the transaction and its locks.
+ * Maps one {@link ScanJob} to one PostgreSQL row for {@link PostgresScanJobStore}.
+ * The history ledger shares the same mapping context and connection while the store controls
+ * transactions and locking.
  */
 final class SpringScanJobRows {
     private static final List<ScanJobStatus> UNFINISHED = Arrays.stream(ScanJobStatus.values())
@@ -59,11 +54,9 @@ final class SpringScanJobRows {
     static final String WHERE_UNFINISHED = UNFINISHED.stream().map(status -> "'" + status.name() + "'")
             .collect(Collectors.joining(", ", " WHERE status IN (", ")"));
     private static final Set<String> KNOWN = Arrays.stream(ScanJobStatus.values()).map(Enum::name).collect(Collectors.toSet());
-    private static final Sort ORDER = Sort.by("createdAt", "id");
     static final Comparator<ScanJob> JOB_ORDER =
             Comparator.comparing(ScanJob::getCreatedAt).thenComparing(ScanJob::getId);
 
-    private final boolean sqlite;
     private final String table;
     private final JdbcOperations jdbc;
     private final RelationalPersistentEntity<ScanJob> entity;
@@ -73,17 +66,14 @@ final class SpringScanJobRows {
     private final DataAccessStrategy historyWrites;
     private final JdbcConverter converter;
     private final List<RelationalPersistentProperty> state = new ArrayList<>();
-    private final List<RelationalPersistentProperty> columns = new ArrayList<>();
-    private final String sqliteUpsert;
 
-    SpringScanJobRows(String tableName, String historyTable, DataSource source, JdbcDialect dialect,
-                      ObjectMapper objectMapper) {
+    SpringScanJobRows(String tableName, String historyTable, DataSource source, ObjectMapper objectMapper) {
         table = tableName.toLowerCase(Locale.ROOT);
         String ledgerTable = JdbcScanHistoryStore.normalizeTableName(historyTable);
-        sqlite = dialect instanceof JdbcSqliteDialect;
+        var dialect = JdbcPostgresDialect.INSTANCE;
         var operations = new NamedParameterJdbcTemplate(source);
         jdbc = operations.getJdbcOperations();
-        var conversions = JdbcConfiguration.createCustomConversions(dialect, ScanJobColumnTypes.converters(sqlite, objectMapper));
+        var conversions = JdbcConfiguration.createCustomConversions(dialect, ScanJobColumnTypes.converters(objectMapper));
         var types = RelationalManagedTypes.from(ScanJob.class, ScanHistoryEntry.class);
         var context = JdbcConfiguration.createMappingContext(types, conversions,
                 new NamingStrategy() {
@@ -104,28 +94,22 @@ final class SpringScanJobRows {
         converter = JdbcConfiguration.createConverter(context, operations, (identifier, path) -> {
             throw new IllegalStateException("ScanJob is a single-row aggregate");
         }, conversions, dialect);
-        historyMapper = JdbcScanHistoryStore.rowMapper(converter, sqlite);
+        historyMapper = JdbcScanHistoryStore.rowMapper(converter);
         var rowMappers = new DefaultQueryMappingConfiguration().registerRowMapper(ScanHistoryEntry.class, historyMapper);
         var strategy = JdbcConfiguration.createDataAccessStrategy(operations, converter, rowMappers, dialect);
         template = new JdbcAggregateTemplate(converter, strategy);
-        // SQLite supports PostgreSQL's ON CONFLICT syntax. Use that renderer only for history upserts,
-        // retaining SQLite's converter, bound parameter types and data source.
-        historyWrites = sqlite
-                ? JdbcConfiguration.createDataAccessStrategy(operations, converter, null, JdbcPostgresDialect.INSTANCE)
-                : strategy;
+        historyWrites = strategy;
         @SuppressWarnings("unchecked")
         var mapped = (RelationalPersistentEntity<ScanJob>) context.getRequiredPersistentEntity(ScanJob.class);
         entity = mapped;
         mapper = new EntityRowMapper<>(entity, converter);
         for (var property : entity) {
-            columns.add(property);
             if (!property.getName().equals("updatedAt")) state.add(property);
         }
-        sqliteUpsert = sqlite ? sqliteUpsertSql() : null;
     }
 
-    ScanHistoryStore historyStore(JdbcScanHistoryStore.Connections connections) {
-        return new JdbcScanHistoryStore(connections, historyWrites, sqlite, template, historyMapper,
+    ScanHistoryStore historyStore() {
+        return new JdbcScanHistoryStore(historyWrites, template, historyMapper,
                 (row, index) -> validated(mapper.mapRow(row, index)));
     }
 
@@ -133,20 +117,6 @@ final class SpringScanJobRows {
         var mapped = converter.getMappingContext().getRequiredPersistentEntity(aggregateType);
         var generators = new SqlGeneratorSource(converter, template.getDataAccessStrategy().getDialect());
         return generators.getSqlGenerator(aggregateType).createSelectBuilder(Table.create(mapped.getTableName()), path -> false);
-    }
-
-    private String sqliteUpsertSql() {
-        var names = columns.stream().map(property -> property.getColumnName().getReference()).toList();
-        String id = entity.getRequiredIdProperty().getColumnName().getReference();
-        var writable = names.stream().filter(name -> !name.equals(id)).toList();
-        var compared = writable.stream().filter(name -> !name.equals("updated_at")).toList();
-        String placeholders = String.join(", ", Collections.nCopies(names.size(), "?"));
-        String assignments = writable.stream().map(name -> name + " = excluded." + name)
-                .collect(Collectors.joining(", "));
-        String incoming = compared.stream().map(name -> "excluded." + name).collect(Collectors.joining(", "));
-        return "INSERT INTO " + table + " (" + String.join(", ", names) + ") VALUES (" + placeholders + ")"
-                + " ON CONFLICT (" + id + ") DO UPDATE SET " + assignments
-                + " WHERE (" + String.join(", ", compared) + ") IS DISTINCT FROM (" + incoming + ")";
     }
 
     /** Preserve the JDBC driver's failure for the store's retry and error handling. */
@@ -186,11 +156,10 @@ final class SpringScanJobRows {
     }
 
     private List<ScanJob> findJobs(Query query) throws SQLException {
-        Query ordered = sqlite ? query.sort(ORDER) : query;
-        var result = new ArrayList<>(executeSql(() -> template.findAll(ordered, ScanJob.class)));
+        var result = new ArrayList<>(executeSql(() -> template.findAll(query, ScanJob.class)));
         result.forEach(ScanJob::validateAfterLoad);
         // Preserve PostgreSQL's Java tie-breaker across database collations.
-        if (!sqlite) result.sort(JOB_ORDER);
+        result.sort(JOB_ORDER);
         return result;
     }
 
@@ -209,20 +178,7 @@ final class SpringScanJobRows {
 
     void upsert(ScanJob job) throws SQLException {
         job.touchStoredTimestamp();
-        if (!sqlite) {
-            executeSql(() -> template.upsert(job));
-            return;
-        }
-        // The published SQLite dialect does not implement upsert. Preserve atomic insert/update and unchanged timestamps.
-        executeSql(() -> jdbc.update(sqliteUpsert, statement -> {
-            var accessor = entity.getPropertyAccessor(job);
-            for (int index = 0; index < columns.size(); index++) {
-                var property = columns.get(index);
-                var value = converter.writeJdbcValue(accessor.getProperty(property),
-                        converter.getColumnType(property), converter.getTargetSqlType(property));
-                statement.setObject(index + 1, value.getValue());
-            }
-        }));
+        executeSql(() -> template.upsert(job));
     }
 
     private List<Object> snapshot(ScanJob job) {

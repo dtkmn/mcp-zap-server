@@ -9,11 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Fresh installations automatically [save per-run JSON reports in PostgreSQL](docs/src/content/docs/scanning/findings-and-reports.md#automatic-postgresql-reports). Use the original Operation ID on any authorized MCP replica after a ZAP restart. Apply V19 and its grants before starting MCP. Existing installations must opt in.
+- `zap_target_import` returns an Operation ID for a [PostgreSQL import receipt](docs/src/content/docs/scanning/api-schema-imports.md#import-receipts). Use `zap_operation_status` with `zap:scan:read` on any replica. Apply V18 and grant the MCP runtime role access to the new table before importing.
 - The [setup doctor](docs/getting-started/SELF_SERVE_FIRST_RUN.md#source-development) can check a modern MCP server with `--protocol-version 2026-07-28`. The default remains `2025-11-25`.
+
+### Changed
+
+- **Breaking in v0.20.0.** `zap_operation_status` and `zap_operation_stop` replace the four separate crawl and active-scan status and stop tools. Reuse the original queued Operation ID. [Migrate clients, CI helpers and policy bundles together](docs/src/content/docs/getting-started/tool-migration.md#status-and-stop-in-v0200). Each new tool covers both operation types.
+
+### Deprecated
+
+- `zap_crawl_start` with `strategy=browser` (AJAX Spider) now warns on start and idempotent replay. Use explicit `strategy=client` for future browser crawls. Existing queued AJAX operations keep their Operation IDs. `browser` still uses AJAX Spider and `auto` or an omitted strategy still selects HTTP Spider. See [Migrating from AJAX Spider to Client Spider](docs/src/content/docs/scanning/ajax-to-client-spider-migration.md).
 
 ### Fixed
 
+- Repeated [GitHub Action](docs/integrations/GITHUB_ACTIONS_INTEGRATION.md) runs now start with a fresh PostgreSQL database by default. Pass the baseline file between steps. To retain database records, mount a dedicated volume and reuse its credentials.
+- The local source launcher builds a single image for PostgreSQL setup and MCP. Release installers and clients check the matching image, and a completed setup container no longer counts as a duplicate scanner.
+- The bundled PostgreSQL setup refuses to replace an existing MCP runtime login or assign a second writer to the same ZAP instance. Reuse the original login names on upgrade. If conflicting grants already exist, a database administrator must resolve them. To register another instance, provide its own persistent instance ID and a separate observer login.
 - With a custom WebFlux base path, the health endpoint remains public and authentication requests still count toward the rate limit.
+
+### Documentation
+
+- Add [Migrating from AJAX Spider to Client Spider](docs/src/content/docs/scanning/ajax-to-client-spider-migration.md) and update the [Client Spider guide](docs/src/content/docs/scanning/client-spider.md#tested-workaround-visit-the-home-page-before-login) to remove the direct-ZAP `core/accessUrl` workaround and clarify that MCP has no standalone previsit tool.
 
 ## [0.19.0]
 

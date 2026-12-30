@@ -3,13 +3,17 @@ package mcp.server.zap.addon;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Set;
+import mcp.server.zap.report.RetainedReportFormat;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -39,6 +43,25 @@ class RetainedReportTest {
         Path empty = render("");
         RetainedReport.validate(empty, 7, Set.of());
         assertThrows(IOException.class, () -> RetainedReport.validate(empty, 7, new HashSet<>(Set.of(0))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "", "\"schemaVersion\":2,", "\"scope\":\"%s\",",
+            "\"schemaVersion\":3,\"scope\":\"%s\",", "\"schemaVersion\":2,\"scope\":\"whole session\",",
+            "\"schemaVersion\":2,\"scope\":\"%s\",\"scope\":\"%s\","
+    })
+    void rejectsMissingWrongOrDuplicateStoredHeadersEvenWithNoFindings(String fields) {
+        String json = "{\"scanId\":7," + fields.replace("%s", RetainedReportFormat.SCOPE) + "\"findings\":[]}";
+        var input = new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8));
+        assertThrows(IOException.class, () -> RetainedReport.validateStored(input, 7, Set.of()));
+    }
+
+    @Test
+    void rawFileTemplateCannotSupplyStoredReportHeaders() throws IOException {
+        var report = new StoredReport(7, List.of(), Set.of());
+        Path file = Files.write(directory.resolve("report.json"), report.openStream().readAllBytes());
+        assertThrows(IOException.class, () -> RetainedReport.validate(file, 7, Set.of()));
     }
 
     @ParameterizedTest

@@ -22,7 +22,8 @@ public class AuthSessionMcpToolsService {
     )
     public String prepareAuthSession(
             @ToolParam(description = "Operator-configured authentication profile ID") String profileId,
-            @ToolParam(description = "Target URL on the profile's authorized origin; paths may vary") String targetUrl
+            @ToolParam(description = "Target URL on the profile's authorized origin. Browser verification requires a "
+                    + "non-sensitive path without a query, fragment or session parameters.") String targetUrl
     ) {
         return authSessionService.prepareSession(profileId, targetUrl);
     }

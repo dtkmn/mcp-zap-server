@@ -108,21 +108,35 @@ public class EngineMaintenanceGate {
             throw new EngineBusyException("Engine maintenance in progress; engine actions are paused.", null);
         }
         String pending = null;
+        boolean companionStart = "mcpzap".equals(component) && "action".equals(type)
+                && ("crawlStart".equals(method) || "scanStart".equals(method));
+        String activityComponent = companionStart && params != null ? params.get("component") : component;
         try {
             if (quarantined && !maintenanceOwner) throw new ClientApiException("Engine maintenance is unresolved; engine actions are quarantined.");
             if ("autoupdate".equals(component) && !maintenanceOwner) throw new ClientApiException("Add-on mutations require the maintenance workflow.");
+            // The companion exposes this identity snapshot as a POST action. It only reads
+            // the current instance and session. Keep the lock and quarantine checks above,
+            // but a lost reply cannot leave a mutation pending on this or any other endpoint.
+            if ("mcpzap".equals(component) && "action".equals(type) && "reportContext".equals(method)
+                    && params != null && params.isEmpty()) {
+                return call.call();
+            }
             boolean tracked = "action".equals(type)
                     && (("automation".equals(component) && "runPlan".equals(method))
-                    || ("clientSpider".equals(component) && "scan".equals(method)));
+                    || ("clientSpider".equals(activityComponent)
+                    && ("scan".equals(method) || (companionStart && "scan".equals(params.get("action"))))));
             // A synchronous import/auth/access request can keep producing traffic after a client
             // timeout, and has no activity enumeration API. Persist uncertainty before dispatch
-            // for every action, including configuration actions whose failure may be ambiguous.
+            // for every other action, including configuration actions whose failure may be ambiguous.
             if (!maintenanceOwner) {
                 pending = component + ":pending-" + UUID.randomUUID();
                 recordPendingAction(pending, component);
             }
             T result = call.call();
-            recordSuccessfulAction(pending, component, tracked, result);
+            Object activityResult = companionStart && result instanceof ApiResponseSet set
+                    && ("crawlStart".equals(set.getName()) || "scanStart".equals(set.getName()))
+                    ? set.getValue("scanId") : result;
+            recordSuccessfulAction(pending, activityComponent, tracked, activityResult);
             return result;
         } catch (ClientApiException | RuntimeException e) {
             recordFailedAction(pending, component, type, method, e);
@@ -166,8 +180,9 @@ public class EngineMaintenanceGate {
         if ("bad_action".equals(failure.getCode()) || "no_implementor".equals(failure.getCode())) return true;
         // Preserve the existing queue's busy/no-start contract only for scanner launch APIs.
         return "scan_in_progress".equals(failure.getCode()) && "action".equals(type)
-                && java.util.Set.of("spider", "ascan", "ajaxSpider", "clientSpider").contains(component)
-                && ("scan".equals(method) || "scanAsUser".equals(method));
+                && (("mcpzap".equals(component) && ("crawlStart".equals(method) || "scanStart".equals(method)))
+                || (java.util.Set.of("spider", "ascan", "ajaxSpider", "clientSpider").contains(component)
+                && ("scan".equals(method) || "scanAsUser".equals(method))));
     }
 
     private void observeCompletion(String component, String method, Map<String, String> params, Object response) {

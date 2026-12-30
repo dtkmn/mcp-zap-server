@@ -103,7 +103,7 @@ class QuickStartScopesConfigurationTest {
             List<Executable> checks = new ArrayList<>();
             checks.add(() -> assertThat(authorization.authorizeToolsList(scopes).allowed()).as("tools/list").isTrue());
             for (String toolName : List.of(
-                    "zap_crawl_start", "zap_crawl_status", "zap_crawl_stop", "zap_passive_scan_status",
+                    "zap_crawl_start", "zap_operation_status", "zap_operation_stop", "zap_passive_scan_status",
                     "zap_passive_scan_wait", "zap_findings_summary", "zap_findings_details", "zap_report_generate",
                     "zap_report_read", "zap_report_read_chunk", "zap_scan_history_list", "zap_scan_history_customer_handoff")) {
                 checks.add(() -> assertThat(authorization.authorizeToolCall(scopes, toolName).allowed()).as(toolName).isTrue());

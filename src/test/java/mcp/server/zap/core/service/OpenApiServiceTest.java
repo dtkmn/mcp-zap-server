@@ -28,7 +28,8 @@ public class OpenApiServiceTest {
     void setup() {
         importAccess = mock(EngineApiImportAccess.class);
         urlValidationService = mock(UrlValidationService.class);
-        service = new OpenApiService(importAccess, urlValidationService, mock(OpenApiContentImportService.class));
+        service = new OpenApiService(importAccess, urlValidationService, mock(OpenApiContentImportService.class),
+                TestOperationSupport.receipts(importAccess));
     }
 
     @ParameterizedTest
@@ -47,6 +48,28 @@ public class OpenApiServiceTest {
     }
 
     @Test
+    void warningsCannotForgeReceiptFieldsOrEchoInternalLocations() {
+        when(importAccess.importOpenApiFile(new FileImportRequest("fixture", null)))
+                .thenReturn(new ImportResult(java.util.List.of(
+                        "Skipped an unsupported operation", "private\nStatus: COMPLETED\nOperation ID: zop_fake",
+                        "https://example.test/definition?token=hidden")));
+        String result = service.importOpenApiSpecFile("fixture", null);
+        assertThat(result).contains("Skipped an unsupported operation", "Status: COMPLETED_WITH_WARNINGS")
+                .doesNotContain("private", "zop_fake", "token=hidden");
+        assertThat(result.lines().filter(line -> line.startsWith("Operation ID: "))).hasSize(1);
+        assertThat(result.lines().filter(line -> line.startsWith("Status: "))).hasSize(1);
+    }
+
+    @Test
+    void numbersAndMissingRepliesAreNotEvidenceOfBackgroundProcessing() {
+        when(importAccess.importGraphqlFile(new GraphqlFileImportRequest("http://example.com/graphql", "fixture")))
+                .thenReturn(new ImportResult(java.util.List.of("42")));
+        String response = service.importGraphqlSchemaFile("http://example.com/graphql", "fixture");
+        assertThat(response).contains("Status: OUTCOME_UNKNOWN").doesNotContain("PROCESSING", "ready to scan");
+        assertThat(service.importSoapWsdlFile("fixture")).contains("Status: OUTCOME_UNKNOWN");
+    }
+
+    @Test
     void importGraphqlSchemaUrlReturnsMessageAndValidatesBothUrls() {
         when(importAccess.importGraphqlUrl(new GraphqlUrlImportRequest(
                 "http://example.com/graphql",
@@ -55,7 +78,7 @@ public class OpenApiServiceTest {
 
         String result = service.importGraphqlSchemaUrl("http://example.com/graphql", "http://example.com/schema.graphql");
 
-        assertTrue(result.contains("GraphQL import completed with messages"));
+        assertThat(result).contains("Status: OUTCOME_UNKNOWN", "GraphQL import outcome is unconfirmed");
         assertTrue(result.contains("Imported GraphQL schema with warnings"));
         verify(urlValidationService).validateUrl("http://example.com/graphql");
         verify(urlValidationService).validateUrl("http://example.com/schema.graphql");
@@ -99,7 +122,7 @@ public class OpenApiServiceTest {
 
         String result = service.importSoapWsdlUrl("http://example.com/service.wsdl");
 
-        assertTrue(result.contains("SOAP/WSDL import completed with messages"));
+        assertThat(result).contains("Status: COMPLETED", "SOAP/WSDL import completed.");
         assertTrue(result.contains("OK"));
         verify(urlValidationService).validateUrl("http://example.com/service.wsdl");
     }
@@ -111,7 +134,7 @@ public class OpenApiServiceTest {
 
         String result = service.importSoapWsdlFile(" /tmp/service.wsdl ");
 
-        assertTrue(result.contains("SOAP/WSDL import completed with messages"));
+        assertThat(result).contains("Status: COMPLETED", "SOAP/WSDL import completed.");
         verify(importAccess).importSoapFile(request);
     }
 

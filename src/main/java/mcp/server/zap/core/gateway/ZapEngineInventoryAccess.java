@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.exception.ZapApiException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.zaproxy.clientapi.core.ApiResponse;
 import org.zaproxy.clientapi.core.ApiResponseElement;
@@ -19,14 +20,20 @@ import org.zaproxy.clientapi.core.ClientApiException;
 @Component
 public class ZapEngineInventoryAccess implements EngineInventoryAccess {
 
-    private final ClientApi zap;
+    private final ZapInstanceRouter router;
+
+    @Autowired
+    public ZapEngineInventoryAccess(ZapInstanceRouter router) {
+        this.router = router;
+    }
 
     public ZapEngineInventoryAccess(ClientApi zap) {
-        this.zap = zap;
+        this(ZapInstanceRouter.single(zap));
     }
 
     @Override
     public List<InventoryAlertSummary> loadAlertSummaries(String baseUrl) {
+        ClientApi zap = router.verifiedPrimary().client();
         try {
             ApiResponseList response = (ApiResponseList) zap.core.alerts(baseUrl != null ? baseUrl : "", "0", "-1");
             List<InventoryAlertSummary> alerts = new ArrayList<>();
@@ -48,6 +55,7 @@ public class ZapEngineInventoryAccess implements EngineInventoryAccess {
 
     @Override
     public List<String> listHosts() {
+        ClientApi zap = router.verifiedPrimary().client();
         try {
             return responseElementValues((ApiResponseList) zap.core.hosts());
         } catch (ClientApiException e) {
@@ -58,6 +66,7 @@ public class ZapEngineInventoryAccess implements EngineInventoryAccess {
 
     @Override
     public List<String> listSites() {
+        ClientApi zap = router.verifiedPrimary().client();
         try {
             return responseElementValues((ApiResponseList) zap.core.sites());
         } catch (ClientApiException e) {
@@ -68,6 +77,7 @@ public class ZapEngineInventoryAccess implements EngineInventoryAccess {
 
     @Override
     public List<String> listUrls(String baseUrl) {
+        ClientApi zap = router.verifiedPrimary().client();
         try {
             return responseElementValues((ApiResponseList) zap.core.urls(baseUrl != null ? baseUrl : ""));
         } catch (ClientApiException e) {

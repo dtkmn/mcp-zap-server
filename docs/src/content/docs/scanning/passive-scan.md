@@ -66,7 +66,7 @@ The rule is simple: if the next step is findings review or report generation, pa
 ### Wait for Findings After a Crawl or Active Scan
 
 1. Submit a crawl with `zap_crawl_start` or an active scan with `zap_attack_start`.
-2. Use the returned Operation ID with `zap_crawl_status` or `zap_attack_status`. Follow the **Next Actions** in the reply. For browser and client crawls, a stopped crawl tells you ZAP has finished crawling. Check the captured traffic to see what it reached.
+2. Use the returned Operation ID with `zap_operation_status`. Follow the **Next Actions** in the reply. For browser and client crawls, a stopped crawl tells you ZAP has finished crawling. Check the captured traffic to see what it reached.
 3. When you are ready to review the captured traffic, run `zap_passive_scan_wait` to let passive rules finish analyzing it.
 4. Read the available findings or generate a report.
 

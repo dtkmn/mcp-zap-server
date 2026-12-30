@@ -1,10 +1,12 @@
 package mcp.server.zap.core.service;
 
+import java.util.UUID;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.exception.ZapApiException;
 import mcp.server.zap.core.gateway.EngineScanExecution;
 import mcp.server.zap.core.gateway.EngineScanExecution.ClientSpiderScanRequest;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
+import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -139,30 +141,23 @@ class ClientSpiderServiceTest {
     }
 
     @Test
-    void statusTracksOnlyThisScanAndDoesNotClaimStoppedMeansSuccess() {
-        when(engine.readClientSpiderProgressPercent("7")).thenReturn(30, 100);
-
-        assertThat(service.getClientSpiderStatus(" 7 ")).contains("Scan ID: 7", "Progress: 30%")
-                .doesNotContain("zap_client_spider_stop");
-        assertThat(service.getClientSpiderStatus("7"))
-                .contains("Scan is no longer running", "stopped scans", "zap_passive_scan_wait");
-    }
-
-    @Test
-    void stopTargetsTheNativeIdAndRetainsOwnershipWhenTheRequestFails() {
+    void progressAndStopNormalizeScanIdAndForwardAcceptanceOrigin() {
+        var origin = new AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        when(engine.readClientSpiderProgressPercent("7", origin)).thenReturn(30);
         ZapApiException failure = new ZapApiException("Unavailable", new IllegalStateException());
-        doThrow(failure).when(engine).stopClientSpiderScan("7");
+        doThrow(failure).when(engine).stopClientSpiderScan("7", origin);
 
-        assertThatThrownBy(() -> service.stopClientSpider(" 7 ")).isSameAs(failure);
+        assertThat(service.getClientSpiderProgressPercent(" 7 ", origin)).isEqualTo(30);
+        assertThatThrownBy(() -> service.stopClientSpiderJob(" 7 ", origin)).isSameAs(failure);
 
-        assertThat(service.stopClientSpider(" 8 ")).contains("stop requested", "Scan ID: 8");
-        verify(engine).stopClientSpiderScan("8");
+        service.stopClientSpiderJob(" 8 ", origin);
+        verify(engine).stopClientSpiderScan("8", origin);
     }
 
     @Test
-    void rejectsBlankScanIdsBeforeStatusOrStopCalls() {
-        assertThatThrownBy(() -> service.getClientSpiderStatus(" ")).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.stopClientSpider(null)).isInstanceOf(IllegalArgumentException.class);
+    void rejectsBlankScanIdsBeforeProgressOrStopCalls() {
+        assertThatThrownBy(() -> service.getClientSpiderProgressPercent(" ")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.stopClientSpiderJob(null)).isInstanceOf(IllegalArgumentException.class);
 
         verifyNoInteractions(engine);
     }

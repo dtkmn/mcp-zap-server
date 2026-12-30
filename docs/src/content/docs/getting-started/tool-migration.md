@@ -7,14 +7,60 @@ description: "Update tool calls, permissions, and scan tracking when upgrading a
 
 Use this guide when upgrading an installation or client that used the former expert interface or started scans directly. For a new installation, start with the [scan tools](../tool-surfaces/) and [scan-to-evidence workflow](../../scanning/mcp-client-scan-to-evidence/).
 
+## Status and stop in v0.20.0
+
+**Breaking change.** Both crawls and active scans use the same two tools. v0.20.0 removes all four former names. There is no alias period.
+
+| Removed tool | Replacement | Required scope |
+| --- | --- | --- |
+| `zap_crawl_status` | `zap_operation_status` | `zap:scan:read` |
+| `zap_attack_status` | `zap_operation_status` | `zap:scan:read` |
+| `zap_crawl_stop` | `zap_operation_stop` | `zap:scan:stop` |
+| `zap_attack_stop` | `zap_operation_stop` | `zap:scan:stop` |
+
+For a crawl or active scan, send the original queued Operation ID returned by `zap_crawl_start` or `zap_attack_start` to either tool.
+
+```json
+{"operationId": "<original Operation ID>"}
+```
+
+MCP verifies the ID and determines the operation type. A stop request can be pending. Check `zap_operation_status` with the same ID for the final outcome. Neither tool accepts direct handles, raw scan numbers or queue job IDs. [Preserve the queued job, signing key, client and workspace](#existing-operation-handles) to reuse an ID across upgrades.
+
+`zap_operation_status` also accepts the Operation ID from `zap_target_import` for a [read-only import receipt](../../scanning/api-schema-imports/#import-receipts). Imports cannot be stopped with `zap_operation_stop`.
+
+### Review permissions before switching
+
+Reading status and stopping an operation still require separate permissions. Each new tool covers **both** crawls and active scans owned by the caller. If a rule allowed only crawl cancellation, granting `zap_operation_stop` would also permit active-scan cancellation. The built-in policy cannot express a restriction by operation type. Withhold that grant if you require that distinction.
+
+Update explicit allow and deny lists, integrations and cached tool catalogs. A [runtime policy bundle](../../operations/runtime-policy-bundles/) naming a removed tool is invalid. Enforcement blocks calls with an invalid bundle, even if its default is `allow`. Dry-run mode reports the decision without blocking calls.
+
+### Coordinate the upgrade
+
+1. Keep earlier clients, CI helpers and policies paired with their matching server version until you can switch them together.
+2. Pause submissions and stop the old workers before the database upgrade. Do not route clients to a mixture of old and new MCP pods. Each version recognizes different tool names.
+3. Start the upgraded replicas with matching configuration. Reconnect clients, refresh `tools/list` and check a saved queued ID with `zap_operation_status`. An `Unknown tool` error calls for a version check. Do not submit another job to recover status.
+
+### Check credentials before restarting
+
+Give each configured API key a nonblank `clientId` when authentication is
+enabled. Use [one workspace per client ID](../tool-scope-authorization/#client-ids-and-workspaces)
+on every replica. Multiple keys can share the same client and workspace.
+Use a distinct client ID for a new workspace. Before reassigning an existing
+ID, revoke its outstanding access tokens on all replicas or wait for them
+to expire.
+
+If you use JWT refresh, [exchange your API key](../../security-modes/jwt-authentication/#4-refresh-the-token-pair)
+at `/auth/token` once after upgrading all replicas. Older refresh tokens
+receive HTTP `401`. Keep your original Operation IDs.
+
 ## Replace Former Tool Calls
 
-Every new crawl or active scan enters the job queue, whether it uses SQLite or PostgreSQL storage.
+Every new crawl or active scan enters the PostgreSQL-backed job queue.
 
 | Previous workflow | Current interface |
 | --- | --- |
-| Direct or explicit queue crawler starts | `zap_crawl_start`, then `zap_crawl_status` or `zap_crawl_stop` with its Operation ID |
-| Direct or explicit queue active-scan starts | `zap_attack_start`, then `zap_attack_status` or `zap_attack_stop` with its Operation ID |
+| Direct or explicit queue crawler starts | `zap_crawl_start` |
+| Direct or explicit queue active-scan starts | `zap_attack_start` |
 | Policy listing and inspection | `zap_scan_policies_list` and `zap_scan_policy_view`, requiring `zap:scan:policy:read` |
 | Family-specific schema imports | `zap_target_import` |
 | Raw findings summary, details or instances | `zap_findings_summary` and `zap_findings_details` |
@@ -37,7 +83,8 @@ Scope grants apply only to registered tools. Update restricted clients to grant 
 | Discover tools | `mcp:tools:list` |
 | Start a crawl | `zap:scan:crawl:run` |
 | Start an active scan | `zap:scan:attack:run` |
-| Read scan status | `zap:scan:read` |
+| Import an API definition | `zap:api:import` |
+| Read scan status or an import receipt | `zap:scan:read` |
 | Stop a scan | `zap:scan:stop` |
 | List or inspect active-scan policies | `zap:scan:policy:read` |
 
@@ -47,9 +94,15 @@ Wildcard grants and authorization `warn` or `off` modes cannot restore an unregi
 
 ## Existing Operation Handles
 
-Finish or stop workflows that use retired tools before upgrading. The status and stop tools require an Operation ID. A raw ZAP scan ID or queue job ID cannot substitute for it.
+Finish workflows that depend on direct handles or a database you will replace before upgrading.
 
-If an older client received a signed Operation ID for a direct start, it can still check or stop that scan while its signing key remains valid. Preserve the configured signing key when handles must remain valid across MCP replacement. These compatibility controls do not permit new direct starts.
+**Queued Operation IDs.** To reuse an ID after a PostgreSQL upgrade, keep the original job record and signing key. Reconnect through MCP as the same authorized client in the same workspace. Keep the report files for file-backed reports. See [Upgrading PostgreSQL in place](../../operations/scan-queue-retry-policy/#upgrading-postgresql-in-place).
+
+**SQLite and in-memory queues.** v0.20.0 requires PostgreSQL. There is no automatic import. A fresh database has no records for the previous IDs, even if you keep the signing key. [Finish outstanding work before switching](../../operations/scan-queue-retry-policy/#moving-to-postgresql).
+
+**Legacy direct Operation IDs.** v0.20.0 retires direct IDs issued before v0.18.0. Status and stop requests using these IDs return an error. See the [retirement notice](https://github.com/dtkmn/mcp-zap-server/discussions/455).
+
+For callers still starting browser crawls with `strategy=browser` (AJAX Spider, deprecated for new crawls), see [Migrating from AJAX Spider to Client Spider](../../scanning/ajax-to-client-spider-migration/). Existing queued AJAX Operation IDs retain their current status and stop support.
 
 ## Unresolved Launches and Reconciliation
 
@@ -60,11 +113,11 @@ request to ZAP. The final outcome remains unknown.
 
 Read the job ID, attempt ID and reconciliation version from the job's scan
 history entry. Omit the former `resolution` parameter. The originating client
-can use its Operation ID with the usual attack or crawl status tool. Remove
+can use its Operation ID with `zap_operation_status` in v0.20.0. Remove
 `zap_scan_job_reconciliation_status` from clients and runtime policy bundles.
 See [operator setup and confirmation](../../operations/scan-queue-retry-policy/#operator-reconciliation).
 
-Remove the obsolete `ZAP_SCAN_RECONCILE_OPERATOR_CLIENT_IDS` environment variable, `zap.scan.jobs.launch-safety.operator-client-ids` property and Helm `mcp.launchSafety.operatorClientIds` value from existing configurations. The separate add-on maintenance operator settings remain in use. When replacing an in-memory queue, finish outstanding work on the old installation and start SQLite with fresh storage. [Queue upgrade instructions](../../operations/scan-queue-retry-policy/#starting-fresh-with-sqlite).
+Remove the obsolete `ZAP_SCAN_RECONCILE_OPERATOR_CLIENT_IDS` environment variable, `zap.scan.jobs.launch-safety.operator-client-ids` property and Helm `mcp.launchSafety.operatorClientIds` value from existing configurations. The separate add-on maintenance operator settings remain in use.
 
 `START_OUTCOME_UNKNOWN` continues to reserve capacity. Preserve the job database. A trusted late receipt can resolve its exact outstanding start. Manual attachment of a native scan ID remains unsupported.
 

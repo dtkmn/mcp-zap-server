@@ -57,7 +57,9 @@ class ApiSchemaImportServiceDockerTest {
     static void setupService() throws Exception {
         clientApi = ZapDockerTestSupport.clientApi(ZAP);
         ZapDockerTestSupport.awaitZapApiReady(clientApi);
-        service = new OpenApiService(new ZapEngineApiImportAccess(clientApi), mock(UrlValidationService.class), mock(OpenApiContentImportService.class));
+        var engine = new ZapEngineApiImportAccess(clientApi);
+        service = new OpenApiService(engine, mock(UrlValidationService.class), mock(OpenApiContentImportService.class),
+                TestOperationSupport.receipts(engine));
     }
 
     @ParameterizedTest

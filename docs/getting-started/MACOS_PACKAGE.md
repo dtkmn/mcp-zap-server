@@ -1,6 +1,11 @@
 # Headless macOS package
 
-The v0.19.0 macOS package is an **Apple Silicon local preview**. It bundles MCP ZAP
+This guide covers the **v0.19.0 Apple Silicon local preview**. Use the
+[matching v0.19.0 sources](https://github.com/dtkmn/mcp-zap-server/tree/v0.19.0/packaging/macos)
+for these instructions. For v0.20.0, use the
+[PostgreSQL source build](https://danieltse.org/mcp-zap-server/getting-started/self-serve-first-run/#source-development).
+
+The v0.19.0 macOS package bundles MCP ZAP
 Server, ZAP and a private Java runtime. Its launcher needs no Docker, system
 Java, Git, Gradle, Python or source compilation. Connect an existing MCP client;
 the package does not include a chat UI or model.
@@ -195,7 +200,7 @@ An SSH session without a logged-in desktop is not supported by this preview.
 
 ## Build and release instructions
 
-Contributors can use the [macOS maintainer guide](https://github.com/dtkmn/mcp-zap-server/blob/main/packaging/macos/README.md)
+Contributors can use the [macOS maintainer guide](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/packaging/macos/README.md)
 for local builds and manual GitHub Actions preview downloads. Keep the
 package's matching source-delivery materials and dependency notices together
 when building or redistributing it.

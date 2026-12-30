@@ -5,7 +5,12 @@ through AWS Session Manager, and verify scanning and report retrieval against an
 API supplied with the example. This path is useful when you have an AWS account
 and want to evaluate the server without creating a Kubernetes cluster.
 
-The [example configuration](../../../examples/aws-ec2/) targets MCP ZAP
+**Version scope.** This walkthrough uses only the tagged v0.19.0 setup. The
+[v0.20.0 source example](https://github.com/dtkmn/mcp-zap-server/blob/main/examples/aws-ec2/README.md)
+requires PostgreSQL and additional credentials. Do not use the image or
+settings below with that Compose file.
+
+The [example configuration](https://github.com/dtkmn/mcp-zap-server/tree/v0.19.0/examples/aws-ec2) targets MCP ZAP
 Server **v0.19.0** and ZAP **2.17.1**, with images pinned by digest. Verify
 that each image supports Linux AMD64 before provisioning the instance.
 For an existing host, read the [upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.19.0/)
@@ -72,7 +77,7 @@ cleanup time. Stopping an instance does not remove its billable disk.
 
 ### CloudFormation starter
 
-The public [CloudFormation template](https://github.com/dtkmn/mcp-zap-server/blob/main/examples/aws-ec2/cloudformation.yaml)
+The public [CloudFormation template](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/examples/aws-ec2/cloudformation.yaml)
 creates one EC2 instance, a dedicated security group with no inbound rules,
 and a dedicated SSM role/profile in your **existing** VPC and public subnet.
 It uses an encrypted 40 GiB `gp3` root disk, IMDSv2 with hop limit `1`, and no
@@ -86,7 +91,7 @@ The standard x86_64 AL2023 AMI resolves from AWS's public SSM parameter at stack
 creation/update; record the `ImageId` output if you need to reproduce the host.
 See AWS's [AL2023 CloudFormation example](https://docs.aws.amazon.com/linux/al2023/ug/ec2.html).
 
-From a local repository checkout, replace the VPC and subnet placeholders with
+From a local `v0.19.0` checkout, replace the VPC and subnet placeholders with
 your own IDs. The subnet must belong to that VPC and have a route to an internet
 gateway; VPC DNS and outbound network rules must allow SSM, packages and image
 pulls. Choose a new stack name:
@@ -295,6 +300,9 @@ example; they are not a general permission to scan your VPC.
 
 ## 5. Start the containers and check isolation
 
+When upgrading this example, rerun the updated host setup script before
+recreating the containers so the firewall also covers the ZAP control bridge.
+
 From the example directory on EC2:
 
 ```bash
@@ -304,19 +312,21 @@ docker compose up -d --no-build
 docker compose ps
 ```
 
-Wait for ZAP and MCP to show healthy. Confirm the Docker network and firewall:
+Wait for ZAP and MCP to show healthy. Confirm both Docker networks and their firewall rules.
 
 ```bash
-docker network inspect --format '{{.Internal}}' mcp-zap-ec2_isolated
+docker network inspect --format '{{.Name}} {{.Internal}}' mcp-zap-ec2_isolated mcp-zap-ec2_zap-control
 iptables -C INPUT -i br-mcpzap -j MCPZAP-HOST
+iptables -C INPUT -i br-mcpzap-ctl -j MCPZAP-HOST
 iptables -C DOCKER-USER -j MCPZAP-FWD
 systemctl is-active mcp-zap-ec2-firewall.service
 ```
 
-The network inspection must print `true`; both firewall checks must succeed.
-There are no published host ports for MCP, ZAP or the sample API. Internal Docker
-networking alone does not isolate host services, which is why the host firewall
-is part of the example.
+Both networks should show `true`, and each firewall check should succeed.
+ZAP listens on the control bridge shared only with MCP. The sample API runs
+on the separate `isolated` bridge. That bridge also carries the private SSM
+connection to MCP. The host firewall limits traffic from both bridges, and
+Compose publishes no host ports.
 
 Check actual connections from the ZAP container. This probe only attempts TCP
 connections; it does not fetch metadata or perform an external scan:
@@ -346,10 +356,10 @@ prove scan-target connectivity or workspace permissions.
 
 ## 6. Open the private MCP connection
 
-On EC2, discover MCP's current address:
+On EC2, discover MCP's address on the host-accessible `isolated` bridge.
 
 ```bash
-docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' \
+docker inspect --format '{{(index .NetworkSettings.Networks "mcp-zap-ec2_isolated").IPAddress}}' \
   "$(docker compose ps -q mcp-server)"
 ```
 
@@ -391,10 +401,11 @@ Follow the [scan-to-evidence workflow](https://danieltse.org/mcp-zap-server/scan
 with target **`http://smoke-target:8080`**:
 
 1. Confirm missing/incorrect MCP keys are rejected before using the valid key.
-2. Start an HTTP crawl with `zap_crawl_start`; poll `zap_crawl_status` until
-   completed. A successful start response is not completion.
-3. Run a bounded active scan with `zap_attack_start` on this sample only; poll
-   `zap_attack_status` until completed.
+2. Start an HTTP crawl with `zap_crawl_start` and check the returned Operation ID
+   until completion. Use the status tool for your release. In v0.20.0 this is
+   `zap_operation_status` for both operations.
+3. Run a bounded active scan with `zap_attack_start` on this sample only.
+   Check its own Operation ID until completion.
 4. Wait for passive scanning with `zap_passive_scan_wait`.
 5. Request `zap_findings_summary`, then generate a JSON report with
    `zap_report_generate`.

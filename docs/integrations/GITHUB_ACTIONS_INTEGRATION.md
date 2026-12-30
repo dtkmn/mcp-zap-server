@@ -1,7 +1,10 @@
 # GitHub Actions Integration
 
 Use the GitHub Action and scanner image from the same release.
-For this guide, replace `<release-tag>` with `v0.19.0` in both references.
+The examples in this checkout target v0.20.0. Replace `<release-tag>` in both
+references with the same published version. Until v0.20.0 is available, keep
+the [v0.19.0 action and image](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/docs/integrations/GITHUB_ACTIONS_INTEGRATION.md)
+together or use an image built from the same source as the action.
 
 Upgrading from v0.18.0? The gate result changes from `ci_gate_result/v2`
 to `ci_gate_result/v3`. Remove HTTP seed replay inputs and update metadata
@@ -22,20 +25,20 @@ For pilot installation, rollback, and preflight checks, use the
 
 ## What The Action Does
 
-The action starts the bundled services and calls MCP. The v0.19.0 Compose
+The action starts the bundled services and calls MCP. The Compose
 configuration keeps ZAP port `8090` internal to the Compose network.
 
 1. `zap_crawl_start`
-2. `zap_crawl_status`
+2. wait for the crawl with its Operation ID
 3. `zap_attack_start` (optional)
-4. `zap_attack_status` (optional)
+4. wait for the active scan with its own Operation ID (optional)
 5. `zap_passive_scan_wait`
 6. `zap_findings_summary`
 7. `zap_findings_snapshot`
 8. compare the normalized snapshot against the baseline file when present
 9. `zap_report_generate`
 
-The helper starts scans, checks their status, and generates reports. It uses `tools/list` to check for snapshot support. The current server supports snapshots. Older servers without snapshots cannot enforce a baseline comparison. The helper never falls back to retired direct-start tools.
+The v0.20.0 helper requires `zap_operation_status` in `tools/list` before starting work. Keep the v0.19.0 helper for the v0.19.0 server. The helper starts scans, checks their status, and generates reports. It uses `tools/list` to check for snapshot support. The current server supports snapshots. Older servers without snapshots cannot enforce a baseline comparison. The helper never falls back to retired direct-start tools.
 
 Artifacts emitted into the configured output directory include:
 
@@ -47,10 +50,20 @@ Artifacts emitted into the configured output directory include:
 - `webhook-delivery.json` when the optional callback step is enabled
 - copied report artifacts under `reports/` when the generated report file can be mapped back to the runner workspace
 
-The `mcp-data` volume is private to MCP and excluded from uploaded
-artifacts. SQLite-enabled images keep the job database there across restarts.
-For a persistent runner upgrading from an in-memory queue, drain the old
-installation and select a fresh SQLite volume. [Queue upgrade instructions](../src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).
+With `start-stack: true`, the v0.20.0 GitHub Action uses a private PostgreSQL
+database on `tmpfs`. Its data lasts until the database container stops. A second
+invocation can generate new passwords and start fresh, even in the same job.
+Pass `current-findings.json` to the next step as `baseline-file`. The report
+workspace and baseline files are separate from the database.
+
+To retain database records, explicitly mount a dedicated volume at
+`/var/lib/postgresql/data` on the `postgres` service in `compose-override-file`
+and reuse that database's credentials. The action leaves existing volumes
+intact. Keep database files and credentials out of uploaded artifacts.
+
+To reuse an Operation ID across runs, set `start-stack: false` and connect
+to an existing deployment with the original database, signing secret, client
+identity and workspace. The bundled stack uses a process-local signing key.
 
 ## Default Use Case
 
@@ -230,7 +243,8 @@ services:
       - "80"
 ```
 
-That keeps the app, ZAP, and the MCP server on the same compose network, so ZAP can reach `http://app:80`.
+Keep application services on the default Compose network. The action reserves
+the separate `zap-control` network for MCP ZAP Server and the ZAP API listener.
 
 This repo's Juice Shop validation workflow uses the same pattern via [`.github/zap/docker-compose.juice-shop.yml`](../../.github/zap/docker-compose.juice-shop.yml).
 
@@ -256,7 +270,7 @@ the baseline.
 
 ## How CI Tracks Queued Scans
 
-Each crawl or active scan enters the job queue and returns an Operation ID for tracking, even on a single ephemeral runner. Explicit failed, cancelled or uncertain start outcomes fail the gate rather than being treated as completed scans or automatically retried. SQLite retains queue records for the lifetime of the private volume. Use PostgreSQL when multiple controllers need to share job storage.
+Each crawl or active scan enters the PostgreSQL queue and returns an Operation ID, even on a single ephemeral runner. Failed, cancelled or uncertain start outcomes fail the gate without an automatic retry.
 
 ## Tuning Inputs
 

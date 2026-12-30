@@ -6,11 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.Map;
 import mcp.server.zap.core.configuration.AddonMaintenanceProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,11 +35,12 @@ class EngineMaintenanceGateTest {
         gate = new EngineMaintenanceGate(properties);
     }
 
-    @Test void runningTransportActionPreventsMaintenanceAndCompletesNormally() throws Exception {
+    @ParameterizedTest @CsvSource({"openapi,importUrl", "mcpzap,reportContext"})
+    void runningTransportActionPreventsMaintenanceAndCompletesNormally(String component, String method) throws Exception {
         CountDownLatch running = new CountDownLatch(1), finish = new CountDownLatch(1);
         AtomicInteger maintenanceCalls = new AtomicInteger();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var action = executor.submit(() -> gate.apiCall("openapi", "action", "importUrl", () -> {
+            var action = executor.submit(() -> gate.apiCall(component, "action", method, () -> {
                 running.countDown();
                 try { assertThat(finish.await(5, TimeUnit.SECONDS)).isTrue(); }
                 catch (InterruptedException e) { throw new ClientApiException(e); }
@@ -65,6 +67,8 @@ class EngineMaintenanceGateTest {
                         assertThatThrownBy(() -> gate.apiCall(component, "action", "start", () -> requests.incrementAndGet()))
                                 .isInstanceOf(EngineBusyException.class);
                     }
+                    assertThatThrownBy(() -> gate.apiCall("mcpzap", "action", "reportContext", requests::incrementAndGet))
+                            .isInstanceOf(EngineBusyException.class);
                     assertThat(gate.apiCall("pscan", "view", "scanners", () -> "visible")).isEqualTo("visible");
                     return null;
                 });
@@ -124,6 +128,33 @@ class EngineMaintenanceGateTest {
         assertThat(new EngineMaintenanceGate(properties).isQuarantined()).isTrue();
         assertThatThrownBy(() -> gate.apiCall("ascan", "action", "scan", () -> "bad"))
                 .isInstanceOf(ClientApiException.class);
+    }
+
+    @Test void timedOutIdentityReadCannotQuarantineHealthyPeersOrLeaveRestartEvidence() throws Exception {
+        assertThatThrownBy(() -> gate.apiCall("mcpzap", "action", "reportContext", () -> {
+            // Simulate reopening the maintenance state while the identity request is in flight.
+            assertThat(new EngineMaintenanceGate(properties).isQuarantined()).isFalse();
+            throw new ClientApiException("identity timeout");
+        })).isInstanceOf(ClientApiException.class).hasMessageContaining("identity timeout");
+        for (var active : List.of(gate, new EngineMaintenanceGate(properties))) {
+            assertThat(active.isQuarantined()).isFalse();
+            assertThat(active.trackedActivities()).isEmpty();
+            assertThat(active.apiCall("mcpzap", "action", "reportContext", () -> "healthy")).isEqualTo("healthy");
+        }
+        assertMaintenanceAndActionsAvailableFromAnotherThread();
+    }
+
+    @ParameterizedTest @CsvSource({
+            "mcpzap,retainedReportV3,false", "mcpzap,scanStart,false",
+            "other,reportContext,false", "mcpzap,reportContext,true"
+    })
+    void onlyTheParameterlessCompanionIdentityReadIsExempt(String component, String method, boolean arguments) {
+        Map<String, String> params = arguments ? Map.of("unexpected", "value") : Map.of();
+        assertThatThrownBy(() -> gate.apiCall(component, "action", method, params, () -> {
+            throw new ClientApiException("timeout");
+        })).isInstanceOf(ClientApiException.class);
+        assertThat(gate.isQuarantined()).isTrue();
+        assertThat(new EngineMaintenanceGate(properties).isQuarantined()).isTrue();
     }
 
     @ParameterizedTest @ValueSource(strings = {"openapi", "authentication", "spider", "ascan", "core"})
@@ -308,6 +339,8 @@ class EngineMaintenanceGateTest {
                 assertThatThrownBy(() -> gate.apiCall("core", "action", "accessUrl", () -> "bad"))
                         .isInstanceOf(ClientApiException.class)
                         .hasMessageContaining("quarantined");
+                assertThatThrownBy(() -> gate.apiCall("mcpzap", "action", "reportContext", deniedCalls::incrementAndGet))
+                        .isInstanceOf(ClientApiException.class).hasMessageContaining("quarantined");
                 return null;
             });
             probe.get(5, TimeUnit.SECONDS);

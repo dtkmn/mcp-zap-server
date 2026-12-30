@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import mcp.server.zap.core.configuration.ZapInitializationProperties;
 import mcp.server.zap.core.exception.ZapApiException;
 import mcp.server.zap.core.gateway.EngineApiImportAccess.UrlImportRequest;
 import mcp.server.zap.core.gateway.EngineContextAccess.AuthenticationConfigRequest;
@@ -21,6 +22,7 @@ import mcp.server.zap.core.gateway.EngineReportAccess.ReportGenerationRequest;
 import mcp.server.zap.core.gateway.EngineRuntimeAccess.AddOn;
 import mcp.server.zap.core.gateway.EngineRuntimeAccess.NetworkDefaults;
 import mcp.server.zap.core.gateway.EngineRuntimeAccess.ScannerInventory;
+import mcp.server.zap.core.service.ZapInitializationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,6 +31,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.zaproxy.clientapi.core.ApiResponse;
 import org.zaproxy.clientapi.core.ApiResponseElement;
 import org.zaproxy.clientapi.core.ApiResponseList;
@@ -121,12 +124,116 @@ class ZapEngineBoundaryAccessTest {
 
         findingAccess = new ZapEngineFindingAccess(clientApi);
         reportAccess = new ZapEngineReportAccess(clientApi);
-        importAccess = new ZapEngineApiImportAccess(clientApi);
+        importAccess = new ZapEngineApiImportAccess(primaryWithMockApis());
         contextAccess = new ZapEngineContextAccess(clientApi);
         passiveScanAccess = new ZapEnginePassiveScanAccess(clientApi);
         ajaxSpiderExecution = new ZapEngineAjaxSpiderExecution(clientApi);
         inventoryAccess = new ZapEngineInventoryAccess(clientApi);
         runtimeAccess = new ZapEngineRuntimeAccess(clientApi);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void configuredGatewaysRefuseWrongPinOrOmittedPrimaryBeforeUse(boolean omitted) throws Exception {
+        ClientApi primary = primaryWithMockApis();
+        ClientApi other = mock(ClientApi.class);
+        UUID pin = UUID.randomUUID();
+        when(primary.callApi("POST", "mcpzap", "action", "reportContext", Map.of()))
+                .thenReturn(primaryContext(UUID.randomUUID(), UUID.randomUUID()));
+        var router = ZapInstanceRouter.ofEndpoints(primary, List.of(
+                new ZapInstanceRouter.Endpoint(omitted ? other : primary, pin, "configured")));
+        var contexts = new ZapEngineContextAccess(router);
+        var imports = new ZapEngineApiImportAccess(router);
+        var inventory = new ZapEngineInventoryAccess(router);
+        var findings = new ZapEngineFindingAccess(router);
+        var passive = new ZapEnginePassiveScanAccess(router);
+
+        assertThatThrownBy(contexts::listContexts).isInstanceOf(ZapApiException.class);
+        assertThatThrownBy(() -> contexts.upsertContext(new ContextMutation("fixture", List.of(), List.of(), true)))
+                .isInstanceOf(ZapApiException.class);
+        assertThatThrownBy(() -> contexts.listUsers("1")).isInstanceOf(ZapApiException.class);
+        assertThatThrownBy(() -> contexts.upsertUser(new UserMutation("1", "fixture", null, true)))
+                .isInstanceOf(ZapApiException.class);
+        assertThatThrownBy(() -> contexts.configureContextAuthentication(
+                new AuthenticationConfigRequest("1", "fixture", null, null, null))).isInstanceOf(ZapApiException.class);
+        assertThatThrownBy(() -> contexts.configureAutoDetectSessionManagement("1")).isInstanceOf(ZapApiException.class);
+        assertThatThrownBy(() -> contexts.testUserAuthentication("1", "7")).isInstanceOf(ZapApiException.class);
+        assertThatThrownBy(() -> imports.importOpenApiUrl(new UrlImportRequest("https://fixture.invalid", null)))
+                .isInstanceOf(ZapApiException.class);
+        assertThatThrownBy(() -> imports.importOpenApiFile(new EngineApiImportAccess.FileImportRequest("fixture", null)))
+                .isInstanceOf(ZapApiException.class);
+        assertThatThrownBy(() -> imports.importGraphqlUrl(
+                new EngineApiImportAccess.GraphqlUrlImportRequest("fixture", "fixture"))).isInstanceOf(ZapApiException.class);
+        assertThatThrownBy(() -> imports.importGraphqlFile(
+                new EngineApiImportAccess.GraphqlFileImportRequest("fixture", "fixture"))).isInstanceOf(ZapApiException.class);
+        assertThatThrownBy(() -> imports.importSoapUrl(new EngineApiImportAccess.SoapUrlImportRequest("fixture")))
+                .isInstanceOf(ZapApiException.class);
+        assertThatThrownBy(() -> imports.importSoapFile(new EngineApiImportAccess.FileOnlyImportRequest("fixture")))
+                .isInstanceOf(ZapApiException.class);
+        assertThatThrownBy(() -> inventory.loadAlertSummaries(null)).isInstanceOf(ZapApiException.class);
+        assertThatThrownBy(inventory::listHosts).isInstanceOf(ZapApiException.class);
+        assertThatThrownBy(inventory::listSites).isInstanceOf(ZapApiException.class);
+        assertThatThrownBy(() -> inventory.listUrls(null)).isInstanceOf(ZapApiException.class);
+        assertThatThrownBy(() -> findings.loadAlerts(null)).isInstanceOf(ZapApiException.class);
+        assertThatThrownBy(passive::loadPassiveScanSnapshot).isInstanceOf(ZapApiException.class);
+        verifyNoInteractions(other, context, authentication, sessionManagement, users, openapi, graphql, soap,
+                core, alert, pscan);
+        if (omitted) verifyNoInteractions(primary);
+    }
+
+    @Test
+    void contextSetupRefusesDependentWriteAfterSessionTurnover() throws Exception {
+        ClientApi primary = primaryWithMockApis();
+        UUID pin = UUID.randomUUID();
+        var original = primaryContext(pin, UUID.randomUUID());
+        when(primary.callApi("POST", "mcpzap", "action", "reportContext", Map.of()))
+                .thenReturn(original, original, primaryContext(pin, UUID.randomUUID()));
+        when(context.contextList()).thenReturn(new ApiResponseList("contextList"));
+        var router = ZapInstanceRouter.ofEndpoints(primary, List.of(
+                new ZapInstanceRouter.Endpoint(primary, pin, "primary")));
+        var access = new ZapEngineContextAccess(router);
+
+        assertThatThrownBy(() -> access.upsertContext(new ContextMutation("fixture", List.of(), List.of(), true)))
+                .isInstanceOf(ZapApiException.class);
+        verify(context).contextList();
+        verify(context).newContext("fixture");
+        verifyNoMoreInteractions(context);
+    }
+
+    @Test
+    void configuredInventoryReadsFromVerifiedPrimaryOnly() throws Exception {
+        ClientApi primary = primaryWithMockApis();
+        ClientApi other = mock(ClientApi.class);
+        UUID pin = UUID.randomUUID();
+        when(primary.callApi("POST", "mcpzap", "action", "reportContext", Map.of()))
+                .thenReturn(primaryContext(pin, UUID.randomUUID()));
+        when(core.hosts()).thenReturn(new ApiResponseList("hosts", List.of(element("host", "fixture.invalid"))));
+        var router = ZapInstanceRouter.ofEndpoints(primary, List.of(
+                new ZapInstanceRouter.Endpoint(other, UUID.randomUUID(), "other"),
+                new ZapInstanceRouter.Endpoint(primary, pin, "primary")));
+
+        assertThat(new ZapEngineInventoryAccess(router).listHosts()).containsExactly("fixture.invalid");
+        verifyNoInteractions(other);
+    }
+
+    private ClientApi primaryWithMockApis() {
+        ClientApi primary = mock(ClientApi.class);
+        primary.context = context;
+        primary.authentication = authentication;
+        primary.sessionManagement = sessionManagement;
+        primary.users = users;
+        primary.openapi = openapi;
+        primary.graphql = graphql;
+        primary.soap = soap;
+        primary.core = core;
+        primary.alert = alert;
+        primary.pscan = pscan;
+        return primary;
+    }
+
+    private ApiResponseSet primaryContext(UUID instance, UUID session) {
+        return set("reportContext", Map.of("instanceId", element("instanceId", instance.toString()),
+                "sessionId", element("sessionId", session.toString())));
     }
 
     @Test
@@ -334,14 +441,18 @@ class ZapEngineBoundaryAccessTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void scopedReportGenerationFailureRemainsPrimaryWhenContextCleanupAlsoFails(boolean cleanupFails) throws Exception {
+    @ValueSource(strings = {"none", "api", "maintenance"})
+    void scopedReportGenerationFailureRemainsPrimaryWhenContextCleanupAlsoFails(String cleanup) throws Exception {
         ClientApiException generationFailure = new ClientApiException("Cannot generate report");
         when(reports.generate(anyString(), anyString(), anyString(), anyString(), anyString(), anyString(),
                 anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), anyString()))
                 .thenThrow(generationFailure);
-        ClientApiException cleanupFailure = new ClientApiException("Cannot remove context");
-        if (cleanupFails) {
+        Exception cleanupFailure = switch (cleanup) {
+            case "api" -> new ClientApiException("Cannot remove context");
+            case "maintenance" -> new EngineBusyException("Maintenance", null);
+            default -> null;
+        };
+        if (cleanupFailure != null) {
             when(context.removeContext(anyString())).thenThrow(cleanupFailure);
         }
 
@@ -349,7 +460,7 @@ class ZapEngineBoundaryAccessTest {
                 .isInstanceOf(ZapApiException.class)
                 .hasCause(generationFailure)
                 .satisfies(failure -> {
-                    if (cleanupFails) {
+                    if (cleanupFailure != null) {
                         assertThat(failure.getSuppressed()).hasSize(1);
                         assertThat(failure.getSuppressed()[0]).hasCause(cleanupFailure);
                     } else {
@@ -397,6 +508,86 @@ class ZapEngineBoundaryAccessTest {
     private static ReportGenerationRequest reportRequest(String sites) {
         return new ReportGenerationRequest("title", "traditional-json-plus", "", "", "", sites,
                 "", "", "", "zap-report-1", "", "/tmp/reports", "false");
+    }
+
+    @Test
+    void receiptReadChecksTheSavedMemberWithoutRequiringAnOnlinePrimaryButSubmissionIsGuarded() throws Exception {
+        ClientApi primary = primaryWithMockApis();
+        ClientApi owner = mock(ClientApi.class);
+        UUID instance = UUID.randomUUID();
+        UUID session = UUID.randomUUID();
+        when(owner.callApi("POST", "mcpzap", "action", "reportContext", Map.of()))
+                .thenReturn(primaryContext(instance, session));
+        var router = ZapInstanceRouter.ofEndpoints(primary, List.of(
+                new ZapInstanceRouter.Endpoint(primary, UUID.randomUUID(), "primary"),
+                new ZapInstanceRouter.Endpoint(owner, instance, "owner")));
+        var runtime = mock(EngineRuntimeAccess.class);
+        when(runtime.readVersion()).thenThrow(new IllegalStateException("offline"));
+        var proxy = new AspectJProxyFactory(new ZapEngineApiImportAccess(router));
+        proxy.setProxyTargetClass(true);
+        proxy.addAspect(new ZapInitializationService(runtime, new ZapInitializationProperties()));
+        EngineApiImportAccess imports = proxy.getProxy();
+
+        assertThat(imports.contextForReceipt(instance)).isEqualTo(new EngineReportAccess.ReportContext(instance, session));
+        verifyNoInteractions(runtime, primary);
+        assertThatThrownBy(() -> imports.importOpenApiFile(new EngineApiImportAccess.FileImportRequest("fixture", null)))
+                .isInstanceOf(ZapApiException.class).hasMessageContaining("network configuration");
+        verifyNoInteractions(openapi);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"same", "changed", "missing", "unexpected"})
+    void importRequiresMatchingSnapshotsToRecordAnOriginWithoutRepeatingDispatch(String transition) throws Exception {
+        ClientApi primary = primaryWithMockApis();
+        UUID instance = UUID.randomUUID();
+        UUID session = UUID.randomUUID();
+        var before = primaryContext(instance, session);
+        var after = switch (transition) {
+            case "changed" -> primaryContext(instance, UUID.randomUUID());
+            case "missing" -> null;
+            default -> before;
+        };
+        when(primary.callApi("POST", "mcpzap", "action", "reportContext", Map.of())).thenReturn(before, after);
+        when(openapi.importFile("fixture", null)).thenReturn(new ApiResponseList(
+                transition.equals("unexpected") ? "other" : "importFile"));
+        var result = new ZapEngineApiImportAccess(primary).importOpenApiFile(
+                new EngineApiImportAccess.FileImportRequest("fixture", null));
+        assertThat(result.context()).isEqualTo(transition.equals("same")
+                ? new EngineReportAccess.ReportContext(instance, session) : null);
+        verify(openapi).importFile("fixture", null);
+    }
+
+    @Test
+    void onlyAnExplicitAcknowledgementConfirmsGraphqlOrSoapAndItsOrigin() throws Exception {
+        ClientApi primary = primaryWithMockApis();
+        UUID instance = UUID.randomUUID();
+        UUID session = UUID.randomUUID();
+        when(primary.callApi("POST", "mcpzap", "action", "reportContext", Map.of()))
+                .thenReturn(primaryContext(instance, session));
+        var gateway = new ZapEngineApiImportAccess(primary);
+        var expected = new EngineReportAccess.ReportContext(instance, session);
+        var ok = element("importFile", "OK");
+        when(graphql.importFile("endpoint", "fixture"))
+                .thenReturn(element("importFile", "42"), element("warning", "OK"), ok);
+        var graphqlFile = new EngineApiImportAccess.GraphqlFileImportRequest("endpoint", "fixture");
+        assertThat(gateway.importGraphqlFile(graphqlFile))
+                .isEqualTo(new EngineApiImportAccess.ImportResult(List.of("42"), false, null));
+        assertThat(gateway.importGraphqlFile(graphqlFile))
+                .isEqualTo(new EngineApiImportAccess.ImportResult(List.of("OK"), false, null));
+        assertThat(gateway.importGraphqlFile(graphqlFile).context()).isEqualTo(expected);
+        when(soap.importFile("fixture")).thenReturn(new ApiResponseList("unexpected", List.of(ok)), ok);
+        var soapFile = new EngineApiImportAccess.FileOnlyImportRequest("fixture");
+        assertThat(gateway.importSoapFile(soapFile))
+                .isEqualTo(new EngineApiImportAccess.ImportResult(List.of("OK"), false, null));
+        assertThat(gateway.importSoapFile(soapFile).context()).isEqualTo(expected);
+        when(soap.importUrl("fixture")).thenReturn(ok, element("importUrl", "OK"));
+        var soapUrl = new EngineApiImportAccess.SoapUrlImportRequest("fixture");
+        assertThat(gateway.importSoapUrl(soapUrl).recognized()).isFalse();
+        assertThat(gateway.importSoapUrl(soapUrl).context()).isEqualTo(expected);
+        when(graphql.importUrl("endpoint", "fixture")).thenReturn(element("Result", "OK"), element("importUrl", "OK"));
+        var graphqlUrl = new EngineApiImportAccess.GraphqlUrlImportRequest("endpoint", "fixture");
+        assertThat(gateway.importGraphqlUrl(graphqlUrl).recognized()).isFalse();
+        assertThat(gateway.importGraphqlUrl(graphqlUrl).context()).isEqualTo(expected);
     }
 
     static Stream<Arguments> openApiResponses() {
@@ -708,7 +899,9 @@ class ZapEngineBoundaryAccessTest {
         verify(ajaxSpider).optionMaxDuration();
         verify(ajaxSpider).status();
         verifyNoMoreInteractions(ajaxSpider);
-        verifyNoInteractions(core, launch);
+        verify(launch).expectedContext();
+        verifyNoMoreInteractions(launch);
+        verifyNoInteractions(core);
     }
 
     @Test
@@ -725,7 +918,9 @@ class ZapEngineBoundaryAccessTest {
         verify(ajaxSpider).optionMaxDuration();
         verify(ajaxSpider).status();
         verifyNoMoreInteractions(ajaxSpider);
-        verifyNoInteractions(core, launch);
+        verify(launch).expectedContext();
+        verifyNoMoreInteractions(launch);
+        verifyNoInteractions(core);
     }
 
     @ParameterizedTest
@@ -753,7 +948,9 @@ class ZapEngineBoundaryAccessTest {
         verify(ajaxSpider).setOptionNumberOfBrowsers(1);
         if ("duration".equals(option)) verify(ajaxSpider).setOptionMaxDuration(2);
         verifyNoMoreInteractions(ajaxSpider);
-        verifyNoInteractions(core, launch);
+        verify(launch).expectedContext();
+        verifyNoMoreInteractions(launch);
+        verifyNoInteractions(core);
     }
 
     @Test

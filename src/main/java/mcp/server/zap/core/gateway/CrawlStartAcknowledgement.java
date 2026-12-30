@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
+import mcp.server.zap.core.gateway.EngineReportAccess.ReportContext;
 import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
 import org.zaproxy.clientapi.core.ApiResponse;
 import org.zaproxy.clientapi.core.ApiResponseElement;
@@ -19,9 +20,11 @@ record CrawlStartAcknowledgement(ApiResponse response, AcceptanceOrigin origin) 
         ApiResponse start() throws ClientApiException;
     }
 
-    static CrawlStartAcknowledgement start(ClientApi zap, String component, String action,
+    static CrawlStartAcknowledgement start(ZapInstanceRouter.Route target, String component, String action,
                                            Map<String, String> parameters, NativeScanLaunch launch,
                                            LegacyStart legacy) throws ClientApiException {
+        ClientApi zap = target.client();
+        target.verifyBeforeDispatch();
         launch.beforeDispatch();
         if (launch == NativeScanLaunch.UNTRACKED) {
             return new CrawlStartAcknowledgement(legacy.start(), null);
@@ -31,28 +34,48 @@ record CrawlStartAcknowledgement(ApiResponse response, AcceptanceOrigin origin) 
         request.put("component", component);
         request.put("action", action);
         parameters.forEach((key, value) -> {
-            if (value != null) request.put(key, value);
+            if (value != null && !"preserveReport".equals(key)) request.put(key, value);
         });
+        if ("ascan".equals(component) && launch.preserveReport()) {
+            request.put("preserveReport", "true");
+        }
+        // A replacement endpoint can receive the request even after the last client-side check.
+        if (target.context() != null) {
+            request.put("instanceId", target.context().instanceId().toString());
+            request.put("sessionId", target.context().sessionId().toString());
+        }
+        // Committing launch intent can block. Revalidate after the transaction, immediately
+        // before the only call that could accept this configured launch.
+        target.verifyBeforeDispatch();
         ApiResponse response;
         try {
             response = zap.callApi("POST", "mcpzap", "action", companionAction, request);
         } catch (ClientApiException unsupported) {
             // Only an absent outer action proves that no scan was dispatched by the companion.
-            if (!"bad_action".equals(unsupported.getCode()) && !"no_implementor".equals(unsupported.getCode())) {
+            if (target.context() != null || (!"bad_action".equals(unsupported.getCode())
+                    && !"no_implementor".equals(unsupported.getCode()))) {
                 throw unsupported;
             }
             return new CrawlStartAcknowledgement(legacy.start(), null);
         }
-        return parse(component, companionAction, response);
+        return parse(component, companionAction, response, target.context());
     }
 
-    private static CrawlStartAcknowledgement parse(String component, String expectedAction, ApiResponse response) {
+    private static CrawlStartAcknowledgement parse(String component, String expectedAction,
+                                                    ApiResponse response, ReportContext expected) {
         if (!(response instanceof ApiResponseSet set) || !expectedAction.equals(set.getName())) {
             throw new IllegalStateException("Scan acceptance response is missing or malformed");
         }
         UUID instance = canonicalUuid(set.getStringValue("instanceId"));
         UUID session = canonicalUuid(set.getStringValue("sessionId"));
-        UUID observationRunId = optionalCanonicalUuid(set.getStringValue("observationRunId"));
+        if (expected != null && (!expected.instanceId().equals(instance) || !expected.sessionId().equals(session))) {
+            // Dispatch already happened. Never record this as accepted or retry on another endpoint.
+            throw new IllegalStateException("ZAP acknowledgement does not match the selected instance and session");
+        }
+        // A malformed observation reference must not turn a configured run into a native-only receipt.
+        String rawRunId = set.getStringValue("observationRunId");
+        UUID observationRunId = expected != null && set.getValue("observationRunId") != null
+                ? canonicalUuid(rawRunId) : optionalCanonicalUuid(rawRunId);
         String value = set.getStringValue("result");
         String nativeId = set.getStringValue("scanId");
         if ("ajaxSpider".equals(component)) {

@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.exception.ZapApiException;
+import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.zaproxy.clientapi.core.ApiResponse;
 import org.zaproxy.clientapi.core.ApiResponseElement;
@@ -26,10 +28,15 @@ public class ZapEngineScanExecution implements EngineScanExecution {
     private static final int TARGET_ACCESS_MAX_ATTEMPTS = 3;
     private static final long TARGET_ACCESS_RETRY_DELAY_MS = 2000L;
 
-    private final ClientApi zap;
+    private final ZapInstanceRouter router;
+
+    @Autowired
+    public ZapEngineScanExecution(ZapInstanceRouter router) {
+        this.router = router;
+    }
 
     public ZapEngineScanExecution(ClientApi zap) {
-        this.zap = zap;
+        this(ZapInstanceRouter.single(zap));
     }
 
     @Override
@@ -39,16 +46,18 @@ public class ZapEngineScanExecution implements EngineScanExecution {
 
     @Override
     public String startSpiderScan(SpiderScanRequest request, NativeScanLaunch launch) {
+        var route = router.selectClientForStart(launch);
+        ClientApi targetZap = route.client();
         try {
-            configureSpider(request.maxDepth(), request.threadCount(), request.maxDurationMinutes());
-            accessTargetWithRetry(request.targetUrl());
+            configureSpider(targetZap, request.maxDepth(), request.threadCount(), request.maxDurationMinutes());
+            accessTargetWithRetry(route, request.targetUrl());
 
             CrawlStartAcknowledgement acknowledgement;
             try {
-                acknowledgement = CrawlStartAcknowledgement.start(zap, "spider", "scan",
+                acknowledgement = CrawlStartAcknowledgement.start(route, "spider", "scan",
                         Map.of("url", request.targetUrl(), "maxChildren", String.valueOf(request.maxChildren()),
                                 "recurse", "true", "contextName", "", "subtreeOnly", "false"), launch,
-                        () -> zap.spider.scan(
+                        () -> targetZap.spider.scan(
                         request.targetUrl(),
                         String.valueOf(request.maxChildren()),
                         "true",
@@ -90,8 +99,10 @@ public class ZapEngineScanExecution implements EngineScanExecution {
 
     @Override
     public String startSpiderScanAsUser(AuthenticatedSpiderScanRequest request, NativeScanLaunch launch) {
+        var route = router.selectClientForStart(launch);
+        ClientApi targetZap = route.client();
         try {
-            configureSpider(request.maxDepth(), request.threadCount(), request.maxDurationMinutes());
+            configureSpider(targetZap, request.maxDepth(), request.threadCount(), request.maxDurationMinutes());
 
             Map<String, String> parameters = new LinkedHashMap<>();
             parameters.put("contextId", request.contextId());
@@ -102,8 +113,8 @@ public class ZapEngineScanExecution implements EngineScanExecution {
             parameters.put("subtreeOnly", request.subtreeOnly());
             CrawlStartAcknowledgement acknowledgement;
             try {
-                acknowledgement = CrawlStartAcknowledgement.start(zap, "spider", "scanAsUser", parameters, launch,
-                        () -> zap.spider.scanAsUser(
+                acknowledgement = CrawlStartAcknowledgement.start(route, "spider", "scanAsUser", parameters, launch,
+                        () -> targetZap.spider.scanAsUser(
                         request.contextId(),
                         request.userId(),
                         request.targetUrl(),
@@ -130,25 +141,68 @@ public class ZapEngineScanExecution implements EngineScanExecution {
         }
     }
 
-    private void configureSpider(int maxDepth, int threadCount, int maxDurationMinutes) throws ClientApiException {
-        zap.spider.setOptionMaxDepth(maxDepth);
-        zap.spider.setOptionThreadCount(threadCount);
-        zap.spider.setOptionMaxDuration(maxDurationMinutes);
+    private void configureSpider(ClientApi targetZap, int maxDepth, int threadCount, int maxDurationMinutes)
+            throws ClientApiException {
+        targetZap.spider.setOptionMaxDepth(maxDepth);
+        targetZap.spider.setOptionThreadCount(threadCount);
+        targetZap.spider.setOptionMaxDuration(maxDurationMinutes);
     }
 
     @Override
     public int readSpiderProgressPercent(String scanId) {
-        return readProgress(scanId, "spider.status()", "does_not_exist", zap.spider::status);
+        return readSpiderProgressPercent(scanId, null);
+    }
+
+    @Override
+    public int readSpiderProgressPercent(String scanId, AcceptanceOrigin origin) {
+        ClientApi targetZap = router.clientForRun(origin, scanId);
+        return readProgress(scanId, "spider.status()", "does_not_exist", targetZap.spider::status, targetZap, origin);
     }
 
     @Override
     public void stopSpiderScan(String scanId) {
+        stopSpiderScan(scanId, null);
+    }
+
+    @Override
+    public void stopSpiderScan(String scanId, AcceptanceOrigin origin) {
+        ClientApi targetZap = router.clientForRun(origin, scanId);
         try {
-            zap.spider.stop(scanId);
+            targetZap.spider.stop(scanId);
+            router.verifyCurrent(targetZap, origin, scanId);
         } catch (ClientApiException e) {
             log.error("Error stopping spider scan {}: {}", scanId, e.getMessage(), e);
             throw new ZapApiException("Error stopping spider scan " + scanId, e);
         }
+    }
+
+    @Override
+    public Runnable prepareObservedCrawlStop(String component, String scanId, AcceptanceOrigin origin) {
+        if (!("spider".equals(component) || "clientSpider".equals(component) || "ascan".equals(component))
+                || origin == null || origin.observationRunId() == null
+                || scanId == null || !scanId.matches("0|[1-9][0-9]{0,9}") || Long.parseLong(scanId) > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("An observed HTTP Spider, Client Spider or Active Scan run with a valid ID is required");
+        }
+        ClientApi owner = router.clientForRun(origin, scanId);
+        Map<String, String> params = Map.of(
+                "instanceId", origin.instanceId().toString(),
+                "sessionId", origin.sessionId().toString(),
+                "observationRunId", origin.observationRunId().toString(),
+                "component", component,
+                "scanId", scanId);
+        // The companion checks the live object again at delivery. A bare native ID can be reused.
+        return () -> {
+            try {
+                ApiResponse response = owner.callApi("POST", "mcpzap", "action", "crawlStop", params);
+                // ZAP serializes a scalar XML response under the action name, even when its JSON key differs.
+                if (!(response instanceof ApiResponseElement ack) || !"crawlStop".equals(ack.getName())
+                        || !"true".equals(ack.getValue())) {
+                    throw new ZapApiException("The companion did not acknowledge the stop request", null);
+                }
+            } catch (ClientApiException failure) {
+                throw new ZapApiException("The stop request could not be confirmed", failure);
+            }
+        };
     }
 
     @Override
@@ -158,9 +212,11 @@ public class ZapEngineScanExecution implements EngineScanExecution {
 
     @Override
     public String startClientSpiderScan(ClientSpiderScanRequest request, NativeScanLaunch launch) {
+        var route = router.selectClientForStart(launch);
+        ClientApi targetZap = route.client();
         try {
-            configureClientSpiderDuration(request.maxDurationMinutes());
-            CrawlStartAcknowledgement acknowledgement = launchClientSpider(request, launch);
+            configureClientSpiderDuration(targetZap, request.maxDurationMinutes());
+            CrawlStartAcknowledgement acknowledgement = launchClientSpider(route, request, launch);
             String scanId = responseValue(acknowledgement.response(), "clientSpider.scan()");
             if (!hasText(scanId)) {
                 throw new ZapApiException("Client Spider returned a blank scan ID",
@@ -182,13 +238,26 @@ public class ZapEngineScanExecution implements EngineScanExecution {
 
     @Override
     public int readClientSpiderProgressPercent(String scanId) {
-        return readProgress(scanId, "clientSpider.status()", "illegal_parameter", zap.clientSpider::status);
+        return readClientSpiderProgressPercent(scanId, null);
+    }
+
+    @Override
+    public int readClientSpiderProgressPercent(String scanId, AcceptanceOrigin origin) {
+        ClientApi targetZap = router.clientForRun(origin, scanId);
+        return readProgress(scanId, "clientSpider.status()", "illegal_parameter", targetZap.clientSpider::status, targetZap, origin);
     }
 
     @Override
     public void stopClientSpiderScan(String scanId) {
+        stopClientSpiderScan(scanId, null);
+    }
+
+    @Override
+    public void stopClientSpiderScan(String scanId, AcceptanceOrigin origin) {
+        ClientApi targetZap = router.clientForRun(origin, scanId);
         try {
-            zap.clientSpider.stop(scanId);
+            targetZap.clientSpider.stop(scanId);
+            router.verifyCurrent(targetZap, origin, scanId);
         } catch (ClientApiException e) {
             log.error("Error stopping Client Spider scan {}: {}", scanId, e.getMessage(), e);
             throw new ZapApiException("Error stopping Client Spider scan " + scanId, e);
@@ -202,9 +271,11 @@ public class ZapEngineScanExecution implements EngineScanExecution {
 
     @Override
     public String startActiveScan(ActiveScanRequest request, NativeScanLaunch launch) {
+        var route = router.selectClientForStart(launch);
+        ClientApi targetZap = route.client();
         try {
-            configureActiveScan(request.maxDurationMinutes(), request.hostPerScan(), request.threadPerHost());
-            CrawlStartAcknowledgement acknowledgement = launchActiveScan(request, launch);
+            configureActiveScan(targetZap, request.maxDurationMinutes(), request.hostPerScan(), request.threadPerHost());
+            CrawlStartAcknowledgement acknowledgement = launchActiveScan(route, request, launch);
             String scanId = requireElementValue(
                     (ApiResponseElement) acknowledgement.response(),
                     "ascan.scan()",
@@ -228,8 +299,10 @@ public class ZapEngineScanExecution implements EngineScanExecution {
 
     @Override
     public String startActiveScanAsUser(AuthenticatedActiveScanRequest request, NativeScanLaunch launch) {
+        var route = router.selectClientForStart(launch);
+        ClientApi targetZap = route.client();
         try {
-            configureActiveScan(request.maxDurationMinutes(), request.hostPerScan(), request.threadPerHost());
+            configureActiveScan(targetZap, request.maxDurationMinutes(), request.hostPerScan(), request.threadPerHost());
             Map<String, String> parameters = new LinkedHashMap<>();
             parameters.put("url", request.targetUrl());
             parameters.put("contextId", request.contextId());
@@ -238,8 +311,8 @@ public class ZapEngineScanExecution implements EngineScanExecution {
             parameters.put("scanPolicyName", request.policy());
             CrawlStartAcknowledgement acknowledgement;
             try {
-                acknowledgement = CrawlStartAcknowledgement.start(zap, "ascan", "scanAsUser", parameters, launch,
-                        () -> zap.ascan.scanAsUser(
+                acknowledgement = CrawlStartAcknowledgement.start(route, "ascan", "scanAsUser", parameters, launch,
+                        () -> targetZap.ascan.scanAsUser(
                                 request.targetUrl(),
                                 request.contextId(),
                                 request.userId(),
@@ -272,13 +345,26 @@ public class ZapEngineScanExecution implements EngineScanExecution {
 
     @Override
     public int readActiveScanProgressPercent(String scanId) {
-        return readProgress(scanId, "ascan.status()", "does_not_exist", zap.ascan::status);
+        return readActiveScanProgressPercent(scanId, null);
+    }
+
+    @Override
+    public int readActiveScanProgressPercent(String scanId, AcceptanceOrigin origin) {
+        ClientApi targetZap = router.clientForRun(origin, scanId);
+        return readProgress(scanId, "ascan.status()", "does_not_exist", targetZap.ascan::status, targetZap, origin);
     }
 
     @Override
     public void stopActiveScan(String scanId) {
+        stopActiveScan(scanId, null);
+    }
+
+    @Override
+    public void stopActiveScan(String scanId, AcceptanceOrigin origin) {
+        ClientApi targetZap = router.clientForRun(origin, scanId);
         try {
-            zap.ascan.stop(scanId);
+            targetZap.ascan.stop(scanId);
+            router.verifyCurrent(targetZap, origin, scanId);
         } catch (ClientApiException e) {
             log.error("Error stopping active scan {}: {}", scanId, e.getMessage(), e);
             throw new ZapApiException("Error stopping active scan " + scanId, e);
@@ -287,6 +373,7 @@ public class ZapEngineScanExecution implements EngineScanExecution {
 
     @Override
     public List<String> listActiveScanPolicyNames() {
+        ClientApi zap = router.verifiedPrimary().client();
         try {
             ApiResponse response = zap.ascan.scanPolicyNames();
             ApiResponseList responseList = requireResponseList(response, "ascan.scanPolicyNames()");
@@ -305,6 +392,7 @@ public class ZapEngineScanExecution implements EngineScanExecution {
 
     @Override
     public List<PolicyCategorySnapshot> loadActiveScanPolicyCategories(String scanPolicyName) {
+        ClientApi zap = router.verifiedPrimary().client();
         try {
             ApiResponse response = zap.ascan.policies(scanPolicyName, null);
             ApiResponseList responseList = requireResponseList(response, "ascan.policies()");
@@ -330,6 +418,7 @@ public class ZapEngineScanExecution implements EngineScanExecution {
 
     @Override
     public List<ScannerRuleSnapshot> loadActiveScanPolicyRules(String scanPolicyName) {
+        ClientApi zap = router.verifiedPrimary().client();
         try {
             ApiResponse response = zap.ascan.scanners(scanPolicyName, null);
             ApiResponseList responseList = requireResponseList(response, "ascan.scanners()");
@@ -363,6 +452,8 @@ public class ZapEngineScanExecution implements EngineScanExecution {
 
     @Override
     public void updateActiveScanRuleState(ActiveScanRuleMutation mutation) {
+        var primary = router.verifiedPrimary();
+        ClientApi zap = primary.client();
         try {
             String joinedRuleIds = String.join(",", mutation.ruleIds());
             if (mutation.enabled() != null) {
@@ -375,9 +466,11 @@ public class ZapEngineScanExecution implements EngineScanExecution {
 
             for (String ruleId : mutation.ruleIds()) {
                 if (mutation.attackStrength() != null) {
+                    primary.verifyBeforeDispatch();
                     zap.ascan.setScannerAttackStrength(ruleId, mutation.attackStrength(), mutation.scanPolicyName());
                 }
                 if (mutation.alertThreshold() != null) {
+                    primary.verifyBeforeDispatch();
                     zap.ascan.setScannerAlertThreshold(ruleId, mutation.alertThreshold(), mutation.scanPolicyName());
                 }
             }
@@ -392,11 +485,12 @@ public class ZapEngineScanExecution implements EngineScanExecution {
         }
     }
 
-    private void accessTargetWithRetry(String targetUrl) throws InterruptedException {
+    private void accessTargetWithRetry(ZapInstanceRouter.Route route, String targetUrl) throws InterruptedException {
         ClientApiException lastFailure = null;
         for (int attempt = 1; attempt <= TARGET_ACCESS_MAX_ATTEMPTS; attempt++) {
             try {
-                zap.core.accessUrl(targetUrl, "true");
+                route.verifyBeforeDispatch();
+                route.client().core.accessUrl(targetUrl, "true");
                 return;
             } catch (ClientApiException e) {
                 lastFailure = e;
@@ -420,17 +514,17 @@ public class ZapEngineScanExecution implements EngineScanExecution {
                 + "Original error: " + lastFailure.getMessage(), lastFailure);
     }
 
-    private void configureActiveScan(int maxDurationMinutes, int hostPerScan, int threadPerHost)
+    private void configureActiveScan(ClientApi targetZap, int maxDurationMinutes, int hostPerScan, int threadPerHost)
             throws ClientApiException {
-        zap.ascan.setOptionMaxScanDurationInMins(maxDurationMinutes);
-        zap.ascan.setOptionHostPerScan(hostPerScan);
-        zap.ascan.setOptionThreadPerHost(threadPerHost);
+        targetZap.ascan.setOptionMaxScanDurationInMins(maxDurationMinutes);
+        targetZap.ascan.setOptionHostPerScan(hostPerScan);
+        targetZap.ascan.setOptionThreadPerHost(threadPerHost);
     }
 
-    private void configureClientSpiderDuration(int maxDurationMinutes) throws ClientApiException {
+    private void configureClientSpiderDuration(ClientApi targetZap, int maxDurationMinutes) throws ClientApiException {
         // ClientApi 1.17.0 has no generated setter. ZAP snapshots this option into each new scan.
         try {
-            zap.callApi("clientSpider", "action", "setOptionMaxDuration",
+            targetZap.callApi("clientSpider", "action", "setOptionMaxDuration",
                     Map.of("Integer", String.valueOf(maxDurationMinutes)));
         } catch (ClientApiException e) {
             if ("bad_action".equals(e.getCode())) {
@@ -441,16 +535,17 @@ public class ZapEngineScanExecution implements EngineScanExecution {
         }
     }
 
-    private CrawlStartAcknowledgement launchActiveScan(ActiveScanRequest request, NativeScanLaunch launch)
+    private CrawlStartAcknowledgement launchActiveScan(ZapInstanceRouter.Route route, ActiveScanRequest request, NativeScanLaunch launch)
             throws ClientApiException {
+        ClientApi targetZap = route.client();
         try {
             Map<String, String> parameters = new LinkedHashMap<>();
             parameters.put("url", request.targetUrl());
             parameters.put("recurse", request.recurse());
             parameters.put("inScopeOnly", "false");
             parameters.put("scanPolicyName", request.policy());
-            return CrawlStartAcknowledgement.start(zap, "ascan", "scan", parameters, launch,
-                    () -> zap.ascan.scan(
+            return CrawlStartAcknowledgement.start(route, "ascan", "scan", parameters, launch,
+                    () -> targetZap.ascan.scan(
                             request.targetUrl(),
                             request.recurse(),
                             "false",
@@ -466,8 +561,9 @@ public class ZapEngineScanExecution implements EngineScanExecution {
         }
     }
 
-    private CrawlStartAcknowledgement launchClientSpider(ClientSpiderScanRequest request, NativeScanLaunch launch)
+    private CrawlStartAcknowledgement launchClientSpider(ZapInstanceRouter.Route route, ClientSpiderScanRequest request, NativeScanLaunch launch)
             throws ClientApiException {
+        ClientApi targetZap = route.client();
         try {
             // Use one browser per crawl so ZAP's default cannot multiply the shared concurrency limit.
             Map<String, String> parameters = new LinkedHashMap<>();
@@ -477,8 +573,8 @@ public class ZapEngineScanExecution implements EngineScanExecution {
             parameters.put("userName", request.userName());
             parameters.put("maxCrawlDepth", String.valueOf(request.maxDepth()));
             parameters.put("numberOfBrowsers", "1");
-            return CrawlStartAcknowledgement.start(zap, "clientSpider", "scan", parameters, launch,
-                    () -> zap.clientSpider.scan(
+            return CrawlStartAcknowledgement.start(route, "clientSpider", "scan", parameters, launch,
+                    () -> targetZap.clientSpider.scan(
                     "firefox-headless", request.targetUrl(), request.contextName(), request.userName(), null,
                     String.valueOf(request.maxDepth()), null, "1", null));
         } catch (ClientApiException e) {
@@ -512,17 +608,21 @@ public class ZapEngineScanExecution implements EngineScanExecution {
         ApiResponse status(String scanId) throws ClientApiException;
     }
 
-    private int readProgress(String scanId, String operation, String missingIdCode, StatusLookup lookup) {
+    private int readProgress(String scanId, String operation, String missingIdCode,
+                             StatusLookup lookup, ClientApi targetZap, AcceptanceOrigin origin) {
         // Some ZAP views fall back to the latest scan if the ID cannot be parsed.
         if (scanId == null || !NATIVE_SCAN_ID.matcher(scanId).matches()
                 || Long.parseLong(scanId) > Integer.MAX_VALUE) {
             throw new IllegalArgumentException("Expected a nonnegative integer scan ID for " + operation);
         }
         try {
-            return parseProgressPercent(lookup.status(scanId), operation, scanId);
+            ApiResponse response = lookup.status(scanId);
+            router.verifyCurrent(targetZap, origin, scanId);
+            return parseProgressPercent(response, operation, scanId);
         } catch (ClientApiException e) {
             String detail = e.getDetail();
             if (missingIdCode.equals(e.getCode()) && (detail == null || detail.isBlank() || "scanId".equals(detail))) {
+                router.verifyCurrent(targetZap, origin, scanId);
                 throw new ScanTrackingLostException(scanId, e);
             }
             throw new ZapApiException("Error retrieving " + operation + " for scan " + scanId, e);

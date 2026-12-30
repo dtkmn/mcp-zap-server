@@ -3,6 +3,8 @@ package mcp.server.zap.core.gateway;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.exception.ZapApiException;
+import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.zaproxy.clientapi.core.ApiResponse;
 import org.zaproxy.clientapi.core.ApiResponseElement;
@@ -18,10 +20,15 @@ public class ZapEngineAjaxSpiderExecution implements EngineAjaxSpiderExecution {
     private static final String ZAP_QUEUE_SCAN_ID_PREFIX = "ajax-spider:";
     private static final int AJAX_BROWSER_COUNT = 1;
 
-    private final ClientApi zap;
+    private final ZapInstanceRouter router;
+
+    @Autowired
+    public ZapEngineAjaxSpiderExecution(ZapInstanceRouter router) {
+        this.router = router;
+    }
 
     public ZapEngineAjaxSpiderExecution(ClientApi zap) {
-        this.zap = zap;
+        this(ZapInstanceRouter.single(zap));
     }
 
     @Override
@@ -31,15 +38,17 @@ public class ZapEngineAjaxSpiderExecution implements EngineAjaxSpiderExecution {
 
     @Override
     public String startAjaxSpider(AjaxSpiderScanRequest request, NativeScanLaunch launch) {
+        var route = router.selectClientForStart(launch);
+        ClientApi targetZap = route.client();
         try {
-            assertAjaxSpiderAvailable();
-            assertAjaxSpiderIdle();
-            configureAjaxSpiderBrowsers();
-            configureAjaxSpiderDuration(request.maxDurationMinutes());
-            accessTarget(request.targetUrl());
-            CrawlStartAcknowledgement acknowledgement = CrawlStartAcknowledgement.start(zap, "ajaxSpider", "scan",
+            assertAjaxSpiderAvailable(targetZap);
+            assertAjaxSpiderIdle(targetZap);
+            configureAjaxSpiderBrowsers(targetZap);
+            configureAjaxSpiderDuration(targetZap, request.maxDurationMinutes());
+            accessTarget(targetZap, request.targetUrl());
+            CrawlStartAcknowledgement acknowledgement = CrawlStartAcknowledgement.start(route, "ajaxSpider", "scan",
                     Map.of("url", request.targetUrl(), "inScope", "false", "contextName", "", "subtreeOnly", ""), launch,
-                    () -> zap.ajaxSpider.scan(request.targetUrl(), "false", "", ""));
+                    () -> targetZap.ajaxSpider.scan(request.targetUrl(), "false", "", ""));
             if (!"OK".equalsIgnoreCase(responseValue(acknowledgement.response(), "ajaxSpider.scan()"))) {
                 throw new IllegalStateException("AJAX Spider did not return a supported positive launch acknowledgement");
             }
@@ -58,15 +67,22 @@ public class ZapEngineAjaxSpiderExecution implements EngineAjaxSpiderExecution {
 
     @Override
     public AjaxSpiderStatus readAjaxSpiderStatus() {
+        return readAjaxSpiderStatus(null);
+    }
+
+    @Override
+    public AjaxSpiderStatus readAjaxSpiderStatus(AcceptanceOrigin origin) {
+        ClientApi targetZap = router.clientForRun(origin, null);
         try {
-            ApiResponse statusResponse = zap.ajaxSpider.status();
+            ApiResponse statusResponse = targetZap.ajaxSpider.status();
             String status = responseValue(statusResponse, "ajaxSpider.status()");
             if (!"running".equalsIgnoreCase(status) && !"stopped".equalsIgnoreCase(status)) {
                 throw new IllegalStateException("AJAX Spider status is unknown; stopped execution is not established");
             }
-            ApiResponse messagesResponse = zap.ajaxSpider.numberOfResults();
+            ApiResponse messagesResponse = targetZap.ajaxSpider.numberOfResults();
             String messagesCount = responseValue(messagesResponse, "ajaxSpider.numberOfResults()");
             boolean running = "running".equalsIgnoreCase(status);
+            router.verifyCurrent(targetZap, origin, null);
             return new AjaxSpiderStatus(status, messagesCount, running);
         } catch (ClientApiException e) {
             log.error("Error retrieving AJAX Spider status: {}", e.getMessage(), e);
@@ -76,8 +92,15 @@ public class ZapEngineAjaxSpiderExecution implements EngineAjaxSpiderExecution {
 
     @Override
     public void stopAjaxSpider() {
+        stopAjaxSpider(null);
+    }
+
+    @Override
+    public void stopAjaxSpider(AcceptanceOrigin origin) {
+        ClientApi targetZap = router.clientForRun(origin, null);
         try {
-            zap.ajaxSpider.stop();
+            targetZap.ajaxSpider.stop();
+            router.verifyCurrent(targetZap, origin, null);
             log.info("AJAX Spider scan stopped");
         } catch (ClientApiException e) {
             log.error("Error stopping AJAX Spider: {}", e.getMessage(), e);
@@ -85,20 +108,9 @@ public class ZapEngineAjaxSpiderExecution implements EngineAjaxSpiderExecution {
         }
     }
 
-    @Override
-    public String loadAjaxSpiderResults() {
+    private void assertAjaxSpiderAvailable(ClientApi targetZap) {
         try {
-            ApiResponse response = zap.ajaxSpider.fullResults();
-            return response.toString(0);
-        } catch (ClientApiException e) {
-            log.error("Error retrieving AJAX Spider results: {}", e.getMessage(), e);
-            throw new ZapApiException("Error retrieving AJAX Spider results", e);
-        }
-    }
-
-    private void assertAjaxSpiderAvailable() {
-        try {
-            ApiResponse optionMaxDurationResponse = zap.ajaxSpider.optionMaxDuration();
+            ApiResponse optionMaxDurationResponse = targetZap.ajaxSpider.optionMaxDuration();
             log.debug("AJAX Spider addon is available. Current max duration: {}",
                     responseValue(optionMaxDurationResponse, "ajaxSpider.optionMaxDuration()"));
         } catch (ClientApiException e) {
@@ -108,9 +120,9 @@ public class ZapEngineAjaxSpiderExecution implements EngineAjaxSpiderExecution {
         }
     }
 
-    private void assertAjaxSpiderIdle() {
+    private void assertAjaxSpiderIdle(ClientApi targetZap) {
         try {
-            String status = responseValue(zap.ajaxSpider.status(), "ajaxSpider.status()");
+            String status = responseValue(targetZap.ajaxSpider.status(), "ajaxSpider.status()");
             if ("running".equalsIgnoreCase(status)) {
                 throw new EngineBusyException("ZAP is busy with another AJAX Spider scan", null);
             }
@@ -122,10 +134,10 @@ public class ZapEngineAjaxSpiderExecution implements EngineAjaxSpiderExecution {
         }
     }
 
-    private void configureAjaxSpiderBrowsers() {
+    private void configureAjaxSpiderBrowsers(ClientApi targetZap) {
         try {
             // Do not let a CPU-derived ZAP default multiply browser startup work per crawl.
-            ApiResponse response = zap.ajaxSpider.setOptionNumberOfBrowsers(AJAX_BROWSER_COUNT);
+            ApiResponse response = targetZap.ajaxSpider.setOptionNumberOfBrowsers(AJAX_BROWSER_COUNT);
             if (!"OK".equalsIgnoreCase(responseValue(response, "ajaxSpider.setOptionNumberOfBrowsers()"))) {
                 throw new IllegalStateException("AJAX Spider did not acknowledge its browser count setting");
             }
@@ -135,9 +147,9 @@ public class ZapEngineAjaxSpiderExecution implements EngineAjaxSpiderExecution {
         }
     }
 
-    private void configureAjaxSpiderDuration(int maxDurationMinutes) {
+    private void configureAjaxSpiderDuration(ClientApi targetZap, int maxDurationMinutes) {
         try {
-            ApiResponse response = zap.ajaxSpider.setOptionMaxDuration(maxDurationMinutes);
+            ApiResponse response = targetZap.ajaxSpider.setOptionMaxDuration(maxDurationMinutes);
             if (!"OK".equalsIgnoreCase(responseValue(response, "ajaxSpider.setOptionMaxDuration()"))) {
                 throw new IllegalStateException("AJAX Spider did not acknowledge its maximum duration setting");
             }
@@ -147,10 +159,10 @@ public class ZapEngineAjaxSpiderExecution implements EngineAjaxSpiderExecution {
         }
     }
 
-    private void accessTarget(String targetUrl) {
+    private void accessTarget(ClientApi targetZap, String targetUrl) {
         try {
             log.debug("Accessing URL to add to sites tree: {}", targetUrl);
-            zap.core.accessUrl(targetUrl, "true");
+            targetZap.core.accessUrl(targetUrl, "true");
             Thread.sleep(1000);
             log.info("URL added to ZAP sites tree: {}", targetUrl);
         } catch (ClientApiException e) {

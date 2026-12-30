@@ -1,11 +1,15 @@
 package mcp.server.zap.core.gateway;
 
 import java.util.List;
+import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
 
 /**
  * Gateway-facing execution contract for crawl and attack operations.
  */
 public interface EngineScanExecution {
+
+    /** Total transport deadline for the single companion stop, including a slow response body. */
+    int COMPANION_STOP_TIMEOUT_MS = 3_000;
 
     String startSpiderScan(SpiderScanRequest request);
 
@@ -27,7 +31,30 @@ public interface EngineScanExecution {
 
     int readSpiderProgressPercent(String scanId);
 
+    default int readSpiderProgressPercent(String scanId, AcceptanceOrigin origin) {
+        if (origin != null) {
+            throw new IllegalStateException("Origin-verified spider status is not supported");
+        }
+        return readSpiderProgressPercent(scanId);
+    }
+
     void stopSpiderScan(String scanId);
+
+    /**
+     * Resolve the original endpoint outside the queue lock. The companion's existing crawlStop
+     * action covers HTTP Spider, Client Spider and Active Scan. The returned action
+     * requests a stop for that exact run. Only a subsequent terminal observation proves it ended.
+     */
+    default Runnable prepareObservedCrawlStop(String component, String scanId, AcceptanceOrigin origin) {
+        throw new UnsupportedOperationException("This engine cannot stop a run by its observation ID");
+    }
+
+    default void stopSpiderScan(String scanId, AcceptanceOrigin origin) {
+        if (origin != null) {
+            throw new IllegalStateException("Origin-verified spider stop is not supported");
+        }
+        stopSpiderScan(scanId);
+    }
 
     String startClientSpiderScan(ClientSpiderScanRequest request);
 
@@ -40,7 +67,21 @@ public interface EngineScanExecution {
 
     int readClientSpiderProgressPercent(String scanId);
 
+    default int readClientSpiderProgressPercent(String scanId, AcceptanceOrigin origin) {
+        if (origin != null) {
+            throw new IllegalStateException("Origin-verified Client Spider status is not supported");
+        }
+        return readClientSpiderProgressPercent(scanId);
+    }
+
     void stopClientSpiderScan(String scanId);
+
+    default void stopClientSpiderScan(String scanId, AcceptanceOrigin origin) {
+        if (origin != null) {
+            throw new IllegalStateException("Origin-verified Client Spider stop is not supported");
+        }
+        stopClientSpiderScan(scanId);
+    }
 
     String startActiveScan(ActiveScanRequest request);
 
@@ -62,7 +103,21 @@ public interface EngineScanExecution {
 
     int readActiveScanProgressPercent(String scanId);
 
+    default int readActiveScanProgressPercent(String scanId, AcceptanceOrigin origin) {
+        if (origin != null) {
+            throw new IllegalStateException("Origin-verified active scan status is not supported");
+        }
+        return readActiveScanProgressPercent(scanId);
+    }
+
     void stopActiveScan(String scanId);
+
+    default void stopActiveScan(String scanId, AcceptanceOrigin origin) {
+        if (origin != null) {
+            throw new IllegalStateException("Origin-verified active scan stop is not supported");
+        }
+        stopActiveScan(scanId);
+    }
 
     List<String> listActiveScanPolicyNames();
 

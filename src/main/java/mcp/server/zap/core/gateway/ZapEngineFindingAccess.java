@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.exception.ZapApiException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.zaproxy.clientapi.core.Alert;
 import org.zaproxy.clientapi.core.ApiResponse;
@@ -21,14 +22,20 @@ import org.zaproxy.clientapi.core.ClientApiException;
 @Component
 public class ZapEngineFindingAccess implements EngineFindingAccess {
 
-    private final ClientApi zap;
+    private final ZapInstanceRouter router;
+
+    @Autowired
+    public ZapEngineFindingAccess(ZapInstanceRouter router) {
+        this.router = router;
+    }
 
     public ZapEngineFindingAccess(ClientApi zap) {
-        this.zap = zap;
+        this(ZapInstanceRouter.single(zap));
     }
 
     @Override
     public List<AlertSnapshot> loadAlerts(String baseUrl) {
+        ClientApi zap = router.verifiedPrimary().client();
         try {
             ApiResponse response = zap.alert.alerts(trimToNull(baseUrl), "0", "-1", null, null, null);
             if (!(response instanceof ApiResponseList list)) {

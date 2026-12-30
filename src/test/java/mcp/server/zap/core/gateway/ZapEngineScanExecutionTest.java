@@ -148,10 +148,12 @@ class ZapEngineScanExecutionTest {
 
         assertThat(scanId).isEqualTo("101");
         var ordered = inOrder(ascan, launch);
+        ordered.verify(launch).expectedContext();
         ordered.verify(ascan).setOptionMaxScanDurationInMins(30);
         ordered.verify(ascan).setOptionHostPerScan(5);
         ordered.verify(ascan).setOptionThreadPerHost(10);
         ordered.verify(launch).beforeDispatch();
+        ordered.verify(launch).preserveReport();
         ordered.verify(ascan).scan("http://example.com", "true", "false", policy, null, null);
         ordered.verify(launch).accepted("101");
         verifyNoMoreInteractions(ascan, launch);
@@ -170,10 +172,12 @@ class ZapEngineScanExecutionTest {
 
         assertThat(scanId).isEqualTo("102");
         var ordered = inOrder(ascan, launch);
+        ordered.verify(launch).expectedContext();
         ordered.verify(ascan).setOptionMaxScanDurationInMins(30);
         ordered.verify(ascan).setOptionHostPerScan(5);
         ordered.verify(ascan).setOptionThreadPerHost(10);
         ordered.verify(launch).beforeDispatch();
+        ordered.verify(launch).preserveReport();
         ordered.verify(ascan).scanAsUser("http://example.com", "1", "2", "false", policy, null, null);
         ordered.verify(launch).accepted("102");
         verifyNoMoreInteractions(ascan, launch);
@@ -297,7 +301,9 @@ class ZapEngineScanExecutionTest {
                 .isExactlyInstanceOf(ZapApiException.class).hasCause(failure);
         verify(ascan, times(2)).setOptionMaxScanDurationInMins(30);
         verifyNoMoreInteractions(ascan);
-        verifyNoInteractions(clientSpider, launch);
+        verify(launch, times(2)).expectedContext();
+        verifyNoMoreInteractions(launch);
+        verifyNoInteractions(clientSpider);
     }
 
     @Test

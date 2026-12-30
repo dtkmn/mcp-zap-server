@@ -157,8 +157,22 @@ class CrawlStartAcknowledgementTest {
         verify(legacy).start();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void onlyTheQueueCanOptTheActiveRunIntoAutomaticReportStorage(boolean enabled) throws Exception {
+        when(launch.preserveReport()).thenReturn(enabled);
+        when(zap.callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("scanStart"), anyMap()))
+                .thenReturn(responseSet("scanStart", valid("7")));
+        CrawlStartAcknowledgement.start(ZapInstanceRouter.single(zap).selectClientForStart(launch),
+                "ascan", "scan", Map.of("preserveReport", String.valueOf(!enabled)), launch, legacy);
+        Map<String, String> expected = new LinkedHashMap<>(Map.of("component", "ascan", "action", "scan"));
+        if (enabled) expected.put("preserveReport", "true");
+        verify(zap).callApi("POST", "mcpzap", "action", "scanStart", expected);
+    }
+
     private CrawlStartAcknowledgement start(String component) throws ClientApiException {
-        return CrawlStartAcknowledgement.start(zap, component, "scan", Map.of("url", "http://fixture.invalid"), launch, legacy);
+        return CrawlStartAcknowledgement.start(ZapInstanceRouter.single(zap).selectClientForStart(launch),
+                component, "scan", Map.of("url", "http://fixture.invalid"), launch, legacy);
     }
 
     private ApiResponseSet responseSet(String name, Map<String, String> values) {

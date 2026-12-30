@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.zaproxy.clientapi.core.ApiResponse;
 import org.zaproxy.clientapi.core.ApiResponseElement;
@@ -17,24 +18,35 @@ import org.zaproxy.clientapi.core.ClientApiException;
 @Component
 public class ZapEngineAddonAccess {
     public static final int MAX_ADDONS = 1024;
-    private final ClientApi zap;
+    private final ZapInstanceRouter router;
 
-    public ZapEngineAddonAccess(ClientApi zap) { this.zap = zap; }
+    @Autowired
+    public ZapEngineAddonAccess(ZapInstanceRouter router) { this.router = router; }
+
+    public ZapEngineAddonAccess(ClientApi zap) { this(ZapInstanceRouter.single(zap)); }
 
     public record Addon(String id, String version, String status, String installationStatus) { }
     public record PassiveRule(String id, String enabled, String alertThreshold) { }
     public record Inventory(String engineVersion, List<Addon> installed, List<Addon> local) { }
 
     public Inventory inventory() throws ClientApiException {
+        var primary = router.verifiedPrimary();
+        ClientApi zap = primary.client();
         String version = value(zap.core.version());
         if (version.isBlank()) throw malformed();
-        return new Inventory(version, addons(zap.autoupdate.installedAddons()),
+        primary.verifyBeforeDispatch();
+        Inventory inventory = new Inventory(version, addons(zap.autoupdate.installedAddons()),
                 addons(zap.autoupdate.localAddons()));
+        primary.verifyBeforeDispatch();
+        return inventory;
     }
 
-    public List<Addon> marketplace() throws ClientApiException { return addons(zap.autoupdate.marketplaceAddons()); }
+    public List<Addon> marketplace() throws ClientApiException {
+        return addons(router.verifiedPrimary().client().autoupdate.marketplaceAddons());
+    }
 
     public List<PassiveRule> passiveRules() throws ClientApiException {
+        ClientApi zap = router.verifiedPrimary().client();
         List<PassiveRule> result = new ArrayList<>();
         Set<String> ids = new HashSet<>();
         for (ApiResponse response : list(zap.pscan.scanners()).getItems()) {
@@ -53,6 +65,7 @@ public class ZapEngineAddonAccess {
     }
 
     public void install(String addonId) throws ClientApiException {
+        ClientApi zap = router.verifiedPrimary().client();
         if (!"OK".equalsIgnoreCase(value(zap.autoupdate.installAddon(addonId)))) {
             throw new ClientApiException("The install action did not confirm completion.");
         }
@@ -60,6 +73,8 @@ public class ZapEngineAddonAccess {
 
     /** Unknown status is never interpreted as idle. The transport gate is already held exclusively. */
     public void requireQuiescent(EngineMaintenanceGate gate, Inventory inventory) throws ClientApiException {
+        var primary = router.verifiedPrimary();
+        ClientApi zap = primary.client();
         // These APIs do not offer engine-wide enumeration. Persist starts at the shared transport.
         for (Map.Entry<String, String> activity : gate.trackedActivities().entrySet()) {
             String[] key = activity.getKey().split(":", -1);
@@ -75,6 +90,7 @@ public class ZapEngineAddonAccess {
             } else if ("clientSpider".equals(key[0])) {
                 if (integer(value(zap.clientSpider.status(key[1]))) != 100) throw busy();
             } else throw malformed();
+            primary.verifyBeforeDispatch();
             gate.completedActivity(activity.getKey());
         }
         // A finished plan/browser can have just queued passive work. Inspect that work last.

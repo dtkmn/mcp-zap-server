@@ -2,6 +2,7 @@ package mcp.server.zap.core.gateway;
 
 import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.exception.ZapApiException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.zaproxy.clientapi.core.ApiResponse;
 import org.zaproxy.clientapi.core.ApiResponseElement;
@@ -17,18 +18,24 @@ import org.zaproxy.clientapi.core.ClientApiException;
 @Component
 public class ZapEnginePassiveScanAccess implements EnginePassiveScanAccess {
 
-    private final ClientApi zap;
+    private final ZapInstanceRouter router;
+
+    @Autowired
+    public ZapEnginePassiveScanAccess(ZapInstanceRouter router) {
+        this.router = router;
+    }
 
     public ZapEnginePassiveScanAccess(ClientApi zap) {
-        this.zap = zap;
+        this(ZapInstanceRouter.single(zap));
     }
 
     @Override
     public PassiveScanSnapshot loadPassiveScanSnapshot() {
+        ClientApi zap = router.verifiedPrimary().client();
         try {
             int recordsToScan = readIntElement(zap.pscan.recordsToScan(), "recordsToScan");
             boolean scanOnlyInScope = Boolean.parseBoolean(readElementValue(zap.pscan.scanOnlyInScope(), "scanOnlyInScope"));
-            int activeTasks = readCurrentTaskCount();
+            int activeTasks = readCurrentTaskCount(zap);
             return new PassiveScanSnapshot(recordsToScan, activeTasks, scanOnlyInScope);
         } catch (ClientApiException e) {
             log.error("Error retrieving passive scan status: {}", e.getMessage(), e);
@@ -36,7 +43,7 @@ public class ZapEnginePassiveScanAccess implements EnginePassiveScanAccess {
         }
     }
 
-    private int readCurrentTaskCount() {
+    private int readCurrentTaskCount(ClientApi zap) {
         try {
             ApiResponse response = zap.pscan.currentTasks();
             if (response instanceof ApiResponseList list) {

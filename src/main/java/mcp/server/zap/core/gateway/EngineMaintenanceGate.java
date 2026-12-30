@@ -114,13 +114,20 @@ public class EngineMaintenanceGate {
         try {
             if (quarantined && !maintenanceOwner) throw new ClientApiException("Engine maintenance is unresolved; engine actions are quarantined.");
             if ("autoupdate".equals(component) && !maintenanceOwner) throw new ClientApiException("Add-on mutations require the maintenance workflow.");
+            // The companion exposes this identity snapshot as a POST action. It only reads
+            // the current instance and session. Keep the lock and quarantine checks above,
+            // but a lost reply cannot leave a mutation pending on this or any other endpoint.
+            if ("mcpzap".equals(component) && "action".equals(type) && "reportContext".equals(method)
+                    && params != null && params.isEmpty()) {
+                return call.call();
+            }
             boolean tracked = "action".equals(type)
                     && (("automation".equals(component) && "runPlan".equals(method))
                     || ("clientSpider".equals(activityComponent)
                     && ("scan".equals(method) || (companionStart && "scan".equals(params.get("action"))))));
             // A synchronous import/auth/access request can keep producing traffic after a client
             // timeout, and has no activity enumeration API. Persist uncertainty before dispatch
-            // for every action, including configuration actions whose failure may be ambiguous.
+            // for every other action, including configuration actions whose failure may be ambiguous.
             if (!maintenanceOwner) {
                 pending = component + ":pending-" + UUID.randomUUID();
                 recordPendingAction(pending, component);

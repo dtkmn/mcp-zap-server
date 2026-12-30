@@ -1014,8 +1014,8 @@ class McpZapGateHelpersTest(TestCase):
         client = mock.Mock()
         client.call_tool.side_effect = [
             "Operation ID: operation-1\nStatus: UNKNOWN\nOutcome: UNCONFIRMED\n"
-            "Crawl Stop: unavailable (no fresh observation of the original run)\n"
-            "Engine Observation: unavailable (no matching observation sample recorded yet)",
+            + "Crawl Stop: unavailable (no fresh observation of the original run)\n"
+            + "Engine Observation: unavailable (no matching observation sample recorded yet)",
             "Operation ID: operation-1\nStatus: RUNNING\nProgress: 100%",
             "Operation ID: operation-1\nStatus: SUCCEEDED\nOutcome: CONFIRMED_COMPLETE\nProgress: 100%",
         ]

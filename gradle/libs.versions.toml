@@ -1,5 +1,5 @@
 [versions]
-springBoot = "4.2.0"
+springBoot = "4.2.1"
 
 [libraries]
 springBootAutoconfigure = { module = "org.springframework.boot:spring-boot-autoconfigure", version.ref = "springBoot" }

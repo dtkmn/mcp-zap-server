@@ -96,6 +96,8 @@ class OriginalOperationReadDockerTest {
             "mcp.server.security.mode=api-key",
             "mcp.server.security.enabled=true",
             "mcp.server.security.authorization.mode=enforce",
+            // The same client reads several reports in one burst. Do not depend on a refill between scenarios.
+            "mcp.server.protection.rate-limit.capacity=120",
             "mcp.server.guided.operation-signing-secret=shared-signing-key-for-operation-read-test",
             "mcp.server.auth.apiKeys[0].clientId=owner",
             "mcp.server.auth.apiKeys[0].workspaceId=shared",

@@ -10,8 +10,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
@@ -65,7 +68,6 @@ class CompanionUnifiedStatusHandoverDockerTest {
     private static final String RUNTIME_ROLE = "mcp_zap_e2e_runtime";
     private static final String ROLE_PASSWORD = "e2e-role-password";
     private static final String FAST_POLICY = "fast-e2e-policy";
-    private static final long CLAIM_LEASE_MS = 5_000L;
 
     private static final Network NETWORK = Network.newNetwork();
 
@@ -235,8 +237,8 @@ class CompanionUnifiedStatusHandoverDockerTest {
             podA.close();
         }
 
-        // Force lease expiry so Pod B takes over; once companion publishes FINISHED, Pod B auto-settles and frees slot.
-        expireClaim(fastJobId);
+        // Expiry permits B to fence A's receipt. Only a verified terminal observation frees the slot.
+        expireClaim(fastJobId, podA.nodeId());
         McpReplica podB = createReplica("pod-b-ascan-complete", 1, 5);
         try {
             await().atMost(Duration.ofSeconds(60)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
@@ -259,6 +261,16 @@ class CompanionUnifiedStatusHandoverDockerTest {
             // Confirm the single active-scan slot was truly released by running a follow-up scan on Pod B.
             String nextStarted = podB.workflow.startAttack("http://e2e-target/fast.html", "false", FAST_POLICY, null, null);
             String nextJobId = extractLine(nextStarted, "Job ID: ");
+            // A busy engine can defer a start. Check the owner before the first poll can settle the job.
+            ScanJob running = await().pollDelay(Duration.ZERO).atMost(Duration.ofSeconds(30)).until(() -> {
+                ScanJob next = runtimeStore.loadStrict(nextJobId).orElseThrow();
+                if (next.getStatus() == ScanJobStatus.QUEUED) {
+                    podB.queue.processQueueOnceForTesting();
+                    return runtimeStore.loadStrict(nextJobId).orElseThrow();
+                }
+                return next;
+            }, job -> job.getStatus() == ScanJobStatus.RUNNING);
+            assertThat(running.getClaimOwnerId()).isEqualTo(podB.nodeId());
             await().atMost(Duration.ofSeconds(60)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
                 podB.queue.processQueue();
                 assertThat(runtimeStore.loadStrict(nextJobId).orElseThrow().getStatus())
@@ -287,9 +299,19 @@ class CompanionUnifiedStatusHandoverDockerTest {
             podA2.close();
         }
 
-        expireClaim(slowJobId);
+        // Fix the lease window explicitly so recovery is independent of runner speed.
+        setClaimExpiry(slowJobId, podA2.nodeId(), Instant.now().plusSeconds(300));
+        String originalFence = runtimeStore.loadStrict(slowJobId).orElseThrow().getClaimFenceId();
+        assertThat(originalFence).isNotBlank();
         McpReplica podB2 = createReplica("pod-b-ascan-stop", 1, 5);
         try {
+            // B's startup recovery must respect A's unexpired claim despite the different controller.
+            ScanJob stillOwned = runtimeStore.loadStrict(slowJobId).orElseThrow();
+            assertThat(stillOwned.getStatus()).isEqualTo(ScanJobStatus.RUNNING);
+            assertThat(stillOwned.getClaimOwnerId()).isEqualTo(podA2.nodeId());
+            assertThat(stillOwned.getClaimFenceId()).isEqualTo(originalFence);
+
+            expireClaim(slowJobId, podA2.nodeId());
             podB2.launchSafety.refreshHolds();
             ScanJob heldWhileRunning = runtimeStore.loadStrict(slowJobId).orElseThrow();
             assertThat(heldWhileRunning.getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
@@ -359,7 +381,7 @@ class CompanionUnifiedStatusHandoverDockerTest {
             podA.close();
         }
 
-        expireClaim(fastJobId);
+        expireClaim(fastJobId, podA.nodeId());
         McpReplica podB = createReplica("pod-b-http-complete");
         try {
             podB.launchSafety.refreshHolds();
@@ -397,7 +419,7 @@ class CompanionUnifiedStatusHandoverDockerTest {
             podA2.close();
         }
 
-        expireClaim(slowJobId);
+        expireClaim(slowJobId, podA2.nodeId());
         zapClient.spider.stop(nativeSpiderId);
         McpReplica podB2 = createReplica("pod-b-http-stop");
         try {
@@ -458,7 +480,7 @@ class CompanionUnifiedStatusHandoverDockerTest {
             podA2.close();
         }
 
-        expireClaim(clientJobId);
+        expireClaim(clientJobId, podA2.nodeId());
         McpReplica podB2 = createReplica("pod-b-client-handover");
         try {
             podB2.launchSafety.refreshHolds();
@@ -550,12 +572,20 @@ class CompanionUnifiedStatusHandoverDockerTest {
         }
     }
 
-    private static void expireClaim(String jobId) throws Exception {
-        try (Connection conn = POSTGRES.createConnection("");
-             PreparedStatement expire = conn.prepareStatement(
-                     "UPDATE scan_jobs SET claim_expires_at = NOW() - INTERVAL '30 seconds' WHERE job_id = ?")) {
-            expire.setString(1, jobId);
-            assertThat(expire.executeUpdate()).isEqualTo(1);
+    private static void expireClaim(String jobId, String owner) throws SQLException {
+        setClaimExpiry(jobId, owner, Instant.EPOCH);
+    }
+
+    private static void setClaimExpiry(String jobId, String owner, Instant expiry) throws SQLException {
+        try (Connection conn = runtimePool.getConnection();
+             PreparedStatement update = conn.prepareStatement("""
+                     UPDATE scan_jobs SET claim_expires_at = ?
+                     WHERE job_id = ? AND claim_owner_id = ? AND status = 'RUNNING'
+                     """)) {
+            update.setTimestamp(1, Timestamp.from(expiry));
+            update.setString(2, jobId);
+            update.setString(3, owner);
+            assertThat(update.executeUpdate()).as("Running job %s claimed by %s", jobId, owner).isOne();
         }
     }
 
@@ -587,7 +617,12 @@ class CompanionUnifiedStatusHandoverDockerTest {
         ScanJobQueueService queue = new ScanJobQueueService(
                 active, spider, ajax, client, urlValidation, limits,
                 retryPolicy, retryPolicy, false, runtimeStore,
-                new SingleNodeQueueLeadershipCoordinator());
+                new SingleNodeQueueLeadershipCoordinator() {
+                    @Override
+                    public String nodeId() {
+                        return nodeId;
+                    }
+                });
         var clients = new ClientWorkspaceResolver(new ApiKeyProperties());
         queue.setClientWorkspaceResolver(clients);
         ScanJobLaunchSafety safety = new ScanJobLaunchSafety(runtimeStore, new ScanJobRouting(
@@ -597,10 +632,10 @@ class CompanionUnifiedStatusHandoverDockerTest {
                 queue, mock(AuthSessionService.class),
                 new ZapEngineAdapter(), new GatewayRecordFactory(), mock(ToolActionAvailability.class),
                 new OperationIds(clients, SHARED_SIGNING_SECRET), mock(ApiImportReceipts.class));
-        return new McpReplica(queue, safety, workflow);
+        return new McpReplica(nodeId, queue, safety, workflow);
     }
 
-    private record McpReplica(ScanJobQueueService queue, ScanJobLaunchSafety launchSafety,
+    private record McpReplica(String nodeId, ScanJobQueueService queue, ScanJobLaunchSafety launchSafety,
                               ScanWorkflowService workflow) implements AutoCloseable {
         @Override
         public void close() {

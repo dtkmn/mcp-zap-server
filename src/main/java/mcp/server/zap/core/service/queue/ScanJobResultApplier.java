@@ -139,21 +139,17 @@ public class ScanJobResultApplier {
         Instant now = Instant.now();
         if (job.applyObservedEnd(sample, now)) return;
         if (sample != null && sample.matches(job) && !sample.hasFutureTimestamp(now)) {
-            switch (sample.engineState()) {
-                case MISSING -> {
-                    // Missing is a final observation. A numeric handle cannot be recovered by waiting.
-                    if (job.getType() != ScanJobType.AJAX_SPIDER) {
-                        job.markTrackingLost();
-                        return;
-                    }
-                }
-                case RUNNING -> {
-                    if (!job.isCancellationRequested()
-                            && sample.isCurrentRunning(now, ScanEngineObservation.DEFAULT_STALE_AFTER)
-                            && sample.progressPercent() != null) {
-                        job.updateProgress(Math.max(job.getLastKnownProgress(), sample.progressPercent()));
-                    }
-                }
+            if (sample.engineState() == ScanEngineObservation.EngineState.MISSING
+                    && job.getType() != ScanJobType.AJAX_SPIDER) {
+                // A missing numeric handle cannot be recovered by waiting.
+                job.markTrackingLost();
+                return;
+            }
+            // Only fresh RUNNING evidence advances progress. Unconfirmed outcomes keep the claim.
+            if (!job.isCancellationRequested()
+                    && sample.isCurrentRunning(now, ScanEngineObservation.DEFAULT_STALE_AFTER)
+                    && sample.progressPercent() != null) {
+                job.updateProgress(Math.max(job.getLastKnownProgress(), sample.progressPercent()));
             }
         }
         if (nativeProgress >= 100 && !job.isCancellationRequested()) {

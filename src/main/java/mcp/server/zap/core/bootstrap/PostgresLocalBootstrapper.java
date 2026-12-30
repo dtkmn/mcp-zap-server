@@ -52,7 +52,7 @@ public final class PostgresLocalBootstrapper {
     private static final String DEFAULT_ZAP_HOME = "/home/zap/.ZAP";
     private static final String DEFAULT_ADDON_DIR = "/opt/mcpzap";
     private static final int MAX_INSTANCE_ID_BYTES = 64;
-    private static final int DEFAULT_CONNECT_RETRIES = 30;
+    private static final int MAX_CONNECT_ATTEMPTS = 30;
     private static final Duration RETRY_INTERVAL = Duration.ofSeconds(1);
 
     static final String ENV_URL = "MCPZAP_BOOTSTRAP_POSTGRES_URL";
@@ -388,24 +388,23 @@ public final class PostgresLocalBootstrapper {
     }
 
     private static Connection connectWithRetry(String url, String user, String password) throws SQLException {
-        SQLException last = null;
-        for (int attempt = 1; attempt <= DEFAULT_CONNECT_RETRIES; attempt++) {
+        for (int attempt = 1; attempt < MAX_CONNECT_ATTEMPTS; attempt++) {
             try {
                 return connectWithPassword(url, user, password);
             } catch (SQLException e) {
-                last = e;
-                if (attempt == DEFAULT_CONNECT_RETRIES || (e.getSQLState() != null && e.getSQLState().startsWith("28"))) {
-                    break;
-                }
-                try {
-                    Thread.sleep(RETRY_INTERVAL.toMillis());
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw new SQLException("Interrupted while waiting for PostgreSQL", interrupted);
+                if (e.getSQLState() != null && e.getSQLState().startsWith("28")) {
+                    throw e;
                 }
             }
+            try {
+                Thread.sleep(RETRY_INTERVAL.toMillis());
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new SQLException("Interrupted while waiting for PostgreSQL", interrupted);
+            }
         }
-        throw last;
+        // Propagate the final failure without another retry delay.
+        return connectWithPassword(url, user, password);
     }
 
     // Local setup owns a dedicated public schema. Never take over another application's

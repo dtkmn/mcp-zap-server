@@ -277,6 +277,7 @@ class ObservationWriterAndAttributionTest {
         lateWorker.join(2000);
         assertFalse(lateClaim.get());
         assertEquals(0, attribution.activeHandleCount());
+        assertTrue(expiring.isAborted());
 
         String otherSession = UUID.randomUUID().toString();
         AjaxRunAttribution.AjaxRunHandle h1 = attribution.beginCapture(SESSION_ID, () -> true);

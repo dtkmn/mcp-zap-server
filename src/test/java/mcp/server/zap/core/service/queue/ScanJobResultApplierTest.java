@@ -68,22 +68,26 @@ class ScanJobResultApplierTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = EngineState.class, names = {"RUNNING", "FINISHED", "MISSING"})
-    void onlyAffirmativeCompletionCanConfirmAnObservedRunAtNativeHundred(EngineState state) {
+    @CsvSource({"ACTIVE_SCAN,RUNNING,RUNNING", "ACTIVE_SCAN,FINISHED,SUCCEEDED",
+            "ACTIVE_SCAN,MISSING,TRACKING_LOST", "SPIDER_SCAN,CANCELLED,RUNNING"})
+    void onlyAffirmativeCompletionCanConfirmAnObservedRunAtNativeHundred(
+            ScanJobType type, EngineState state, ScanJobStatus expected) {
         var store = TestPostgresJobStore.freshStore();
-        var job = observedJob("terminal", ScanJobType.ACTIVE_SCAN);
+        var job = observedJob("terminal", type);
         store.upsertAll(List.of(job));
         TestPostgresJobStore.saveObservation(job, state, state == EngineState.FINISHED ? 100 : 42);
         resultApplier(store, "node-a", 3, 2).applyPollResult(
                 ScanJobPollResult.success(pollTarget(job), 100), Instant.now().plusSeconds(30));
         var result = store.loadStrict(job.getId()).orElseThrow();
-        if (state == EngineState.FINISHED) {
-            assertThat(result.getStatus()).isEqualTo(ScanJobStatus.SUCCEEDED);
+        assertThat(result.getStatus()).isEqualTo(expected);
+        if (expected == ScanJobStatus.SUCCEEDED) {
             assertThat(result.getLastKnownProgress()).isEqualTo(100);
         } else {
-            assertThat(result.getStatus()).isEqualTo(state == EngineState.MISSING
-                    ? ScanJobStatus.TRACKING_LOST : ScanJobStatus.RUNNING);
             assertThat(result.getLastKnownProgress()).isLessThan(100);
+        }
+        if (expected == ScanJobStatus.RUNNING) {
+            assertThat(result.getClaimOwnerId()).isEqualTo("node-a");
+            assertThat(result.getClaimFenceId()).isEqualTo(job.getClaimFenceId());
         }
     }
 

@@ -24,9 +24,10 @@ Fresh installations save a unique Compose project name in .env.
 New settings allow the personal client to confirm a stopped tracking-lost
 scan, disable JWT, and allow the bundled localhost/private-network demo targets.
 
-Use --start to download missing release images, start MCP and ZAP without
-building source, wait for container health, and verify authenticated MCP
-readiness. Compose uses the configured images (Docker Hub by default).
+For a source checkout, use ./dev.sh to prepare settings and build locally.
+Use --start only with a published release. It downloads missing images,
+starts the stack and verifies authenticated MCP readiness without building
+source. Compose uses the configured images (Docker Hub by default).
 Add --ghcr to use GitHub Container Registry for both images for this start
 only. The MCP release tag, ZAP digest and registry settings in .env stay the same.
 The health wait defaults to 300 seconds. --wait-timeout accepts 1 through 900 seconds.
@@ -51,13 +52,27 @@ compose() {
 read_storage_settings() {
   local settings line
   settings="$(base_compose config --environment 2>/dev/null |
-    grep -E '^(COMPOSE_PROJECT_NAME|POSTGRES_DATA_VOLUME|LOCAL_ZAP_WORKPLACE_FOLDER|COMPOSE_FILE|COMPOSE_ENV_FILES)=')" || return 1
+    grep -E -e '^(COMPOSE_PROJECT_NAME|POSTGRES_DATA_VOLUME|LOCAL_ZAP_WORKPLACE_FOLDER|COMPOSE_FILE|COMPOSE_ENV_FILES)=' \
+            -e '^(IMAGE_TAG|SPRING_PROFILES_ACTIVE|ZAP_SCAN_(JOBS_STORE_BACKEND|QUEUE_STORE_BACKEND|LAUNCH_JOURNAL_DIRECTORY))=')" || return 1
   project="" pg_volume="" workspace=""
   while IFS= read -r line; do
     case "$line" in
       COMPOSE_PROJECT_NAME=*) project="${line#*=}" ;;
       POSTGRES_DATA_VOLUME=*) pg_volume="${line#*=}" ;;
       LOCAL_ZAP_WORKPLACE_FOLDER=*) workspace="${line#*=}" ;;
+      IMAGE_TAG=*)
+        if [[ "$line" =~ ^IMAGE_TAG=v0\.([0-9]+)\. ]] && (( 10#${BASH_REMATCH[1]} < 20 )); then
+          echo "The existing IMAGE_TAG predates v0.20.0. Preserve that installation and follow the PostgreSQL upgrade guide." >&2
+          return 1
+        fi ;;
+      SPRING_PROFILES_ACTIVE=*)
+        if [[ ",${line#*=}," =~ ,[[:space:]]*sqlite[[:space:]]*, ]]; then
+          echo "The existing sqlite profile is unsupported. Preserve the original store and follow the PostgreSQL upgrade guide." >&2
+          return 1
+        fi ;;
+      ZAP_SCAN_*=*)
+        echo "Remove the retired ${line%%=*} setting from the existing configuration after reviewing the PostgreSQL upgrade guide." >&2
+        return 1 ;;
       COMPOSE_FILE=*|COMPOSE_ENV_FILES=*)
         echo "COMPOSE_FILE or COMPOSE_ENV_FILES selects a custom setup. Use Compose manually." >&2
         return 1 ;;
@@ -69,12 +84,16 @@ read_storage_settings() {
 }
 
 # A multiline value can look like a setting in --environment. Pinning the
-# three values must leave the Compose model unchanged. Never log either model.
+# three values must leave the Compose model unchanged. The shell must not
+# mask a saved image or database profile. Never log either model.
 verify_storage() {
   local original pinned
   original="$(base_compose config --format json 2>/dev/null)" || return 1
-  pinned="$(compose config --format json 2>/dev/null)" || return 1
-  [[ "$original" == "$pinned" ]]
+  pinned="$(unset IMAGE_TAG SPRING_PROFILES_ACTIVE; compose config --format json 2>/dev/null)" || return 1
+  if [[ "$original" != "$pinned" ]]; then
+    echo "Compose settings changed after validation. Check storage, IMAGE_TAG and SPRING_PROFILES_ACTIVE in .env and remove conflicting shell overrides." >&2
+    return 1
+  fi
 }
 
 check_identity_overrides() {
@@ -182,8 +201,10 @@ prepare_start() {
   require_command docker
   read_release_config
   validate_upgrade
-  if [[ "$mcp_image" =~ :v0\.([0-9]+)\. ]] && (( 10#${BASH_REMATCH[1]} < 20 )); then
-    echo "This installer requires a matching v0.20.0 or newer release image. Keep the existing .env and database, and check IMAGE_TAG." >&2
+  local release_tag
+  release_tag="$(sed -n 's/^IMAGE_TAG=//p' "$ENV_EXAMPLE")"
+  if [[ "${mcp_image##*:}" != "$release_tag" ]]; then
+    echo "IMAGE_TAG must match this installer (v0.20.0 or newer). Keep the original settings and database and follow the upgrade guide." >&2
     return 1
   fi
   if ! docker info >/dev/null 2>&1; then
@@ -196,6 +217,13 @@ prepare_start() {
   fi
 
   check_storage
+  # Resolve the release before saving new settings or starting PostgreSQL.
+  # An unpublished tag must never fall back to a different server version.
+  if ! docker image inspect "$mcp_image" >/dev/null 2>&1 &&
+     ! docker pull --quiet "$mcp_image" >/dev/null; then
+    echo "Cannot obtain $mcp_image. Check release availability and registry access. For a source checkout use ./dev.sh." >&2
+    return 1
+  fi
   printf 'Starting the configured release (%s). Compose will download missing images.\n' "$mcp_image"
 }
 
@@ -445,5 +473,5 @@ fi
 if [[ "$START" -eq 1 ]]; then
   start_stack
 else
-  echo "Settings are ready. Start the released stack with ./bin/bootstrap-local.sh --start."
+  echo "Settings are ready. Use ./dev.sh for a local source build or ./bin/bootstrap-local.sh --start for a published release."
 fi

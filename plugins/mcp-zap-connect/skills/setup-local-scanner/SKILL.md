@@ -82,6 +82,10 @@ that client's passive-status call; setup prerequisites must not block it.
 
 ### Choose the scanner checkout
 
+- This plugin requires the `v0.20.0` release tag and matching image. If the
+  tag or image is unavailable, stop and preserve the installation. For
+  `v0.19.0`, use its matching plugin. Development builds use `./dev.sh`
+  separately and are outside this release setup.
 - When the user submits this skill by itself, set up or reconnect the current
   client and verify passive status only. Do not start a crawl or scan.
 - Reuse the user's selected installation in place without updating it. A source
@@ -93,15 +97,16 @@ that client's passive-status call; setup prerequisites must not block it.
   user-owned directory.
 
   ```bash
-  git clone --branch v0.19.0 --single-branch https://github.com/dtkmn/mcp-zap-server.git "$HOME/mcp-zap-local"
+  git clone --branch v0.20.0 --single-branch https://github.com/dtkmn/mcp-zap-server.git "$HOME/mcp-zap-local"
   ```
 
   Never overwrite a directory, clone floating `main`, pull, reset or switch an
-  existing checkout. This release uses the `v0.19.0` scanner checkout and
+  existing checkout. This release uses the `v0.20.0` scanner checkout and
   matching release image. After the first successful check, the
   checker saves the official tag's commit in the user's cache. Later checks
   verify the checkout and setup files against that commit locally and check the
-  selected Compose image and container, including a stopped container.
+  selected Compose images for bootstrap and MCP and the existing scanner
+  container, including a stopped container.
 - Before executing checkout setup/readiness/recovery helpers or changing client
   settings, run the bundled compatibility check with a bounded command
   deadline. Resolve the checker from this installed skill's plugin directory:
@@ -143,11 +148,9 @@ that client's passive-status call; setup prerequisites must not block it.
   and explain the conflict without printing values. Do not automatically unset,
   replace or ignore inherited credentials, or configure a client from `.env`
   when the containers use a different credential.
-- Before running bootstrap, check only the host ports of services that the
-  verified checkout starts. The published `v0.19.0` setup includes both demos.
-  If the checkout puts Juice Shop and Petstore behind the `demos` profile,
-  leave it disabled during setup and ignore their ports. Never require the
-  demo containers for MCP readiness.
+- Check the MCP host port before running bootstrap. PostgreSQL and ZAP use
+  internal networks. Leave the optional `demos` profile disabled and ignore
+  its ports. Never require demo containers for MCP readiness.
   Listeners belonging to this installation are expected on a restart. If any
   other application occupies a required port, stop before bootstrap or client
   configuration; identify the conflict and preserve that application.
@@ -173,8 +176,8 @@ that request. Installing this plugin alone does not authorize execution.
    from the same checkout. Require the compatibility check above immediately
    before each attempt. If the user requests GitHub Container Registry (GHCR),
    include `--ghcr` on the first attempt. Only use this flag if the verified
-   `./bin/bootstrap-local.sh --help` lists it. The published `v0.19.0` installer
-   lacks it. Report an unsupported request instead of changing registries.
+   `./bin/bootstrap-local.sh --help` lists it. Report an unsupported request
+   instead of changing registries.
 
    If the user has no registry preference, retry **once** with
    `./bin/bootstrap-local.sh --start --ghcr` only when the flag is supported

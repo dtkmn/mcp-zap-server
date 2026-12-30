@@ -307,6 +307,70 @@ class QuickStartScopesTest(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, allowed)
 
     @unittest.skipUnless(DOCKER, "Docker Compose is required for configuration rendering")
+    def test_fresh_source_and_release_use_matching_bootstrap_and_server_images(self):
+        for name in ("dev.sh", "docker-compose.dev.yml"):
+            shutil.copy2(ROOT / name, self.root / name)
+        # Only config is delegated to Compose. Never pull, build or start real containers.
+        wrapper = self.root / "bin/docker"
+        wrapper.write_text("""#!/bin/bash
+set -eu
+case "$1" in
+  info|ps|volume) exit 0 ;;
+  image) exit 1 ;;
+  pull) echo "$*" >> calls; exit "$PULL_STATUS" ;;
+  compose)
+    if [[ "$2" == up && "$3" == --help ]]; then echo --wait-timeout; exit; fi
+    args=()
+    for arg in "$@"; do
+      case "$arg" in
+        up) echo up >> calls; exec "$REAL_DOCKER" "${args[@]}" config --format json > model ;;
+        build) echo build >> calls; exit 0 ;;
+        config) exec "$REAL_DOCKER" "$@" ;;
+      esac
+      args+=("$arg")
+    done ;;
+esac
+exit 2
+""")
+        doctor = self.root / "bin/self-serve-doctor.sh"
+        doctor.write_text("#!/bin/bash\necho doctor >> calls\n")
+        for stub in (wrapper, doctor):
+            stub.chmod(0o700)
+        self.environment.update(PATH=f"{self.root / 'bin'}:{self.environment['PATH']}",
+                                REAL_DOCKER=DOCKER, PULL_STATUS="1")
+        tag = "v" + json.loads((ROOT / "plugins/mcp-zap-connect/plugin.json").read_text())["version"]
+        calls = self.root / "calls"
+        settings = self.root / ".env"
+        for registry, option in (("", []), ("ghcr.io/", ["--ghcr"])):
+            image = f"{registry}dtkmn/mcp-zap-server:{tag}"
+            calls.write_text("")
+            self.bootstrap("--start", *option, expected_error="./dev.sh")
+            self.assertEqual(calls.read_text().splitlines(), [f"pull --quiet {image}"])
+            self.assertFalse(settings.exists())
+        calls.write_text("")
+        result = subprocess.run(["bash", "dev.sh"], cwd=self.root, env=self.environment,
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls.read_text().splitlines(), ["build", "up", "doctor"])
+        services = json.loads((self.root / "model").read_text())["services"]
+        for name in ("bootstrap", "mcp-server"):
+            self.assertEqual(services[name]["image"], "mcp-zap-server:dev")
+            self.assertEqual(services[name]["pull_policy"], "never")
+        self.assertIn("build", services["mcp-server"])
+        private = settings.read_bytes()
+        self.assertEqual(self.settings()["IMAGE_TAG"], tag)
+        self.environment["PULL_STATUS"] = "0"
+        for registry, option in (("", []), ("ghcr.io/", ["--ghcr"])):
+            image = f"{registry}dtkmn/mcp-zap-server:{tag}"
+            calls.write_text("")
+            self.bootstrap("--start", *option)
+            self.assertEqual(calls.read_text().splitlines(), [f"pull --quiet {image}", "up", "doctor"])
+            services = json.loads((self.root / "model").read_text())["services"]
+            for name in ("bootstrap", "mcp-server"):
+                self.assertEqual(services[name]["image"], image)
+            self.assertEqual(settings.read_bytes(), private)
+
+    @unittest.skipUnless(DOCKER, "Docker Compose is required for configuration rendering")
     def test_source_build_checks_upgrade_before_starting_containers(self):
         for name in ("dev.sh", "docker-compose.dev.yml"):
             shutil.copy2(ROOT / name, self.root / name)
@@ -324,6 +388,7 @@ case "$1" in
   compose)
     args=()
     for arg in "$@"; do
+      if [[ "$arg" == build ]]; then exit 0; fi
       if [[ "$arg" == up ]]; then
         "$REAL_DOCKER" "${args[@]}" config --quiet
         exit 42
@@ -341,6 +406,9 @@ esac
                "CONTAINER_ROW": f"{project}|{checkout}|{checkout}/docker-compose.yml",
                "PATH": f"{self.root / 'bin'}:{self.environment['PATH']}"}
         for extra, expected in ((b"", 42), (b"POSTGRES_ADMIN_PASSWORD=\n", 1),
+                                (b"SPRING_PROFILES_ACTIVE='prod, sqlite'\n", 1),
+                                (b"ZAP_SCAN_JOBS_STORE_BACKEND=sqlite\n", 1),
+                                (b"IMAGE_TAG=v0.19.0\n", 1),
                                 (b"ZAP_SCAN_JOBS_STORE_POSTGRES_URL=jdbc:postgresql://other/db\n", 1)):
             with self.subTest(expected=expected, setting=extra.split(b"=")[0]):
                 path.write_bytes(original + extra)
@@ -348,6 +416,17 @@ esac
                                         capture_output=True, text=True, timeout=20)
                 self.assertEqual(result.returncode, expected, result.stderr)
                 self.assertEqual(path.read_bytes(), original + extra)
+        # A newer shell must not hide an older installation's image or storage profile.
+        for key, previous in (("IMAGE_TAG", "v0.19.0"), ("SPRING_PROFILES_ACTIVE", "sqlite")):
+            path.write_bytes(original)
+            current = self.settings()[key]
+            settings = original + f"{key}={previous}\n".encode()
+            path.write_bytes(settings)
+            result = subprocess.run(["bash", "dev.sh"], cwd=self.root, env={**env, key: current},
+                                    capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn(key, result.stderr)
+            self.assertEqual(path.read_bytes(), settings)
         path.write_bytes(original)
         env["CONTAINER_ROW"] += f",{checkout}/unrelated-override.yml"
         conflict = subprocess.run(["bash", "dev.sh"], cwd=self.root, env=env,
@@ -425,6 +504,8 @@ esac
                         "ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME=other",
                         "ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD=other-secret",
                         "ZAP_SCAN_JOBS_STORE_POSTGRES_TABLE_NAME=another_queue",
+                        "SPRING_PROFILES_ACTIVE=sqlite", "ZAP_SCAN_QUEUE_STORE_BACKEND=sqlite",
+                        "ZAP_SCAN_LAUNCH_JOURNAL_DIRECTORY=/older/queue",
                         "SPRING_FLYWAY_ENABLED=true\nSPRING_FLYWAY_URL=jdbc:postgresql://other/db"):
             with self.subTest(key=setting.split("=")[0]):
                 before = (original + "\n" + setting + "\n").encode()

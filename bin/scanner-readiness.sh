@@ -85,17 +85,26 @@ if [[ -n "${DOCKER_HOST:-}" && -z "${DOCKER_CONTEXT:-}" ]]; then endpoint="$DOCK
 docker_read info >/dev/null || block DOCKER_UNAVAILABLE 'The selected Docker engine is stopped, unreachable or timed out. Ask the user to start it, wait until ready, then check again.'
 docker_read compose version >/dev/null || block COMPOSE_MISSING 'Docker Compose is unavailable or timed out. Resolve that prerequisite before attempting recovery.'
 
-inventory="$(docker_read ps -a --no-trunc --format '{{.ID}} {{.Image}}')" ||
+inventory="$(docker_read ps -a --no-trunc --format '{{.ID}} {{.Image}} {{.Label "com.docker.compose.service"}}')" ||
   block CHECK_FAILED 'Docker inventory could not be read. No recovery action was taken.'
 scanner_ids=()
+bootstrap_id=''
 count=0
-while read -r container_id image; do
+while read -r container_id image service; do
   [[ -n "$container_id" ]] || continue
   [[ "$container_id" =~ ^[a-f0-9]{12,64}$ && -n "$image" ]] || block CHECK_FAILED 'Docker returned an unsupported inventory. Review it privately.'
   count=$((count + 1))
   [[ "$count" -le 256 ]] || block CHECK_FAILED 'Docker inventory is too large to establish ownership safely.'
-  if [[ "${image#ghcr.io/}" =~ ^dtkmn/mcp-zap-server(:|@) ]]; then scanner_ids+=("$container_id"); fi
+  [[ "${image#ghcr.io/}" =~ ^dtkmn/mcp-zap-server(:|@) ]] || continue
+  if [[ "$service" == bootstrap ]]; then
+    # The one-shot installer shares MCP's image. Require proof of ownership and success below.
+    [[ -z "$bootstrap_id" ]] || block DUPLICATE_SCANNERS 'Multiple scanner bootstrap containers were found. Review ownership before continuing.'
+    bootstrap_id="$container_id"
+  else
+    scanner_ids+=("$container_id")
+  fi
 done <<< "$inventory"
+[[ -z "$bootstrap_id" || ${#scanner_ids[@]} -gt 0 ]] || block OWNERSHIP_CONFLICT 'A bootstrap container has no matching scanner. Review the existing installation.'
 [[ ${#scanner_ids[@]} -gt 0 ]] || block SCANNER_MISSING 'The scanner container is absent from this Docker context.'
 [[ ${#scanner_ids[@]} -le 1 ]] || block DUPLICATE_SCANNERS 'Multiple scanner installations were found. Select their intended ownership before continuing.'
 
@@ -146,11 +155,12 @@ format='{{.Config.Image}}
 {{range .Config.Env}}{{if eq (index (split . "=") 0) "MCP_API_KEY"}}{{.}}{{end}}{{end}}
 {{range .Config.Env}}{{if eq (index (split . "=") 0) "MCP_SECURITY_ENABLED"}}{{.}}{{end}}{{end}}
 {{range .Config.Env}}{{if eq (index (split . "=") 0) "MCP_SECURITY_MODE"}}{{.}}{{end}}{{end}}
-{{range .Config.Env}}{{if eq (index (split . "=") 0) "ZAP_API_KEY"}}{{.}}{{end}}{{end}}'
+{{range .Config.Env}}{{if eq (index (split . "=") 0) "ZAP_API_KEY"}}{{.}}{{end}}{{end}}
+{{.Image}}'
 metadata="$(docker_read inspect --format "$format" "$scanner_id")" || block CHECK_FAILED 'The scanner changed or timed out during inspection. Check again before attempting recovery.'
 fields=()
 while IFS= read -r value; do fields+=("$value"); done <<< "$metadata"
-[[ ${#fields[@]} -eq 12 ]] || block CONFIGURATION_INVALID 'The scanner metadata is unsupported. Review it privately without making changes.'
+[[ ${#fields[@]} -eq 13 ]] || block CONFIGURATION_INVALID 'The scanner metadata is unsupported. Review it privately without making changes.'
 owner="${fields[1]}"; project="${fields[2]}"
 [[ "$owner" == "$DIRECTORY" && "${fields[3]}" == mcp-server && "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] ||
   block OWNERSHIP_CONFLICT 'The scanner belongs to another installation or lacks expected ownership. Preserve it and select the intended installation.'
@@ -176,15 +186,36 @@ while read -r container_id; do
   member="$(docker_read inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}
 {{index .Config.Labels "com.docker.compose.service"}}
 {{.State.Running}}
-{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$container_id")" || block CHECK_FAILED 'Compose inventory changed during inspection.'
+{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}{{if eq (index .Config.Labels "com.docker.compose.service") "bootstrap"}}
+{{index .Config.Labels "com.docker.compose.project"}}
+{{index .Config.Labels "com.docker.compose.project.config_files"}}
+{{.Config.Image}}
+{{.Image}}
+{{.State.Status}}
+{{.State.ExitCode}}
+{{json .Config.Cmd}}
+{{if or .HostConfig.PortBindings .HostConfig.PublishAllPorts}}bound{{else}}private{{end}}{{end}}' "$container_id")" || block CHECK_FAILED 'Compose inventory changed during inspection.'
   parts=()
   while IFS= read -r value; do parts+=("$value"); done <<< "$member"
+  if [[ "$container_id" == "$bootstrap_id" || "${parts[1]:-}" == bootstrap ]]; then
+    [[ "${#parts[@]}" -eq 12 && "$container_id" == "$bootstrap_id" &&
+       "${parts[0]}" == "$DIRECTORY" && "${parts[1]}" == bootstrap && "${parts[2]}" == false &&
+       "${parts[4]}" == "$project" && "$project" == "$selected_project" &&
+       "${parts[5]}" == "$DIRECTORY/docker-compose.yml" && "${fields[4]}" == "${parts[5]}" &&
+       "${parts[6]}" == "${fields[0]}" && "${parts[7]}" == "${fields[12]}" && "${fields[12]}" =~ ^sha256:[0-9a-f]{64}$ &&
+       "${parts[8]}" == exited && "${parts[9]}" == 0 && "${parts[10]}" == '["--bootstrap-postgres"]' &&
+       "${parts[11]}" == private ]] ||
+      block OWNERSHIP_CONFLICT 'Could not verify a successful bootstrap for this scanner. Review the existing installation.'
+    bootstrap_id=''
+    continue
+  fi
   [[ ${#parts[@]} -eq 4 && "${parts[0]}" == "$DIRECTORY" ]] || block OWNERSHIP_CONFLICT 'Another installation shares this Compose project. Preserve both and resolve ownership.'
   if [[ "${parts[1]}" == zap ]]; then
     zap_found=$((zap_found + 1))
     zap_running="${parts[2]}"; zap_health="${parts[3]}"
   fi
 done <<< "$project_ids"
+[[ -z "$bootstrap_id" ]] || block OWNERSHIP_CONFLICT 'The scanner bootstrap belongs to another project or disappeared during inspection.'
 [[ "$zap_found" -eq 1 ]] || block SCANNER_MISSING 'The selected scanner engine is missing or duplicated. Review this context and deployment before recovery.'
 if [[ "${fields[5]}" != true || "$zap_running" != true ]]; then
   [[ "$project" == "$selected_project" ]] || block ENVIRONMENT_CONFLICT 'The stopped scanner uses a different Compose project than startup would select. Review that deployment manually.'

@@ -110,7 +110,7 @@ zap:
         urlKey: MCPZAP_OBSERVATION_POSTGRES_URL
         usernameKey: MCPZAP_OBSERVATION_POSTGRES_USERNAME
         passwordKey: MCPZAP_OBSERVATION_POSTGRES_PASSWORD
-  
+
   # Liveness and readiness probes
   livenessProbe:
     enabled: true

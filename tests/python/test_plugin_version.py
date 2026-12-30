@@ -53,6 +53,7 @@ class PluginVersionTest(unittest.TestCase):
 
     def write_versions(self, version, project=None, desktop=None):
         self.write("build.gradle", f"version = '{version if project is None else project}'\n")
+        self.write(".env.example", f"IMAGE_TAG=v{version}\n")
         self.write(PLUGIN / "scripts/check-scanner-release.sh", f"SCANNER_RELEASE_TAG='v{version}'\n")
         self.write(PLUGIN / "skills/setup-local-scanner/SKILL.md", f"  git clone --branch v{version} --single-branch example\n")
         for manifest in MANIFESTS:
@@ -221,6 +222,9 @@ class PluginVersionTest(unittest.TestCase):
         self.assert_passes()
 
     def test_old_scanner_pin_or_setup_checkout_rejected_with_new_plugin(self):
+        self.write_versions("0.20.0")
+        self.write(".env.example", "IMAGE_TAG=v0.19.0\n")
+        self.assert_rejected("IMAGE_TAG=v0.20.0", "--alignment-only")
         self.write_versions("0.18.0")
         self.write(PLUGIN / "scripts/check-scanner-release.sh", "SCANNER_RELEASE_TAG='v0.17.1'\n")
         self.assert_rejected("compatibility check must select v0.18.0")

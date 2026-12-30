@@ -30,7 +30,7 @@ Keep AJAX Spider for existing workflows that need its API or crawl behavior. Cho
 - `browser`: queue-managed AJAX Spider (deprecated for new crawls; remains AJAX without automatic remap).
 - `auto` or omitted: queued HTTP Spider, with no automatic browser fallback after a failure.
 
-These strategies work with both SQLite and PostgreSQL storage.
+Starting with v0.20.0, all crawl strategies store queued jobs in PostgreSQL.
 
 `auto` does not inspect JavaScript coverage. HTTP start success alone is not a reason to assume a modern application's routes were explored.
 

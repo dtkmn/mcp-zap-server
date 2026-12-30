@@ -1,7 +1,10 @@
 # GitHub Actions Integration
 
 Use the GitHub Action and scanner image from the same release.
-For this guide, replace `<release-tag>` with `v0.19.0` in both references.
+The examples in this checkout target v0.20.0. Replace `<release-tag>` in both
+references with the same published version. Until v0.20.0 is available, keep
+the [v0.19.0 action and image](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/docs/integrations/GITHUB_ACTIONS_INTEGRATION.md)
+together or use an image built from the same source as the action.
 
 Upgrading from v0.18.0? The gate result changes from `ci_gate_result/v2`
 to `ci_gate_result/v3`. Remove HTTP seed replay inputs and update metadata
@@ -22,7 +25,7 @@ For pilot installation, rollback, and preflight checks, use the
 
 ## What The Action Does
 
-The action starts the bundled services and calls MCP. The v0.19.0 Compose
+The action starts the bundled services and calls MCP. The Compose
 configuration keeps ZAP port `8090` internal to the Compose network.
 
 1. `zap_crawl_start`
@@ -47,10 +50,10 @@ Artifacts emitted into the configured output directory include:
 - `webhook-delivery.json` when the optional callback step is enabled
 - copied report artifacts under `reports/` when the generated report file can be mapped back to the runner workspace
 
-The `mcp-data` volume is private to MCP and excluded from uploaded
-artifacts. SQLite-enabled images keep the job database there across restarts.
-For a persistent runner upgrading from an in-memory queue, drain the old
-installation and select a fresh SQLite volume. [Queue upgrade instructions](../src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).
+The v0.20.0 stack uses a private PostgreSQL service and a `postgres-data`
+volume. Keep database files and credentials out of uploaded artifacts.
+On persistent runners, review [Moving to PostgreSQL](../src/content/docs/operations/scan-queue-retry-policy.md#moving-to-postgresql)
+before replacing an older stack.
 
 ## Default Use Case
 
@@ -257,7 +260,7 @@ the baseline.
 
 ## How CI Tracks Queued Scans
 
-Each crawl or active scan enters the job queue and returns an Operation ID for tracking, even on a single ephemeral runner. Explicit failed, cancelled or uncertain start outcomes fail the gate rather than being treated as completed scans or automatically retried. SQLite retains queue records for the lifetime of the private volume. Use PostgreSQL when multiple controllers need to share job storage.
+Each crawl or active scan enters the PostgreSQL queue and returns an Operation ID, even on a single ephemeral runner. Failed, cancelled or uncertain start outcomes fail the gate without an automatic retry.
 
 ## Tuning Inputs
 

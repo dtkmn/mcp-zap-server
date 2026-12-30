@@ -4,13 +4,15 @@ This Helm chart deploys the MCP ZAP Server (Model Context Protocol server for ZA
 
 ## Chart And Image Versions
 
-The released `0.19.0` chart selects `ghcr.io/dtkmn/mcp-zap-server:v0.19.0` by default.
-Verify that the image supports the architecture of your Kubernetes nodes.
+This chart targets `ghcr.io/dtkmn/mcp-zap-server:v0.20.0`. The MCP server and
+companion installer use the same image, even when the installer runs without
+an MCP Deployment. Keep older releases on their matching chart.
 
-When installing this chart from source, set `mcp.image.repository` and
-`mcp.image.tag` to an image built from the same source. The dedicated readiness
-probe requires a server that exposes `/actuator/health/readiness` anonymously.
-For an older server, use its matching chart or the [probe overrides](#monitoring).
+Before the release image is available, use an image built from the same source
+and accessible to each node. Set `mcp.image.repository` and `mcp.image.tag`
+to that image. If you preload `mcp-zap-server:dev` on every node, set
+`mcp.image.repository=mcp-zap-server`, `mcp.image.tag=dev` and
+`mcp.image.pullPolicy=Never`. Verify the image architecture matches the nodes.
 
 **Before upgrading to v0.20.0**, provision a private ZAP home, the dedicated
 PostgreSQL writer Secret and database access for both pods. Apply V19 and

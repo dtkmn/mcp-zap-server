@@ -204,6 +204,20 @@ class HelmSharedWorkspaceTest(unittest.TestCase):
                              for resource in resources))
         zap = find_resource(resources, "Deployment", component="zap-proxy")
         self.assert_workspace(zap, "zap", f"{WORKSPACE}-zap-pvc", "/zap/wrk")
+        # The companion installer still runs with the MCP deployment disabled.
+        self.render("--set", "mcp.enabled=false,mcp.image.tag=v0.19.0",
+                    expected_error="mcp.image.tag")
+
+    def test_source_image_overrides_both_application_containers(self):
+        resources = parse_manifests(self.render("--set",
+            "mcp.image.repository=mcp-zap-server,mcp.image.tag=dev,mcp.image.pullPolicy=Never"))
+        zap = find_resource(resources, "Deployment", component="zap-proxy")
+        installer = next(c for c in zap["spec"]["template"]["spec"]["initContainers"]
+                         if c["name"] == "install-companion-addon")
+        mcp = self.container(find_resource(resources, "Deployment", component="mcp-server"), "mcp-server")
+        for container in (installer, mcp):
+            self.assertEqual(container["image"], "mcp-zap-server:dev")
+            self.assertEqual(container["imagePullPolicy"], "Never")
 
     def test_zap_home_pvc_and_retained_reports_wire_cleanly(self):
         resources = parse_manifests(self.render(
@@ -241,6 +255,8 @@ class HelmSharedWorkspaceTest(unittest.TestCase):
                                  if c["name"] == "install-companion-addon")
                 self.assertEqual(installer["args"], ["--install-companion", "--zap-home", "/home/zap/.ZAP"])
                 self.assertEqual(installer["image"], self.container(mcp, "mcp-server")["image"])
+                version = json.loads((ROOT / ".mcp/server.json").read_text())["version"]
+                self.assertTrue(installer["image"].endswith(f":v{version}"), installer["image"])
                 zap_env = env_values(self.container(zap, "zap"))
                 prefix = "MCPZAP_OBSERVATION_POSTGRES_"
                 for suffix in ("USERNAME", "PASSWORD"):

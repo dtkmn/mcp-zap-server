@@ -3,7 +3,10 @@
 Use Docker Compose for a local installation. It runs the Streamable HTTP MCP
 server alongside ZAP.
 
-This guide covers **v0.19.0**. Use the same version for the checkout, scanner
+The commands below cover the **v0.19.0 release only**. For the v0.20.0
+source checkout, use [the local development build](CONTRIBUTING.md#local-stack)
+with PostgreSQL. Do not apply the older standalone storage example to v0.20.0.
+Use the same version for the checkout, scanner
 image and client package. Find the [latest release on GitHub](https://github.com/dtkmn/mcp-zap-server/releases/latest).
 For an existing installation, read the [v0.19.0 upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.19.0/)
 before changing the checkout, storage or image.

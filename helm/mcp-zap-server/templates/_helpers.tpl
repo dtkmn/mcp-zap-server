@@ -392,6 +392,10 @@ Other JSON configuration, including bootstrap authentication profiles, remains s
 Validate security-sensitive Helm values before rendering resources.
 */}}
 {{- define "mcp-zap-server.validate" -}}
+{{- $applicationTag := default .Chart.AppVersion .Values.mcp.image.tag | toString -}}
+{{- if and (or .Values.mcp.enabled .Values.zap.enabled) (regexMatch `^v?0\.([0-9]|1[0-9])\.[0-9]+([-+@]|$)` $applicationTag) -}}
+{{- fail "mcp.image.tag predates the v0.20.0 PostgreSQL and companion installer. Use the matching chart and image, or build from the same source." -}}
+{{- end -}}
 {{- if hasKey (dig "jobs" "store" (dict) .Values.mcp.scan) "backend" -}}
 {{- fail "mcp.scan.jobs.store.backend was removed; PostgreSQL is the only supported job store (use mcp.profiles: [postgres])" -}}
 {{- end -}}

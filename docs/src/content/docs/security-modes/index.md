@@ -218,8 +218,8 @@ The packaged application and Compose defaults no longer supply a placeholder
 key. API-key and JWT modes fail startup without a configured key.
 `allowPlaceholderApiKey` defaults to `false`; recognized placeholders require an
 explicit opt-in and at least one of the `local`, `dev`, or `test` Spring profiles.
-The database profiles `sqlite` and `postgres` can accompany them. Adding a
-deployment profile such as `prod` rejects placeholder keys.
+The `postgres` storage profile can accompany those profiles. The server
+rejects placeholder keys if you also enable a deployment profile such as `prod`.
 JWT mode continues to accept registered API keys alongside JWT tokens.
 
 ### From `none` to `api-key`:

@@ -37,12 +37,12 @@ Weak contributions usually look like:
 ### Local stack
 
 ```bash
-./bin/bootstrap-local.sh
 ./dev.sh
 ```
 
-The bootstrap creates or preserves private local settings. `dev.sh` builds the
-checkout with `docker-compose.dev.yml`, waits for health, and runs the existing
+Use a separate source checkout. `dev.sh` prepares missing private settings,
+keeps an existing `.env`, and builds one local application image for bootstrap
+and MCP with `docker-compose.dev.yml`. It waits for health and runs the existing
 authenticated doctor before reporting ready. Continue with the
 [source-build verification and client handoff](./docs/getting-started/SELF_SERVE_FIRST_RUN.md#source-development)
 before requesting a scan. That procedure also covers checking and restarting
@@ -68,7 +68,6 @@ npm run build
 - `src/main/java/` - Spring Boot runtime and MCP/ZAP integration
 - `src/test/java/` - unit, integration, and architecture tests
 - `src/main/resources/db/postgresql/` - PostgreSQL Flyway migrations
-- `src/main/resources/db/sqlite/` - SQLite Flyway migrations
 - `docs/` - public documentation site
 - `helm/` - Helm chart and deployment values
 - `.github/` - CI, release, docs, and repository automation

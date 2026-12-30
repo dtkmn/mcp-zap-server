@@ -17,10 +17,11 @@ does not restrict normal dispatch to one replica.
 
 ## Configuration
 
-For multiple MCP replicas, activate the `postgres` profile and configure
-[shared job storage](../scan-queue-retry-policy/#restart-and-ownership).
-The coordinator backend only controls leadership. Selecting `postgres-lock`
-alone leaves the default job database on SQLite.
+Starting with v0.20.0, even a single MCP controller requires PostgreSQL.
+Use the `postgres` profile and point all replicas at the
+[same job database](../scan-queue-retry-policy/#restart-and-ownership).
+The `postgres-lock` setting controls leadership. It uses the job database
+connection settings unless you override them for the coordinator.
 
 ```yaml
 zap:

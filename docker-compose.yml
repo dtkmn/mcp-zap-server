@@ -28,7 +28,7 @@ services:
       - postgres-data:/var/lib/postgresql/data
 
   bootstrap:
-    image: ${MCP_IMAGE_REPOSITORY:-dtkmn/mcp-zap-server}:${IMAGE_TAG:-v0.19.0}
+    image: &mcp-image ${MCP_IMAGE_REPOSITORY:-dtkmn/mcp-zap-server}:${IMAGE_TAG:-v0.20.0}
     restart: "no"
     depends_on:
       postgres:
@@ -101,8 +101,8 @@ services:
       - ${LOCAL_ZAP_WORKPLACE_FOLDER:-./zap-workplace}/zap-home:/home/zap/.ZAP
 
   mcp-server:
-    # Use the matching published release for Linux AMD64 and ARM64.
-    image: ${MCP_IMAGE_REPOSITORY:-dtkmn/mcp-zap-server}:${IMAGE_TAG:-v0.19.0}
+    # Use the same application image for setup and runtime.
+    image: *mcp-image
     restart: always
     depends_on:
       zap:

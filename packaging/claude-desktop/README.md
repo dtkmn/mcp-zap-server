@@ -1,9 +1,17 @@
 # MCP ZAP Connect for Claude Desktop
 
-This is the **macOS local preview, version 0.19.0**, of a Claude Desktop MCP
+This checkout targets **version 0.20.0** of the macOS Claude Desktop MCP
 Bundle (`.mcpb`). It gives Claude local prerequisite, setup and readiness tools,
 then connects to the existing MCP ZAP Server tools over authenticated local HTTP.
 The setup tools remain available when the scanner is offline.
+
+Before downloading, check that [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases)
+lists the four v0.20.0 assets and [Docker Hub](https://hub.docker.com/r/dtkmn/mcp-zap-server/tags)
+lists the matching scanner image for your platform. Until both are available,
+keep using the [v0.19.0 bundle and guide](https://github.com/dtkmn/mcp-zap-server/releases/tag/v0.19.0)
+with the v0.19.0 scanner. For a source build, run `./dev.sh` from a separate
+clean checkout and connect an MCP client manually. Keep the extension's
+**Scanner directory** separate from that checkout.
 
 New users should follow the [download, setup and first-scan guide](./SETUP.md).
 It covers Claude Desktop Free, Docker Desktop, extension installation, two chat
@@ -80,15 +88,17 @@ Claude uses these local tools during setup and verification.
 | `scanner_setup` | After your explicit setup request and approval, call with `{"confirm":true}` to reuse a healthy scanner or prepare and start the standard release stack. |
 | `scanner_check_readiness` | Run the extension’s bundled doctor against the local installation. It does not start containers or call a scanner tool. |
 
-For a new installation, setup uses the private `~/.mcp-zap-server` directory. It
-copies the packaged Compose file, environment template and existing bootstrap
-and doctor scripts there, then uses those scripts and the published release
-images. Keys and scanner workspace data belong to that installation rather than
-the extension's install directory. An existing healthy installation is reused;
-setup must not replace its settings or rotate its keys.
+After you approve a fresh installation, setup checks for the pinned scanner
+image locally and pulls it only if missing. If Docker cannot obtain the image,
+setup returns `SCANNER_IMAGE_UNAVAILABLE` before creating the installation
+directory. Check release availability and Docker access before approving another attempt.
 
-The published `0.19.0` bundle starts both demo apps along with MCP and ZAP.
-In bundles that offer the `demos` Compose profile, fresh setup needs only port `7456` and
+Setup copies the packaged Compose file, environment template and scripts to
+the private `~/.mcp-zap-server` directory. The v0.20.0 stack uses PostgreSQL
+for jobs and history. Keep the original volume, workspace and private `.env`.
+The extension reuses healthy installations without replacing settings or keys.
+
+Fresh setup publishes only port `7456`. Optional
 [demo applications](https://danieltse.org/mcp-zap-server/getting-started/self-serve-first-run/#optional-demo-applications)
 start separately. Run any demo commands from the selected scanner directory.
 
@@ -188,16 +198,16 @@ bundle ships in a new repository release. For the older scanner `v0.17.1`, use
 its original connector `0.1.0`.
 
 Fresh installs use the bundled `.env.example` and Compose configuration
-with `dtkmn/mcp-zap-server:v0.19.0` from Docker Hub. Existing installations
+with `dtkmn/mcp-zap-server:v0.20.0` from Docker Hub. Existing installations
 retain their own settings and selected image.
 
 The output is:
 
 ```text
-../../build/claude-desktop/mcp-zap-connect-claude-desktop-0.19.0.mcpb
-../../build/claude-desktop/mcp-zap-connect-claude-desktop-0.19.0.mcpb.sha256
-../../build/claude-desktop/mcp-zap-connect-claude-desktop-0.19.0-setup.md
-../../build/claude-desktop/mcp-zap-connect-claude-desktop-0.19.0-setup.md.sha256
+../../build/claude-desktop/mcp-zap-connect-claude-desktop-0.20.0.mcpb
+../../build/claude-desktop/mcp-zap-connect-claude-desktop-0.20.0.mcpb.sha256
+../../build/claude-desktop/mcp-zap-connect-claude-desktop-0.20.0-setup.md
+../../build/claude-desktop/mcp-zap-connect-claude-desktop-0.20.0-setup.md.sha256
 ```
 
 The setup guide is also inside the MCPB. The build checks package, manifest and
@@ -244,7 +254,7 @@ Maintainers prepare the assets before publishing the normal scanner release:
    release commit on `main`. Set the Desktop package and plugin versions to the scanner version in
    `build.gradle`. Follow the [pre-tag check](https://danieltse.org/mcp-zap-server/releases/publishing/#1-create-the-tag-and-save-a-draft)
    to verify the intended tag against that commit.
-2. Create the normal scanner tag, such as `v0.19.0`, and a **draft** GitHub
+2. Create the normal scanner tag, such as `v0.20.0`, and a **draft** GitHub
    release for that existing tag in this repository. The usual scanner
    prerelease tags are also supported; a stable release does not need to be
    marked as a prerelease merely because its connector is a macOS preview.
@@ -256,10 +266,10 @@ Maintainers prepare the assets before publishing the normal scanner release:
 4. Verify that the existing draft contains all four matching assets:
 
    ```text
-   mcp-zap-connect-claude-desktop-0.19.0.mcpb
-   mcp-zap-connect-claude-desktop-0.19.0.mcpb.sha256
-   mcp-zap-connect-claude-desktop-0.19.0-setup.md
-   mcp-zap-connect-claude-desktop-0.19.0-setup.md.sha256
+   mcp-zap-connect-claude-desktop-0.20.0.mcpb
+   mcp-zap-connect-claude-desktop-0.20.0.mcpb.sha256
+   mcp-zap-connect-claude-desktop-0.20.0-setup.md
+   mcp-zap-connect-claude-desktop-0.20.0-setup.md.sha256
    ```
 
    For later releases, substitute the repository version in all four filenames. Review the guide, check
@@ -276,7 +286,7 @@ Maintainers prepare the assets before publishing the normal scanner release:
    commit SHA; it must report `PASS`:
 
    ```bash
-   python3 scripts/verify-release-draft.py --tag v0.19.0 --commit APPROVED_FULL_COMMIT_SHA
+   python3 scripts/verify-release-draft.py --tag v0.20.0 --commit APPROVED_FULL_COMMIT_SHA
    ```
 
    It checks the existing mutable draft, tag/source/version and all four

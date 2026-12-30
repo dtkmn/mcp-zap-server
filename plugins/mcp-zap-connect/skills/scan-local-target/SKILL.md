@@ -44,10 +44,10 @@ new work or another client's status call to either request.
    `scripts/check-scanner-release.sh --directory <absolute-scanner-directory>`
    with Bash and a bounded command deadline. Resolve the script relative to this
    skill's installed plugin directory, not inside the scanner checkout. It
-   verifies the checkout and setup files against the cached `v0.19.0` release
+   verifies the checkout and setup files against the cached `v0.20.0` release
    commit. Only a missing release record requires a lookup at GitHub. It also
-   checks the effective Compose image and any existing scanner container for
-   this directory against `dtkmn/mcp-zap-server:v0.19.0` or its matching GHCR
+   checks the bootstrap and server images and any existing scanner container for
+   this directory against `dtkmn/mcp-zap-server:v0.20.0` or its matching GHCR
    image. Require exit 0 and `COMPATIBLE`. If it blocks or times out, preserve
    the selected installation and use its own deployment procedure; do not fetch,
    switch versions, replace files or change client settings to make it pass.
@@ -105,8 +105,7 @@ new work or another client's status call to either request.
   manual recovery path instead of executing checkout helpers. Never use
   `--force`, delete settings, remove volumes or prune
   resources. Explain which images and services the verified checkout starts.
-  The published `v0.19.0` bootstrap includes both demo apps. Where demos
-  are optional, keep them disabled during scanner recovery. If a requested
+  Keep the optional demo apps disabled during scanner recovery. If a requested
   demo is unavailable, report that separately and wait for approval before
   starting it. Recheck preflight after recovery and
   verify the selected client's status before proceeding.

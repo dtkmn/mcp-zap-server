@@ -185,20 +185,15 @@ Tradeoff:
 
 ### Postgres
 
-Use this when you run multiple MCP replicas and need revocation state shared across them.
+Set `JWT_REVOCATION_STORE_BACKEND=postgres` and configure the same
+`JWT_REVOCATION_STORE_POSTGRES_URL` on every replica to share revocations
+and retain them across restarts. In v0.20.0, jobs always use PostgreSQL.
+JWT revocation storage still defaults to `in-memory`.
 
-Tradeoff:
-
-- shared revocation decisions across replicas
-- survives process restarts
-- introduces a database dependency
-
-When jobs and revocations share a PostgreSQL database, MCP creates the default
-`jwt_token_revocation` table as part of job database migration at startup.
-With SQLite jobs and PostgreSQL revocations, set `SPRING_FLYWAY_ENABLED=true`
-and point `SPRING_FLYWAY_URL`, `SPRING_FLYWAY_USER`, and
-`SPRING_FLYWAY_PASSWORD` at the revocation database, or migrate
-that database separately. A custom revocation table must match the bundled schema.
+The job database migrations create the default `jwt_token_revocation` table.
+If you use a separate PostgreSQL database for revocations, provision its table
+before starting MCP. A custom table must match the bundled schema. Grant the
+revocation account `SELECT`, `INSERT`, `UPDATE` and `DELETE` on that table.
 
 <a id="development-postgresql-failure-behavior"></a>
 

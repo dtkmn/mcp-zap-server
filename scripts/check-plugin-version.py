@@ -125,6 +125,9 @@ def check_scanner_pins(files, release_tag):
         return re.findall(pattern, file.content, re.MULTILINE)
 
     expected = [release_tag.encode()]
+    template = files.get(".env.example")
+    if template is None or re.findall(rb"^IMAGE_TAG=(.*)$", template.content, re.MULTILINE) != expected:
+        raise VersionCheckError(f"The bundled .env.example must select IMAGE_TAG={release_tag}.")
     guard = pins_in("scripts/check-scanner-release.sh", rb"^SCANNER_RELEASE_TAG='([^']+)'$")
     if guard != expected:
         raise VersionCheckError(f"The scanner compatibility check must select {release_tag}.")

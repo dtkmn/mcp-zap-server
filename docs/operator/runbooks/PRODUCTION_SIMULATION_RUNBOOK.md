@@ -27,7 +27,7 @@ Before you start, the environment should already satisfy the production baseline
 - ZAP remains private-only
 - MCP auth and scope enforcement are enabled
 - jobs and [scan history](https://danieltse.org/mcp-zap-server/operations/scan-history-ledger/)
-  share a persistent database, with SQLite for one controller or PostgreSQL for HA
+  share a persistent PostgreSQL database, even with a single MCP controller
 - the report workspace is backed up separately
 - observability paths, log retention, and alert routing are live
 - rollback and disaster-recovery runbooks are available to the operator

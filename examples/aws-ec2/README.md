@@ -45,11 +45,10 @@ path. Use the MCP container address on the `mcp-zap-ec2_isolated` network
 for SSM remote-host forwarding. Docker may assign a different address when
 a container is recreated.
 
-The MCP-only `mcp-data` volume stores the SQLite queue and report history.
-Keep it and the shared report workspace across container replacements.
+The `postgres-data` volume stores the PostgreSQL queue, report history, and companion scan observations.
+Keep it, `./zap-home`, and the shared report workspace across container replacements.
 Keep the same `MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET` so Operation IDs
-remain valid. For upgrades from the old in-memory queue, follow the
-[SQLite cutover instructions](../../docs/src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).
+remain valid.
 
 Stop the application with `sudo docker compose down` from this directory. The
 host workspace, `.env` and named database volume remain on disk. For a temporary trial, terminate the

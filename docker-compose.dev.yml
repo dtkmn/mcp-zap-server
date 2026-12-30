@@ -1,6 +1,13 @@
 # Development override - keep the same runtime behavior as the base stack,
-# but use the faster JVM image build for local iteration.
+# but build the local checkout once and reuse mcp-zap-server:dev for both
+# bootstrap (companion installer + PostgreSQL bootstrapper) and mcp-server.
 services:
+  bootstrap:
+    build:
+      context: .
+      dockerfile: ${DOCKERFILE:-Dockerfile}
+    image: mcp-zap-server:dev
+
   mcp-server:
     build:
       context: .

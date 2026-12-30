@@ -142,6 +142,11 @@ if [[ -z "${MCP_API_KEY}" ]]; then
   export MCP_API_KEY
 fi
 
+export POSTGRES_ADMIN_PASSWORD="${POSTGRES_ADMIN_PASSWORD:-$(random_hex)}"
+export POSTGRES_MIGRATOR_PASSWORD="${POSTGRES_MIGRATOR_PASSWORD:-$(random_hex)}"
+export POSTGRES_MCP_PASSWORD="${POSTGRES_MCP_PASSWORD:-$(random_hex)}"
+export POSTGRES_ZAP_OBSERVER_PASSWORD="${POSTGRES_ZAP_OBSERVER_PASSWORD:-$(random_hex)}"
+
 compose_args=(-f "${action_root}/docker-compose.ci.yml")
 if [[ -n "${INPUT_COMPOSE_OVERRIDE_FILE:-}" ]]; then
   override_file="$(resolve_path "${INPUT_COMPOSE_OVERRIDE_FILE:-}")"

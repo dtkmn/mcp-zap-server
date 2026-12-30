@@ -19,11 +19,12 @@ from pathlib import Path
 from typing import Any
 
 
-OPERATION_ID_PATTERN = re.compile(r"^Operation ID:\s*(.+)$", re.MULTILINE)
+OPERATION_STATUS_TOOL = "zap_operation_status"
+OPERATION_ID_PATTERN = re.compile(r"^Operation ID:[ \t]*([^\r\n]+)", re.MULTILINE)
 REPORT_PATH_PATTERN = re.compile(r"^Path:\s*(.+)$", re.MULTILINE)
-COMPLETED_PATTERN = re.compile(r"^Completed:\s*(yes|no)$", re.MULTILINE | re.IGNORECASE)
-PROGRESS_PATTERN = re.compile(r"^Progress:\s*(\d+)%$", re.MULTILINE)
-JOB_STATUS_PATTERN = re.compile(r"^Status:\s*([A-Z_]+)\b", re.MULTILINE | re.IGNORECASE)
+QUEUE_CONTROL_PATTERN = re.compile(r"^Queue Control State:[ \t]*([A-Z_]+)\b", re.MULTILINE | re.IGNORECASE)
+JOB_STATUS_PATTERN = re.compile(r"^Status:[ \t]*([^\r\n]*)", re.MULTILINE | re.IGNORECASE)
+JOB_OUTCOME_PATTERN = re.compile(r"^Outcome:[ \t]*([^\r\n]*)", re.MULTILINE | re.IGNORECASE)
 CI_GATE_RESULT_CONTRACT_VERSION = "ci_gate_result/v3"
 CI_GATE_FINDINGS_SNAPSHOT_CONTRACT_VERSION = "ci_gate_findings_snapshot/v3"
 PREVIOUS_CI_GATE_FINDINGS_SNAPSHOT_CONTRACT_VERSION = "ci_gate_findings_snapshot/v2"
@@ -132,31 +133,31 @@ def extract_error_message(payload: Any) -> str:
 
 
 def parse_trackable_operation_id(text: str) -> str:
-    match = OPERATION_ID_PATTERN.search(text)
-    if not match:
-        raise RuntimeError(f"Could not parse operation ID from tool output:\n{text}")
-    operation_id = match.group(1).strip()
+    identifiers = OPERATION_ID_PATTERN.findall(text)
+    if len(identifiers) != 1 or not identifiers[0].strip():
+        raise RuntimeError("Expected one Operation ID in the MCP reply.")
+    operation_id = identifiers[0].strip()
     check_scan_tracking(text, operation_id)
     return operation_id
 
 
 def check_scan_tracking(text: str, operation_id: str) -> str | None:
-    status = JOB_STATUS_PATTERN.search(text)
-    state = status.group(1).upper() if status else None
+    control = QUEUE_CONTROL_PATTERN.search(text)
+    if control:
+        raise RuntimeError(f"Operation {operation_id} is held ({control.group(1)}). Check the original operation.")
+    statuses = JOB_STATUS_PATTERN.findall(text)
+    if len(statuses) > 1:
+        raise RuntimeError("Ambiguous operation status. Check the original operation.")
+    state = statuses[0].strip().upper() if statuses else None
+    if state == "QUEUED (WAITING FOR ENGINE)":
+        return "QUEUED"
+    if state == "SUCCEEDED":
+        outcomes = [value.strip().upper() for value in JOB_OUTCOME_PATTERN.findall(text)]
+        if outcomes and outcomes != ["CONFIRMED_COMPLETE"]:
+            raise RuntimeError("Operation outcome is unconfirmed. Check the original operation.")
     if state == "TRACKING_LOST":
         raise RuntimeError(f"Operation {operation_id}: TRACKING_LOST. Final scan result unknown.")
     return state
-
-
-def parse_completed(text: str) -> bool:
-    status = JOB_STATUS_PATTERN.search(text)
-    if status:
-        return status.group(1).upper() == "SUCCEEDED"
-    match = COMPLETED_PATTERN.search(text)
-    if match:
-        return match.group(1).strip().lower() == "yes"
-    progress = PROGRESS_PATTERN.search(text)
-    return bool(progress and int(progress.group(1)) >= 100)
 
 
 def parse_report_path(text: str) -> str:
@@ -307,26 +308,27 @@ class McpHttpClient:
 
 
 def wait_for_completion(client: McpHttpClient,
-                        tool_name: str,
-                        reference_id: str,
+                        operation_id: str,
                         timeout_seconds: int,
-                        poll_interval_seconds: int,
-                        argument_name: str = "scanId") -> str:
+                        poll_interval_seconds: int) -> str:
     deadline = time.time() + timeout_seconds
     last_output = ""
     while time.time() < deadline:
-        last_output = client.call_tool(tool_name, {argument_name: reference_id})
-        status = check_scan_tracking(last_output, reference_id)
-        if status in {"FAILED", "CANCELLED", "START_OUTCOME_UNKNOWN"}:
-            raise RuntimeError(
-                f"Scan {reference_id} ended or requires recovery ({status}); "
-                f"no replacement scan was submitted.\n{last_output}"
-            )
-        if parse_completed(last_output):
+        last_output = client.call_tool(OPERATION_STATUS_TOOL, {"operationId": operation_id})
+        identifiers = OPERATION_ID_PATTERN.findall(last_output)
+        if identifiers and [value.strip() for value in identifiers] != [operation_id]:
+            raise RuntimeError("MCP returned a different or ambiguous Operation ID.")
+        status = check_scan_tracking(last_output, operation_id)
+        if status == "SUCCEEDED":
             return last_output
+        if status not in {"QUEUED", "STARTING", "RUNNING"}:
+            raise RuntimeError(
+                f"Operation {operation_id} did not confirm success ({status or 'missing status'}). "
+                "No replacement scan was submitted."
+            )
         time.sleep(poll_interval_seconds)
     raise RuntimeError(
-        f"Timed out waiting for {tool_name} on reference {reference_id} after {timeout_seconds} seconds.\n"
+        f"Timed out waiting for {OPERATION_STATUS_TOOL} on Operation ID {operation_id} after {timeout_seconds} seconds.\n"
         f"Last output:\n{last_output}"
     )
 
@@ -1078,9 +1080,8 @@ def main(argv: list[str] | None = None) -> int:
 
     has_required_tools = {
         "zap_crawl_start",
-        "zap_crawl_status",
         "zap_attack_start",
-        "zap_attack_status",
+        OPERATION_STATUS_TOOL,
         "zap_findings_summary",
         "zap_report_generate",
         "zap_passive_scan_wait",
@@ -1089,7 +1090,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if not has_required_tools:
         raise RuntimeError(
-            "The security gate requires MCP scan and report tools. "
+            f"The security gate requires MCP scan and report tools, including {OPERATION_STATUS_TOOL}. "
             f"Available tools were: {sorted(available_tools)}"
         )
 
@@ -1108,11 +1109,9 @@ def main(argv: list[str] | None = None) -> int:
     crawl_reference = parse_trackable_operation_id(crawl_start)
     wait_for_completion(
         client,
-        "zap_crawl_status",
         crawl_reference,
         args.spider_timeout_seconds,
         args.poll_interval_seconds,
-        argument_name="operationId",
     )
 
     if args.run_active_scan:
@@ -1127,11 +1126,9 @@ def main(argv: list[str] | None = None) -> int:
         attack_reference = parse_trackable_operation_id(attack_start)
         wait_for_completion(
             client,
-            "zap_attack_status",
             attack_reference,
             args.active_timeout_seconds,
             args.poll_interval_seconds,
-            argument_name="operationId",
         )
     passive_output = client.call_tool(
         "zap_passive_scan_wait",

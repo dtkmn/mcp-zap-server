@@ -23,16 +23,16 @@ class McpZapGateHelpersTest(unittest.TestCase):
             "id": 1,
             "result": {
                 "content": [
-                    {"type": "text", "text": "Direct spider scan started.\nScan ID: spider-1"},
-                    {"type": "text", "text": "Use zap_spider_status next."},
+                    {"type": "text", "text": "Crawl accepted.\nOperation ID: spider-1"},
+                    {"type": "text", "text": "Use zap_operation_status next."},
                 ]
             },
         }
 
         text = MODULE.extract_tool_text(payload)
 
-        self.assertIn("Scan ID: spider-1", text)
-        self.assertIn("Use zap_spider_status next.", text)
+        self.assertIn("Operation ID: spider-1", text)
+        self.assertIn("Use zap_operation_status next.", text)
 
     def test_extract_tool_text_decodes_json_encoded_text_payloads(self):
         payload = {
@@ -42,7 +42,7 @@ class McpZapGateHelpersTest(unittest.TestCase):
                 "content": [
                     {
                         "type": "text",
-                        "text": "\"Guided crawl started.\\nOperation ID: zop_123\\nExecution Mode: direct\"",
+                        "text": "\"Crawl accepted.\\nOperation ID: zop_123\\nExecution Mode: queue\"",
                     }
                 ]
             },
@@ -50,14 +50,9 @@ class McpZapGateHelpersTest(unittest.TestCase):
 
         text = MODULE.extract_tool_text(payload)
 
-        self.assertIn("Guided crawl started.", text)
+        self.assertIn("Crawl accepted.", text)
         self.assertIn("Operation ID: zop_123", text)
-        self.assertIn("Execution Mode: direct", text)
-
-    def test_parse_completed_prefers_completed_label(self):
-        text = "Direct active scan status:\nScan ID: active-1\nProgress: 45%\nCompleted: yes\n"
-
-        self.assertTrue(MODULE.parse_completed(text))
+        self.assertIn("Execution Mode: queue", text)
 
     def test_unwrap_mcp_body_extracts_sse_data_payload(self):
         body = 'event:message\ndata:{"jsonrpc":"2.0","result":{"ok":true}}\n'
@@ -83,15 +78,13 @@ class McpZapGateHelpersTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "after 11 seconds"):
                 client._post_json({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
 
-    def test_parse_trackable_operation_id_uses_the_field_with_released_and_current_headings(self):
-        for heading in ("Guided crawl started.", "Crawl started.", "Guided attack accepted.", "Active scan accepted."):
+    def test_parse_trackable_operation_id_uses_the_field_for_both_kinds(self):
+        for heading in ("Crawl accepted.", "Active scan accepted."):
             with self.subTest(heading=heading):
                 self.assertEqual(MODULE.parse_trackable_operation_id(f"{heading}\nOperation ID: zop_123\n"), "zop_123")
 
-    def test_parse_report_path_uses_the_field_with_released_and_current_headings(self):
-        for heading in ("Guided report generated.", "Report generated."):
-            with self.subTest(heading=heading):
-                self.assertEqual(MODULE.parse_report_path(f"{heading}\nPath: /tmp/report.html\n"), "/tmp/report.html")
+    def test_parse_report_path_uses_the_returned_path(self):
+        self.assertEqual(MODULE.parse_report_path("Report generated.\nPath: /tmp/report.html\n"), "/tmp/report.html")
 
     def test_map_report_path_translates_container_root(self):
         mapped = MODULE.map_report_path(
@@ -500,9 +493,8 @@ class McpZapGateHelpersTest(unittest.TestCase):
         rows = [self.node_finding(), self.node_finding("https://example.com/search?q=two")]
         responses = {
             "zap_crawl_start": "Operation ID: spider-1",
-            "zap_crawl_status": "Completed: yes",
+            "zap_operation_status": "Status: SUCCEEDED",
             "zap_attack_start": "Operation ID: active-1",
-            "zap_attack_status": "Completed: yes",
             "zap_passive_scan_wait": "Completed: yes",
             "zap_findings_summary": "Unused snapshot-derived summary",
             "zap_findings_snapshot": json.dumps({"version": 3, "baseUrl": "https://example.com/", "fingerprints": rows,
@@ -655,9 +647,8 @@ class McpZapGateHelpersTest(unittest.TestCase):
             def list_tools(self):
                 return [
                     "zap_crawl_start",
-                    "zap_crawl_status",
+                    "zap_operation_status",
                     "zap_attack_start",
-                    "zap_attack_status",
                     "zap_passive_scan_wait",
                     "zap_findings_summary",
                     "zap_findings_snapshot",
@@ -666,13 +657,13 @@ class McpZapGateHelpersTest(unittest.TestCase):
 
             def call_tool(self, name, _arguments):
                 if name == "zap_crawl_start":
-                    return "Crawl started.\nOperation ID: spider-1"
-                if name == "zap_crawl_status":
-                    return "Crawl status.\nOperation ID: spider-1\nCompleted: yes\n"
+                    return "Crawl accepted.\nOperation ID: spider-1"
+                if name == "zap_operation_status" and _arguments == {"operationId": "spider-1"}:
+                    return "Crawl status.\nOperation ID: spider-1\nStatus: SUCCEEDED\n"
                 if name == "zap_attack_start":
-                    return "Active scan started.\nOperation ID: active-1"
-                if name == "zap_attack_status":
-                    return "Active scan status.\nOperation ID: active-1\nCompleted: yes\n"
+                    return "Active scan accepted.\nOperation ID: active-1"
+                if name == "zap_operation_status" and _arguments == {"operationId": "active-1"}:
+                    return "Active scan status.\nOperation ID: active-1\nStatus: SUCCEEDED\n"
                 if name == "zap_passive_scan_wait":
                     return "Passive scan queue drained."
                 if name == "zap_findings_summary":
@@ -822,9 +813,8 @@ class McpZapGateHelpersTest(unittest.TestCase):
     def test_main_enforces_comparable_evidence_and_seed_mode_retains_unknown_counts(self):
         responses = {
             "zap_crawl_start": "Operation ID: spider-1",
-            "zap_crawl_status": "Completed: yes",
+            "zap_operation_status": "Status: SUCCEEDED",
             "zap_attack_start": "Operation ID: active-1",
-            "zap_attack_status": "Completed: yes",
             "zap_passive_scan_wait": "Completed: yes",
             "zap_findings_summary": "unused summary",
             "zap_findings_snapshot": "",
@@ -900,7 +890,7 @@ class McpZapGateHelpersTest(unittest.TestCase):
                     if mode == "seed" and status != "matching":
                         self.assertIn("Seed mode allows baseline review", summary)
 
-    def test_main_uses_current_tools_when_legacy_expert_tools_are_also_available(self):
+    def test_main_uses_one_status_tool_with_each_original_operation_id(self):
         calls = []
 
         class FakeMcpHttpClient:
@@ -910,30 +900,23 @@ class McpZapGateHelpersTest(unittest.TestCase):
             def list_tools(self):
                 return [
                     "zap_crawl_start",
-                    "zap_crawl_status",
+                    "zap_operation_status",
                     "zap_attack_start",
-                    "zap_attack_status",
                     "zap_findings_summary",
                     "zap_report_generate",
-                    "zap_spider_start",
-                    "zap_spider_status",
-                    "zap_active_scan_start",
-                    "zap_active_scan_status",
                     "zap_passive_scan_wait",
-                    "zap_get_findings_summary",
                     "zap_findings_snapshot",
-                    "zap_generate_report",
                 ]
 
             def call_tool(self, name, _arguments):
                 calls.append((name, _arguments))
                 if name == "zap_crawl_start":
-                    return "Crawl started.\nOperation ID: spider-1"
-                if name == "zap_crawl_status":
-                    return "Crawl status.\nOperation ID: spider-1\nCompleted: yes\n"
+                    return "Crawl accepted.\nOperation ID: spider-1"
+                if name == "zap_operation_status" and _arguments == {"operationId": "spider-1"}:
+                    return "Crawl status.\nOperation ID: spider-1\nStatus: SUCCEEDED\n"
                 if name == "zap_attack_start":
                     return "Active scan accepted.\nOperation ID: attack-1"
-                if name == "zap_attack_status":
+                if name == "zap_operation_status" and _arguments == {"operationId": "attack-1"}:
                     return "Status: SUCCEEDED\nProgress: 100%\n"
                 if name == "zap_passive_scan_wait":
                     return "Passive scan queue drained."
@@ -993,23 +976,36 @@ class McpZapGateHelpersTest(unittest.TestCase):
             self.assertTrue((output_dir / "current-findings.json").exists())
             self.assertEqual(metadata["report"]["artifact_path"], "reports/zap-report.html")
             self.assertEqual([name for name, _ in calls], [
-                "zap_crawl_start", "zap_crawl_status", "zap_attack_start", "zap_attack_status",
+                "zap_crawl_start", "zap_operation_status", "zap_attack_start", "zap_operation_status",
                 "zap_passive_scan_wait", "zap_findings_snapshot", "zap_report_generate",
             ])
-            self.assertIn(("zap_crawl_status", {"operationId": "spider-1"}), calls)
-            self.assertIn(("zap_attack_status", {"operationId": "attack-1"}), calls)
+            self.assertIn(("zap_operation_status", {"operationId": "spider-1"}), calls)
+            self.assertIn(("zap_operation_status", {"operationId": "attack-1"}), calls)
 
-    def test_queue_status_takes_precedence_over_completion_and_progress_labels(self):
-        for state in ("QUEUED", "STARTING", "RUNNING", "FAILED", "CANCELLED", "START_OUTCOME_UNKNOWN", "TRACKING_LOST"):
-            with self.subTest(state=state):
-                self.assertFalse(MODULE.parse_completed(f"Status: {state}\nProgress: 100%\nCompleted: yes\n"))
-        self.assertTrue(MODULE.parse_completed("Status: SUCCEEDED\nCompleted: 2026-10-29T00:00:00Z\n"))
+    def test_status_requires_explicit_success_without_a_queue_hold(self):
+        for response in (
+            "Completed: yes", "Progress: 100%", "Status: STOPPED\nProgress: 100%",
+            "Status: SUCCEEDED\nOutcome: UNCONFIRMED", "Status: SUCCEEDED (unconfirmed)",
+            "Status: SUCCEEDED\nStatus: FAILED", "Operation ID: other\nStatus: SUCCEEDED",
+            "Status: FINISHED\nCompleted: yes", "Status: UNKNOWN",
+            "Status: RUNNING\nQueue Control State: TRACKING_LOST",
+            "Status: SUCCEEDED\nQueue Control State: START_OUTCOME_UNKNOWN",
+        ):
+            with self.subTest(response=response):
+                client = mock.Mock()
+                client.call_tool.return_value = response
+                with self.assertRaises(RuntimeError):
+                    MODULE.wait_for_completion(client, "operation-1", 10, 1)
+                client.call_tool.assert_called_once_with("zap_operation_status", {"operationId": "operation-1"})
 
     def test_polling_waits_for_queue_success_even_when_running_progress_is_full(self):
         client = mock.Mock()
-        client.call_tool.side_effect = ["Status: RUNNING\nProgress: 100%", "Status: SUCCEEDED\nProgress: 100%"]
+        client.call_tool.side_effect = [
+            "Operation ID: operation-1\nStatus: RUNNING\nProgress: 100%",
+            "Operation ID: operation-1\nStatus: SUCCEEDED\nOutcome: CONFIRMED_COMPLETE\nProgress: 100%",
+        ]
         with mock.patch.object(MODULE.time, "sleep") as sleep:
-            result = MODULE.wait_for_completion(client, "zap_crawl_status", "operation-1", 10, 1, "operationId")
+            result = MODULE.wait_for_completion(client, "operation-1", 10, 1)
         self.assertIn("SUCCEEDED", result)
         self.assertEqual(client.call_tool.call_count, 2)
         sleep.assert_called_once_with(1)
@@ -1026,9 +1022,8 @@ class McpZapGateHelpersTest(unittest.TestCase):
                             pass
 
                         def list_tools(self):
-                            return ["zap_crawl_start", "zap_crawl_status", "zap_attack_start", "zap_attack_status",
-                                    "zap_passive_scan_wait", "zap_findings_summary", "zap_report_generate",
-                                    "zap_spider_start", "zap_ajax_spider", "zap_active_scan_start"]
+                            return ["zap_crawl_start", "zap_operation_status", "zap_attack_start",
+                                    "zap_passive_scan_wait", "zap_findings_summary", "zap_report_generate"]
 
                         def call_tool(self, name, _arguments):
                             calls.append(name)
@@ -1038,12 +1033,12 @@ class McpZapGateHelpersTest(unittest.TestCase):
                                 heading = "Crawl" if phase == "crawl" else "Active scan"
                                 state = "RUNNING" if outcome == "tracking_lost_on_status" else outcome
                                 return f"{heading} accepted.\nOperation ID: operation-1\nStatus: {state}"
-                            if name == f"zap_{phase}_status":
+                            if name == "zap_operation_status" and _arguments == {"operationId": "operation-1"}:
                                 state = "TRACKING_LOST" if outcome == "tracking_lost_on_status" else outcome
                                 return f"Status: {state}\nProgress: 100%\nCompleted: yes"
                             if name == "zap_crawl_start":
                                 return "Operation ID: crawl-1"
-                            if name == "zap_crawl_status":
+                            if name == "zap_operation_status" and _arguments == {"operationId": "crawl-1"}:
                                 return "Status: SUCCEEDED"
                             raise AssertionError(f"Unexpected call after uncertain/failed start: {name}")
 
@@ -1054,10 +1049,10 @@ class McpZapGateHelpersTest(unittest.TestCase):
                                          "--target-url", "https://example.invalid", "--output-dir", directory])
                     if outcome in {"TRACKING_LOST", "tracking_lost_on_status"}:
                         self.assertIn("TRACKING_LOST. Final scan result unknown.", str(error.exception))
-                    expected = ["zap_crawl_start", "zap_crawl_status"] if phase == "attack" else []
+                    expected = ["zap_crawl_start", "zap_operation_status"] if phase == "attack" else []
                     expected.append(f"zap_{phase}_start")
                     if outcome not in {"lost_reply", "TRACKING_LOST"}:
-                        expected.append(f"zap_{phase}_status")
+                        expected.append("zap_operation_status")
                     self.assertEqual(calls, expected)
 
     def test_main_rejects_expert_only_server_without_starting_a_scan(self):
@@ -1067,6 +1062,17 @@ class McpZapGateHelpersTest(unittest.TestCase):
                                          "zap_get_findings_summary", "zap_generate_report"]
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(MODULE, "McpHttpClient", return_value=client):
             with self.assertRaisesRegex(RuntimeError, "requires MCP"):
+                MODULE.main(["--server-url", "http://example.invalid/mcp", "--api-key", "test-key",
+                             "--target-url", "https://example.invalid", "--output-dir", directory])
+        client.call_tool.assert_not_called()
+
+    def test_main_rejects_missing_unified_status_before_submitting_work(self):
+        client = mock.Mock()
+        client.list_tools.return_value = [
+            "zap_crawl_start", "zap_attack_start", "zap_findings_summary", "zap_report_generate", "zap_passive_scan_wait",
+        ]
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(MODULE, "McpHttpClient", return_value=client):
+            with self.assertRaisesRegex(RuntimeError, "zap_operation_status"):
                 MODULE.main(["--server-url", "http://example.invalid/mcp", "--api-key", "test-key",
                              "--target-url", "https://example.invalid", "--output-dir", directory])
         client.call_tool.assert_not_called()
@@ -1095,9 +1101,8 @@ class McpZapGateHelpersTest(unittest.TestCase):
                 output = root / "output"
                 responses = {
                     "zap_crawl_start": "Operation ID: crawl-1",
-                    "zap_crawl_status": "Status: SUCCEEDED",
+                    "zap_operation_status": "Status: SUCCEEDED",
                     "zap_attack_start": "unused",
-                    "zap_attack_status": "unused",
                     "zap_passive_scan_wait": "Completed: yes",
                     "zap_findings_summary": "No findings.",
                     "zap_report_generate": f"Path: /zap/wrk/reports/generated.{format}",
@@ -1124,7 +1129,7 @@ class McpZapGateHelpersTest(unittest.TestCase):
     def test_main_requires_seed_mode_to_pass_with_a_missing_baseline(self):
         responses = {
             "zap_crawl_start": "Operation ID: spider-1",
-            "zap_crawl_status": "Completed: yes",
+            "zap_operation_status": "Status: SUCCEEDED",
             "zap_passive_scan_wait": "Passive scan queue drained.",
             "zap_findings_snapshot": json.dumps({"version": 1, "baseUrl": "https://example.com", "fingerprints": []}),
             "zap_report_generate": "Path: /zap/wrk/reports/generated.html",
@@ -1143,7 +1148,7 @@ class McpZapGateHelpersTest(unittest.TestCase):
 
                 with mock.patch.object(MODULE, "McpHttpClient", autospec=True) as client_class:
                     client = client_class.return_value
-                    client.list_tools.return_value = [*responses, "zap_attack_start", "zap_attack_status", "zap_findings_summary"]
+                    client.list_tools.return_value = [*responses, "zap_attack_start", "zap_findings_summary"]
                     client.call_tool.side_effect = lambda name, arguments: responses[name]
                     result = MODULE.main([
                         "--server-url", "http://example.com/mcp", "--api-key", "test-key",
@@ -1169,9 +1174,8 @@ class McpZapGateHelpersTest(unittest.TestCase):
             def list_tools(self):
                 return [
                     "zap_crawl_start",
-                    "zap_crawl_status",
+                    "zap_operation_status",
                     "zap_attack_start",
-                    "zap_attack_status",
                     "zap_passive_scan_wait",
                     "zap_findings_summary",
                     "zap_report_generate",
@@ -1179,15 +1183,15 @@ class McpZapGateHelpersTest(unittest.TestCase):
 
             def call_tool(self, name, _arguments):
                 if name == "zap_crawl_start":
-                    return "Guided crawl started.\nOperation ID: crawl-1\n"
-                if name == "zap_crawl_status":
-                    return "Guided crawl status.\nCompleted: yes\n"
+                    return "Crawl accepted.\nOperation ID: crawl-1\n"
+                if name == "zap_operation_status":
+                    return "Crawl status.\nStatus: SUCCEEDED\n"
                 if name == "zap_passive_scan_wait":
                     return "Passive scan queue drained."
                 if name == "zap_findings_summary":
                     return "No findings."
                 if name == "zap_report_generate":
-                    return "Guided report generated.\nPath: /zap/wrk/reports/generated.html\n"
+                    return "Report generated.\nPath: /zap/wrk/reports/generated.html\n"
                 raise AssertionError(f"Unexpected tool call: {name}")
 
         with tempfile.TemporaryDirectory() as tmpdir:

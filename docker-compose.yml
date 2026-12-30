@@ -1,7 +1,63 @@
 services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93}
+    restart: always
+    command:
+      - postgres
+      - -c
+      - shared_buffers=32MB
+      - -c
+      - max_connections=50
+    networks:
+      - mcp-db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-mcp_zap}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-}
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U postgres -d \"$$POSTGRES_DB\"",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  bootstrap:
+    image: ${MCP_IMAGE_REPOSITORY:-dtkmn/mcp-zap-server}:${IMAGE_TAG:-v0.19.0}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - mcp-db
+    command: ["--bootstrap-postgres"]
+    environment:
+      MCPZAP_BOOTSTRAP_POSTGRES_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-mcp_zap}
+      # Reject a split job/observation database before provisioning.
+      ZAP_SCAN_JOBS_STORE_POSTGRES_URL: &job-store-url ${ZAP_SCAN_JOBS_STORE_POSTGRES_URL:-jdbc:postgresql://postgres:5432/${POSTGRES_DB:-mcp_zap}}
+      MCPZAP_BOOTSTRAP_ADMIN_USER: postgres
+      MCPZAP_BOOTSTRAP_ADMIN_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-}
+      MCPZAP_BOOTSTRAP_MIGRATOR_USER: mcp_migrator
+      MCPZAP_BOOTSTRAP_MIGRATOR_PASSWORD: ${POSTGRES_MIGRATOR_PASSWORD:-}
+      MCPZAP_BOOTSTRAP_RUNTIME_USER: mcp_runtime
+      MCPZAP_BOOTSTRAP_RUNTIME_PASSWORD: ${POSTGRES_MCP_PASSWORD:-}
+      MCPZAP_BOOTSTRAP_OBSERVER_USER: mcp_zap_observer
+      MCPZAP_BOOTSTRAP_OBSERVER_PASSWORD: ${POSTGRES_ZAP_OBSERVER_PASSWORD:-}
+      MCPZAP_BOOTSTRAP_ZAP_HOME: /home/zap/.ZAP
+    volumes:
+      - ${LOCAL_ZAP_WORKPLACE_FOLDER:-./zap-workplace}/zap-home:/home/zap/.ZAP
+
   zap:
     image: ${ZAP_IMAGE:-zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c}
     restart: always
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
     command:
       - zap.sh
       - -daemon
@@ -21,10 +77,15 @@ services:
       # Bind the API only on the MCP-facing network. The default network reaches scan targets.
       zap-control:
         aliases: [zap-control]
+      mcp-db: {}
       default: {}
     environment:
       ZAP_API_KEY: ${ZAP_API_KEY}
       ZAP_REPORT_DIRECTORY: ${ZAP_REPORT_DIRECTORY:-/zap/wrk}
+      MCPZAP_OBSERVATION_POSTGRES_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-mcp_zap}
+      MCPZAP_OBSERVATION_POSTGRES_USERNAME: mcp_zap_observer
+      MCPZAP_OBSERVATION_POSTGRES_PASSWORD: ${POSTGRES_ZAP_OBSERVER_PASSWORD:-}
+      MCPZAP_OBSERVATION_POLL_INTERVAL_MS: ${MCPZAP_OBSERVATION_POLL_INTERVAL_MS:-2000}
     healthcheck:
       test:
         [
@@ -46,11 +107,16 @@ services:
     depends_on:
       zap:
         condition: service_healthy
+      postgres:
+        condition: service_healthy
+      bootstrap:
+        condition: service_completed_successfully
     ports:
       - "${MCP_ZAP_BIND_ADDRESS:-127.0.0.1}:7456:7456"
     networks:
       - default
       - zap-control
+      - mcp-db
     environment:
       ZAP_API_URL: zap-control
       ZAP_API_PORT: 8090
@@ -66,10 +132,14 @@ services:
       MCP_API_KEY: ${MCP_API_KEY:-}
       MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET:
       MCP_CLIENT_ID: ${MCP_CLIENT_ID:-default-client}
+      MCP_AUTH_SESSION_TTL: ${MCP_AUTH_SESSION_TTL:-30m}
       MCP_BOOTSTRAP_CLIENT_SCOPES: "${MCP_BOOTSTRAP_CLIENT_SCOPES-*}"
       MCP_BOOTSTRAP_OPERATOR_CLIENT_ID: ${MCP_BOOTSTRAP_OPERATOR_CLIENT_ID:-}
       ZAP_REPORT_DIRECTORY: ${ZAP_REPORT_DIRECTORY:-/zap/wrk}
       ZAP_REPORT_RETAINED_ENABLED: ${ZAP_REPORT_RETAINED_ENABLED:-false}
+      ZAP_REPORT_AUTO_SAVE: ${ZAP_REPORT_AUTO_SAVE:-auto}
+      ZAP_REPORT_RETENTION_DAYS: ${ZAP_REPORT_RETENTION_DAYS:-}
+      ZAP_REPORT_STORAGE_BUDGET_MIB: ${ZAP_REPORT_STORAGE_BUDGET_MIB:-}
       ZAP_AUTOMATION_LOCAL_DIRECTORY: ${ZAP_AUTOMATION_LOCAL_DIRECTORY:-${ZAP_REPORT_DIRECTORY:-/zap/wrk}/workspaces/${MCP_CLIENT_ID:-default-client}/automation}
       ZAP_AUTOMATION_ZAP_DIRECTORY: ${ZAP_AUTOMATION_ZAP_DIRECTORY:-${ZAP_REPORT_DIRECTORY:-/zap/wrk}/workspaces/${MCP_CLIENT_ID:-default-client}/automation}
       MCP_REQUEST_MAX_BODY_BYTES: ${MCP_REQUEST_MAX_BODY_BYTES:-262144}
@@ -82,9 +152,9 @@ services:
       JWT_ACCESS_TOKEN_EXPIRATION: ${JWT_ACCESS_TOKEN_EXPIRATION:-3600}
       JWT_REFRESH_TOKEN_EXPIRATION: ${JWT_REFRESH_TOKEN_EXPIRATION:-604800}
       JWT_REVOCATION_STORE_BACKEND: ${JWT_REVOCATION_STORE_BACKEND:-in-memory}
-      JWT_REVOCATION_STORE_POSTGRES_URL: ${JWT_REVOCATION_STORE_POSTGRES_URL:-}
-      JWT_REVOCATION_STORE_POSTGRES_USERNAME: ${JWT_REVOCATION_STORE_POSTGRES_USERNAME:-}
-      JWT_REVOCATION_STORE_POSTGRES_PASSWORD: ${JWT_REVOCATION_STORE_POSTGRES_PASSWORD:-}
+      JWT_REVOCATION_STORE_POSTGRES_URL: ${JWT_REVOCATION_STORE_POSTGRES_URL:-jdbc:postgresql://postgres:5432/${POSTGRES_DB:-mcp_zap}}
+      JWT_REVOCATION_STORE_POSTGRES_USERNAME: ${JWT_REVOCATION_STORE_POSTGRES_USERNAME:-mcp_runtime}
+      JWT_REVOCATION_STORE_POSTGRES_PASSWORD: ${JWT_REVOCATION_STORE_POSTGRES_PASSWORD:-${POSTGRES_MCP_PASSWORD:-}}
       JWT_REVOCATION_STORE_POSTGRES_TABLE_NAME: ${JWT_REVOCATION_STORE_POSTGRES_TABLE_NAME:-jwt_token_revocation}
       JWT_REVOCATION_STORE_POSTGRES_FAIL_FAST: ${JWT_REVOCATION_STORE_POSTGRES_FAIL_FAST:-true}
       ZAP_MAX_ACTIVE_SCAN_DURATION: ${ZAP_MAX_ACTIVE_SCAN_DURATION:-30}
@@ -113,17 +183,16 @@ services:
       ZAP_SCAN_QUEUE_RETRY_SPIDER_INITIAL_BACKOFF_MS: ${ZAP_SCAN_QUEUE_RETRY_SPIDER_INITIAL_BACKOFF_MS:-1000}
       ZAP_SCAN_QUEUE_RETRY_SPIDER_MAX_BACKOFF_MS: ${ZAP_SCAN_QUEUE_RETRY_SPIDER_MAX_BACKOFF_MS:-10000}
       ZAP_SCAN_QUEUE_RETRY_SPIDER_MULTIPLIER: ${ZAP_SCAN_QUEUE_RETRY_SPIDER_MULTIPLIER:-2.0}
-      SPRING_PROFILES_ACTIVE:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-postgres}
       # Pass retired settings through so MCP can stop an old deployment before it opens a new queue.
       ZAP_SCAN_JOBS_STORE_BACKEND:
       ZAP_SCAN_QUEUE_STORE_BACKEND:
-      MCP_DATA_DIRECTORY: /var/lib/mcp-zap/data
-      ZAP_SCAN_JOBS_STORE_POSTGRES_URL: ${ZAP_SCAN_JOBS_STORE_POSTGRES_URL:-}
-      ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME: ${ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME:-}
-      ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD: ${ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD:-}
+      ZAP_SCAN_JOBS_STORE_POSTGRES_URL: *job-store-url
+      ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME: ${ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME:-mcp_runtime}
+      ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD: ${ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD:-${POSTGRES_MCP_PASSWORD:-}}
       ZAP_SCAN_JOBS_STORE_POSTGRES_TABLE_NAME: ${ZAP_SCAN_JOBS_STORE_POSTGRES_TABLE_NAME:-scan_jobs}
-      ZAP_SCAN_JOBS_STORE_POSTGRES_FAIL_FAST: ${ZAP_SCAN_JOBS_STORE_POSTGRES_FAIL_FAST:-false}
-      SPRING_FLYWAY_ENABLED:
+      ZAP_SCAN_JOBS_STORE_POSTGRES_FAIL_FAST: ${ZAP_SCAN_JOBS_STORE_POSTGRES_FAIL_FAST:-true}
+      SPRING_FLYWAY_ENABLED: ${SPRING_FLYWAY_ENABLED:-false}
       # Leave overrides unset to let MCP use the job store connection.
       SPRING_FLYWAY_URL:
       SPRING_FLYWAY_USER:
@@ -137,7 +206,6 @@ services:
       ZAP_URL_WHITELIST: ${ZAP_URL_WHITELIST:-}
     volumes:
       - ${LOCAL_ZAP_WORKPLACE_FOLDER:-./zap-workplace}/zap-wrk:/zap/wrk
-      - mcp-data:/var/lib/mcp-zap
 
   juice-shop:
     profiles: [demos]
@@ -160,7 +228,13 @@ networks:
     driver_opts:
       # Keep this bridge off the Docker host's IP interfaces as well.
       com.docker.network.bridge.inhibit_ipv4: "true"
+  mcp-db:
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      # Internal-only PostgreSQL network shared by postgres, bootstrap, mcp-server, and zap.
+      com.docker.network.bridge.inhibit_ipv4: "true"
 
 volumes:
-  mcp-data:
-    name: "${MCP_DATA_VOLUME:-${COMPOSE_PROJECT_NAME}_mcp-data}"
+  postgres-data:
+    name: "${POSTGRES_DATA_VOLUME:-${COMPOSE_PROJECT_NAME}_postgres-data}"

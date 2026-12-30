@@ -36,6 +36,7 @@ import subprocess
 networks = {
     "br-mcpzap": ("mcp-zap-ec2_isolated", ipaddress.ip_network("172.30.250.0/24")),
     "br-mcpzap-ctl": ("mcp-zap-ec2_zap-control", ipaddress.ip_network("172.30.251.0/29")),
+    "br-mcpzap-db": ("mcp-zap-ec2_mcp-db", ipaddress.ip_network("172.30.251.8/29")),
 }
 for row in json.loads(subprocess.check_output(["ip", "-j", "route", "show"])):
     destination = row.get("dst", "default")
@@ -80,7 +81,7 @@ printf '%s  %s\n' "$compose_sha256" "$compose_download" | sha256sum -c - >/dev/n
 install -m0755 "$compose_download" "$compose_destination"
 
 install -d -o1000 -g1000 -m0750 workspace workspace/workspaces \
-  workspace/workspaces/ec2-operator workspace/workspaces/ec2-operator/automation
+  workspace/workspaces/ec2-operator workspace/workspaces/ec2-operator/automation zap-home
 install -o1000 -g1000 -m0640 automation-plan.yaml \
   workspace/workspaces/ec2-operator/automation/example-plan.yaml
 chmod 0644 smoke-api.py

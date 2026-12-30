@@ -126,8 +126,11 @@ if ! images="$("${compose[@]}" config --images mcp-server 2>/dev/null)" ||
    ! zap_image="$("${compose[@]}" config --images zap 2>/dev/null)"; then
   block CONFIGURATION_INVALID 'Compose could not resolve the scanner image. Inspect its diagnostics privately; no startup was attempted.'
 fi
-# Compose may include the ZAP dependency, which cannot establish MCP's identity.
-image="$(awk -v zap="$zap_image" '$0 != zap' <<< "$images")"
+# Compose may include dependency images (ZAP and PostgreSQL), which cannot establish MCP's identity.
+image="$(awk '
+  NR==FNR { if ($0 !~ /^(ghcr\.io\/)?dtkmn\/mcp-zap-server:/) z[$0]=1; next }
+  !($0 in z) && $0 !~ /^(docker\.io\/)?(library\/)?postgres(:|@)/
+' <(printf '%s\n' "$zap_image") <(printf '%s\n' "$images"))"
 [[ "${image#ghcr.io/}" == "$SCANNER_RELEASE_IMAGE" ]] ||
   block IMAGE_MISMATCH 'The effective scanner image differs from the supported release. Preserve the selected version and review the mismatch.'
 # A user can change IMAGE_TAG while a container from an older release still

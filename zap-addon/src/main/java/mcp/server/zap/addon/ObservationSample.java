@@ -77,7 +77,7 @@ record ObservationSample(
         }
     }
 
-    private static void requireUuid(String value, String name) {
+    static void requireUuid(String value, String name) {
         try {
             if (value == null || !UUID.fromString(value).toString().equals(value)) {
                 throw new IllegalArgumentException(name + " must be a canonical UUID");

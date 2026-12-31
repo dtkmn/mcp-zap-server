@@ -10,9 +10,11 @@ import java.util.WeakHashMap;
  */
 final class ScanCompletionTracker {
 
+    enum Completion { NONE, BEFORE_PROGRESS, COMPLETE }
+
     private static final class Entry {
         boolean uninterrupted = true;
-        boolean completed;
+        Completion completion = Completion.NONE;
     }
 
     private final Map<Object, Entry> entries = new WeakHashMap<>();
@@ -30,7 +32,7 @@ final class ScanCompletionTracker {
         } else {
             Entry entry = entries.computeIfAbsent(scan, ignored -> new Entry());
             entry.uninterrupted = false;
-            entry.completed = false;
+            entry.completion = Completion.NONE;
         }
     }
 
@@ -65,16 +67,26 @@ final class ScanCompletionTracker {
         }
         Entry entry = entries.computeIfAbsent(scan, ignored -> new Entry());
         entry.uninterrupted = false;
-        entry.completed = false;
+        entry.completion = Completion.NONE;
     }
 
-    synchronized void onCompleted(Object scan) {
+    void onCompleted(Object scan) {
+        onCompleted(scan, Completion.COMPLETE);
+    }
+
+    void onSpiderCompleted(Object scan, int progress) {
+        // HTTP Spider's no-seed exit emits completion *before* publishing any progress.
+        // Its generic completion event does not carry the unsuccessful outcome.
+        onCompleted(scan, progress == 0 ? Completion.BEFORE_PROGRESS : Completion.COMPLETE);
+    }
+
+    private synchronized void onCompleted(Object scan, Completion completion) {
         if (!active || scan == null) {
             return;
         }
         Entry entry = entries.get(scan);
-        if (entry != null && entry.uninterrupted) {
-            entry.completed = true;
+        if (entry != null && entry.uninterrupted && entry.completion == Completion.NONE) {
+            entry.completion = completion;
         }
     }
 
@@ -83,7 +95,7 @@ final class ScanCompletionTracker {
             return;
         }
         for (Entry entry : entries.values()) {
-            if (!entry.completed) {
+            if (entry.completion == Completion.NONE) {
                 entry.uninterrupted = false;
             }
         }
@@ -97,12 +109,16 @@ final class ScanCompletionTracker {
         return entry != null && entry.uninterrupted;
     }
 
-    synchronized boolean isCompletedUninterrupted(Object scan) {
+    boolean isCompletedUninterrupted(Object scan) {
+        return completionOf(scan) != Completion.NONE;
+    }
+
+    synchronized Completion completionOf(Object scan) {
         if (!active || scan == null) {
-            return false;
+            return Completion.NONE;
         }
         Entry entry = entries.get(scan);
-        return entry != null && entry.uninterrupted && entry.completed;
+        return entry != null && entry.uninterrupted ? entry.completion : Completion.NONE;
     }
 
     synchronized void invalidate() {

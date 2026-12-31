@@ -43,6 +43,7 @@ import org.zaproxy.clientapi.gen.Spider;
 
 import static mcp.server.zap.integration.McpReplicaTestSupport.call;
 import static mcp.server.zap.integration.McpReplicaTestSupport.client;
+import static mcp.server.zap.integration.McpReplicaTestSupport.stubObserver;
 import static mcp.server.zap.integration.McpReplicaTestSupport.text;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -50,6 +51,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -207,6 +209,8 @@ class SharedAuthenticationDockerTest {
 
     @Test
     void replayAndClaimAfterShutdownPreserveCallerBindingAcrossMcpServers() throws Exception {
+        var writer = new JdbcTemplate(new DriverManagerDataSource(
+                POSTGRES.getJdbcUrl(), "mcp_zap_observer", "fixture-observer"));
         TestContext issuer = new TestContextManager(Issuer.class).getTestContext();
         var application = (ConfigurableApplicationContext) issuer.getApplicationContext();
         Map<String, Object> first;
@@ -214,7 +218,9 @@ class SharedAuthenticationDockerTest {
         String firstId;
         String secondId;
         try (var owner = client(issuer, "owner-test-key")) {
-            doReturn(ORIGIN).when(application.getBean(EngineReportAccess.class)).reportContext();
+            var identity = application.getBean(EngineReportAccess.class);
+            doReturn(ORIGIN).when(identity).reportContext();
+            stubObserver(identity, writer);
             doReturn("fixture-value").when(application.getBean(CredentialReferenceResolver.class))
                     .resolveSecret("env:HANDOVER_FIXTURE");
             var engine = application.getBean(EngineContextAccess.class);
@@ -223,6 +229,7 @@ class SharedAuthenticationDockerTest {
             second = queuedRequest(auth, "second");
             firstId = enqueue(owner, first);
             secondId = enqueue(owner, second);
+            verify(identity, times(2)).probeObservationWriter(eq(ORIGIN), any(UUID.class));
             assertThat(secondId).isNotEqualTo(firstId);
             // Re-preparing the same profile can return identical engine-local handles.
             String different = prepare(owner, engine, "handover", "", "32", "19", "formBasedAuthentication");
@@ -259,16 +266,27 @@ class SharedAuthenticationDockerTest {
 
             // Restore the same primary. The other queued request is still tied to its own original ID.
             doReturn(ORIGIN).when(identity).reportContext();
+            stubObserver(identity, writer);
             zap.spider = mock(Spider.class);
-            doReturn(acknowledgement("reportContext")).when(zap)
+            doReturn(acknowledgement("reportContext", null)).when(zap)
                     .callApi("POST", "mcpzap", "action", "reportContext", Map.of());
-            doReturn(acknowledgement("crawlStart")).when(zap).callApi(eq("POST"), eq("mcpzap"), eq("action"),
+            doAnswer(call -> {
+                UUID run = UUID.randomUUID();
+                writer.update("""
+                        INSERT INTO scan_engine_observations
+                            (instance_id, session_id, observation_run_id, component, native_scan_id,
+                             engine_state, progress_percent, observed_seq, source_observed_at)
+                        VALUES (?, ?, ?, 'spider', '7', 'RUNNING', 37, 1, CURRENT_TIMESTAMP)
+                        """, ORIGIN.instanceId().toString(), ORIGIN.sessionId().toString(), run.toString());
+                return acknowledgement("crawlStart", run);
+            }).when(zap).callApi(eq("POST"), eq("mcpzap"), eq("action"),
                     eq("crawlStart"), argThat(params -> ORIGIN.instanceId().toString().equals(params.get("instanceId"))
                             && ORIGIN.sessionId().toString().equals(params.get("sessionId"))
                             && "32".equals(params.get("contextId")) && "19".equals(params.get("userId"))));
             queue.processQueue();
             await().untilAsserted(() -> assertThat(text(call(owner, "zap_operation_status", secondId)))
-                    .contains(secondId, "Status: RUNNING", ORIGIN.instanceId().toString(), ORIGIN.sessionId().toString()));
+                    .contains(secondId, "Status: RUNNING", "Progress: 37%", ORIGIN.instanceId().toString(),
+                            ORIGIN.sessionId().toString()));
             // Expiry blocks fresh authorization, but must not hide the original job or start another one.
             var database = new JdbcTemplate(new DriverManagerDataSource(
                     POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()));
@@ -304,13 +322,14 @@ class SharedAuthenticationDockerTest {
                 .map(line -> line.substring("Operation ID: ".length())).findFirst().orElseThrow();
     }
 
-    private static ApiResponseSet acknowledgement(String action) {
+    private static ApiResponseSet acknowledgement(String action, UUID run) {
         Map<String, ApiResponse> fields = new LinkedHashMap<>();
         fields.put("instanceId", new ApiResponseElement("instanceId", ORIGIN.instanceId().toString()));
         fields.put("sessionId", new ApiResponseElement("sessionId", ORIGIN.sessionId().toString()));
         if ("crawlStart".equals(action)) {
             fields.put("result", new ApiResponseElement("result", "7"));
             fields.put("scanId", new ApiResponseElement("scanId", "7"));
+            fields.put("observationRunId", new ApiResponseElement("observationRunId", run.toString()));
         }
         return new ApiResponseSet(action, fields);
     }

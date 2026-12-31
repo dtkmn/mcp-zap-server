@@ -67,7 +67,7 @@ class McpRuntimePolicyDryRunIntegrationTest extends AbstractMcpRuntimePolicyInte
 
         assertThat(result.getStatus().value()).isEqualTo(200);
         assertThat(normalizeResponseBody(result.getResponseBody()))
-                .contains("Active scan started")
+                .contains("Active scan accepted", "Status: UNKNOWN", "Outcome: UNCONFIRMED")
                 .containsPattern("ZAP Scan ID: [1-9][0-9]*");
 
         JsonNode event = findAuditEvent(

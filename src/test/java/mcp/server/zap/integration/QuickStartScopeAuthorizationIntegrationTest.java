@@ -3,11 +3,14 @@ package mcp.server.zap.integration;
 import mcp.server.zap.core.configuration.ApiKeyProperties;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import mcp.server.zap.core.gateway.EnginePassiveScanAccess;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
 import mcp.server.zap.core.gateway.EnginePassiveScanAccess.PassiveScanSnapshot;
 import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
+import mcp.server.zap.core.model.ScanEngineObservation;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
 import mcp.server.zap.core.service.ActiveScanService;
 import mcp.server.zap.core.service.FindingsService;
 import mcp.server.zap.core.service.OpenApiService;
@@ -86,10 +89,10 @@ class QuickStartScopeAuthorizationIntegrationTest extends AbstractMcpProtectionI
                     var expected = launch.expectedContext();
                     assertThat(expected).isNotNull();
                     launch.beforeDispatch();
-                    launch.accepted("restricted-crawl", new AcceptanceOrigin(expected.instanceId(), expected.sessionId()));
-                    return "restricted-crawl";
+                    launch.accepted("7", new AcceptanceOrigin(expected.instanceId(), expected.sessionId(), UUID.randomUUID()));
+                    return "7";
                 });
-        when(spiderScanService.getSpiderScanProgressPercent(eq("restricted-crawl"), any(AcceptanceOrigin.class)))
+        when(spiderScanService.getSpiderScanProgressPercent(eq("7"), any(AcceptanceOrigin.class)))
                 .thenReturn(100);
         when(findingsService.getFindingsSummary(TARGET)).thenReturn("No findings in fixture.");
         when(reportService.generateReport("traditional-html-plus", "light", TARGET))
@@ -107,15 +110,17 @@ class QuickStartScopeAuthorizationIntegrationTest extends AbstractMcpProtectionI
 
         String started = text(callTool(KEY, session, "zap_crawl_start",
                 Map.of("targetUrl", TARGET, "strategy", "http")));
-        // A stop scope by itself cannot authorize a crawl without a companion run receipt.
-        assertThat(started).contains("zap_operation_status", "zap_passive_scan_wait", "Crawl Stop: unavailable")
-                .doesNotContain("zap_attack_start", "zap_operation_stop", "A stop was requested");
+        // A stop scope by itself cannot authorize a stop without a fresh matching observation.
+        assertThat(started).contains("zap_operation_status", "Status: UNKNOWN", "Crawl Stop: unavailable")
+                .doesNotContain("zap_passive_scan_wait", "zap_attack_start", "zap_operation_stop", "A stop was requested");
         String operation = started.lines().filter(line -> line.startsWith("Operation ID: "))
                 .findFirst().orElseThrow().substring("Operation ID: ".length());
+        var job = TestPostgresJobStore.sameDatabaseStore().listUnfinished().getFirst();
+        TestPostgresJobStore.saveObservation(job, ScanEngineObservation.EngineState.FINISHED, 100);
         queue.processQueue();
         await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> {
             String completed = text(callTool(KEY, session, "zap_operation_status", Map.of("operationId", operation)));
-            assertThat(completed).contains("zap_passive_scan_wait").doesNotContain("zap_attack_start");
+            assertThat(completed).contains("Status: SUCCEEDED", "zap_passive_scan_wait").doesNotContain("zap_attack_start");
         });
 
         for (var call : List.of(

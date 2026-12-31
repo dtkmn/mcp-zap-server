@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -19,6 +20,9 @@ public interface ScanJobStore {
 
     /** The history ledger backed by this job database. */
     ScanHistoryStore historyStore();
+
+    /** Verify and consume a fresh, single-use proof from this job database. */
+    boolean consumeObservationProbe(UUID instanceId, UUID sessionId, UUID challenge);
 
     /**
      * Serialize AJAX start/stop side effects across workers sharing this store.

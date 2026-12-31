@@ -9,6 +9,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Supplier;
@@ -114,11 +115,12 @@ public class EngineMaintenanceGate {
         try {
             if (quarantined && !maintenanceOwner) throw new ClientApiException("Engine maintenance is unresolved; engine actions are quarantined.");
             if ("autoupdate".equals(component) && !maintenanceOwner) throw new ClientApiException("Add-on mutations require the maintenance workflow.");
-            // The companion exposes this identity snapshot as a POST action. It only reads
-            // the current instance and session. Keep the lock and quarantine checks above,
-            // but a lost reply cannot leave a mutation pending on this or any other endpoint.
-            if ("mcpzap".equals(component) && "action".equals(type) && "reportContext".equals(method)
-                    && params != null && params.isEmpty()) {
+            // These checks cannot start engine work. A lost writer probe only leaves an expiring
+            // database challenge. Keep both subject to the lock and quarantine checks above.
+            if ("mcpzap".equals(component) && "action".equals(type) && params != null
+                    && (("reportContext".equals(method) && params.isEmpty())
+                    || (ZapEngineReportAccess.OBSERVATION_PROBE.equals(method)
+                    && params.keySet().equals(Set.of("instanceId", "sessionId", "challenge"))))) {
                 return call.call();
             }
             boolean tracked = "action".equals(type)

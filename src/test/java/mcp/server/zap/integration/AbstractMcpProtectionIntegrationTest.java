@@ -1,6 +1,7 @@
 package mcp.server.zap.integration;
 
 import mcp.server.zap.core.configuration.ZapInitializationProperties;
+import mcp.server.zap.core.service.queue.ObservationWriterGuard;
 import tools.jackson.databind.ObjectMapper;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -112,6 +113,14 @@ public abstract class AbstractMcpProtectionIntegrationTest {
 
     @TestConfiguration
     static class MockZapConfig {
+        // These authorization and quota fixtures stand in for a healthy companion.
+        // OriginalOperationReadDockerTest exercises real writer grants and readback.
+        @Bean
+        @Primary
+        ObservationWriterGuard healthyWriter() {
+            return mock(ObservationWriterGuard.class);
+        }
+
         @Bean
         @Primary
         ClientApi mockZapClientApi(ZapInitializationProperties initializationProperties) throws Exception {
@@ -132,6 +141,7 @@ public abstract class AbstractMcpProtectionIntegrationTest {
                         String scanId = Integer.toString(scanCounter.incrementAndGet());
                         response.put("result", new ApiResponseElement("result", scanId));
                         response.put("scanId", new ApiResponseElement("scanId", scanId));
+                        response.put("observationRunId", new ApiResponseElement("observationRunId", UUID.randomUUID().toString()));
                         return new ApiResponseSet("scanStart", response);
                     });
 

@@ -57,6 +57,7 @@ import static mcp.server.zap.integration.McpReplicaTestSupport.call;
 import static mcp.server.zap.integration.McpReplicaTestSupport.client;
 import static mcp.server.zap.integration.McpReplicaTestSupport.payload;
 import static mcp.server.zap.integration.McpReplicaTestSupport.port;
+import static mcp.server.zap.integration.McpReplicaTestSupport.stubObserver;
 import static mcp.server.zap.integration.McpReplicaTestSupport.text;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -71,6 +72,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 @Tag("docker")
 @Testcontainers
@@ -92,6 +94,8 @@ class OriginalOperationReadDockerTest {
     @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
             "server.address=127.0.0.1",
             "zap.server.instances=",
+            // Allow a real admission without ever dispatching a new crawl to the engine fixture.
+            "zap.scan.limits.max-concurrent-spider-scans=0",
             "spring.flyway.enabled=false",
             "mcp.server.security.mode=api-key",
             "mcp.server.security.enabled=true",
@@ -370,7 +374,7 @@ class OriginalOperationReadDockerTest {
                 verifyDeferredCancellation(a, stopOnly, store, admission);
             }
 
-            verifyAutomaticReports(a, b, peer, store, admission, config, instance);
+            verifyAutomaticReports(a, b, peer, store, admission, config, instance, second);
             verifyNoEngineReads(first, second);
             verifySameNumberAcrossInstances(first, second, a, b, peer, config, instance);
         } finally {
@@ -382,7 +386,7 @@ class OriginalOperationReadDockerTest {
 
     private static void verifyAutomaticReports(McpSyncClient a, McpSyncClient b, McpSyncClient peer,
             ScanJobStore store, ScanJobQueueService admission, PostgresLocalBootstrapper.Config config,
-            UUID instance) throws Exception {
+            UUID instance, TestContext second) throws Exception {
         // This is an upgrade. Explicitly opt in after verifying the original file-backed handles.
         var runtime = runtimeSql();
         assertThat(runtime.queryForObject("SELECT mcp_zap_report_saving()", Boolean.class)).isFalse();
@@ -417,6 +421,7 @@ class OriginalOperationReadDockerTest {
                 .doesNotContain("zap_report_generate", "fixture.invalid", "Path Traversal");
         assertThat(text(call(b, PREVIEW, Map.of("operationId", id, "maxChars", 1))))
                 .contains(ACTIVE_SCOPE, "Truncated: yes").doesNotContain("Path Traversal");
+        verifyWriterOutage(second, b, writer, admin, receipt, json);
 
         // Old saved bytes keep their exact digest. The scope travels outside the page's content.
         var legacy = databaseFixture(a, store, admission, config, instance);
@@ -503,6 +508,66 @@ class OriginalOperationReadDockerTest {
         }
     }
 
+    private static void verifyWriterOutage(TestContext second, McpSyncClient reader, JdbcTemplate writer,
+            JdbcTemplate admin, ObservedRun saved, String json) {
+        // Only the issuer stubs queue admission. The reader uses the real admission and replay paths.
+        var engine = second.getApplicationContext().getBean(EngineReportAccess.class);
+        verifyNoInteractions(engine);
+        var origin = new EngineReportAccess.ReportContext(saved.origin().instanceId(), saved.origin().sessionId());
+        doReturn(origin).when(engine).reportContext();
+        stubObserver(engine, writer);
+        var original = Map.<String, Object>of("targetUrl", "http://127.0.0.1", "strategy", "http",
+                "idempotencyKey", "writer-enabled");
+        String queued = operationIdFrom(text(call(reader, "zap_crawl_start", original)));
+        assertThat(text(call(reader, STATUS, queued))).contains("Status: QUEUED");
+        Integer count = admin.queryForObject("SELECT count(*) FROM scan_jobs", Integer.class);
+
+        // The engine still returns the same identity and both MCP replicas can read the shared database.
+        var fresh = Map.<String, Object>of("targetUrl", "http://127.0.0.1", "strategy", "http",
+                "idempotencyKey", "writer-disabled");
+        admin.execute("REVOKE UPDATE ON scan_engine_observations FROM mcp_zap_observer");
+        try {
+            assertWriterRefusal(reader, fresh);
+            admin.execute("GRANT UPDATE ON scan_engine_observations TO mcp_zap_observer");
+            admin.execute("ALTER ROLE mcp_zap_observer NOLOGIN");
+            assertWriterRefusal(reader, fresh);
+            // Even a positive reply is insufficient when publication did not reach MCP's database.
+            doReturn(true).when(engine).probeObservationWriter(eq(origin), any(UUID.class));
+            assertWriterRefusal(reader, fresh);
+            verify(engine, times(4)).reportContext();
+            verify(engine, times(4)).probeObservationWriter(eq(origin), any(UUID.class));
+            verifyNoMoreInteractions(engine);
+            clearInvocations(engine);
+
+            assertThat(operationIdFrom(text(call(reader, "zap_crawl_start", original)))).isEqualTo(queued);
+            assertThat(text(call(reader, STATUS, saved.operationId())))
+                    .contains(saved.operationId(), "Status: SUCCEEDED", "Report status: AVAILABLE");
+            assertThat(payload(call(reader, PAGE, saved.operationId())).get("content").asString()).isEqualTo(json);
+            verifyNoEngineReads(second);
+            assertThat(admin.queryForObject("SELECT count(*) FROM scan_jobs", Integer.class)).isEqualTo(count);
+        } finally {
+            admin.execute("ALTER ROLE mcp_zap_observer LOGIN");
+            admin.execute("GRANT UPDATE ON scan_engine_observations TO mcp_zap_observer");
+        }
+        stubObserver(engine, writer);
+        String recovered = operationIdFrom(text(call(reader, "zap_crawl_start", fresh)));
+        assertThat(recovered).isNotEqualTo(queued);
+        assertThat(text(call(reader, STATUS, recovered))).contains("Status: QUEUED");
+        clearInvocations(engine);
+        try (var stopOnly = client(second, "owner-stop-key")) {
+            assertThat(text(call(stopOnly, STOP, queued))).contains("Status: CANCELLED");
+            assertThat(text(call(stopOnly, STOP, recovered))).contains("Status: CANCELLED");
+        }
+    }
+
+    private static void assertWriterRefusal(McpSyncClient reader, Map<String, Object> request) {
+        var refused = call(reader, "zap_crawl_start", request);
+        assertThat(refused.isError()).isTrue();
+        assertThat(refused.content().toString()).contains("Companion observation writer unavailable")
+                .doesNotContain("Operation ID:", "fixture-mcp_zap_observer", "mcp_zap_observer",
+                        "mcp_zap_publish_observation_probe", "jdbc:postgresql:");
+    }
+
     private static void verifyUnsavedReports(PostgresLocalBootstrapper.Config config, UUID instance) throws SQLException {
         // Use a fresh issuer so these checks never depend on the earlier requests' rate-limit refill timing.
         TestContext issuer = new TestContextManager(Issuer.class).getTestContext();
@@ -510,8 +575,14 @@ class OriginalOperationReadDockerTest {
         try (McpSyncClient a = client(issuer, "owner-test-key")) {
             var context = issuer.getApplicationContext();
             clearInvocations(context.getBean(EngineRuntimeAccess.class));
+            var engine = context.getBean(EngineReportAccess.class);
+            stubObserver(engine, new JdbcTemplate(new DriverManagerDataSource(
+                    config.jdbcUrl(), config.observerUser(), config.observerPassword())));
             unsaved = issueUnsavedReports(a, context.getBean(ScanJobStore.class),
                     context.getBean(ScanJobQueueService.class), config, instance, context.getBean(ScanJobLaunchSafety.class));
+            verify(engine, times(3)).probeObservationWriter(any(), any());
+            verifyNoMoreInteractions(engine);
+            clearInvocations(engine);
             verifyNoEngineReads(issuer);
         } finally {
             issuer.markApplicationContextDirty(HierarchyMode.CURRENT_LEVEL);

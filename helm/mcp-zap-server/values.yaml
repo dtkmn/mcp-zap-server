@@ -271,7 +271,7 @@ mcp:
       connectionTimeoutInSecs: 60
       spiderThreadCount: 5
       spiderMaxDepth: 10  # HTTP and Client Spider depth; 0 means unlimited
-      spiderMaxChildren: 10  # HTTP Spider children per node; 0 means unlimited
+      spiderMaxChildren: 1000  # HTTP Spider children per Sites tree node (0 = unlimited)
     
     url:
       validationEnabled: true

@@ -93,6 +93,17 @@ class HelmSecurityTest(unittest.TestCase):
             self.assertEqual(environment["ZAP_ALLOW_LOCALHOST"], "false")
             self.assertEqual(environment["ZAP_ALLOW_PRIVATE_NETWORKS"], "false")
 
+    def test_http_crawl_limits_render_independently(self):
+        for args, depth, children in (
+            ((), "10", "1000"),
+            (("--set", "mcp.scan.limits.spiderMaxChildren=10"), "10", "10"),
+            (("--set", "mcp.scan.limits.spiderMaxDepth=2,mcp.scan.limits.spiderMaxChildren=0"), "2", "0"),
+        ):
+            with self.subTest(args=args):
+                env = env_values(self.mcp_container(self.render(*args)))
+                self.assertEqual(env["ZAP_SPIDER_MAX_DEPTH"], depth)
+                self.assertEqual(env["ZAP_SPIDER_MAX_CHILDREN"], children)
+
     def test_explicit_target_denies_survive_rendering_with_local_and_private_opt_ins(self):
         rules = "localhost,127.0.0.1,10.0.0.0/8,::1/128,*.blocked.invalid"
         resources = self.render(

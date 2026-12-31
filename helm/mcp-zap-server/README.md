@@ -15,7 +15,8 @@ to that image. If you preload `mcp-zap-server:dev` on every node, set
 `mcp.image.pullPolicy=Never`. Verify the image architecture matches the nodes.
 
 **Before upgrading to v0.20.0**, provision a private ZAP home, the dedicated
-PostgreSQL writer Secret and database access for both pods. Apply V19 and
+PostgreSQL writer Secret and database access for both pods. Apply migrations
+through V20, [bind the writer and grant probe access](#grant-access-and-bind-the-writer), and
 grant the [report permissions](../../docs/src/content/docs/scanning/findings-and-reports.md#postgresql-permissions).
 Use current values when upgrading from a release that disabled the home,
 companion or observations. Existing databases stay opted out of automatic
@@ -130,7 +131,7 @@ your normal secret-management process.
 
 ### Prepare PostgreSQL
 
-For the local example, run Flyway through V19 as the dedicated migration
+For the local example, run Flyway through V20 as the dedicated migration
 owner, including `beforeMigrate.sql` from `helm/mcp-zap-server/files/db/postgresql`.
 Verify the migration history before proceeding. The [HA example](#examples)
 uses the Helm migration Job instead. Both examples keep MCP disabled until
@@ -218,7 +219,7 @@ The installer creates or reuses `mcpzap-state/instance-id` on the private
 home volume. Use the `instanceId` UUID logged by `install-companion-addon`.
 If the log has expired, an authorized storage administrator can read that
 file on the private home volume without modifying it. Confirm the intended
-database is at V19. Flyway applies the schema only.
+database is at V20. Flyway applies the schema only.
 
 As the migration owner, grant the runtime and companion logins access as
 shown below. Replace the example names with the actual PostgreSQL login
@@ -231,9 +232,18 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.scan_jobs,
     public.scan_history_entries TO mcp_runtime;
 GRANT SELECT ON TABLE public.scan_engine_observations TO mcp_runtime;
 GRANT SELECT, INSERT, UPDATE ON TABLE public.scan_engine_observations TO mcp_zap_observer;
+GRANT EXECUTE ON FUNCTION public.mcp_zap_publish_observation_probe(text, text, text) TO mcp_zap_observer;
+GRANT EXECUTE ON FUNCTION public.mcp_zap_consume_observation_probe(text, text, text, regclass) TO mcp_runtime;
 -- Only for PostgreSQL JWT revocation, including the HA preset.
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.jwt_token_revocation TO mcp_runtime;
 ```
+
+MCP refuses new queued jobs if the matching companion cannot publish a
+one-time check to the same database and schema. Verify the two function
+grants, instance binding and writer connection if you see
+`Companion observation writer unavailable`. Existing authorized reads remain
+available when only the writer is offline. Keep probe table access private
+to the migration owner.
 
 Apply the [authentication and import grants](#database-migrations-and-upgrade-commands)
 for the features you use. Apply the [V19 report permissions](../../docs/src/content/docs/scanning/findings-and-reports.md#postgresql-permissions)
@@ -274,23 +284,27 @@ private targets also need the matching URL-validation settings.
 
 ### HTTP Crawl Limits
 
-Configure depth and children per page independently:
+The v0.20.0 chart raises the HTTP Spider default from 10 to 1,000 children
+per node in ZAP's Sites tree. The default depth stays at 10.
 
 ```yaml
 mcp:
   scan:
     limits:
       spiderMaxDepth: 10
-      spiderMaxChildren: 10
+      spiderMaxChildren: 1000
 ```
 
-Both default to `10`; `0` means unlimited. These values apply to HTTP crawls,
-including authenticated crawls. Client Spider uses its own depth option.
+Check saved values before upgrading. An explicit `spiderMaxChildren: 10`
+keeps the earlier limit. The new default can increase traffic and memory
+use on pages with many links. It does not cap total requests or request rate.
+Both settings apply to authenticated and anonymous HTTP crawls. A value of
+`0` disables the corresponding limit. Client Spider uses only `spiderMaxDepth`.
 
 MCP `v0.15.0` applies HTTP depth and child limits independently. The `v0.14.0`
 image maps HTTP depth to child count and does not recognize the child setting.
 Helm values alone cannot correct that older image. Keep depth settings consistent
-across MCP replicas sharing one ZAP engine. See the [crawl limits reference](../../docs/src/content/docs/scanning/scan-execution-modes.md#http-crawl-limits-unreleased-correction).
+across MCP replicas sharing one ZAP engine. See the [crawl limits reference](https://danieltse.org/mcp-zap-server/scanning/scan-execution-modes/#http-crawl-limits).
 
 ### JWT Deployment
 
@@ -1016,7 +1030,7 @@ the Secret alone cannot transfer ownership. Keep the existing ZAP home and
 database, then [verify permissions and bindings](#grant-access-and-bind-the-writer)
 before starting the new MCP replicas.
 
-Apply all PostgreSQL migrations through V19. V9 adds launch receipts
+Apply all PostgreSQL migrations through V20. V9 adds launch receipts
 (`launch_attempt_json`), V11 indexes job and report history, and V12–V13 add
 companion scan observation tables and row-level security. V14 stores prepared
 authentication references. V15 records each queued job's destination. V16
@@ -1074,7 +1088,7 @@ the first upgrade to hooks; the next migration hook recreates it.
 For a single-instance upgrade, verify that
 [older workers are stopped](#preserve-launch-ownership-before-replacing-controllers).
 Use the original database, storage, identity and signing key in your values
-files. Select a matching MCP image with V19 support. If your existing release
+files. Select a matching MCP image with V20 support. If your existing release
 needs the companion installer, use `helm upgrade` for the
 [managed home step](#initialize-the-managed-zap-home) with MCP disabled and
 both values files. Confirm the migration and
@@ -1302,7 +1316,7 @@ helm install mcp-zap ./helm/mcp-zap-server \
 kubectl logs -n mcp-zap-prod deployment/mcp-zap-mcp-zap-server-zap -c install-companion-addon
 ```
 
-**Before enabling any MCP replica**, verify the Flyway history through V19
+**Before enabling any MCP replica**, verify the Flyway history through V20
 on the intended database. Helm deletes successful migration Jobs. The hook
 does not grant access or register logins. Use the migration owner to
 [grant access and bind the writer](#grant-access-and-bind-the-writer) with

@@ -7,12 +7,16 @@ import java.util.Base64;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import mcp.server.zap.core.configuration.SecurityStartupValidator;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 /** The same v2 signature and caller binding protect queued jobs and import receipts. */
 @Component
+@Lazy(false)
 public class OperationIds {
     private static final String PREFIX_OPERATION_ID = "zop_";
     private static final byte[] PROCESS_OPERATION_SIGNING_SECRET =
@@ -20,11 +24,20 @@ public class OperationIds {
     private final ClientWorkspaceResolver clients;
     private final byte[] secret;
 
-    public OperationIds(ClientWorkspaceResolver clients,
-                        @Value("${mcp.server.guided.operation-signing-secret:${JWT_SECRET:}}") String signingSecret) {
+    public OperationIds(ClientWorkspaceResolver clients, String signingSecret) {
+        this(clients, signingSecret, false);
+    }
+
+    @Autowired
+    OperationIds(ClientWorkspaceResolver clients,
+                 @Value("${mcp.server.guided.operation-signing-secret:${JWT_SECRET:}}") String signingSecret,
+                 @Value("${mcp.server.guided.require-persistent-signing:false}") boolean requirePersistentSigning) {
         this.clients = clients;
-        this.secret = signingSecret == null || signingSecret.isBlank()
-                ? PROCESS_OPERATION_SIGNING_SECRET : signingSecret.trim().getBytes(StandardCharsets.UTF_8);
+        String key = signingSecret == null ? "" : signingSecret.trim();
+        if (requirePersistentSigning) {
+            SecurityStartupValidator.requireOperationSigningSecret(key);
+        }
+        this.secret = key.isBlank() ? PROCESS_OPERATION_SIGNING_SECRET : key.getBytes(StandardCharsets.UTF_8);
     }
 
     record Owner(String requester, String workspace) {}

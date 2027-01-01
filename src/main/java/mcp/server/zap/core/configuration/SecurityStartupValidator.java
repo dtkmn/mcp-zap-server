@@ -145,6 +145,16 @@ public class SecurityStartupValidator implements InitializingBean {
         return !deploymentProfiles.isEmpty() && PLACEHOLDER_PROFILES.containsAll(deploymentProfiles);
     }
 
+    /** Check the effective key, including the JWT fallback in API-key deployments. */
+    public static void requireOperationSigningSecret(String key) {
+        if (key.isBlank() || PLACEHOLDER_JWT_SECRETS.contains(key) || PLACEHOLDER_API_KEYS.contains(key)
+                || (key.startsWith("your-secure-") && key.endsWith("-here"))) {
+            throw new IllegalStateException(
+                    "Operation IDs require a persistent signing key. Set MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET "
+                            + "on every replica or leave it unset to preserve an existing JWT_SECRET.");
+        }
+    }
+
     private void validateJwtConfiguration(SecurityConfig.SecurityMode mode) {
         if (mode != SecurityConfig.SecurityMode.JWT) {
             return;

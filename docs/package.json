@@ -16,7 +16,7 @@
     "@astrojs/starlight": "^0.43.4",
     "@fontsource/ibm-plex-mono": "^6.0.2",
     "@fontsource/rajdhani": "^6.0.0",
-    "astro": "^7.5.5",
+    "astro": "^7.5.8",
     "sharp": "^0.35.6"
   },
   "devDependencies": {

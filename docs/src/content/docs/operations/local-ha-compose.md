@@ -18,7 +18,7 @@ Multiple MCP replicas require deployment-specific configuration and validation:
 - Activate the `postgres` profile on every replica and use one shared database
   for jobs and [scan history](../scan-history-ledger/). When upgrading to
   v0.20.0, [stop all older workers](../scan-queue-retry-policy/#restart-and-ownership)
-  and apply the PostgreSQL migrations through V20, including the
+  and apply the PostgreSQL migrations through V21, including the
   [writer checks](../scan-queue-retry-policy/#companion-progress-observations) and
   [report permissions](../../scanning/findings-and-reports/#postgresql-permissions).
 - Configure every replica with the same verified primary ZAP instance and

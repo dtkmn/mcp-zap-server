@@ -255,7 +255,7 @@ does not erase backups or change [scan history retention](../../operations/scan-
 #### PostgreSQL permissions
 
 The bundled Compose bootstrap provisions these grants. For managed databases,
-run Flyway through V20 with the bundled `beforeMigrate.sql` callback. Keep the
+run Flyway through V21 with the bundled `beforeMigrate.sql` callback. Keep the
 original schema owner for upgrades. If you use a connection pool for Flyway,
 allow at least three connections for the migration and its callback. The
 bundled bootstrap uses separate migration connections. Configure the

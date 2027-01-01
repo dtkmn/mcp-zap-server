@@ -54,11 +54,12 @@ The attempt remains associated with that job until its outcome is resolved.
 | `RUNNING` | MCP recorded a launch acknowledgement and a tracking ID | Reserved until completion or cancellation is established |
 | `SUCCEEDED` | Native scan completed and MCP confirmed uninterrupted completion (Active Scan and HTTP Spider) | Released |
 | `STOPPED` | The run ended and the cause is unconfirmed. This includes Client Spider, legacy AJAX Spider and interrupted HTTP Spider or active scans. | Released |
+| `INTERRUPTED` | The managed ZAP container restarted in the same pod. The original run cannot continue. Its outcome is unconfirmed. | Released when the queue saves the interruption |
 | `TRACKING_LOST` (from v0.19.0) | MCP lost track of an accepted HTTP Spider, Active Scan or Client Spider run. The final result is unknown. | Reserved until a verified final result arrives (v0.20.0) or an operator independently confirms the original scan has stopped |
 
 All four scan families share one unified three-axis status output:
 
-- **`Status`**: canonical execution state (`QUEUED`, `STARTING`, `RUNNING`, `SUCCEEDED`, `FINISHED`, `STOPPED`, `CANCELLED`, `FAILED`, `START_OUTCOME_UNKNOWN`, or `TRACKING_LOST`).
+- **`Status`**: canonical execution state (`QUEUED`, `STARTING`, `RUNNING`, `SUCCEEDED`, `FINISHED`, `STOPPED`, `INTERRUPTED`, `CANCELLED`, `FAILED`, `START_OUTCOME_UNKNOWN`, or `TRACKING_LOST`).
 - **`Outcome`**: terminal outcome (`CONFIRMED_COMPLETE`, `UNCONFIRMED`, `CANCELLED`, or `FAILED`). Browser crawlers (Client Spider and legacy AJAX Spider) transition to `Status: STOPPED` with `Outcome: UNCONFIRMED` instead of claiming `SUCCEEDED`.
 - **`Queue Control State`** and **`Controller Restrictions`** explain which actions MCP can take when a companion observation shows the execution state of a held job. The queue can still hold the job as `START_OUTCOME_UNKNOWN` or `TRACKING_LOST` while the run shows `Status: RUNNING`.
 
@@ -101,7 +102,7 @@ Check the original Operation ID and avoid submitting a duplicate.
 
 **Every new queued crawl or active scan requires a compatible companion and
 a working PostgreSQL observation writer.** This includes AJAX and externally
-managed ZAP. Use PostgreSQL 16 or later, apply migrations through V20 and
+managed ZAP. Use PostgreSQL 16 or later, apply migrations through V21 and
 install the companion from the same build as MCP. The bundled Compose
 bootstrap provisions the database roles.
 
@@ -144,7 +145,7 @@ migrations, MCP runtime, and each ZAP instance's companion add-on, and register
 explicit writer and reader authority in `scan_engine_observation_writers` and
 `scan_engine_observation_readers`:
 
-- **Migrator role** owns the schema, applies Flyway migrations through V20, and
+- **Migrator role** owns the schema, applies Flyway migrations through V21, and
   manages `scan_engine_observation_writers` and `scan_engine_observation_readers`.
 - **Add-on writer role** (one dedicated non-superuser `NOBYPASSRLS` login per ZAP
   instance, for example `mcp_zap_observer_<instance>`) receives
@@ -441,7 +442,7 @@ the scripts' checks.
 `ZAP_SCAN_JOBS_STORE_POSTGRES_URL`, runtime credentials and migration role.
 Switching to the bundled Compose database would select a different queue.
 Use the `postgres` profile and your existing migration process. If you manage
-migrations separately, apply the PostgreSQL migrations through V20 before
+migrations separately, apply the PostgreSQL migrations through V21 before
 starting the new MCP workers. V12 creates the companion observation tables,
 V13 adds active scan observations and V14 adds prepared authentication
 references. V15 adds a nullable `routing_intent_json` text column to
@@ -452,6 +453,9 @@ job table, add `zero_progress_measured BOOLEAN NOT NULL DEFAULT FALSE` to it
 as well. Leave the default in place for older rows. V19 adds
 [per-run report storage](../../scanning/findings-and-reports/#automatic-postgresql-reports).
 V20 adds the [writer check and its two function grants](#companion-progress-observations).
+V21 adds the observation fields for [same-pod restart recovery](#zap-container-restart-in-the-same-pod).
+Drain older MCP and ZAP processes before upgrading. Apply the migrations
+before starting the matching companion and MCP versions.
 Include `beforeMigrate.sql` so Flyway can distinguish a fresh schema from an upgrade.
 A missing URL or unavailable PostgreSQL store stops startup even
 when the legacy job-store `fail-fast` setting is false.
@@ -506,6 +510,26 @@ be reused.
 Keep engine lifecycle changes under the same operator's control. Outstanding
 work can remain held after an engine restart or session replacement. The controller
 cannot automatically detect every engine-only restart.
+
+### ZAP container restart in the same pod
+
+The Helm chart gives each managed ZAP container a new boot ID at startup.
+The companion records it with the pod UID and each run’s progress in
+PostgreSQL. After a restart, the companion can identify unfinished runs
+from the immediately preceding container in the same pod. MCP releases
+the matching slot automatically and preserves any confirmed final result.
+
+Check `zap_operation_status` with the original Operation ID. For
+`INTERRUPTED` with `Outcome: UNCONFIRMED`, treat progress as the last
+measurement. If the response still shows a queue hold, check the same ID
+again. The slot is released when MCP commits the interruption to PostgreSQL.
+MCP does not rerun the job. A queued job tied
+to the previous session can fail before launch. Check its status before
+submitting new work in the current session.
+
+A session change alone, a replacement pod, a missing observation or a run
+without matching boot information cannot prove the original container
+exited. If the job remains held, follow [operator reconciliation](#operator-reconciliation).
 
 ## Operation ID signing
 

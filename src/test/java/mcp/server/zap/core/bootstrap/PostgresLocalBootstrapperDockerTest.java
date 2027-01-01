@@ -235,6 +235,113 @@ class PostgresLocalBootstrapperDockerTest {
     }
 
     @Test
+    void observationProbeRequiresLivePrivilegesAndConsumesOnlyTheExactFreshChallenge() throws Exception {
+        try (Connection admin = POSTGRES.createConnection(""); Statement sql = admin.createStatement()) {
+            sql.execute("CREATE DATABASE probe_roles");
+        }
+        String instance = UUID.randomUUID().toString();
+        String session = UUID.randomUUID().toString();
+        String first = UUID.randomUUID().toString();
+        String second = UUID.randomUUID().toString();
+        var config = fixtureConfig("probe_roles", "probe_reader", "probe_writer",
+                Files.writeString(tempDir.resolve("instance-id"), instance));
+        PostgresLocalBootstrapper.bootstrap(config);
+        try (Connection admin = DriverManager.getConnection(config.jdbcUrl(), config.adminUser(), config.adminPassword());
+             Statement sql = admin.createStatement();
+             Connection reader = DriverManager.getConnection(config.jdbcUrl(), config.runtimeUser(), config.runtimePassword());
+             Connection writer = DriverManager.getConnection(config.jdbcUrl(), config.observerUser(), config.observerPassword());
+             Connection other = DriverManager.getConnection(config.jdbcUrl(), config.observerUser(), config.observerPassword())) {
+            String publish = "SELECT mcp_zap_publish_observation_probe(?, ?, ?)";
+            String consume = "SELECT mcp_zap_consume_observation_probe(?, ?, ?)";
+            assertThatThrownBy(() -> probe(reader, publish, instance, session, first))
+                    .isInstanceOf(SQLException.class).extracting(e -> ((SQLException) e).getSQLState()).isEqualTo("42501");
+            assertThatThrownBy(() -> probe(writer, consume, instance, session, first))
+                    .isInstanceOf(SQLException.class).extracting(e -> ((SQLException) e).getSQLState()).isEqualTo("42501");
+            assertThat(probe(writer, publish, second, session, first)).isFalse();
+            assertThat(probe(writer, publish, instance, session, "invalid")).isFalse();
+
+            // A slow publisher cannot block a second MCP replica's independent probe.
+            writer.setAutoCommit(false);
+            assertThat(probe(writer, publish, instance, session, first)).isTrue();
+            try (Statement limit = other.createStatement()) {
+                limit.execute("SET lock_timeout = '2s'");
+                assertThat(probe(other, publish, instance, session, second)).isTrue();
+            }
+            assertThat(probe(reader, consume, instance, session, first)).isFalse();
+            writer.commit();
+            writer.setAutoCommit(true);
+            assertThat(probe(writer, publish, instance, session, first)).isFalse();
+            assertThat(probe(reader, consume, second, session, first)).isFalse();
+            assertThat(probe(reader, consume, instance, second, first)).isFalse();
+            assertThat(probe(reader, consume, instance, session, second)).isTrue();
+            assertThat(probe(reader, consume, instance, session, first)).isTrue();
+            assertThat(probe(reader, consume, instance, session, first)).isFalse();
+
+            assertThat(probe(writer, publish, instance, session, first)).isTrue();
+            sql.execute("REVOKE UPDATE ON scan_engine_observations FROM probe_writer");
+            assertThat(probe(writer, publish, instance, session, second)).isFalse();
+            assertThat(probe(reader, consume, instance, session, first)).isFalse();
+            sql.execute("GRANT UPDATE ON scan_engine_observations TO probe_writer");
+            sql.execute("GRANT UPDATE (status) ON scan_jobs TO probe_writer");
+            assertThat(probe(writer, publish, instance, session, second)).isFalse();
+            sql.execute("REVOKE UPDATE (status) ON scan_jobs FROM probe_writer");
+            String custom = "SELECT mcp_zap_consume_observation_probe(?, ?, ?, 'custom_jobs'::regclass)";
+            sql.execute("CREATE TABLE custom_jobs (LIKE scan_jobs)");
+            sql.execute("GRANT UPDATE (status) ON custom_jobs TO probe_writer");
+            assertThat(probe(reader, custom, instance, session, first)).isFalse();
+            sql.execute("REVOKE UPDATE (status) ON custom_jobs FROM probe_writer");
+            assertThat(probe(reader, custom, instance, session, first)).isTrue();
+            assertThat(probe(writer, publish, instance, session, first)).isTrue();
+            sql.execute("ALTER ROLE probe_writer BYPASSRLS");
+            assertThat(probe(writer, publish, instance, session, second)).isFalse();
+            sql.execute("ALTER ROLE probe_writer NOBYPASSRLS");
+            sql.execute("GRANT probe_reader TO probe_writer WITH INHERIT FALSE, SET TRUE");
+            assertThat(probe(writer, publish, instance, session, second)).isFalse();
+            sql.execute("REVOKE probe_reader FROM probe_writer");
+            sql.execute("GRANT UPDATE (instance_id) ON scan_engine_observation_writers TO probe_writer");
+            assertThat(probe(writer, publish, instance, session, second)).isFalse();
+            sql.execute("REVOKE UPDATE (instance_id) ON scan_engine_observation_writers FROM probe_writer");
+            sql.execute("GRANT probe_writer TO probe_reader WITH INHERIT FALSE, SET TRUE");
+            assertThat(probe(reader, consume, instance, session, first)).isFalse();
+            sql.execute("REVOKE probe_writer FROM probe_reader");
+            sql.execute("DELETE FROM scan_engine_observation_readers");
+            assertThat(probe(reader, consume, instance, session, first)).isFalse();
+            sql.execute("INSERT INTO scan_engine_observation_readers VALUES ('probe_reader')");
+            assertThat(probe(reader, consume, instance, session, first)).isTrue();
+
+            assertThat(probe(writer, publish, instance, session, first)).isTrue();
+            assertThat(probe(writer, publish, instance, session, second)).isTrue();
+            assertThat(sql.executeUpdate("UPDATE mcp_zap_observation_probes SET expires_at = clock_timestamp()")).isEqualTo(2);
+            assertThat(probe(reader, consume, instance, session, first)).isFalse();
+            assertThat(probe(writer, publish, instance, session, UUID.randomUUID().toString())).isTrue();
+            assertThat(hasRow(sql, "SELECT FROM mcp_zap_observation_probes WHERE expires_at <= clock_timestamp()")).isFalse();
+            assertThat(hasRow(sql, "SELECT FROM scan_engine_observations UNION ALL SELECT FROM scan_jobs")).isFalse();
+
+            // Moving the installation must not redirect the guards or their ACL checks to public.
+            sql.execute("ALTER SCHEMA public RENAME TO probe_installation");
+            try (Statement writePath = writer.createStatement(); Statement readPath = reader.createStatement()) {
+                writePath.execute("SET search_path TO probe_installation");
+                readPath.execute("SET search_path TO probe_installation");
+                assertThat(probe(writer, publish, instance, session, first)).isTrue();
+                assertThat(probe(reader, consume, instance, session, first)).isTrue();
+            }
+        }
+    }
+
+    private static boolean probe(Connection connection, String query, String instance, String session, String challenge)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(query)) {
+            statement.setString(1, instance);
+            statement.setString(2, session);
+            statement.setString(3, challenge);
+            try (ResultSet rows = statement.executeQuery()) {
+                assertThat(rows.next()).isTrue();
+                return rows.getBoolean(1);
+            }
+        }
+    }
+
+    @Test
     void refusesReplacementOfCustomLoginsBeforeAndAfterBindingAnInstance() throws Exception {
         // Isolate the installation while sharing the existing PostgreSQL container.
         try (Connection admin = POSTGRES.createConnection(""); Statement sql = admin.createStatement()) {

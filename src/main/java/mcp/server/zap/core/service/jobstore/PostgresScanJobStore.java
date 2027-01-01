@@ -751,6 +751,24 @@ public class PostgresScanJobStore implements ScanJobStore {
     }
 
     @Override
+    public boolean consumeObservationProbe(UUID instanceId, UUID sessionId, UUID challenge) {
+        // An old schema earlier in search_path must not borrow another installation's function.
+        return Boolean.TRUE.equals(jdbc.query("""
+                SELECT mcp_zap_consume_observation_probe(?, ?, ?, ?::regclass)
+                FROM pg_catalog.pg_proc p
+                JOIN pg_catalog.pg_class t ON t.relnamespace = p.pronamespace
+                WHERE p.oid = 'mcp_zap_consume_observation_probe(text,text,text,regclass)'::regprocedure
+                  AND t.oid = 'scan_engine_observations'::regclass
+                """, statement -> {
+            statement.setQueryTimeout(2);
+            statement.setString(1, instanceId.toString());
+            statement.setString(2, sessionId.toString());
+            statement.setString(3, challenge.toString());
+            statement.setString(4, sql.tableName);
+        }, result -> result.next() && result.getBoolean(1) && !result.next()));
+    }
+
+    @Override
     public Optional<ScanEngineObservation> loadEngineObservation(ScanJob job) {
         try {
             return loadEngineObservationStrict(job);

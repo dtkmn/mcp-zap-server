@@ -52,6 +52,7 @@ import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import mcp.server.zap.core.service.queue.ScanJobClaimToken;
 import mcp.server.zap.core.service.queue.ScanJobLaunchSafety;
 import mcp.server.zap.core.service.queue.ScanJobRouting;
+import mcp.server.zap.core.service.queue.ObservationWriterGuard;
 import mcp.server.zap.core.service.queue.ScanJobStartTarget;
 import mcp.server.zap.core.service.queue.leadership.LeadershipDecision;
 import mcp.server.zap.core.service.queue.leadership.QueueLeadershipCoordinator;
@@ -89,6 +90,26 @@ class ZapInstanceRouterTest {
 
     private static final ScanJob.AcceptanceOrigin ORIGIN_A = new ScanJob.AcceptanceOrigin(INSTANCE_A, SESSION_A);
     private static final ScanJob.AcceptanceOrigin ORIGIN_B = new ScanJob.AcceptanceOrigin(INSTANCE_B, SESSION_B);
+
+    @Test
+    void writerAcknowledgementMustMatchProtocolChallengeAndDestination() throws Exception {
+        var client = mockClient();
+        var reports = new ZapEngineReportAccess(client);
+        var expected = new EngineReportAccess.ReportContext(INSTANCE_A, SESSION_A);
+        var challenge = UUID.randomUUID();
+        var params = Map.of("instanceId", INSTANCE_A.toString(), "sessionId", SESSION_A.toString(),
+                "challenge", challenge.toString());
+        var response = new LinkedHashMap<>(params);
+        response.put("version", "1");
+        when(client.callApi("POST", "mcpzap", "action", "observationProbe", params))
+                .thenAnswer(call -> responseSet("observationProbe", response));
+        assertThat(reports.probeObservationWriter(expected, challenge)).isTrue();
+        for (String key : List.copyOf(response.keySet())) {
+            String correct = response.put(key, UUID.randomUUID().toString());
+            assertThat(reports.probeObservationWriter(expected, challenge)).as(key).isFalse();
+            response.put(key, correct);
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"spider", "clientSpider", "ascan"})
@@ -697,7 +718,7 @@ class ZapInstanceRouterTest {
         ClientApi zapB = mockClient();
         stubReportContext(zapA, INSTANCE_A, SESSION_A);
         stubReportContext(zapB, INSTANCE_B, SESSION_B);
-        stubStartAck(zapA, "scanStart", INSTANCE_A, SESSION_A, "7");
+        var originA = stubStartAck(zapA, "scanStart", INSTANCE_A, SESSION_A, "7");
 
         AtomicInteger progressA = new AtomicInteger(30);
         AtomicInteger progressB = new AtomicInteger(40);
@@ -722,7 +743,7 @@ class ZapInstanceRouterTest {
 
         var workspaces = new ClientWorkspaceResolver(new ApiKeyProperties());
         var safety = new ScanJobLaunchSafety(store,
-                new ScanJobRouting(reportAccess, mock(AuthSessionService.class), workspaces));
+                new ScanJobRouting(reportAccess, mock(AuthSessionService.class), workspaces, mock(ObservationWriterGuard.class)));
         ReflectionTestUtils.invokeMethod(safety, "configureReports", reportAccess, workspaces, true);
         safety.configureCrawlStops(scanExec);
 
@@ -743,7 +764,7 @@ class ZapInstanceRouterTest {
             assertThat(jobB.getStatus()).isEqualTo(ScanJobStatus.RUNNING);
             assertThat(jobA.getZapScanId()).isEqualTo("7");
             assertThat(jobB.getZapScanId()).isEqualTo("7");
-            assertThat(jobA.acceptanceOrigin()).isEqualTo(ORIGIN_A);
+            assertThat(jobA.acceptanceOrigin()).isEqualTo(originA);
             assertThat(jobB.acceptanceOrigin()).isEqualTo(originB);
             // Atomic scanStart origin prevents ReportBinding split-brain across instances.
             assertThat(jobA.getLaunchAttempt().report().instanceId()).isEqualTo(INSTANCE_A);
@@ -752,6 +773,7 @@ class ZapInstanceRouterTest {
             assertThat(jobB.getLaunchAttempt().report().sessionId()).isEqualTo(SESSION_B);
 
             // Poll tick refreshes each job from its owning ZAP instance only.
+            TestPostgresJobStore.saveObservation(jobA, ScanEngineObservation.EngineState.RUNNING, 30);
             if (hasCompanionRun) {
                 TestPostgresJobStore.saveObservation(jobB, ScanEngineObservation.EngineState.RUNNING, 40);
             }
@@ -786,6 +808,13 @@ class ZapInstanceRouterTest {
 
             // Complete Job A on zapA -> transitions to SUCCEEDED; retainedReportV3 routes to zapA.
             progressA.set(100);
+            var db = new JdbcTemplate(TestPostgresJobStore.dataSource());
+            db.update("UPDATE scan_engine_observation_writers SET instance_id = ? WHERE writer_role = SESSION_USER",
+                    INSTANCE_A.toString());
+            assertThat(db.update("""
+                    UPDATE scan_engine_observations SET engine_state = 'FINISHED', progress_percent = 100,
+                       observed_seq = 2, source_observed_at = CURRENT_TIMESTAMP WHERE observation_run_id = ?
+                    """, originA.observationRunId().toString())).isEqualTo(1);
             queue.processQueue();
             awaitStatus(store, jobAId, ScanJobStatus.SUCCEEDED);
             ScanJob completedA = store.load(jobAId).orElseThrow();
@@ -821,7 +850,7 @@ class ZapInstanceRouterTest {
         var owner = submittedByA ? a : b;
         var peer = submittedByA ? b : a;
         var expected = submittedByA ? ORIGIN_A : ORIGIN_B;
-        stubStartAck(owner, "scanStart", expected.instanceId(), expected.sessionId(), "7");
+        var bound = stubStartAck(owner, "scanStart", expected.instanceId(), expected.sessionId(), "7");
         try (var submitter = pod(submittedByA, 0, owner, a, b);
              var worker = pod(!submittedByA, 1, owner, a, b)) {
             String id = submitter.submit("handover");
@@ -838,8 +867,9 @@ class ZapInstanceRouterTest {
             var running = store.loadStrict(id).orElseThrow();
             assertThat(running.getClaimOwnerId()).isEqualTo(submittedByA ? "pod-b" : "pod-a");
             assertThat(running.getRoutingIntent()).isEqualTo(queued.getRoutingIntent());
-            assertThat(running.acceptanceOrigin()).isEqualTo(expected);
+            assertThat(running.acceptanceOrigin()).isEqualTo(bound);
             assertThat(running.getZapScanId()).isEqualTo("7");
+            TestPostgresJobStore.saveObservation(running, ScanEngineObservation.EngineState.RUNNING, 30);
             assertThat(submitter.queue().getScanJobStatus(id)).contains("Status: RUNNING");
             verify(owner).callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("scanStart"),
                     argThat(params -> expected.instanceId().toString().equals(params.get("instanceId"))
@@ -927,7 +957,7 @@ class ZapInstanceRouterTest {
         var a = mockClient();
         var b = mockClient();
         stubReportContext(a, INSTANCE_A, SESSION_A);
-        stubStartAck(a, "scanStart", INSTANCE_A, SESSION_A, "7");
+        var bound = stubStartAck(a, "scanStart", INSTANCE_A, SESSION_A, "7");
         String id = UUID.randomUUID().toString();
         store.admitQueuedJob(new ScanJob(id, ScanJobType.ACTIVE_SCAN, Map.of("targetUrl", "https://legacy.example"),
                 Instant.now(), 3, "anonymous", null));
@@ -941,7 +971,7 @@ class ZapInstanceRouterTest {
             verifyNoInteractions(a.ascan, b, b.ascan);
             verify(a, never()).callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("scanStart"), anyMap());
             String next = worker.submit("fresh");
-            assertThat(store.loadStrict(next).orElseThrow().acceptanceOrigin()).isEqualTo(ORIGIN_A);
+            assertThat(store.loadStrict(next).orElseThrow().acceptanceOrigin()).isEqualTo(bound);
         }
     }
 
@@ -975,7 +1005,7 @@ class ZapInstanceRouterTest {
         var a = mockClient();
         var b = mockClient();
         stubReportContext(a, INSTANCE_A, SESSION_A);
-        stubStartAck(a, "scanStart", INSTANCE_A, SESSION_A, "7");
+        var bound = stubStartAck(a, "scanStart", INSTANCE_A, SESSION_A, "7");
         String id;
         try (var issuer = pod(true, 0, a, a, b)) {
             id = issuer.submit("before-barrier");
@@ -988,7 +1018,7 @@ class ZapInstanceRouterTest {
             worker.tick();
             var job = store.loadStrict(id).orElseThrow();
             assertThat(job.getClaimOwnerId()).isEqualTo("pod-b");
-            assertThat(job.acceptanceOrigin()).isEqualTo(ORIGIN_A);
+            assertThat(job.acceptanceOrigin()).isEqualTo(bound);
             verify(a).callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("scanStart"), anyMap());
             verifyNoInteractions(b, b.ascan);
         }
@@ -1023,6 +1053,52 @@ class ZapInstanceRouterTest {
         }
     }
 
+    @Test
+    void workerRefusesPreviouslyQueuedJobWhenWriterIsNowUnavailable() throws Exception {
+        var store = TestPostgresJobStore.freshStore();
+        var a = mockClient();
+        var b = mockClient();
+        stubReportContext(a, INSTANCE_A, SESSION_A);
+        when(a.callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("observationProbe"), anyMap()))
+                .thenThrow(new ClientApiException("writer offline"));
+        try (var submitter = pod(true, 0, a, a, b);
+             var worker = pod(false, 1, a, a, b, new ObservationWriterGuard(new ZapEngineReportAccess(a), store))) {
+            String id = submitter.submit("writer-lost");
+            worker.tick();
+            var refused = store.loadStrict(id).orElseThrow();
+            assertThat(refused.getStatus()).isEqualTo(ScanJobStatus.FAILED);
+            assertThat(refused.getLastError()).contains("Companion observation writer unavailable", "No start request");
+            assertThat(refused.getLaunchAttempt()).isNull();
+            assertThat(store.listUnfinished()).isEmpty();
+            verify(a, never()).callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("scanStart"), anyMap());
+            verifyNoInteractions(a.ascan, b, b.ascan);
+        }
+    }
+
+    @Test
+    void missingBindingAfterAcceptanceKeepsTheReceiptAndCapacity() throws Exception {
+        var store = TestPostgresJobStore.freshStore();
+        var a = mockClient();
+        var b = mockClient();
+        stubReportContext(a, INSTANCE_A, SESSION_A);
+        when(a.callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("scanStart"), anyMap()))
+                .thenReturn(responseSet("scanStart", Map.of("instanceId", INSTANCE_A.toString(),
+                        "sessionId", SESSION_A.toString(), "result", "7", "scanId", "7")));
+        try (var worker = pod(true, 1, a, a, b)) {
+            String id = worker.submit("unbound");
+            var held = store.loadStrict(id).orElseThrow();
+            assertThat(held.getStatus()).isEqualTo(ScanJobStatus.TRACKING_LOST);
+            assertThat(held.getZapScanId()).isEqualTo("7");
+            assertThat(held.acceptanceOrigin()).isEqualTo(ORIGIN_A);
+            assertThat(worker.submit("unbound")).isEqualTo(id);
+            String next = worker.submit("following");
+            worker.tick();
+            assertThat(store.loadStrict(next).orElseThrow().getStatus()).isEqualTo(ScanJobStatus.QUEUED);
+            verify(a).callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("scanStart"), anyMap());
+            verify(a.ascan, never()).status("7");
+        }
+    }
+
     private record QueuePod(ScanJobQueueService queue) implements AutoCloseable {
         String submit(String key) {
             return extractJobId(queue.queueActiveScan("https://fixture.example", "true", "Default", key));
@@ -1038,6 +1114,11 @@ class ZapInstanceRouterTest {
     }
 
     private static QueuePod pod(boolean podA, int slots, ClientApi primary, ClientApi a, ClientApi b) {
+        return pod(podA, slots, primary, a, b, mock(ObservationWriterGuard.class));
+    }
+
+    private static QueuePod pod(boolean podA, int slots, ClientApi primary, ClientApi a, ClientApi b,
+                                ObservationWriterGuard writer) {
         var endpoints = List.of(new ZapInstanceRouter.Endpoint(a, INSTANCE_A, "a"),
                 new ZapInstanceRouter.Endpoint(b, INSTANCE_B, "b"));
         var router = ZapInstanceRouter.ofEndpoints(primary, podA ? endpoints : endpoints.reversed());
@@ -1045,7 +1126,7 @@ class ZapInstanceRouterTest {
         var reports = new ZapEngineReportAccess(router);
         var workspaces = new ClientWorkspaceResolver(new ApiKeyProperties());
         var safety = new ScanJobLaunchSafety(store,
-                new ScanJobRouting(reports, mock(AuthSessionService.class), workspaces));
+                new ScanJobRouting(reports, mock(AuthSessionService.class), workspaces, writer));
         ReflectionTestUtils.invokeMethod(safety, "configureReports", reports, workspaces, false);
         var limits = new ScanLimitProperties();
         limits.setMaxConcurrentActiveScans(slots);
@@ -1142,14 +1223,17 @@ class ZapInstanceRouterTest {
                 "instanceId", instanceId.toString(), "sessionId", sessionId.toString()));
     }
 
-    private static void stubStartAck(ClientApi client, String action, UUID instanceId, UUID sessionId, String scanId)
+    private static ScanJob.AcceptanceOrigin stubStartAck(ClientApi client, String action, UUID instanceId, UUID sessionId, String scanId)
             throws Exception {
+        var runId = UUID.randomUUID();
         when(client.callApi(eq("POST"), eq("mcpzap"), eq("action"), eq(action), anyMap()))
                 .thenReturn(responseSet(action, Map.of(
                         "instanceId", instanceId.toString(),
                         "sessionId", sessionId.toString(),
+                        "observationRunId", runId.toString(),
                         "result", scanId,
                         "scanId", scanId)));
+        return new ScanJob.AcceptanceOrigin(instanceId, sessionId, runId);
     }
 
     private static void stubAjaxStartAck(ClientApi client, UUID instanceId, UUID sessionId) throws Exception {

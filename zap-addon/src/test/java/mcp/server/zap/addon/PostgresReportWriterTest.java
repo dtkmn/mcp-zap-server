@@ -15,6 +15,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -132,9 +133,70 @@ class PostgresReportWriterTest {
         assertTrue(jdbc.executions.isEmpty());
     }
 
+    @Test
+    void probeNeedsFreshWriterLoginAndTheSameLiveSessionThroughAcknowledgement() {
+        var jdbc = new JdbcCalls(3);
+        var config = new ObservationPostgresConfig(CONFIG.url() + "?sslmode=require", "observer", "example", 2000L);
+        var logins = new AtomicInteger();
+        var writer = new PostgresObservationWriter(config, (url, props) -> {
+            assertEquals(config.url(), url);
+            assertEquals(config.username(), props.getProperty("user"));
+            assertEquals(config.password(), props.getProperty("password"));
+            for (String timeout : List.of("loginTimeout", "connectTimeout", "socketTimeout")) {
+                assertEquals("2", props.getProperty(timeout));
+            }
+            if (logins.incrementAndGet() == 4) throw new SQLException("access revoked");
+            return jdbc.open(url, props);
+        });
+        String instance = sample.instanceId();
+        String session = sample.sessionId();
+        String challenge = UUID.randomUUID().toString();
+        var tracker = new CrawlObservationTracker(instance, writer, (component, id) -> null,
+                new AjaxRunAttribution(), Clock.systemUTC(), 2000L, 3000L, 16, false);
+        try (tracker) {
+            assertFalse(tracker.publishProbe(UUID.randomUUID().toString(), session, challenge, () -> true));
+            assertFalse(tracker.publishProbe(instance, session, challenge, () -> false));
+            assertFalse(tracker.publishProbe(instance, session, "1-1-1-1-1", () -> true));
+            assertEquals(0, logins.get());
+
+            assertTrue(tracker.publishProbe(instance, session, challenge, () -> true));
+            assertEquals(1, jdbc.queries.size());
+            assertTrue(jdbc.queries.get(0).startsWith("SELECT mcp_zap_publish_observation_probe("));
+            assertEquals(List.of(List.of(instance, session, challenge)), jdbc.executions);
+            assertEquals(List.of(2), jdbc.timeouts);
+            var sessionCurrent = new AtomicBoolean(true);
+            assertFalse(tracker.publishProbe(instance, session, UUID.randomUUID().toString(),
+                    () -> sessionCurrent.getAndSet(false)), "Session rotated during the write");
+            jdbc.enabled = false;
+            assertFalse(tracker.publishProbe(instance, session, UUID.randomUUID().toString(), () -> true));
+            jdbc.enabled = true;
+            assertFalse(tracker.publishProbe(instance, session, UUID.randomUUID().toString(), () -> true));
+            assertEquals(0, jdbc.closed.getCount());
+            assertEquals(0, tracker.trackedRunCount());
+        }
+        assertFalse(tracker.publishProbe(instance, session, challenge, () -> true));
+        assertEquals(4, logins.get());
+    }
+
+    @Test
+    void probeRejectsMissingWriterAndOverridesBeforeConnecting() throws SQLException {
+        for (String suffix : List.of("", "?user=another", "?password=other", "?loginTimeout=0",
+                "?connectTimeout=0", "?socketTimeout=0")) {
+            var config = new ObservationPostgresConfig(CONFIG.url() + suffix,
+                    suffix.isEmpty() ? "" : "observer", "", 2000L);
+            try (var writer = new PostgresObservationWriter(config, (url, props) -> {
+                throw new AssertionError("Unexpected login");
+            })) {
+                assertFalse(writer.publishProbe(sample.instanceId(), sample.sessionId(), UUID.randomUUID().toString()));
+            }
+        }
+    }
+
     /** Captures JDBC calls only. Admission, identity and retention are tested against PostgreSQL. */
     private static final class JdbcCalls implements PostgresObservationWriter.ConnectionFactory {
         private final List<List<String>> executions = new CopyOnWriteArrayList<>();
+        private final List<String> queries = new CopyOnWriteArrayList<>();
+        private final List<Integer> timeouts = new CopyOnWriteArrayList<>();
         private final CountDownLatch closed;
         private boolean loseFirstAck;
         private boolean enabled = true;
@@ -146,7 +208,10 @@ class PostgresReportWriterTest {
         @Override
         public Connection open(String url, Properties props) {
             return proxy(Connection.class, (self, method, args) -> switch (method.getName()) {
-                case "prepareStatement" -> statement();
+                case "prepareStatement" -> {
+                    queries.add((String) args[0]);
+                    yield statement();
+                }
                 case "close" -> {
                     closed.countDown();
                     yield null;
@@ -159,6 +224,7 @@ class PostgresReportWriterTest {
             var bindings = new ArrayList<String>();
             return proxy(PreparedStatement.class, (self, method, args) -> {
                 switch (method.getName()) {
+                    case "setQueryTimeout" -> timeouts.add((int) args[0]);
                     case "setString" -> bindings.add((int) args[0] - 1, (String) args[1]);
                     case "setNull" -> bindings.add((int) args[0] - 1, "<NULL>");
                     case "setBinaryStream" -> bindings.add((int) args[0] - 1,
@@ -168,8 +234,9 @@ class PostgresReportWriterTest {
                             executions.add(bindings);
                             if (loseFirstAck && executions.size() == 1) throw new SQLException("lost ack");
                         }
+                        var available = new AtomicBoolean(true);
                         return proxy(ResultSet.class, (rs, call, params) -> switch (call.getName()) {
-                            case "next" -> true;
+                            case "next" -> available.getAndSet(false);
                             case "getBoolean" -> enabled;
                             case "getString" -> "SAVED";
                             default -> null;

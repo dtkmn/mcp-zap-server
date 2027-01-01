@@ -21,6 +21,7 @@ import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import mcp.server.zap.core.gateway.ZapEngineReportAccess;
 import mcp.server.zap.core.configuration.ApiKeyProperties;
 import mcp.server.zap.core.service.queue.ScanJobRouting;
+import mcp.server.zap.core.service.queue.ObservationWriterGuard;
 import mcp.server.zap.core.configuration.ScanJobStoreProperties;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.gateway.GatewayRecordFactory;
@@ -147,11 +148,13 @@ class CompanionUnifiedStatusHandoverDockerTest {
             stmt.execute("CREATE ROLE " + OBSERVER_ROLE + " LOGIN PASSWORD '" + ROLE_PASSWORD + "' NOSUPERUSER NOBYPASSRLS");
             stmt.execute("GRANT USAGE ON SCHEMA public TO " + OBSERVER_ROLE);
             stmt.execute("GRANT SELECT, INSERT, UPDATE ON TABLE scan_engine_observations TO " + OBSERVER_ROLE);
+            stmt.execute("GRANT EXECUTE ON FUNCTION mcp_zap_publish_observation_probe(text,text,text) TO " + OBSERVER_ROLE);
 
             stmt.execute("CREATE ROLE " + RUNTIME_ROLE + " LOGIN PASSWORD '" + ROLE_PASSWORD + "' NOSUPERUSER NOBYPASSRLS");
             stmt.execute("GRANT USAGE ON SCHEMA public TO " + RUNTIME_ROLE);
             stmt.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE scan_jobs, scan_history_entries TO " + RUNTIME_ROLE);
             stmt.execute("GRANT SELECT ON TABLE scan_engine_observations TO " + RUNTIME_ROLE);
+            stmt.execute("GRANT EXECUTE ON FUNCTION mcp_zap_consume_observation_probe(text,text,text,regclass) TO " + RUNTIME_ROLE);
             stmt.execute("INSERT INTO scan_engine_observation_readers (reader_role) VALUES ('" + RUNTIME_ROLE + "')");
         }
 
@@ -625,8 +628,9 @@ class CompanionUnifiedStatusHandoverDockerTest {
                 });
         var clients = new ClientWorkspaceResolver(new ApiKeyProperties());
         queue.setClientWorkspaceResolver(clients);
+        var companion = new ZapEngineReportAccess(zapClient);
         ScanJobLaunchSafety safety = new ScanJobLaunchSafety(runtimeStore, new ScanJobRouting(
-                new ZapEngineReportAccess(zapClient), mock(AuthSessionService.class), clients));
+                companion, mock(AuthSessionService.class), clients, new ObservationWriterGuard(companion, runtimeStore)));
         queue.configureLaunchSafety(safety);
         ScanWorkflowService workflow = new ScanWorkflowService(
                 queue, mock(AuthSessionService.class),

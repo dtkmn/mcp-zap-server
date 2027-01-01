@@ -8,6 +8,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.concurrent.Semaphore;
 import org.postgresql.Driver;
 
 /**
@@ -25,6 +26,14 @@ final class PostgresObservationWriter implements CrawlObservationTracker.Observa
     private static final String CONNECT_TIMEOUT_SECONDS = "2";
     private static final String SOCKET_TIMEOUT_SECONDS = "2";
     private static final String LOGIN_TIMEOUT_SECONDS = "2";
+    // Do not fall through a pre-upgrade observation schema to another installation's function.
+    private static final String PUBLISH_PROBE_SQL = """
+            SELECT mcp_zap_publish_observation_probe(?, ?, ?)
+            FROM pg_catalog.pg_proc p
+            JOIN pg_catalog.pg_class t ON t.relnamespace = p.pronamespace
+            WHERE p.oid = 'mcp_zap_publish_observation_probe(text,text,text)'::regprocedure
+              AND t.oid = 'scan_engine_observations'::regclass
+            """;
     static final String UPSERT_SQL = buildUpsertSql();
     private static final String MATCH_COMMITTED_SQL = "SELECT 1 FROM " + ObservationPostgresConfig.OBSERVATION_TABLE
             + " WHERE instance_id = ? AND session_id = ? AND observation_run_id = ? AND component = ?"
@@ -34,8 +43,9 @@ final class PostgresObservationWriter implements CrawlObservationTracker.Observa
 
     private final ObservationPostgresConfig config;
     private final ConnectionFactory connectionFactory;
+    private final Semaphore probeSlots = new Semaphore(CrawlObservationTracker.MAX_TRACKED_RUNS);
     private Connection connection;
-    private boolean closed;
+    private volatile boolean closed;
 
     PostgresObservationWriter(ObservationPostgresConfig config) {
         this(config, directDriverFactory());
@@ -83,6 +93,32 @@ final class PostgresObservationWriter implements CrawlObservationTracker.Observa
                 + "AND (" + table + ".activity_count IS NULL "
                 + "OR (EXCLUDED.activity_count IS NOT NULL "
                 + "AND EXCLUDED.activity_count >= " + table + ".activity_count))";
+    }
+
+    @Override
+    public boolean publishProbe(String instanceId, String sessionId, String challenge) throws SQLException {
+        // A pooled or previously authenticated session could hide a revoked login. Never borrow
+        // the observation connection or wait for its monitor while checking current credentials.
+        if (closed || config.username().isEmpty() || !probeSlots.tryAcquire()) return false;
+        try {
+            // pgjdbc gives URL options precedence over the supplied credentials and timeouts.
+            Properties options = Driver.parseURL(config.url(), null);
+            if (options == null || options.containsKey("user") || options.containsKey("password")
+                    || options.containsKey("connectTimeout") || options.containsKey("loginTimeout")
+                    || options.containsKey("socketTimeout")) return false;
+            try (Connection probe = openConnection(config, connectionFactory, SOCKET_TIMEOUT_SECONDS, "mcpzap-observer");
+                 PreparedStatement statement = probe.prepareStatement(PUBLISH_PROBE_SQL)) {
+                statement.setQueryTimeout(2);
+                statement.setString(1, instanceId);
+                statement.setString(2, sessionId);
+                statement.setString(3, challenge);
+                try (var result = statement.executeQuery()) {
+                    return result.next() && result.getBoolean(1) && !result.next() && !closed;
+                }
+            }
+        } finally {
+            probeSlots.release();
+        }
     }
 
     @Override

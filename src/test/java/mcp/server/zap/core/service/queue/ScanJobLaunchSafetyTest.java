@@ -43,6 +43,34 @@ import tools.jackson.databind.ObjectMapper;
 
 class ScanJobLaunchSafetyTest {
 
+    @Test
+    void acceptedAjaxWithoutObservationRetainsReceiptAndBlocksReplacementEvenAfterRestart() {
+        var store = TestPostgresJobStore.freshStore();
+        var intent = new ScanJob.RoutingIntent(UUID.randomUUID(), UUID.randomUUID(), null, "workspace");
+        var origin = new ScanJob.AcceptanceOrigin(intent.instanceId(), intent.sessionId());
+        Instant now = Instant.now();
+        try (var first = safety(store, "first")) {
+            store.admitQueuedJob(new ScanJob("ajax", ScanJobType.AJAX_SPIDER, Map.of(), now, 1)
+                    .restoreRoutingIntent(intent));
+            var claimed = store.claimQueuedJobs("first", now, now.plusSeconds(15), 1, 1).getFirst();
+            var attempt = first.newAttempt(new ScanJobStartTarget(claimed.getId(), claimed.getType(),
+                    claimed.getParameters(), ScanJobClaimToken.from(claimed), claimed.getRequesterId(), intent));
+            attempt.beforeDispatch();
+            attempt.accepted("ajax-spider:1", origin);
+            attempt.finished();
+        }
+        try (var second = safety(store, "second")) {
+            second.refreshHolds();
+            var held = store.loadStrict("ajax").orElseThrow();
+            assertThat(held.getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
+            assertThat(held.acceptanceOrigin()).isEqualTo(origin);
+            assertThat(held.getZapScanId()).isEqualTo("ajax-spider:1");
+            assertThat(held.getClaimOwnerId()).isNull();
+            store.admitQueuedJob(new ScanJob("next", ScanJobType.AJAX_SPIDER, Map.of(), now, 1));
+            assertThat(store.claimQueuedJobs("second", now.plusSeconds(30), now.plusSeconds(60), 1, 1)).isEmpty();
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void aConfiguredLaunchCannotBorrowThePrimaryReportContextWhenAcknowledgementIsMissing(boolean retain) {

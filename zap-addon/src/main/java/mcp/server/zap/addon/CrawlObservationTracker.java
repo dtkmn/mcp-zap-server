@@ -34,7 +34,7 @@ import mcp.server.zap.addon.ObservationSample.EngineState;
  * - Aggregate DB work per flush is bounded by {@link #MAX_FLUSH_BUDGET_MS}, {@link #MAX_WRITES_PER_FLUSH},
  *   fair round-robin cursor advancement by visited slots, and shared sink-level exponential backoff.
  * - All tracker retirement paths also retire any bound {@link AjaxRunAttribution.AjaxRunHandle}.
- * - Optional telemetry failures never escape registration to break crawl acceptance.
+ * - A binding failure after ZAP accepts work must preserve the receipt for reconciliation.
  */
 final class CrawlObservationTracker implements AutoCloseable {
 
@@ -53,6 +53,10 @@ final class CrawlObservationTracker implements AutoCloseable {
     interface ObservationSink extends AutoCloseable {
         /** True only if this observation was accepted and committed. */
         boolean write(ObservationSample sample) throws SQLException;
+
+        default boolean publishProbe(String instanceId, String sessionId, String challenge) throws SQLException {
+            return false;
+        }
 
         @Override
         default void close() {}
@@ -172,17 +176,34 @@ final class CrawlObservationTracker implements AutoCloseable {
         return ajaxAttribution;
     }
 
+    /** Check the current identity on both sides of the write without locking registration or sampling. */
+    boolean publishProbe(String expectedInstance, String sessionId, String challenge, BooleanSupplier sessionActive) {
+        if (closed.get() || runs.size() >= MAX_TRACKED_RUNS
+                || !instanceId.equals(expectedInstance) || !sessionActive.getAsBoolean()) return false;
+        try {
+            ObservationSample.requireUuid(instanceId, "instanceId");
+            ObservationSample.requireUuid(sessionId, "sessionId");
+            ObservationSample.requireUuid(challenge, "challenge");
+            return sink.publishProbe(instanceId, sessionId, challenge)
+                    && !closed.get() && runs.size() < MAX_TRACKED_RUNS && sessionActive.getAsBoolean();
+        } catch (SQLException | RuntimeException failure) {
+            // JDBC exceptions can contain credentials and connection details.
+            logThrottledWarning("Observation writer probe failed", failure);
+            return false;
+        }
+    }
+
     /**
-     * Isolate post-acceptance optional observation attachment so telemetry binding/polling failures
-     * omit observationRunId while always preserving the original accepted native receipt.
+     * Return the bound run ID or null. If registration fails, the caller can still return
+     * the accepted receipt so MCP holds the job instead of submitting the work again.
      */
-    static String attachOptionalObservation(CrawlObservationTracker tracker,
-                                            String component,
-                                            String sessionId,
-                                            BooleanSupplier sessionActive,
-                                            CrawlStartReceipt receipt,
-                                            AjaxRunAttribution.AjaxRunHandle ajaxHandle,
-                                            boolean preserveReport) {
+    static String bindAcceptedRun(CrawlObservationTracker tracker,
+                                  String component,
+                                  String sessionId,
+                                  BooleanSupplier sessionActive,
+                                  CrawlStartReceipt receipt,
+                                  AjaxRunAttribution.AjaxRunHandle ajaxHandle,
+                                  boolean preserveReport) {
         if (tracker == null || !sessionActive.getAsBoolean()) {
             if (ajaxHandle != null) {
                 ajaxHandle.abort();
@@ -208,7 +229,7 @@ final class CrawlObservationTracker implements AutoCloseable {
                 ajaxHandle.abort();
             }
             tracker.logThrottledWarning(
-                    "Optional observation attachment failed after acceptance; omitting observationRunId", failure);
+                    "Observation binding failed after acceptance; omitting observationRunId", failure);
             return null;
         }
     }
@@ -219,8 +240,7 @@ final class CrawlObservationTracker implements AutoCloseable {
 
     /**
      * Bind the exact accepted numeric scan object and enqueue its initial observation.
-     * Isolates all optional telemetry failures: returns null (omitting observationRunId) rather than
-     * throwing after native acceptance.
+     * A null result preserves the acceptance receipt without claiming a verified binding.
      */
     String registerNumericCrawl(String sessionId, BooleanSupplier sessionActive,
                                 String component, String nativeScanId, boolean preserveReport) {
@@ -263,7 +283,7 @@ final class CrawlObservationTracker implements AutoCloseable {
 
     /**
      * Register an AJAX Spider crawl ONLY after exact worker-thread/event provenance and same-session OK.
-     * Isolates optional telemetry failures and aborts the handle on any rejection path.
+     * Return no binding and abort the handle on any rejection path.
      */
     String registerAjaxCrawl(AjaxRunAttribution.AjaxRunHandle handle, BooleanSupplier sessionActive) {
         if (handle == null) {

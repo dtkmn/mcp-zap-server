@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Configuration;
 @ConfigurationProperties(prefix = "zap.scan.limits")
 public class ScanLimitProperties {
     public static final int DEFAULT_MAX_SPIDER_SCAN_DURATION_IN_MINS = 15;
+    public static final int DEFAULT_SPIDER_MAX_CHILDREN = 1000;
 
     /**
      * Maximum duration for active scans in minutes. 0 means no limit.
@@ -56,5 +57,5 @@ public class ScanLimitProperties {
     /**
      * Maximum children per node for HTTP Spider crawls. 0 means no child limit.
      */
-    private int spiderMaxChildren = 10;
+    private int spiderMaxChildren = DEFAULT_SPIDER_MAX_CHILDREN;
 }

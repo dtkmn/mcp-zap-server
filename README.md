@@ -50,10 +50,17 @@ keys and volumes in the original directory.
 >
 > **Report storage in v0.20.0** — Fresh installations automatically save
 > eligible active-scan JSON in PostgreSQL for seven days, up to 1 GiB total.
-> Upgrades start with saving off. [Apply V19 and review the storage settings](./docs/src/content/docs/scanning/findings-and-reports.md#automatic-postgresql-reports)
+> Upgrades start with saving off. [Review the storage settings](./docs/src/content/docs/scanning/findings-and-reports.md#automatic-postgresql-reports)
 > before starting the new server.
+>
+> **HTTP crawls in v0.20.0** — The default rises from 10 to 1,000 children
+> per node in ZAP's Sites tree. Depth stays at 10. This can increase traffic
+> to the target. [Review the crawl limits](./docs/src/content/docs/scanning/scan-execution-modes.md#http-crawl-limits)
+> before upgrading.
 
 **Upgrading to v0.20.0?** PostgreSQL is required even for a single MCP server.
+New queued jobs require the matching companion and a working
+[PostgreSQL writer with V20 permissions](./docs/src/content/docs/operations/scan-queue-retry-policy.md#companion-progress-observations).
 Stop old workers before migrating and keep the original database and signing
 key. There is no automatic import from SQLite or an in-memory queue.
 Read [Moving to PostgreSQL](./docs/src/content/docs/operations/scan-queue-retry-policy.md#moving-to-postgresql)
@@ -153,7 +160,7 @@ publishes separately from GitHub and the container registries. Check that the
 listed version matches the image you deploy. The [registry manifest](./.mcp/server.json)
 in this checkout targets v0.20.0. Use it only after the corresponding images are available.
 
-Docker Compose remains the easiest installation path because the MCP server is designed to operate with a ZAP sidecar and explicit auth keys. The OCI package metadata is for advanced standalone installs where ZAP is already running and reachable from the MCP container.
+Docker Compose provisions the companion and its PostgreSQL writer. Standalone OCI installations must supply a reachable ZAP with the matching companion and a dedicated observation writer connected to the same PostgreSQL database and schema as MCP.
 
 ## What You Get
 

@@ -46,6 +46,7 @@ For Kubernetes, follow the [private EKS deployment guidance](https://github.com/
 
 - [ ] Keep ZAP as a single stateful replica. Scale the MCP layer horizontally instead.
 - [ ] Size ZAP using measurements from representative scan workloads.
+- [ ] Review [HTTP crawl limits](../../scanning/scan-execution-modes/#http-crawl-limits) before upgrading to v0.20.0. The default rises from 10 to 1,000 children per node, which can increase target traffic.
 - [ ] Keep concurrency limits conservative until you have target-specific data.
 - [ ] Keep `MCP_PROTECTION_ENABLED=true`.
 - [ ] Tune workspace quotas and backpressure to match one real ZAP runtime.
@@ -60,7 +61,7 @@ For Kubernetes, follow the [private EKS deployment guidance](https://github.com/
 
 - [ ] Before upgrading to v0.20.0, [stop all older MCP workers](../scan-queue-retry-policy/#restart-and-ownership) sharing the engine or queue.
 - [ ] Keep jobs and retained JSON on shared PostgreSQL. Review automatic saving, expiry, storage limits and backup retention. Back up file reports separately.
-- [ ] Activate the `postgres` profile and verify database migrations through V19. Apply the [API import receipt grants](../scan-queue-retry-policy/#api-import-receipt-grants) and [report grants](../../scanning/findings-and-reports/#postgresql-permissions).
+- [ ] Activate the `postgres` profile and verify database migrations through V20. Apply the [observation writer and reader grants](../scan-queue-retry-policy/#companion-progress-observations), [API import receipt grants](../scan-queue-retry-policy/#api-import-receipt-grants) and [report grants](../../scanning/findings-and-reports/#postgresql-permissions).
 - [ ] Verify [queue ownership](../scan-queue-retry-policy/#queue-ownership-across-mcp-replicas) by configuring the same primary on all replicas and installing the matching companion add-on on every ZAP instance.
 - [ ] Preserve the [Operation ID signing secret](../scan-queue-retry-policy/#operation-id-signing) across restarts and replicas.
 - [ ] Before upgrading, let older jobs without companion run IDs finish. For HTTP Spider, Client Spider and active scan stops, verify the matching companion and [PostgreSQL observations](../scan-queue-retry-policy/#companion-progress-observations) on every ZAP instance.

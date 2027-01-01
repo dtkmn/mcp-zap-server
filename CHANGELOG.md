@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- HTTP Spider now defaults to 1,000 children per node instead of 10. The depth default stays at 10. [Review the traffic implications and how to retain the previous limit](docs/src/content/docs/scanning/scan-execution-modes.md#http-crawl-limits).
+- **Breaking in v0.20.0.** New queued crawls and active scans require the matching companion and a working PostgreSQL observation writer. Apply V20 and the [writer and reader grants](docs/src/content/docs/operations/scan-queue-retry-policy.md#companion-progress-observations). A writer outage leaves existing authorized status and saved report reads available when their storage is reachable.
 - **Breaking in v0.20.0.** `zap_operation_status` and `zap_operation_stop` replace the four separate crawl and active-scan status and stop tools. Reuse the original queued Operation ID. [Migrate clients, CI helpers and policy bundles together](docs/src/content/docs/getting-started/tool-migration.md#status-and-stop-in-v0200). Each new tool covers both operation types.
 
 ### Deprecated

@@ -181,8 +181,14 @@ volumes:
             "POSTGRES_ZAP_OBSERVER_PASSWORD": "ci-only-pg-observer-password",
             "MCP_ZAP_IMAGE": "example.invalid/mcp-zap-server@sha256:" + "0" * 64,
         }
+        defaults = {"ZAP_SPIDER_MAX_DEPTH": "10", "ZAP_SPIDER_MAX_CHILDREN": "1000"}
         for compose_file, settings in ((COMPOSE, {}), (ec2, ec2_settings)):
-            for depth, children in (("1", "8"), ("0", "4"), ("2", "0")):
+            with self.subTest(compose=compose_file.name, source="example environment"):
+                self.assert_mcp_settings(defaults, compose_file, **settings)
+            with self.subTest(compose=compose_file.name, source="Compose fallbacks"):
+                self.assert_mcp_settings(defaults, compose_file, **settings,
+                                         ZAP_SPIDER_MAX_DEPTH="", ZAP_SPIDER_MAX_CHILDREN="")
+            for depth, children in (("1", "8"), ("0", "4"), ("2", "0"), ("10", "10")):
                 with self.subTest(compose=compose_file.name, depth=depth, children=children):
                     limits = {"ZAP_SPIDER_MAX_DEPTH": depth, "ZAP_SPIDER_MAX_CHILDREN": children}
                     self.assert_mcp_settings(limits, compose_file, **settings, **limits)

@@ -24,6 +24,11 @@ public interface EngineReportAccess {
         return new ReportContext(null, reportSession());
     }
 
+    /** Publication must also be verified independently in the queue database. */
+    default boolean probeObservationWriter(ReportContext expected, UUID challenge) {
+        return false;
+    }
+
     /** Verify the completed run's alert IDs, stage the report and return its file SHA-256. */
     String exportRetainedReport(UUID sessionId, String scanId, UUID requestId);
 

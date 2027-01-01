@@ -19,11 +19,14 @@ public final class ScanJobRouting {
     private final EngineReportAccess identity;
     private final AuthSessionService auth;
     private final ClientWorkspaceResolver clients;
+    private final ObservationWriterGuard writer;
 
-    public ScanJobRouting(EngineReportAccess identity, AuthSessionService auth, ClientWorkspaceResolver clients) {
+    public ScanJobRouting(EngineReportAccess identity, AuthSessionService auth, ClientWorkspaceResolver clients,
+                          ObservationWriterGuard writer) {
         this.identity = identity;
         this.auth = auth;
         this.clients = clients;
+        this.writer = writer;
     }
 
     RoutingIntent resolve(ScanJob job, String workspace, String authSessionId) {
@@ -34,6 +37,7 @@ public final class ScanJobRouting {
         if (required == null || required.instanceId() == null) {
             throw new QueueRoutingException("Cannot verify the ZAP instance and session for this job.");
         }
+        writer.requireReady(required);
         return new RoutingIntent(required.instanceId(), required.sessionId(),
                 authSessionId == null ? null : UUID.fromString(authSessionId), workspace);
     }
@@ -62,10 +66,19 @@ public final class ScanJobRouting {
         verifyAuthorization(target);
         // Spring initializes network settings before entering the engine gateway. Check before that advice too.
         RoutingIntent intent = target.routingIntent();
-        new ReportContext(intent.instanceId(), intent.sessionId()).requireDestination(currentEngine());
+        var destination = new ReportContext(intent.instanceId(), intent.sessionId());
+        destination.requireDestination(currentEngine());
+        writer.requireReady(destination);
     }
 
-    void verifyAuthorization(ScanJobStartTarget target) {
+    void verifyBeforeDispatch(ScanJobStartTarget target) {
+        RoutingIntent intent = target.routingIntent();
+        writer.requireReady(new ReportContext(intent.instanceId(), intent.sessionId()));
+        // The database round trip can outlive the prepared credential or its workspace grant.
+        verifyAuthorization(target);
+    }
+
+    private void verifyAuthorization(ScanJobStartTarget target) {
         RoutingIntent intent = target.routingIntent();
         if (intent == null) {
             throw new QueueRoutingException("This queued job has no verified destination. Submit a new job.");

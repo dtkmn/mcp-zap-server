@@ -48,6 +48,7 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
     static final String SCAN_START_ACTION = "scanStart";
     static final String REPORT_SESSION_ACTION = "reportSession";
     static final String REPORT_CONTEXT_ACTION = "reportContext";
+    static final String OBSERVATION_PROBE_ACTION = "observationProbe";
     static final String EXPORT_ACTION = "retainedReportV2";
     static final String EXPORT_WITH_INSTANCE_ACTION = "retainedReportV3";
     static final String PARAM_OBSERVATION_RUN_ID = "observationRunId";
@@ -55,6 +56,7 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
     static final String LEGACY_SPIDER_EVENT_PUBLISHER = "org.zaproxy.zap.extension.spider.SpiderEventPublisher";
     private static final String EXT_SPIDER = "ExtensionSpider2";
     private static final String PARAM_SCAN_ID = "scanId";
+    private static final String PARAM_CHALLENGE = "challenge";
     private static final String PARAM_REQUEST_ID = "requestId";
     private static final Logger LOGGER = Logger.getLogger(RetainedReportApi.class.getName());
     private final ExtensionMcpZap extension;
@@ -97,7 +99,7 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
             } else if (ScanEventPublisher.SCAN_STOPPED_EVENT.equals(eventType)) {
                 spiderScans.onStopped(scan);
             } else if (ScanEventPublisher.SCAN_COMPLETED_EVENT.equals(eventType)) {
-                spiderScans.onCompleted(scan);
+                spiderScans.onSpiderCompleted(scan, scan.getProgress());
             }
         }
 
@@ -114,8 +116,8 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
             return active && activeScans.isCompletedUninterrupted(scan);
         }
 
-        synchronized boolean isSpiderCompletedUninterrupted(GenericScanner2 scan) {
-            return active && spiderScans.isCompletedUninterrupted(scan);
+        synchronized ScanCompletionTracker.Completion spiderCompletion(GenericScanner2 scan) {
+            return active ? spiderScans.completionOf(scan) : ScanCompletionTracker.Completion.NONE;
         }
 
         synchronized void invalidate() {
@@ -141,6 +143,7 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
         this.observationTracker = observationTracker;
         addApiAction(new ApiAction(REPORT_SESSION_ACTION));
         addApiAction(new ApiAction(REPORT_CONTEXT_ACTION));
+        addApiAction(new ApiAction(OBSERVATION_PROBE_ACTION, List.of(PARAM_INSTANCE_ID, PARAM_SESSION_ID, PARAM_CHALLENGE)));
         addApiAction(new ApiAction(CRAWL_START_ACTION, List.of("component", "action"),
                 List.of(PARAM_INSTANCE_ID, PARAM_SESSION_ID, "url", "maxChildren", "recurse", "contextName", "subtreeOnly",
                         "contextId", "userId", "browser", "userName", "maxCrawlDepth",
@@ -217,9 +220,9 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
         return session != null && session.spiderScans.requestStop(scan, scan::stopScan);
     }
 
-    boolean isSpiderCompletedUninterrupted(GenericScanner2 scan) {
+    ScanCompletionTracker.Completion spiderCompletion(GenericScanner2 scan) {
         ReportSession session = current.get();
-        return session != null && session.isSpiderCompletedUninterrupted(scan);
+        return session == null ? ScanCompletionTracker.Completion.NONE : session.spiderCompletion(scan);
     }
 
     @Override
@@ -288,6 +291,7 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
         if (session == null) throw new ApiException(ApiException.Type.BAD_STATE);
         if (REPORT_SESSION_ACTION.equals(name)) return new ApiResponseElement(PARAM_SESSION_ID, session.id);
         if (REPORT_CONTEXT_ACTION.equals(name)) return buildReportContext(session);
+        if (OBSERVATION_PROBE_ACTION.equals(name)) return observationProbe(session, params);
         if (CRAWL_START_ACTION.equals(name)) return startManagedScan(CRAWL_START_ACTION, session, params, false);
         if (SCAN_START_ACTION.equals(name)) return startManagedScan(SCAN_START_ACTION, session, params, true);
         boolean requireInstance = EXPORT_WITH_INSTANCE_ACTION.equals(name);
@@ -300,6 +304,18 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
             // Do not return private paths, session contents or database exceptions to API clients.
             throw new ApiException(ApiException.Type.BAD_STATE);
         }
+    }
+
+    private ApiResponse observationProbe(ReportSession session, JSONObject params) throws ApiException {
+        if (observationTracker == null || instanceId == null || params == null
+                || !instanceId.equals(params.get(PARAM_INSTANCE_ID)) || !session.id.equals(params.get(PARAM_SESSION_ID))
+                || !(params.get(PARAM_CHALLENGE) instanceof String challenge)
+                || !observationTracker.publishProbe(instanceId, session.id, challenge,
+                        () -> current.get() == session && session.isActive())) {
+            throw new ApiException(ApiException.Type.BAD_STATE);
+        }
+        return new ApiResponseSet<>(OBSERVATION_PROBE_ACTION, Map.of(
+                PARAM_INSTANCE_ID, instanceId, PARAM_SESSION_ID, session.id, PARAM_CHALLENGE, challenge, "version", "1"));
     }
 
     // Serialize the handoff with session rotation. The observation writer confirms termination later.
@@ -381,7 +397,7 @@ final class RetainedReportApi extends ApiImplementor implements SessionChangedLi
                     observationTracker.ajaxAttribution().clearCallerBinding();
                 }
             }
-            String observationRunId = CrawlObservationTracker.attachOptionalObservation(
+            String observationRunId = CrawlObservationTracker.bindAcceptedRun(
                     observationTracker,
                     component,
                     session.id,

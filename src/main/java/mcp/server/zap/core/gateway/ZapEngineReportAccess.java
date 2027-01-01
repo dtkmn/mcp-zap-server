@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.zaproxy.clientapi.core.ApiResponse;
 import org.zaproxy.clientapi.core.ApiResponseElement;
 import org.zaproxy.clientapi.core.ApiResponseList;
+import org.zaproxy.clientapi.core.ApiResponseSet;
 import org.zaproxy.clientapi.core.ClientApi;
 import org.zaproxy.clientapi.core.ClientApiException;
 
@@ -25,6 +26,7 @@ import org.zaproxy.clientapi.core.ClientApiException;
 public class ZapEngineReportAccess implements EngineReportAccess {
 
     private static final String PARAM_SESSION_ID = "sessionId";
+    static final String OBSERVATION_PROBE = "observationProbe";
 
     private final ZapInstanceRouter router;
 
@@ -61,6 +63,22 @@ public class ZapEngineReportAccess implements EngineReportAccess {
                 return new ReportContext(null, reportSession());
             }
             throw new ZapApiException("Retained report unavailable for this ZAP session", failure);
+        }
+    }
+
+    @Override
+    public boolean probeObservationWriter(ReportContext expected, UUID challenge) {
+        var route = router.verifiedPrimary();
+        if (route.context() != null) expected.requireDestination(route.context());
+        var params = Map.of("instanceId", expected.instanceId().toString(),
+                PARAM_SESSION_ID, expected.sessionId().toString(), "challenge", challenge.toString());
+        try {
+            ApiResponse response = route.client().callApi("POST", "mcpzap", "action", OBSERVATION_PROBE, params);
+            return response instanceof ApiResponseSet set && OBSERVATION_PROBE.equals(set.getName())
+                    && "1".equals(set.getStringValue("version"))
+                    && params.entrySet().stream().allMatch(e -> e.getValue().equals(set.getStringValue(e.getKey())));
+        } catch (ClientApiException failure) {
+            return false;
         }
     }
 

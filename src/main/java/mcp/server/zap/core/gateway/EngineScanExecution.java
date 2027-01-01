@@ -1,5 +1,7 @@
 package mcp.server.zap.core.gateway;
 
+import static mcp.server.zap.core.configuration.ScanLimitProperties.DEFAULT_SPIDER_MAX_CHILDREN;
+
 import java.util.List;
 import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
 
@@ -141,7 +143,7 @@ public interface EngineScanExecution {
         }
 
         public SpiderScanRequest(String targetUrl, int maxDepth, int threadCount, int maxDurationMinutes) {
-            this(targetUrl, maxDepth, threadCount, maxDurationMinutes, 10);
+            this(targetUrl, maxDepth, threadCount, maxDurationMinutes, DEFAULT_SPIDER_MAX_CHILDREN);
         }
     }
 

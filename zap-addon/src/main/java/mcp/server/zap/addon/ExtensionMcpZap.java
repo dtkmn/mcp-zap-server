@@ -165,13 +165,13 @@ public final class ExtensionMcpZap extends ExtensionAdaptor {
             if (accepted == null || accepted.getScanId() != scanId) {
                 return null;
             }
-            return NumericScanHandle.crawl(
+            return NumericScanHandle.httpSpider(
                     () -> lookupExtension(EXT_SPIDER) == extension && controller.getScan(scanId) == accepted
                             && accepted.getScanId() == scanId,
                     accepted::isStopped, accepted::isRunning, accepted::getProgress,
                     () -> {
                         RetainedReportApi reportApi = apiRef.get();
-                        return reportApi != null && reportApi.isSpiderCompletedUninterrupted(accepted);
+                        return reportApi == null ? ScanCompletionTracker.Completion.NONE : reportApi.spiderCompletion(accepted);
                     },
                     () -> {
                         RetainedReportApi reportApi = apiRef.get();

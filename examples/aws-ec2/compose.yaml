@@ -156,7 +156,7 @@ services:
       ZAP_MAX_ACTIVE_SCAN_DURATION: "2"
       ZAP_MAX_SPIDER_SCAN_DURATION: "1"
       ZAP_SPIDER_MAX_DEPTH: ${ZAP_SPIDER_MAX_DEPTH:-10}
-      ZAP_SPIDER_MAX_CHILDREN: ${ZAP_SPIDER_MAX_CHILDREN:-10}
+      ZAP_SPIDER_MAX_CHILDREN: ${ZAP_SPIDER_MAX_CHILDREN:-1000}
       # Both containers mount the same host workspace. Keep automation artifacts
       # inside the authenticated caller's report-reading workspace.
       ZAP_AUTOMATION_LOCAL_DIRECTORY: /zap/wrk/workspaces/ec2-operator/automation

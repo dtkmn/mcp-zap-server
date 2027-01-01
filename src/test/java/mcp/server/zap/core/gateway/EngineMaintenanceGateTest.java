@@ -130,8 +130,11 @@ class EngineMaintenanceGateTest {
                 .isInstanceOf(ClientApiException.class);
     }
 
-    @Test void timedOutIdentityReadCannotQuarantineHealthyPeersOrLeaveRestartEvidence() throws Exception {
-        assertThatThrownBy(() -> gate.apiCall("mcpzap", "action", "reportContext", () -> {
+    @ParameterizedTest @ValueSource(strings = {"reportContext", "observationProbe"})
+    void timedOutCompanionCheckCannotQuarantineHealthyPeersOrLeaveRestartEvidence(String action) throws Exception {
+        Map<String, String> params = action.equals("reportContext") ? Map.of()
+                : Map.of("instanceId", "instance", "sessionId", "session", "challenge", "nonce");
+        assertThatThrownBy(() -> gate.apiCall("mcpzap", "action", action, params, () -> {
             // Simulate reopening the maintenance state while the identity request is in flight.
             assertThat(new EngineMaintenanceGate(properties).isQuarantined()).isFalse();
             throw new ClientApiException("identity timeout");
@@ -146,9 +149,9 @@ class EngineMaintenanceGateTest {
 
     @ParameterizedTest @CsvSource({
             "mcpzap,retainedReportV3,false", "mcpzap,scanStart,false",
-            "other,reportContext,false", "mcpzap,reportContext,true"
+            "other,reportContext,false", "mcpzap,reportContext,true", "mcpzap,observationProbe,true"
     })
-    void onlyTheParameterlessCompanionIdentityReadIsExempt(String component, String method, boolean arguments) {
+    void onlyExactCompanionChecksAreExempt(String component, String method, boolean arguments) {
         Map<String, String> params = arguments ? Map.of("unexpected", "value") : Map.of();
         assertThatThrownBy(() -> gate.apiCall(component, "action", method, params, () -> {
             throw new ClientApiException("timeout");

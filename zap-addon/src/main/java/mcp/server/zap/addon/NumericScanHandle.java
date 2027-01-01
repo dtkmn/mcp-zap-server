@@ -3,6 +3,8 @@ package mcp.server.zap.addon;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntSupplier;
+import java.util.function.Supplier;
+import mcp.server.zap.addon.ScanCompletionTracker.Completion;
 
 /**
  * Identity-bound handle to an accepted HTTP Spider, Client Spider, or Active Scan native scan object.
@@ -52,17 +54,41 @@ interface NumericScanHandle {
         return false;
     }
 
+    static NumericScanHandle httpSpider(BooleanSupplier stillBound, BooleanSupplier stopped, BooleanSupplier running,
+                                        IntSupplier progress, Supplier<Completion> completion, BooleanSupplier stop) {
+        return guarded(stillBound, stopped, running, stop, () -> {
+            if (!stopped.getAsBoolean()) return Snapshot.active(false, progress.getAsInt());
+            boolean stillRunning = running.getAsBoolean();
+            int percent = progress.getAsInt();
+            // A concurrent stop can invalidate a completion while the native flags are being read.
+            if (!stillBound.getAsBoolean()) return Snapshot.invalid();
+            Completion end = completion.get();
+            // Spider 0.20.0 can finish synchronously inside startSpider() and then set
+            // isRunning back to true. Only the bound early completion plus the stopped
+            // flag and subsequent 100% prove this exit. They never prove success.
+            boolean terminal = !stillRunning || (end == Completion.BEFORE_PROGRESS && percent == 100);
+            return Snapshot.active(terminal, percent, end == Completion.COMPLETE);
+        });
+    }
+
     static NumericScanHandle crawl(BooleanSupplier stillBound, BooleanSupplier stopped, BooleanSupplier running,
                                     IntSupplier progress, BooleanSupplier completed, BooleanSupplier stop) {
+        return guarded(stillBound, stopped, running, stop, () -> {
+            // Client Spider sets stopped before its asynchronous shutdown has finished.
+            boolean terminal = stopped.getAsBoolean() && !running.getAsBoolean();
+            return Snapshot.active(terminal, progress.getAsInt(), terminal && completed.getAsBoolean());
+        });
+    }
+
+    private static NumericScanHandle guarded(BooleanSupplier stillBound, BooleanSupplier stopped,
+                                              BooleanSupplier running, BooleanSupplier stop, Supplier<Snapshot> sample) {
         return new NumericScanHandle() {
             @Override
             public Snapshot poll() {
                 if (!stillBound.getAsBoolean()) {
                     return Snapshot.invalid();
                 }
-                // Client Spider sets stopped before its asynchronous shutdown has finished.
-                boolean terminal = stopped.getAsBoolean() && !running.getAsBoolean();
-                return Snapshot.active(terminal, progress.getAsInt(), terminal && completed.getAsBoolean());
+                return sample.get();
             }
 
             @Override

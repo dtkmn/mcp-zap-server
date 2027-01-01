@@ -51,9 +51,18 @@ When starting an active scan, use `recurse` to control recursion and `policy` to
 
 ## HTTP Crawl Limits
 
-`ZAP_SPIDER_MAX_DEPTH` bounds HTTP depth, while `ZAP_SPIDER_MAX_CHILDREN` controls children per page. Both default to **10**; **0** means unlimited. These are independent limits, including for authenticated crawls. Client Spider uses its own depth option.
+In v0.20.0, HTTP Spider defaults to **1,000 children per node**, up from 10. The default depth stays at **10**. These settings apply to both anonymous and authenticated HTTP crawls.
 
-The corrected HTTP depth handling was introduced in `v0.15.0`; `v0.14.0` sent the depth value as a child-count limit. ZAP checks the child limit against its evolving Sites tree, so sibling links already queued can still be fetched. These settings do not guarantee an exact request count. Use duration limits and target scope alongside them.
+| Setting | Server or Compose | Helm under `mcp.scan.limits` | Default |
+| --- | --- | --- | --- |
+| Children per node in ZAP's Sites tree | `ZAP_SPIDER_MAX_CHILDREN` | `spiderMaxChildren` | `1000` |
+| Depth in link hops from the starting page | `ZAP_SPIDER_MAX_DEPTH` | `spiderMaxDepth` | `10` |
+
+**Before upgrading**, check your environment and saved Helm values. An explicit value overrides the default. To keep the previous child limit, set `ZAP_SPIDER_MAX_CHILDREN=10` or set `mcp.scan.limits.spiderMaxChildren` to `10` in your Helm values. A value of `0` disables the corresponding limit. Client Spider uses the depth setting only.
+
+Pages with many links can generate more requests and consume more memory after this change. The child limit applies to each parent in the current ZAP session. It sets neither a total request budget nor a request rate. Already queued links may still be fetched, and earlier visits can affect which children ZAP revisits. A successful crawl can therefore leave pages unvisited.
+
+Keep the target scope and duration bounded. If coverage matters, check which pages were actually requested. The two settings have been independent since v0.15.0. In v0.14.0, the depth value was passed as the child limit.
 
 ## Storage and Recovery
 

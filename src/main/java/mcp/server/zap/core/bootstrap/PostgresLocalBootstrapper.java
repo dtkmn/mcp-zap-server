@@ -454,19 +454,21 @@ public final class PostgresLocalBootstrapper {
                      CROSS JOIN LATERAL (
                          SELECT grantee, privilege_type FROM pg_catalog.aclexplode(t.relacl)
                           WHERE privilege_type IN ('INSERT', 'UPDATE', 'DELETE')
-                             OR t.relname IN ('api_import_receipts', 'mcp_zap_reports',
+                             OR t.relname IN ('api_import_receipts', 'mcp_zap_reports', 'mcp_zap_observation_probes',
                                               'mcp_zap_report_policy', 'mcp_zap_report_entries')
                          UNION ALL
-                         -- A grant on even one receipt or report column is absent from relacl.
+                         -- A grant on even one receipt, report or probe column is absent from relacl.
                          SELECT acl.grantee, acl.privilege_type FROM pg_catalog.pg_attribute c
                          CROSS JOIN LATERAL pg_catalog.aclexplode(c.attacl) acl
                           WHERE c.attrelid = t.oid AND t.relname IN ('api_import_receipts', 'mcp_zap_reports',
+                                                                   'mcp_zap_observation_probes',
                                                                    'mcp_zap_report_policy', 'mcp_zap_report_entries')
                      ) a
                      WHERE t.relnamespace = 'public'::regnamespace
                        AND t.relname IN ('scan_jobs', 'scan_history_entries', 'jwt_token_revocation',
                                          'prepared_auth_sessions', 'api_import_receipts', 'scan_engine_observations',
-                                         'mcp_zap_reports', 'mcp_zap_report_policy', 'mcp_zap_report_entries')
+                                         'mcp_zap_reports', 'mcp_zap_report_policy', 'mcp_zap_report_entries',
+                                         'mcp_zap_observation_probes')
                        AND a.grantee <> t.relowner AND a.grantee <> 0
                      UNION
                      SELECT p.proname, pg_get_userbyid(a.grantee), a.privilege_type
@@ -475,16 +477,19 @@ public final class PostgresLocalBootstrapper {
                      WHERE p.pronamespace = 'public'::regnamespace AND a.grantee <> p.proowner
                        AND p.proname IN ('mcp_zap_report_saving', 'mcp_zap_preserve_report',
                                          'mcp_zap_configure_reports', 'mcp_zap_purge_reports',
-                                         'mcp_zap_take_report_warning')
+                                         'mcp_zap_take_report_warning', 'mcp_zap_probe_login_allowed',
+                                         'mcp_zap_publish_observation_probe', 'mcp_zap_consume_observation_probe')
                      """)) {
             while (rows.next()) {
                 String object = rows.getString(1);
                 String role = rows.getString(2);
                 if ("mcp_zap_report_entries".equals(object) || "mcp_zap_report_policy".equals(object)
+                        || "mcp_zap_observation_probes".equals(object) || "mcp_zap_probe_login_allowed".equals(object)
                         || ("mcp_zap_reports".equals(object) && !"SELECT".equals(rows.getString(3)))) {
                     throw conflictingRoles();
                 }
                 if ("scan_engine_observations".equals(object) || "mcp_zap_preserve_report".equals(object)
+                        || "mcp_zap_publish_observation_probe".equals(object)
                         || ("mcp_zap_report_saving".equals(object) && !runtime.equals(role))) {
                     if (runtime.equals(role)) throw conflictingRoles();
                     observers.add(role);
@@ -670,11 +675,13 @@ public final class PostgresLocalBootstrapper {
                             EXECUTE pg_catalog.format('GRANT SELECT, INSERT, UPDATE ON TABLE
                                 public.scan_engine_observations TO %I', observer_role);
                             EXECUTE pg_catalog.format('GRANT EXECUTE ON FUNCTION
+                                public.mcp_zap_consume_observation_probe(text, text, text, regclass),
                                 public.mcp_zap_configure_reports(boolean, integer, bigint),
                                 public.mcp_zap_purge_reports(), public.mcp_zap_take_report_warning() TO %I', runtime_role);
                             EXECUTE pg_catalog.format('GRANT EXECUTE ON FUNCTION public.mcp_zap_report_saving()
                                 TO %I, %I', runtime_role, observer_role);
                             EXECUTE pg_catalog.format('GRANT EXECUTE ON FUNCTION
+                                public.mcp_zap_publish_observation_probe(text, text, text),
                                 public.mcp_zap_preserve_report(text, text, text, text, bytea, text) TO %I', observer_role);
                         END
                         $$;

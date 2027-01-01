@@ -99,14 +99,30 @@ Check the original Operation ID and avoid submitting a duplicate.
 
 ### Companion progress observations
 
-**Stopping an HTTP Spider, Client Spider or active scan requires the matching
-companion and PostgreSQL observations.** This applies even on the worker that
-started the job. An older job with no companion run ID remains readable. MCP
-will refuse to stop it using the native scan number alone.
+**Every new queued crawl or active scan requires a compatible companion and
+a working PostgreSQL observation writer.** This includes AJAX and externally
+managed ZAP. Use PostgreSQL 16 or later, apply migrations through V20 and
+install the companion from the same build as MCP. The bundled Compose
+bootstrap provisions the database roles.
 
-Apply the database migrations through V19. The companion writes progress
-directly to `scan_engine_observations`. The bundled PostgreSQL Compose stack
-supplies the connection settings. An unset observation URL disables publishing.
+MCP checks the writer before admitting a new job, before preparing queued work
+and again before dispatch. The companion must write a unique, short-lived value
+for its instance and session. MCP must read and consume it in the same database
+and schema within 15 seconds. These checks are separate from job progress and
+apply even if automatic report saving is off.
+
+If MCP reports `Companion observation writer unavailable`, check the companion
+version, connection settings, writer registration and grants. No start request
+was sent for that refusal. A previously queued job refused before dispatch
+retains its Operation ID and reports `FAILED`. If ZAP already accepted the
+work but no observation run ID was returned, MCP holds capacity for
+reconciliation. Check the original Operation ID and avoid submitting a duplicate.
+
+When only the writer is down, authorized clients can still read existing
+status and saved reports if MCP can access their storage. A retry with a
+matching idempotency key returns the existing job. Older HTTP Spider,
+Client Spider and active jobs without an observation run ID remain readable.
+MCP refuses to stop them using a native scan number alone.
 
 Chart-managed ZAP now requires a private home, the matching companion and a
 dedicated PostgreSQL writer. All three are enabled by default. Supply the
@@ -118,7 +134,7 @@ Configure the ZAP container or process with:
 
 | Environment variable | Required | Default / bounds |
 | --- | --- | --- |
-| `MCPZAP_OBSERVATION_POSTGRES_URL` | Yes (to enable) | Disabled when unset; must start with `jdbc:postgresql:` |
+| `MCPZAP_OBSERVATION_POSTGRES_URL` | Yes | Use a `jdbc:postgresql:` URL for the same database and schema as MCP. Supply credentials separately and omit connection, login and socket timeout overrides. |
 | `MCPZAP_OBSERVATION_POSTGRES_USERNAME` | Required (with authority binding) | Empty; use a dedicated non-superuser writer role per ZAP instance |
 | `MCPZAP_OBSERVATION_POSTGRES_PASSWORD` | Recommended | Empty |
 | `MCPZAP_OBSERVATION_POLL_INTERVAL_MS` | No | `2000` ms (clamped to `500`–`15000` ms) |
@@ -128,7 +144,7 @@ migrations, MCP runtime, and each ZAP instance's companion add-on, and register
 explicit writer and reader authority in `scan_engine_observation_writers` and
 `scan_engine_observation_readers`:
 
-- **Migrator role** owns the schema, applies Flyway migrations through V19, and
+- **Migrator role** owns the schema, applies Flyway migrations through V20, and
   manages `scan_engine_observation_writers` and `scan_engine_observation_readers`.
 - **Add-on writer role** (one dedicated non-superuser `NOBYPASSRLS` login per ZAP
   instance, for example `mcp_zap_observer_<instance>`) receives
@@ -149,7 +165,19 @@ explicit writer and reader authority in `scan_engine_observation_writers` and
   to read observations across authorized instances. Unregistered logins fail
   closed with zero visible rows.
 
-For V19, also apply the [report view and function grants](../../scanning/findings-and-reports/#postgresql-permissions)
+If you manage permissions separately, grant these V20 functions as the schema
+owner. Substitute your schema and dedicated login names. Neither login needs
+direct access to the probe table. Connect as the registered login without
+switching roles.
+
+```sql
+GRANT EXECUTE ON FUNCTION public.mcp_zap_publish_observation_probe(text, text, text)
+    TO mcp_zap_observer;
+GRANT EXECUTE ON FUNCTION public.mcp_zap_consume_observation_probe(text, text, text, regclass)
+    TO mcp_runtime;
+```
+
+Also apply the [V19 report view and function grants](../../scanning/findings-and-reports/#postgresql-permissions)
 before starting MCP. These grants are required even when automatic saving is disabled.
 
 When using authentication profiles, grant the MCP runtime role
@@ -239,10 +267,10 @@ Behavior by engine:
 
 Sampling runs independently of database I/O with bounded latest-only per-run
 state, bounded terminal retention, aggregate flush budgets, and shared
-exponential backoff. Database write failures never fail crawl acceptance and
-preserve original source timestamps on retry. Old receipts without
-`observationRunId` and deployments with observations disabled use only saved
-job data for the Client Spider summary.
+exponential backoff. If a write fails after acceptance, the publisher retries
+with the original source timestamp. An earlier successful check cannot guarantee
+future writes. A stale sample does not confirm that the job is still running.
+Older Client Spider receipts without `observationRunId` use only saved job data.
 
 Retained active-scan reporting can also save instance/session context observed
 before dispatch. An older add-on may provide only a session. Status labels that
@@ -413,7 +441,7 @@ the scripts' checks.
 `ZAP_SCAN_JOBS_STORE_POSTGRES_URL`, runtime credentials and migration role.
 Switching to the bundled Compose database would select a different queue.
 Use the `postgres` profile and your existing migration process. If you manage
-migrations separately, apply the PostgreSQL migrations through V19 before
+migrations separately, apply the PostgreSQL migrations through V20 before
 starting the new MCP workers. V12 creates the companion observation tables,
 V13 adds active scan observations and V14 adds prepared authentication
 references. V15 adds a nullable `routing_intent_json` text column to
@@ -423,6 +451,7 @@ V17 distinguishes an observed 0% from missing progress. If you use a custom
 job table, add `zero_progress_measured BOOLEAN NOT NULL DEFAULT FALSE` to it
 as well. Leave the default in place for older rows. V19 adds
 [per-run report storage](../../scanning/findings-and-reports/#automatic-postgresql-reports).
+V20 adds the [writer check and its two function grants](#companion-progress-observations).
 Include `beforeMigrate.sql` so Flyway can distinguish a fresh schema from an upgrade.
 A missing URL or unavailable PostgreSQL store stops startup even
 when the legacy job-store `fail-fast` setting is false.

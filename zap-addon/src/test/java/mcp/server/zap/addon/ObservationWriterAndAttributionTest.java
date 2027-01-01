@@ -311,7 +311,7 @@ class ObservationWriterAndAttributionTest {
             for (var request : requests) {
                 String number = Integer.toString(7 + ids.size());
                 var receipt = CrawlStartReceipt.capture("ascan", INSTANCE_ID, SESSION_ID, () -> true, () -> number);
-                String runId = CrawlObservationTracker.attachOptionalObservation(
+                String runId = CrawlObservationTracker.bindAcceptedRun(
                         tracker, "ascan", SESSION_ID, () -> true, receipt, null,
                         StartGuard.preserveReport(request, true, "ascan"));
                 assertNotNull(runId);
@@ -419,6 +419,73 @@ class ObservationWriterAndAttributionTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void httpCompletionBeforeFinalProgressDoesNotStrandTheRunOrClaimSuccess(boolean running) {
+        Object scan = new Object();
+        ScanCompletionTracker events = new ScanCompletionTracker();
+        events.onStarted(scan, 7);
+        // Spider 0.20.0 can finish inside startSpider(), report 100 afterwards,
+        // and then set the running flag again on return to the initializer.
+        events.onSpiderCompleted(scan, 0);
+        events.onSpiderCompleted(scan, 100); // A repeated event must not upgrade the first outcome.
+        NumericScanHandle handle = NumericScanHandle.httpSpider(() -> true, () -> true, () -> running,
+                () -> 100, () -> events.completionOf(scan), () -> false);
+        List<ObservationSample> written = new ArrayList<>();
+        try (var tracker = manualTracker(handle, written)) {
+            String run = tracker.registerNumericCrawl(SESSION_ID, () -> true, "spider", "7");
+            tracker.tickSafe();
+            tracker.tickSafe();
+            assertEquals(EngineState.STOPPED_OUTCOME_UNKNOWN, written.get(0).engineState());
+            assertEquals(run, written.get(0).observationRunId());
+            assertEquals(1, written.size());
+            assertEquals(0, tracker.trackedRunCount());
+        }
+    }
+
+    @Test
+    void contradictoryHttpFlagsRequireTheExactUninterruptedEarlyCompletion() {
+        Object scan = new Object();
+        ScanCompletionTracker events = new ScanCompletionTracker();
+        events.onStarted(scan, 7);
+        AtomicBoolean stopped = new AtomicBoolean(true);
+        AtomicInteger progress = new AtomicInteger(100);
+        NumericScanHandle handle = NumericScanHandle.httpSpider(() -> true, stopped::get, () -> true,
+                progress::get, () -> events.completionOf(scan), () -> false);
+        events.onSpiderCompleted(new Object(), 0);
+        assertFalse(handle.poll().stopped());
+        events.onSpiderCompleted(scan, 0);
+        stopped.set(false);
+        assertFalse(handle.poll().stopped());
+        stopped.set(true);
+        progress.set(35);
+        assertFalse(handle.poll().stopped());
+        events.onStopped(scan);
+        progress.set(100);
+        assertFalse(handle.poll().stopped());
+    }
+
+    @Test
+    void httpEvidenceIsReadAfterConcurrentFlagChanges() {
+        Object scan = new Object();
+        ScanCompletionTracker events = new ScanCompletionTracker();
+        events.onStarted(scan, 7);
+        var finished = NumericScanHandle.httpSpider(() -> true, () -> {
+            events.onSpiderCompleted(scan, 100);
+            return true;
+        }, () -> false, () -> 100, () -> events.completionOf(scan), () -> false);
+        assertTrue(finished.poll().confirmedCompleted());
+
+        Object other = new Object();
+        events.onStarted(other, 8);
+        events.onSpiderCompleted(other, 0);
+        var interrupted = NumericScanHandle.httpSpider(() -> true, () -> true, () -> {
+            events.onStopped(other);
+            return true;
+        }, () -> 100, () -> events.completionOf(other), () -> false);
+        assertFalse(interrupted.poll().stopped());
+    }
+
     @Test
     void httpCancellationNeedsTheSynchronousStopEventAndATerminalObservation() {
         Object scan = new Object();
@@ -426,8 +493,8 @@ class ObservationWriterAndAttributionTest {
         events.onStarted(scan, 7);
         AtomicBoolean stopped = new AtomicBoolean();
         List<ObservationSample> written = new ArrayList<>();
-        NumericScanHandle handle = NumericScanHandle.crawl(() -> true, stopped::get, () -> !stopped.get(),
-                () -> stopped.get() ? 100 : 35, () -> events.isCompletedUninterrupted(scan),
+        NumericScanHandle handle = NumericScanHandle.httpSpider(() -> true, stopped::get, () -> !stopped.get(),
+                () -> stopped.get() ? 100 : 35, () -> events.completionOf(scan),
                 () -> events.requestStop(scan, () -> {
                     events.onCompleted(scan); // SpiderThread calls the completion listener during stop.
                     events.onStopped(scan);
@@ -545,7 +612,8 @@ class ObservationWriterAndAttributionTest {
         });
         NumericScanHandle handle = "ascan".equals(component)
                 ? NumericScanHandle.activeScan(() -> true, finished::get, finished::get, progress, completed, stop)
-                : NumericScanHandle.crawl(() -> true, finished::get, () -> !finished.get(), progress, completed, stop);
+                : NumericScanHandle.httpSpider(() -> true, finished::get, () -> !finished.get(), progress,
+                        () -> events.completionOf(scan), stop);
         try (var tracker = manualTracker(handle, new ArrayList<>())) {
             String run = tracker.registerNumericCrawl(SESSION_ID, () -> true, component, "7");
             assertFalse(tracker.requestCrawlStop(INSTANCE_ID, SESSION_ID, run, component, "7"));
@@ -1264,7 +1332,7 @@ class ObservationWriterAndAttributionTest {
                 },
                 new AjaxRunAttribution(clock, Duration.ofSeconds(5)),
                 clock, 2000L, 3000L, 16, false)) {
-            String obsId = CrawlObservationTracker.attachOptionalObservation(
+            String obsId = CrawlObservationTracker.bindAcceptedRun(
                     throwingBinderTracker, "spider", SESSION_ID, () -> true, receipt, null, false);
             assertNull(obsId);
             assertEquals("7", receipt.scanId());
@@ -1282,7 +1350,7 @@ class ObservationWriterAndAttributionTest {
                 },
                 new AjaxRunAttribution(clock, Duration.ofSeconds(5)),
                 clock, 2000L, 3000L, 16, false)) {
-            String obsId = CrawlObservationTracker.attachOptionalObservation(
+            String obsId = CrawlObservationTracker.bindAcceptedRun(
                     throwingPollTracker, "spider", SESSION_ID, () -> true, receipt, null, false);
             assertNull(obsId);
             assertEquals("7", receipt.scanId());

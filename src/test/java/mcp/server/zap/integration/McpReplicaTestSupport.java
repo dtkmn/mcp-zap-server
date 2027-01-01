@@ -11,7 +11,10 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.Map;
+import java.util.UUID;
+import mcp.server.zap.core.gateway.EngineReportAccess;
 import org.flywaydb.core.Flyway;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.TestContext;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -19,6 +22,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 
 final class McpReplicaTestSupport {
     static final JsonMapper JSON = JsonMapper.builder().build();
@@ -51,6 +56,16 @@ final class McpReplicaTestSupport {
         properties.add("zap.scan.jobs.store.postgres.url", postgres::getJdbcUrl);
         properties.add("zap.scan.jobs.store.postgres.username", () -> "mcp_runtime");
         properties.add("zap.scan.jobs.store.postgres.password", () -> "fixture-runtime");
+    }
+
+    // Substitute the engine transport only. PostgreSQL checks the actual writer and reader logins.
+    static void stubObserver(EngineReportAccess engine, JdbcTemplate writer) {
+        doAnswer(call -> {
+            EngineReportAccess.ReportContext expected = call.getArgument(0);
+            UUID challenge = call.getArgument(1);
+            return writer.queryForObject("SELECT mcp_zap_publish_observation_probe(?, ?, ?)", Boolean.class,
+                    expected.instanceId().toString(), expected.sessionId().toString(), challenge.toString());
+        }).when(engine).probeObservationWriter(any(EngineReportAccess.ReportContext.class), any(UUID.class));
     }
 
     static int port(TestContext replica) {

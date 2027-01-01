@@ -298,6 +298,17 @@ public class ScanJobLaunchSafety implements AutoCloseable {
                 }
             }
             job.markRunning(scanId);
+            // ZAP has already accepted this work. A missing observation binding is not a
+            // pre-dispatch failure and must never authorize a retry or native-only completion.
+            if (intended != null && !job.hasObservationRun()) {
+                if (job.getType() == ScanJobType.AJAX_SPIDER) {
+                    job.markLaunchUnknown("ZAP accepted the crawl without a companion run ID. Capacity remains held.");
+                    job.clearClaim();
+                } else {
+                    job.markTrackingLost();
+                }
+                return job;
+            }
             Instant now = Instant.now();
             job.claim(workerId, now, now.plusMillis(claimLeaseMs));
             return job;
@@ -450,9 +461,8 @@ public class ScanJobLaunchSafety implements AutoCloseable {
                 databaseReport = restriction.isEmpty();
                 reportSkipReason = restriction.orElse(null);
             }
-            // Preparation can outlive the authorization. Check it again outside the launch transaction.
-            if (target.routingIntent() != null && target.routingIntent().authSessionId() != null) routing.verifyAuthorization(target);
             if (target.routingIntent() == null) context = reportContext();
+            else routing.verifyBeforeDispatch(target);
             begin(this);
         }
         @Override public void accepted(String scanId) { accepted(scanId, null); }

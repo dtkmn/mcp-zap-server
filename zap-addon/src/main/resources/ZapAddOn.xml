@@ -2,7 +2,7 @@
     <name>MCP ZAP Companion</name>
     <version>${version}</version>
     <status>${channel}</status>
-    <description>Provides MCP ZAP companion endpoints, including retained JSON report rendering using recorded alert IDs and optional observation publishing to PostgreSQL.</description>
+    <description>Publishes progress to PostgreSQL for queued jobs, verifies writer access and renders retained JSON reports using recorded alert IDs.</description>
     <author>MCP ZAP</author>
     <dependencies>
         <addons>

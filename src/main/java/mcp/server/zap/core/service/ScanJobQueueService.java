@@ -76,7 +76,8 @@ public class ScanJobQueueService {
     private final ScanJobResponseFormatter responseFormatter;
     private final ScanJobQueueStateNormalizer queueStateNormalizer = new ScanJobQueueStateNormalizer();
     private final ScanJobDispatcher dispatcher;
-    private final String workerNodeId;
+    // Coordinator labels can repeat across replicas and restarts. Only this worker may renew its claims.
+    private final String workerNodeId = UUID.randomUUID().toString();
 
     private long claimLeaseMs = DEFAULT_CLAIM_LEASE_MS;
     private Duration engineBusyMaxWait = Duration.ofMinutes(3);
@@ -372,7 +373,6 @@ public class ScanJobQueueService {
                 clientSpiderService
         );
         this.dispatcher = ScanJobDispatcher.create(runtimeExecutor, virtualThreadsEnabled);
-        this.workerNodeId = sanitizeWorkerNodeId(this.queueLeadershipCoordinator.nodeId());
         this.claimManager = new ScanJobClaimManager(this.scanJobStore, this.workerNodeId, ScanJobClaimMetrics.noop());
         this.resultApplier = new ScanJobResultApplier(
                 this.scanJobStore,
@@ -382,10 +382,11 @@ public class ScanJobQueueService {
                 this.spiderRetryPolicy
         );
 
-        log.info("Scan queue retry policy active={} spider={} workerNodeId={}",
+        log.info("Scan queue retry policy active={} spider={} workerNodeId={} coordinatorNodeId={}",
                 this.activeRetryPolicy,
                 this.spiderRetryPolicy,
-                this.workerNodeId);
+                this.workerNodeId,
+                this.queueLeadershipCoordinator.nodeId());
     }
 
     @PreDestroy
@@ -908,11 +909,11 @@ public class ScanJobQueueService {
         LeadershipDecision leadershipDecision = queueLeadershipCoordinator.evaluateLeadership();
         if (leadershipDecision.acquiredLeadership()) {
             log.info("Queue maintenance leadership acquired on node {}. Normal scan dispatch now uses durable job claims.",
-                    workerNodeId);
+                    queueLeadershipCoordinator.nodeId());
         }
         if (leadershipDecision.lostLeadership()) {
             log.warn("Queue maintenance leadership lost on node {}. Claim-based dispatch remains active on all replicas.",
-                    workerNodeId);
+                    queueLeadershipCoordinator.nodeId());
         }
     }
 
@@ -1166,13 +1167,6 @@ public class ScanJobQueueService {
             return activeRetryPolicy;
         }
         return spiderRetryPolicy;
-    }
-
-    private String sanitizeWorkerNodeId(String workerNodeId) {
-        if (!hasText(workerNodeId)) {
-            return "mcp-zap-node";
-        }
-        return workerNodeId.trim();
     }
 
     private long sanitizeClaimLeaseMs(long claimLeaseMs) {

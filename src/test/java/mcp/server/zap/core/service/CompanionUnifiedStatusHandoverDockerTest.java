@@ -241,7 +241,7 @@ class CompanionUnifiedStatusHandoverDockerTest {
         }
 
         // Expiry permits B to fence A's receipt. Only a verified terminal observation frees the slot.
-        expireClaim(fastJobId, podA.nodeId());
+        expireClaim(fastJobId, podA.workerId());
         McpReplica podB = createReplica("pod-b-ascan-complete", 1, 5);
         try {
             await().atMost(Duration.ofSeconds(60)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
@@ -273,7 +273,7 @@ class CompanionUnifiedStatusHandoverDockerTest {
                 }
                 return next;
             }, job -> job.getStatus() == ScanJobStatus.RUNNING);
-            assertThat(running.getClaimOwnerId()).isEqualTo(podB.nodeId());
+            assertThat(running.getClaimOwnerId()).isEqualTo(podB.workerId());
             await().atMost(Duration.ofSeconds(60)).pollInterval(Duration.ofMillis(500)).untilAsserted(() -> {
                 podB.queue.processQueue();
                 assertThat(runtimeStore.loadStrict(nextJobId).orElseThrow().getStatus())
@@ -303,7 +303,7 @@ class CompanionUnifiedStatusHandoverDockerTest {
         }
 
         // Fix the lease window explicitly so recovery is independent of runner speed.
-        setClaimExpiry(slowJobId, podA2.nodeId(), Instant.now().plusSeconds(300));
+        setClaimExpiry(slowJobId, podA2.workerId(), Instant.now().plusSeconds(300));
         String originalFence = runtimeStore.loadStrict(slowJobId).orElseThrow().getClaimFenceId();
         assertThat(originalFence).isNotBlank();
         McpReplica podB2 = createReplica("pod-b-ascan-stop", 1, 5);
@@ -311,10 +311,10 @@ class CompanionUnifiedStatusHandoverDockerTest {
             // B's startup recovery must respect A's unexpired claim despite the different controller.
             ScanJob stillOwned = runtimeStore.loadStrict(slowJobId).orElseThrow();
             assertThat(stillOwned.getStatus()).isEqualTo(ScanJobStatus.RUNNING);
-            assertThat(stillOwned.getClaimOwnerId()).isEqualTo(podA2.nodeId());
+            assertThat(stillOwned.getClaimOwnerId()).isEqualTo(podA2.workerId());
             assertThat(stillOwned.getClaimFenceId()).isEqualTo(originalFence);
 
-            expireClaim(slowJobId, podA2.nodeId());
+            expireClaim(slowJobId, podA2.workerId());
             podB2.launchSafety.refreshHolds();
             ScanJob heldWhileRunning = runtimeStore.loadStrict(slowJobId).orElseThrow();
             assertThat(heldWhileRunning.getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
@@ -384,7 +384,7 @@ class CompanionUnifiedStatusHandoverDockerTest {
             podA.close();
         }
 
-        expireClaim(fastJobId, podA.nodeId());
+        expireClaim(fastJobId, podA.workerId());
         McpReplica podB = createReplica("pod-b-http-complete");
         try {
             podB.launchSafety.refreshHolds();
@@ -422,7 +422,7 @@ class CompanionUnifiedStatusHandoverDockerTest {
             podA2.close();
         }
 
-        expireClaim(slowJobId, podA2.nodeId());
+        expireClaim(slowJobId, podA2.workerId());
         zapClient.spider.stop(nativeSpiderId);
         McpReplica podB2 = createReplica("pod-b-http-stop");
         try {
@@ -483,7 +483,7 @@ class CompanionUnifiedStatusHandoverDockerTest {
             podA2.close();
         }
 
-        expireClaim(clientJobId, podA2.nodeId());
+        expireClaim(clientJobId, podA2.workerId());
         McpReplica podB2 = createReplica("pod-b-client-handover");
         try {
             podB2.launchSafety.refreshHolds();
@@ -636,10 +636,10 @@ class CompanionUnifiedStatusHandoverDockerTest {
                 queue, mock(AuthSessionService.class),
                 new ZapEngineAdapter(), new GatewayRecordFactory(), mock(ToolActionAvailability.class),
                 new OperationIds(clients, SHARED_SIGNING_SECRET), mock(ApiImportReceipts.class));
-        return new McpReplica(nodeId, queue, safety, workflow);
+        return new McpReplica(GuardedQueueTestSupport.workerId(queue), queue, safety, workflow);
     }
 
-    private record McpReplica(String nodeId, ScanJobQueueService queue, ScanJobLaunchSafety launchSafety,
+    private record McpReplica(String workerId, ScanJobQueueService queue, ScanJobLaunchSafety launchSafety,
                               ScanWorkflowService workflow) implements AutoCloseable {
         @Override
         public void close() {

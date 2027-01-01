@@ -24,6 +24,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -63,6 +64,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static mcp.server.zap.core.service.GuardedQueueTestSupport.extractJobId;
 import static mcp.server.zap.core.service.GuardedQueueTestSupport.observedOrigin;
 import static mcp.server.zap.core.service.GuardedQueueTestSupport.observedReplies;
+import static mcp.server.zap.core.service.GuardedQueueTestSupport.workerId;
 
 @Tag("docker")
 @Testcontainers
@@ -324,17 +326,20 @@ class PostgresBackedScanJobQueueServiceTest {
         }
     }
 
-    @Test
-    void submittingReplicaClaimsAndStartsSharedPostgresJobState() {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"node-a", "node-b"})
+    void submittingReplicaClaimsAndStartsSharedPostgresJobState(String submitterLabel) {
         PostgresScanJobStore leaderStore = newStore();
         PostgresScanJobStore followerStore = newStore();
-        String leaderId = "node-a";
-        TestQueueLeadershipCoordinator leaderCoordinator = new TestQueueLeadershipCoordinator("node-a", leaderId);
-        TestQueueLeadershipCoordinator followerCoordinator = new TestQueueLeadershipCoordinator("node-b", leaderId);
+        // Rolling updates can overlap workers with the default coordinator or a reused node label.
+        QueueLeadershipCoordinator leaderCoordinator = submitterLabel == null ? null
+                : new TestQueueLeadershipCoordinator("node-a", "node-a");
+        QueueLeadershipCoordinator followerCoordinator = submitterLabel == null ? null
+                : new TestQueueLeadershipCoordinator(submitterLabel, "node-a");
 
         when(activeScanService.startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(observedReplies("42"));
 
-        ScanJobQueueService leaderService = replica(leaderStore, leaderCoordinator);
         ScanJobQueueService followerService = replica(followerStore, followerCoordinator);
 
         String response = followerService.queueActiveScan("http://example.com/ha", "true", null, "ha-idem-1");
@@ -344,16 +349,20 @@ class PostgresBackedScanJobQueueServiceTest {
         assertNotNull(queuedJob);
         assertEquals(ScanJobStatus.RUNNING, queuedJob.getStatus());
         assertEquals("42", queuedJob.getZapScanId());
-        assertEquals("node-b", queuedJob.getClaimOwnerId());
+        assertTrue(queuedJob.hasLiveClaim(Instant.now()));
+        assertEquals(workerId(followerService), queuedJob.getClaimOwnerId());
         verify(activeScanService, times(1)).startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class));
 
+        ScanJobQueueService leaderService = replica(leaderStore, leaderCoordinator);
         leaderService.processQueueOnceForTesting();
 
         ScanJob runningJob = leaderStore.load(jobId).orElse(null);
         assertNotNull(runningJob);
         assertEquals(ScanJobStatus.RUNNING, runningJob.getStatus());
         assertEquals("42", runningJob.getZapScanId());
-        assertEquals("node-b", runningJob.getClaimOwnerId());
+        assertEquals(ScanJobClaimToken.from(queuedJob), ScanJobClaimToken.from(runningJob));
+        assertEquals(queuedJob.getClaimExpiresAt(), runningJob.getClaimExpiresAt());
+        assertEquals(queuedJob.getLaunchAttempt(), runningJob.getLaunchAttempt());
         verify(activeScanService, times(1)).startActiveScanJob(eq("http://example.com/ha"), eq("true"), eq(null), any(NativeScanLaunch.class));
     }
 
@@ -400,7 +409,7 @@ class PostgresBackedScanJobQueueServiceTest {
 
         String jobId = extractJobId(leaderService.queueActiveScan("http://example.com/recover-pg", "true", null, "pg-recover"));
         ScanJob runningJob = newStore().load(jobId).orElseThrow();
-        runningJob.claim("node-a", Instant.now().minusSeconds(30), Instant.now().minusSeconds(1));
+        runningJob.claim(runningJob.getClaimOwnerId(), Instant.now().minusSeconds(30), Instant.now().minusSeconds(1));
         newStore().upsertAll(java.util.List.of(runningJob));
 
         followerService.processQueueOnceForTesting();
@@ -558,8 +567,7 @@ class PostgresBackedScanJobQueueServiceTest {
     private void seedOwnedRunning(ScanJobQueueService queue, PostgresScanJobStore store, ScanJob job, String scanId) {
         store.admitQueuedJob(job);
         Instant now = Instant.now();
-        String worker = (String) ReflectionTestUtils.getField(queue, "workerNodeId");
-        ScanJob claimed = store.claimQueuedJobs(worker, now, now.plusSeconds(60), 1, 1).getFirst();
+        ScanJob claimed = store.claimQueuedJobs(workerId(queue), now, now.plusSeconds(60), 1, 1).getFirst();
         ScanJobLaunchSafety.StartAttempt launch = safety(queue).newAttempt(new ScanJobStartTarget(job.getId(), job.getType(),
                 job.getParameters(), ScanJobClaimToken.from(claimed)));
         try {

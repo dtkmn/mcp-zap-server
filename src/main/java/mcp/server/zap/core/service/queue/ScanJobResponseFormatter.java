@@ -81,6 +81,11 @@ public class ScanJobResponseFormatter {
                 .append("Job ID: ").append(job.getId()).append('\n')
                 .append("Type: ").append(job.getType()).append('\n')
                 .append("Status: ").append(formatPrimaryStatus(job, resolved)).append('\n');
+        if (resolved.status() == DisplayStatus.START_OUTCOME_UNKNOWN
+                && job.acceptanceOrigin() != null && hasText(job.getZapScanId())
+                && !"legacy-unverified".equals(job.getLaunchAttempt().controllerId())) {
+            sb.append("Launch: accepted\n");
+        }
         if (resolved.outcome() != Outcome.NONE) {
             sb.append("Outcome: ").append(resolved.outcome().name()).append('\n');
         }

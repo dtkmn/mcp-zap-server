@@ -1,6 +1,7 @@
 package mcp.server.zap.core.service;
 
-import static mcp.server.zap.core.service.GuardedQueueTestSupport.launch;
+import static mcp.server.zap.core.service.GuardedQueueTestSupport.acceptedReply;
+import static mcp.server.zap.core.service.GuardedQueueTestSupport.extractOperationId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -59,8 +60,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class HeldCrawlStopTest {
     private final PostgresScanJobStore store = TestPostgresJobStore.freshStore();
     private final JdbcTemplate jdbc = new JdbcTemplate(TestPostgresJobStore.dataSource());
-    private final ScanJob.AcceptanceOrigin origin =
-            new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+    private final ScanJob.AcceptanceOrigin origin = TestPostgresJobStore.newOrigin();
     private final EngineScanExecution engine = mock(EngineScanExecution.class);
     private final ActiveScanService active = mock(ActiveScanService.class);
     private final SpiderScanService spider = mock(SpiderScanService.class);
@@ -121,18 +121,10 @@ class HeldCrawlStopTest {
 
     private String startClient(Pod owner, ScanJob.AcceptanceOrigin receipt) {
         when(client.startClientSpiderJob(anyString(), any(), any(), any(), any(NativeScanLaunch.class)))
-                .thenAnswer(invocation -> {
-                    var attempt = launch(invocation);
-                    attempt.beforeDispatch();
-                    attempt.accepted("7", receipt);
-                    return "7";
-                });
-        String start = owner.workflow.startCrawl("https://example.invalid", "client", null, null);
-        // Native status can jump to 100 before Client Spider has finished cleaning up.
-        when(client.getClientSpiderProgressPercent("7", receipt)).thenReturn(100);
+                .thenAnswer(acceptedReply("7", receipt));
+        String id = extractOperationId(owner.workflow.startCrawl("https://example.invalid", "client", null, null));
         clearInvocations(client);
-        return start.lines().filter(line -> line.startsWith("Operation ID: ")).findFirst().orElseThrow()
-                .substring("Operation ID: ".length());
+        return id;
     }
 
     private String startObservedClient(Pod owner) {
@@ -414,28 +406,15 @@ class HeldCrawlStopTest {
         verifyNoInteractions(engine, client);
     }
 
-    private String startHttp(Pod a) {
-        when(spider.startSpiderScanJob(anyString(), any(NativeScanLaunch.class))).thenAnswer(invocation -> {
-            var attempt = launch(invocation);
-            attempt.beforeDispatch();
-            attempt.accepted("7", origin);
-            return "7";
-        });
-        String start = a.workflow.startCrawl("https://example.invalid", "http", null, null);
-        return start.lines().filter(line -> line.startsWith("Operation ID: ")).findFirst().orElseThrow()
-                .substring("Operation ID: ".length());
+    private String startHttp(Pod owner) {
+        when(spider.startSpiderScanJob(anyString(), any(NativeScanLaunch.class))).thenAnswer(acceptedReply("7", origin));
+        return extractOperationId(owner.workflow.startCrawl("https://example.invalid", "http", null, null));
     }
 
-    private String startActive(Pod a) {
-        when(active.startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(call -> {
-            var attempt = launch(call);
-            attempt.beforeDispatch();
-            attempt.accepted("7", origin);
-            return "7";
-        });
-        String start = a.workflow.startAttack("https://example.invalid", "true", "Default", null, null);
-        return start.lines().filter(line -> line.startsWith("Operation ID: ")).findFirst().orElseThrow()
-                .substring("Operation ID: ".length());
+    private String startActive(Pod owner) {
+        when(active.startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class)))
+                .thenAnswer(acceptedReply("7", origin));
+        return extractOperationId(owner.workflow.startAttack("https://example.invalid", "true", "Default", null, null));
     }
 
     @ParameterizedTest
@@ -549,6 +528,30 @@ class HeldCrawlStopTest {
         assertThat(b.queue.getScanJobStatus("job")).contains("Status: STOPPED", "Outcome: UNCONFIRMED",
                 "Crawl Stop Delivery: acknowledged");
         verifyNoInteractions(client);
+    }
+
+    @Test
+    void staleAjaxObservationHoldsTheAcceptedCrawlWithoutASecondEngineRead() {
+        var owner = pod("a");
+        when(ajax.startAjaxSpiderJobTracked(anyString(), anyString(), any(), any(NativeScanLaunch.class)))
+                .thenAnswer(acceptedReply("ajax-spider:7", origin));
+        String id = extractOperationId(owner.workflow.startCrawl("https://example.invalid", "browser", null, null));
+        var job = store.listUnfinished().getFirst();
+        TestPostgresJobStore.saveObservation(job, EngineState.RUNNING, null);
+        clearInvocations(ajax);
+        owner.queue.processQueueOnceForTesting();
+        assertThat(jdbc.update("UPDATE scan_engine_observations SET source_observed_at = now() - interval '1 minute'"))
+                .isOne();
+        owner.queue.processQueueOnceForTesting();
+        assertThat(store.loadStrict(job.getId()).orElseThrow().isReconcilableHold()).isTrue();
+        assertThat(owner.workflow.getOperationStatus(id))
+                .contains("Launch: accepted", "Reconciliation Version:", "capacity remains held")
+                .doesNotContain("Native launch outcome is unknown");
+        publish(EngineState.STOPPED_OUTCOME_UNKNOWN, 2);
+        owner.queue.processQueueOnceForTesting();
+        assertThat(store.listUnfinished()).isEmpty();
+        assertThat(owner.workflow.getOperationStatus(id)).contains("Status: STOPPED", "Outcome: UNCONFIRMED");
+        verifyNoInteractions(ajax);
     }
 
     @Test

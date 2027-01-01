@@ -396,8 +396,12 @@ public class ScanWorkflowService {
         if (!requiresQueueOutcomeGuidance(state)) return null;
         StringBuilder output = new StringBuilder(NEXT_ACTIONS_HEADER).append('\n');
         if (state == OperationState.START_OUTCOME_UNKNOWN) {
-            output.append("- Native launch outcome is unknown and capacity remains held. Report the unknown outcome to the requester.\n")
-                    .append("- Do not submit a replacement or retry this operation while ownership is unresolved.\n");
+            if ("accepted".equals(extractLineValue(header, "launch:"))) {
+                output.append("- ZAP accepted the run. Its current status is unconfirmed and capacity remains held.\n");
+            } else {
+                output.append("- Native launch outcome is unknown and capacity remains held. Report the unknown outcome to the requester.\n");
+            }
+            output.append("- Do not submit a replacement or retry this operation while ownership is unresolved.\n");
         } else if (state == OperationState.STARTING) {
             output.append("- Native dispatch is in progress. Keep this operation ID; do not submit a replacement.\n");
         } else {

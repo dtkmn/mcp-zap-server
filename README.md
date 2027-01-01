@@ -91,8 +91,9 @@ The following setup paths use published releases. Use `./dev.sh` for a source bu
 | Client | Setup |
 | --- | --- |
 | Codex | [Install MCP ZAP Connect and ask Codex to verify the connection](./docs/getting-started/SELF_SERVE_FIRST_RUN.md#guided-setup-in-codex) |
-| Claude Code | [Install the plugin in a local session](./plugins/mcp-zap-connect/README.md#claude-code-local-preview) |
-| Cursor Desktop | [Use the local Agent chat](./docs/getting-started/SELF_SERVE_FIRST_RUN.md#guided-setup-in-cursor) |
+| Claude Code | [Install the plugin in a local session or from GitHub](./plugins/mcp-zap-connect/README.md#claude-code-local-preview) |
+| Cursor Desktop | [Import from GitHub or use the local plugin in Agent chat](./docs/getting-started/SELF_SERVE_FIRST_RUN.md#guided-setup-in-cursor) |
+| Antigravity | [Install MCP ZAP Connect in Antigravity and verify status](./docs/getting-started/SELF_SERVE_FIRST_RUN.md#guided-setup-in-antigravity) |
 | Claude Desktop on macOS | [Verify the bundle and setup guide against their checksums](./packaging/claude-desktop/SETUP.md) |
 | Other Streamable HTTP clients | Follow the manual Compose steps below |
 

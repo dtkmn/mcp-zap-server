@@ -92,7 +92,7 @@ version, wait for Docker Hub to recover and rerun `./bin/bootstrap-local.sh --st
 ## 2. Connect Your MCP Client
 
 Use the [MCP Client Setup guide](https://danieltse.org/mcp-zap-server/getting-started/mcp-client-authentication/)
-for Codex, Cursor, Claude Code, and other clients. Preserve any existing client connections.
+for Codex, Cursor, Claude Code, Antigravity, and other clients. Preserve any existing client connections.
 The local connection uses:
 
 - endpoint: `http://localhost:7456/mcp`
@@ -379,7 +379,7 @@ persistent data or repeat an uncertain scan start as a recovery shortcut.
 
 <a id="guided-setup-in-cursor"></a>
 
-- **Cursor:** [Install the local plugin and request setup](https://danieltse.org/mcp-zap-server/getting-started/agent-guided-setup/#cursor-desktop-free).
+- **Cursor:** [Import from GitHub or install the local plugin and request setup](https://danieltse.org/mcp-zap-server/getting-started/agent-guided-setup/#cursor-desktop-free).
 
 <a id="guided-setup-in-claude-code"></a>
 <a id="test-the-local-preview"></a>
@@ -389,6 +389,10 @@ persistent data or repeat an uncertain scan start as a recovery shortcut.
 
 - **Claude Code:** [Load the plugin](https://danieltse.org/mcp-zap-server/getting-started/agent-guided-setup/#claude-code-local-preview)
   or [install from a marketplace](https://danieltse.org/mcp-zap-server/getting-started/agent-guided-setup/#install-from-a-marketplace).
+
+<a id="guided-setup-in-antigravity"></a>
+
+- **Antigravity:** [Install MCP ZAP Connect and verify status](https://danieltse.org/mcp-zap-server/getting-started/agent-guided-setup/#antigravity-local-preview).
 
 <a id="terms-of-service-for-mcp-zap-connect"></a>
 

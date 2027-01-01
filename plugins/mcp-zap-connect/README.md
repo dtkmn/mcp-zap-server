@@ -427,14 +427,28 @@ the update. Reload if prompted and verify the installed plugin version before se
 
 ## Cursor Desktop Free
 
-Copy the plugin from the checkout matching your scanner.
-
 Use a local Cursor Agent chat on the scanner's machine. Free accounts require
 available Agent allowance; MCP access does not bypass model usage limits.
 
+### Install From GitHub (Zero Manual Checkout)
+
+Cursor can import the plugin marketplace directly from GitHub using the
+repository-root `.cursor-plugin/marketplace.json` without cloning this
+repository manually:
+
+- **Cursor Desktop UI:** Open **Customize → Plugins → Browse Marketplace**,
+  select **Add Marketplace → Import from GitHub**, and enter
+  `https://github.com/dtkmn/mcp-zap-server`. Install **MCP ZAP Connect**, then
+  check **Customize → Skills** for `setup-local-scanner` and `scan-local-target`.
+- **Cursor Agent CLI:** Run `cursor-agent`, type `/plugin`, add the GitHub
+  marketplace source under the **Marketplace** tab, and install **MCP ZAP Connect**.
+
+If your Cursor build or organization policy shows an empty catalog for remote
+GitHub imports, use the local copy route below instead.
+
 ### Cursor Local Preview
 
-Cursor's [local development instructions](https://cursor.com/docs/plugins#test-plugins-locally)
+Copy the plugin from the checkout matching your scanner. Cursor's [local development instructions](https://cursor.com/docs/plugins#test-plugins-locally)
 describe copying the complete `plugins/mcp-zap-connect` folder, including hidden
 files, into `~/.cursor/plugins/local/mcp-zap-connect`. Preserve any existing copy.
 Use **Developer: Reload Window**, check **Customize → Skills**, then invoke
@@ -481,8 +495,21 @@ folder alongside the shared `skills/`, `scripts/`, and `assets/icon.svg`, keepin
 the root `plugin.json` strictly compliant with the Agent Plugins 1.0 schema used
 by Codex.
 
-From the root of a matching checkout, choose a destination and copy the
-plugin files. Run the same commands to update an existing installation.
+### Install From A Local Checkout
+
+From the root of a matching checkout, install via the `agy` CLI (which copies
+into `~/.gemini/config/plugins/mcp-zap-connect` and syncs across the Antigravity
+App, CLI, and IDE) or copy the folder manually.
+
+```bash
+# Validate and install with the Antigravity CLI
+agy plugin validate ./plugins/mcp-zap-connect
+agy plugin install ./plugins/mcp-zap-connect
+agy plugin list
+```
+
+If `agy` is unavailable, copy the plugin directory directly (rerun the same
+commands to update an existing copy):
 
 ```bash
 plugin_dir="$HOME/.gemini/config/plugins/mcp-zap-connect"
@@ -492,14 +519,27 @@ plugin_dir="$HOME/.gemini/config/plugins/mcp-zap-connect"
 mkdir -p "$plugin_dir" && cp -R ./plugins/mcp-zap-connect/. "$plugin_dir/"
 ```
 
-Where the `agy` CLI is installed, you can also validate with
-`agy plugin validate ./plugins/mcp-zap-connect`.
+*(Once published to the Antigravity Marketplace or a root-level plugin mirror
+repository, Antigravity also supports zero-checkout installation via
+**Plugins → Marketplace** or `agy plugin install <url-or-plugin>`.)*
+
+### Use In Antigravity
+
+Confirm **MCP ZAP Connect** is enabled under **Plugins → Installed** (or via
+`agy plugin list`), then run `/setup-local-scanner` or send:
+
+```text
+Set up MCP ZAP locally in Antigravity using Docker Compose.
+Reuse any existing scanner installation and preserve my Codex, Cursor and Claude settings.
+Verify with zap_passive_scan_status only; do not run a scan.
+```
 
 The setup skill merges the authenticated Streamable HTTP entry into
 `~/.gemini/config/mcp_config.json` (using `url` and `headers` containing
 `X-API-Key`; it never edits `~/.gemini/config/config.json`). Refresh or inspect
 active tools under **Additional Options (`...`) > MCP Servers** (or `/mcp` in
-`agy`).
+`agy`), then confirm `zap_passive_scan_status` succeeds. For later crawls or
+scans, invoke `/scan-local-target` with your authorized target and workflow.
 
 ## Privacy, terms, support and license
 

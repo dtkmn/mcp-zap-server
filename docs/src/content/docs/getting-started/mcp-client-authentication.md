@@ -29,16 +29,17 @@ The practical truth: API-key mode is still the easiest self-serve client setup. 
 If you are starting from a fresh clone, use [Self-Serve First Run](../self-serve-first-run/) before tuning client-specific details here.
 
 For agent-assisted Docker setup, the same guide covers
-[MCP ZAP Connect in Codex](../self-serve-first-run/#guided-setup-in-codex).
-Install the plugin locally, then ask its setup skill to start or reuse the
-Docker stack and configure your private Codex connection. It checks status
+[MCP ZAP Connect](../agent-guided-setup/) for
+[Codex](../self-serve-first-run/#guided-setup-in-codex),
+[Cursor](../self-serve-first-run/#guided-setup-in-cursor),
+[Claude Code](../self-serve-first-run/#guided-setup-in-claude-code), and
+[Antigravity](../self-serve-first-run/#guided-setup-in-antigravity).
+Install the plugin, then ask its setup skill to start or reuse the
+Docker stack and configure your private client connection. It checks status
 without starting a scan, so you normally do not need to edit client settings
 yourself. The skill can help
 install missing prerequisites with your approval, then recheck and continue setup.
 The manual configuration recipes below remain available without the plugin.
-
-Claude Code also has a [local plugin preview](../self-serve-first-run/#guided-setup-in-claude-code)
-that you can load from your checkout.
 
 ## Client Compatibility
 
@@ -49,7 +50,8 @@ scanner's `/mcp` endpoint; cloud-hosted clients need a reachable remote endpoint
 | --- | --- | --- |
 | Codex app or CLI | [Plugin setup](../self-serve-first-run/#guided-setup-in-codex) or [manual HTTP configuration](#codex) | Local scanner access and `X-API-Key`; model access follows your Codex plan. |
 | Cursor Desktop | [Plugin setup](../self-serve-first-run/#guided-setup-in-cursor) or [manual HTTP configuration](#cursor) | Local scanner access, `X-API-Key`, and available Agent usage on Free or paid accounts. |
-| Claude Code | [Local plugin preview](../self-serve-first-run/#guided-setup-in-claude-code) or [manual HTTP configuration](#claude-code) | Local scanner access, `X-API-Key`, and access to Claude Code. |
+| Claude Code | [Plugin setup](../self-serve-first-run/#guided-setup-in-claude-code) or [manual HTTP configuration](#claude-code) | Local scanner access, `X-API-Key`, and access to Claude Code. |
+| Antigravity (App, CLI, or IDE) | [Plugin setup](../self-serve-first-run/#guided-setup-in-antigravity) or [manual HTTP configuration](#antigravity) | Local scanner access and `X-API-Key`; Remote Agents and Mobile require a reachable HTTPS endpoint. |
 | Claude Desktop | [Local MCPB extension](#claude-desktop), macOS preview | Docker and Claude Desktop, including Free accounts; no Claude Code subscription required. |
 | ChatGPT | [Secure MCP Tunnel guide](../chatgpt-local-tunnel/) | The v0.19.0 helper requires the native Apple Silicon preview, OpenAI tunnel client, Platform tunnel permissions and ChatGPT developer-mode access. Docker Compose does not include the helper. |
 | Open WebUI | [Native Streamable HTTP connection](#open-webui) | Separate Open WebUI installation with custom-header support and network access to the scanner. |
@@ -313,6 +315,41 @@ Do not start active scanning without explicit authorization. If any operation
 fails or times out, resolve it before treating the report as complete or the
 target as clean. The canonical guide links the version-appropriate optional
 active-scanning and evidence-handoff instructions.
+
+## Antigravity
+
+Use a local Antigravity App, CLI (`agy`), or IDE session on the same machine as
+the Docker scanner. Antigravity Remote Agents and Mobile sessions run remotely
+and cannot reach a loopback `127.0.0.1` / `localhost` endpoint—point them at a
+reachable remote HTTPS deployment instead.
+
+For guided setup, install [MCP ZAP Connect](../self-serve-first-run/#guided-setup-in-antigravity)
+and invoke `/setup-local-scanner`. It preserves Codex, Cursor, Claude Code, and
+unrelated Antigravity settings.
+
+For manual Streamable HTTP configuration, merge this server entry into your
+private global `~/.gemini/config/mcp_config.json` file (do not hand-edit
+`~/.gemini/config/config.json`):
+
+```json
+{
+  "mcpServers": {
+    "mcp-zap-server": {
+      "url": "http://127.0.0.1:7456/mcp",
+      "headers": {
+        "X-API-Key": "<MCP_API_KEY from your local .env>"
+      }
+    }
+  }
+}
+```
+
+Restrict `~/.gemini/config/mcp_config.json` to your user (`chmod 600`) and do
+not commit API keys to shared workspace files.
+
+After saving, open **Additional Options (`...`) > MCP Servers** in the
+Antigravity App (or run `/mcp` in `agy`), refresh `mcp-zap-server`, and verify
+the connection by calling `zap_passive_scan_status` without starting a scan.
 
 ## Generic Streamable HTTP Clients
 

@@ -18,7 +18,9 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
@@ -192,6 +194,67 @@ class PostgresReportWriterTest {
         }
     }
 
+    @Test
+    void onlyCompletePodAndBootIdentityCanBeStampedWithoutAssumingARestart() throws SQLException {
+        String pod = UUID.randomUUID().toString();
+        String boot = UUID.randomUUID().toString();
+        record Origin(String podUid, String bootId, String previous, boolean stamped) {}
+        for (var origin : List.of(
+                new Origin(null, null, null, false),
+                new Origin(pod, null, boot, false),
+                new Origin("not-a-pod", boot, pod, false),
+                new Origin(pod, "1-1-1-1-1", boot, false),
+                new Origin(pod, boot, null, true),
+                new Origin(pod, boot, "malformed", true),
+                new Origin(pod, boot, boot, true))) {
+            var jdbc = new JdbcCalls(1);
+            var config = podConfig(origin.podUid(), origin.bootId(), origin.previous());
+            try (var writer = new PostgresObservationWriter(config, jdbc)) {
+                writer.interruptPreviousBoot(sample.instanceId());
+                assertTrue(writer.write(sample));
+            }
+            assertEquals(1, jdbc.queries.size(), "No recovery query for " + origin);
+            var expected = origin.stamped() ? List.of(pod, boot) : List.of("<NULL>", "<NULL>");
+            assertEquals(expected, jdbc.executions.get(0).subList(10, 12));
+        }
+    }
+
+    @Test
+    void restartCheckRetriesWithTheExactPredecessorEvenWhenNoNewRunsExist() {
+        String pod = UUID.randomUUID().toString();
+        String boot = UUID.randomUUID().toString();
+        String previous = UUID.randomUUID().toString();
+        var jdbc = new JdbcCalls(2);
+        var attempts = new AtomicInteger();
+        var writer = new PostgresObservationWriter(podConfig(pod, boot, previous), (url, props) -> {
+            if (attempts.incrementAndGet() == 1) throw new SQLException("grants not installed yet");
+            return jdbc.open(url, props);
+        });
+        var tracker = new CrawlObservationTracker(sample.instanceId(), writer, (component, id) -> null,
+                new AjaxRunAttribution(), Clock.systemUTC(), 2000L, 3000L, 16, false);
+        try (tracker) {
+            tracker.interruptPreviousBootSafe();
+            tracker.interruptPreviousBootSafe();
+            tracker.interruptPreviousBootSafe();
+        }
+        tracker.interruptPreviousBootSafe();
+        assertEquals(3, attempts.get());
+        assertEquals(0, jdbc.closed.getCount());
+        assertEquals(List.of(2, 2), jdbc.timeouts);
+        var expected = List.of(sample.instanceId(), pod, previous,
+                Integer.toString(CrawlObservationTracker.MAX_TRACKED_RUNS), boot);
+        assertEquals(List.of(expected, expected), jdbc.executions);
+    }
+
+    private static ObservationPostgresConfig podConfig(String pod, String boot, String previous) {
+        var env = new HashMap<>(Map.of(ObservationPostgresConfig.ENV_URL, CONFIG.url(),
+                ObservationPostgresConfig.ENV_USERNAME, "observer"));
+        if (pod != null) env.put("MCPZAP_POD_UID", pod);
+        if (boot != null) env.put("MCPZAP_BOOT_ID", boot);
+        if (previous != null) env.put("MCPZAP_PREVIOUS_BOOT_ID", previous);
+        return ObservationPostgresConfig.fromMap(env).orElseThrow();
+    }
+
     /** Captures JDBC calls only. Admission, identity and retention are tested against PostgreSQL. */
     private static final class JdbcCalls implements PostgresObservationWriter.ConnectionFactory {
         private final List<List<String>> executions = new CopyOnWriteArrayList<>();
@@ -212,6 +275,7 @@ class PostgresReportWriterTest {
                     queries.add((String) args[0]);
                     yield statement();
                 }
+                case "isClosed" -> false;
                 case "close" -> {
                     closed.countDown();
                     yield null;
@@ -225,7 +289,12 @@ class PostgresReportWriterTest {
             return proxy(PreparedStatement.class, (self, method, args) -> {
                 switch (method.getName()) {
                     case "setQueryTimeout" -> timeouts.add((int) args[0]);
-                    case "setString" -> bindings.add((int) args[0] - 1, (String) args[1]);
+                    case "setString", "setObject", "setInt", "setLong" ->
+                            bindings.add((int) args[0] - 1, args[1] == null ? "<NULL>" : args[1].toString());
+                    case "executeUpdate" -> {
+                        executions.add(bindings);
+                        return 1;
+                    }
                     case "setNull" -> bindings.add((int) args[0] - 1, "<NULL>");
                     case "setBinaryStream" -> bindings.add((int) args[0] - 1,
                             new String(((InputStream) args[1]).readNBytes((int) args[2]), StandardCharsets.UTF_8));

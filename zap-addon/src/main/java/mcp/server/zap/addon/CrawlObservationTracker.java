@@ -58,6 +58,8 @@ final class CrawlObservationTracker implements AutoCloseable {
             return false;
         }
 
+        default void interruptPreviousBoot(String instanceId) throws SQLException {}
+
         @Override
         default void close() {}
     }
@@ -162,6 +164,9 @@ final class CrawlObservationTracker implements AutoCloseable {
                         this::sampleAllSafe, this.pollIntervalMs, this.pollIntervalMs, TimeUnit.MILLISECONDS);
                 writerExecutor.scheduleWithFixedDelay(
                         this::flushPendingSafe, this.pollIntervalMs, this.pollIntervalMs, TimeUnit.MILLISECONDS);
+                // The first call may precede writer grants, or miss a still-locked final write.
+                writerExecutor.scheduleWithFixedDelay(
+                        this::interruptPreviousBootSafe, this.pollIntervalMs, MAX_BACKOFF_MS, TimeUnit.MILLISECONDS);
                 started = true;
             } finally {
                 if (!started) close();
@@ -174,6 +179,15 @@ final class CrawlObservationTracker implements AutoCloseable {
 
     AjaxRunAttribution ajaxAttribution() {
         return ajaxAttribution;
+    }
+
+    void interruptPreviousBootSafe() {
+        if (closed.get()) return;
+        try {
+            sink.interruptPreviousBoot(instanceId);
+        } catch (SQLException | RuntimeException failure) {
+            logThrottledWarning("Previous boot observation recovery deferred", failure);
+        }
     }
 
     /** Check the current identity on both sides of the write without locking registration or sampling. */

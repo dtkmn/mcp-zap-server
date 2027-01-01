@@ -1,5 +1,6 @@
 {{- if .Values.zap.enabled }}
 {{- $zapHome := include "mcp-zap-server.zapHome" . | fromYaml }}
+{{- $observations := dig "observations" "enabled" false (.Values.zap | default dict) }}
 {{- $sharedWorkspace := and .Values.zap.persistence.enabled .Values.zap.persistence.shareWithMcp }}
 {{- $affinity := include "mcp-zap-server.workspaceAffinity" (dict "root" . "affinity" .Values.zap.affinity) | fromYaml }}
 apiVersion: apps/v1
@@ -70,6 +71,18 @@ spec:
         - /bin/sh
         - -ec
         - |
+          {{- if $observations }}
+          # A session switch or add-on reload keeps this boot. Only this pod retains its predecessor.
+          marker=/run/mcpzap/boot-id
+          MCPZAP_PREVIOUS_BOOT_ID=
+          if [ -f "$marker" ]; then
+            read -r MCPZAP_PREVIOUS_BOOT_ID < "$marker" || MCPZAP_PREVIOUS_BOOT_ID=
+          fi
+          read -r MCPZAP_BOOT_ID < /proc/sys/kernel/random/uuid
+          printf '%s\n' "$MCPZAP_BOOT_ID" > "$marker.new"
+          mv -f "$marker.new" "$marker"
+          export MCPZAP_BOOT_ID MCPZAP_PREVIOUS_BOOT_ID
+          {{- end }}
           exec{{- range $zapArgs }} {{ printf "%q" . }}{{- end }}
         env:
         - name: ZAP_PORT
@@ -87,7 +100,11 @@ spec:
           {{- else }}
           value: "{{ .Values.zap.config.apiKey }}"
           {{- end }}
-        {{- if dig "observations" "enabled" false (.Values.zap | default dict) }}
+        {{- if $observations }}
+        - name: MCPZAP_POD_UID
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.uid
         - name: MCPZAP_OBSERVATION_POSTGRES_URL
           {{- with include "mcp-zap-server.observationUrl" . }}
           value: {{ . | quote }}
@@ -132,8 +149,12 @@ spec:
         {{- end }}
         resources:
           {{- toYaml .Values.zap.resources | nindent 12 }}
-        {{- if or .Values.zap.persistence.enabled $zapHome.enabled .Values.zap.extraVolumeMounts }}
+        {{- if or $observations .Values.zap.persistence.enabled $zapHome.enabled .Values.zap.extraVolumeMounts }}
         volumeMounts:
+        {{- if $observations }}
+        - name: zap-boot
+          mountPath: /run/mcpzap
+        {{- end }}
         {{- if .Values.zap.persistence.enabled }}
         - name: zap-data
           mountPath: {{ .Values.zap.persistence.mountPath | quote }}
@@ -155,8 +176,13 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
         {{- end }}
-      {{- if or .Values.zap.persistence.enabled $zapHome.enabled .Values.zap.extraVolumes }}
+      {{- if or $observations .Values.zap.persistence.enabled $zapHome.enabled .Values.zap.extraVolumes }}
       volumes:
+      {{- if $observations }}
+      - name: zap-boot
+        emptyDir:
+          sizeLimit: 1Mi
+      {{- end }}
       {{- if .Values.zap.persistence.enabled }}
       - name: zap-data
         persistentVolumeClaim:

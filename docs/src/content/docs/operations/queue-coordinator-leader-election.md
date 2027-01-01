@@ -56,10 +56,10 @@ Environment variables:
 
 - any replica can admit queued jobs into shared durable `scan_jobs` state
 - any replica can serve durable read paths and job mutations
-- any replica can claim queued work, start scans, and poll running progress once it owns the durable claim
+- any replica can claim queued work and start an authorized job. The companion records progress in PostgreSQL
 - running scans keep a renewable claim lease
 - if a worker disappears and its lease expires, outstanding launch receipts are held as `START_OUTCOME_UNKNOWN`; another replica does not automatically adopt the stored ZAP scan ID
-- queue workers only apply poll results if they still own the same fenced claim
+- a worker checks its claim before applying a running job’s observations. Held jobs use their recorded launch attempt and version
 - lease renewal keeps the same fence; reclaim after expiry creates a new fence
 - a late scan ID is accepted only for its exact outstanding launch attempt and resolution version; rejecting a stale result does not prove that its scan stopped
 - queued active/spider capacity is checked under the Postgres queue mutation boundary so replicas cannot over-claim the same global capacity slot
@@ -97,7 +97,7 @@ Queue claim events include:
 3. confirm a running job has a recorded native scan ID, then terminate its worker
 4. wait for the claim lease to expire and another worker to process the queue
 5. verify the outstanding launch is held as `START_OUTCOME_UNKNOWN`, with its capacity reserved and no duplicate scan start
-6. confirm another replica does not automatically resume polling that native scan ID
+6. confirm a matching final observation releases the slot without a status request, then read the result from another replica with the original Operation ID
 
 If you use `postgres-lock`, also verify the coordinator leadership metrics still behave as expected.
 
@@ -112,7 +112,7 @@ If you use `postgres-lock`, also verify the coordinator leadership metrics still
 - Claims expire unexpectedly:
   - verify worker clocks are reasonably in sync
   - confirm Flyway/schema readiness completed and `claim_owner_id`, `claim_fence_id`, `claim_heartbeat_at`, and `claim_expires_at` columns are present in `scan_jobs`
-  - increase `ZAP_SCAN_QUEUE_CLAIM_LEASE_MS` if startup or polling calls can legitimately run longer
+  - increase `ZAP_SCAN_QUEUE_CLAIM_LEASE_MS` if startup or database operations can legitimately run longer
 - Duplicate queued jobs after client retry:
   - provide a stable `idempotencyKey` when submitting queued scans
   - reuse the same key only for the same logical request payload

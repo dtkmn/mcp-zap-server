@@ -35,7 +35,8 @@ All calls from this server to ZAP use configurable HTTP timeouts:
 
 Both values must be positive; startup rejects zero or negative values. The connection timeout limits connection establishment, and the read timeout limits inactivity while receiving a response. They are per-request limits, not a total scan duration or a strict overall call deadline. Configure them in `.env`/Docker Compose, deployment environment variables, or Helm's `mcp.zapClient.connectTimeoutMs` and `mcp.zapClient.readTimeoutMs` values.
 
-The queue saves each worker’s result as it arrives. A slow status response from one job leaves other jobs free to report progress and release their slots.
+These API timeouts apply to communication with ZAP, including start and
+stop requests. The queue reads progress from PostgreSQL.
 
 A timeout leaves the outcome unknown. ZAP may still process the action or may have completed it before its response was lost. An uncertain scan start keeps its slot. See [operator reconciliation](#operator-reconciliation) for the conditions under which a held job can be released.
 
@@ -71,10 +72,16 @@ and the returned status to the user. Check the original Operation ID with
 [request a stop on the original run](#stopping-a-crawl-or-active-scan-after-worker-loss).
 A replacement requires a new decision from the user.
 
-Checking an Operation ID returns the latest saved status for that job.
-The queue checks progress on a schedule with a
-five-second delay by default (`ZAP_SCAN_QUEUE_DISPATCH_INTERVAL_MS=5000`).
-Two requests between checks can return the same percentage.
+Check `zap_operation_status` with the original Operation ID. The companion
+records progress in PostgreSQL every two seconds by default. MCP checks
+those observations during queue processing, with a five-second delay
+between scheduled checks by default (`ZAP_SCAN_QUEUE_DISPATCH_INTERVAL_MS=5000`).
+A verified final observation can release capacity even if nobody requests
+status. MCP does not periodically ask ZAP for each job’s progress.
+
+The worker still checks readiness, authorizes actions and handles explicit
+stop requests. A legacy AJAX stop can check the crawler’s state to confirm
+that it stopped. Report availability remains separate from job completion.
 
 Use the original MCP Operation ID to look up the same job after reconnecting.
 Active scans, HTTP Spider and Client Spider return a ZAP scan ID. AJAX Spider
@@ -271,7 +278,8 @@ state, bounded terminal retention, aggregate flush budgets, and shared
 exponential backoff. If a write fails after acceptance, the publisher retries
 with the original source timestamp. An earlier successful check cannot guarantee
 future writes. A stale sample does not confirm that the job is still running.
-Older Client Spider receipts without `observationRunId` use only saved job data.
+Allow time for database writes and queue checks when configuring the sampling
+interval. An interval close to 15 seconds leaves little margin for delays.
 
 Retained active-scan reporting can also save instance/session context observed
 before dispatch. An older add-on may provide only a session. Status labels that
@@ -301,10 +309,24 @@ companion's last matching measurement, including a measured 0%. If that
 measurement is unavailable or invalid, MCP uses the queue's saved percentage
 above 0% or reports `unknown`.
 
-The queue stops polling the missing number. The companion can still identify
-the exact run and write progress to PostgreSQL. Other jobs can use any
-remaining slots. A timeout while reading progress leaves ordinary tracking
-active so the queue can poll again on a later tick.
+### When progress stops arriving
+
+A new job may show `UNKNOWN` while waiting for the first observation. The
+15-second window starts when ZAP accepts the job. Waiting in the queue
+does not count. If the first sample is overdue or either timestamp on the
+latest running sample is stale, the next successful queue check places the
+job on hold for [operator review](#operator-reconciliation). HTTP Spider,
+Client Spider and active jobs use `TRACKING_LOST`. Legacy AJAX uses
+`START_OUTCOME_UNKNOWN`. A matching `MISSING` observation can place a job
+on hold immediately.
+
+The slot stays reserved. MCP never treats silence, a database read error
+or a percentage alone as proof of completion. Restore database access
+before reviewing missing evidence. A recent database write still blocks
+operator confirmation even if its source timestamp is old. The usual
+stop-delivery safeguards also apply. A verified late result for the same
+run can release the slot automatically. Keep checking the original ID
+and avoid starting a replacement.
 
 A timeout, malformed reply, lost worker claim or missing native scan ID does not
 prove that a scan never started. An unresolved launch cannot be retried, replayed
@@ -371,6 +393,11 @@ Pause submissions, drain outstanding work and stop older MCP workers sharing
 the engine or queue before upgrading. Check uncertain starts and cancellations
 on the original installation. Older versions may reject newer job states or
 discard receipt fields. Keep older workers offline after migration.
+
+Completed jobs retain their stored outcomes and Operation IDs. Jobs that
+have not started must meet the current routing and observation requirements.
+If an older in-flight job has no verified companion run ID, MCP preserves its
+receipt for review. It cannot recover progress from a native number alone.
 
 ### Queue ownership across MCP replicas
 
@@ -681,7 +708,9 @@ Completed cleanup records remain in history and do not block startup.
 
 Auto-retry applies to transient startup failures known to occur before native dispatch. A possible accepted start remains held instead.
 
-Temporary errors reading progress preserve the running job and its engine scan ID for the next status refresh. They do not restart the scan or consume startup attempts. An explicit missing-ID response follows the `TRACKING_LOST` rule above.
+Temporary database read errors preserve the original job and receipt for
+the next queue check. They do not restart the scan, consume startup attempts
+or trigger a fallback request to ZAP.
 
 Non-retryable paths:
 
@@ -714,5 +743,5 @@ unresolved launch or bypass its ownership hold.
 ## Operator Notes
 
 - inspect `retryAt` along with claim owner and claim expiry when debugging HA behavior
-- if failover is too aggressive during long startup or polling windows, raise `ZAP_SCAN_QUEUE_CLAIM_LEASE_MS`
+- if failover is too aggressive during long startup or database operations, raise `ZAP_SCAN_QUEUE_CLAIM_LEASE_MS`
 - if transient failures cause queue churn, increase backoff or lower max attempts

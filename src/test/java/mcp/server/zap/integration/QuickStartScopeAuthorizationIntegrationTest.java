@@ -31,8 +31,11 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import tools.jackson.databind.JsonNode;
 
+import static mcp.server.zap.core.service.GuardedQueueTestSupport.extractOperationId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.eq;
@@ -92,8 +95,6 @@ class QuickStartScopeAuthorizationIntegrationTest extends AbstractMcpProtectionI
                     launch.accepted("7", new AcceptanceOrigin(expected.instanceId(), expected.sessionId(), UUID.randomUUID()));
                     return "7";
                 });
-        when(spiderScanService.getSpiderScanProgressPercent(eq("7"), any(AcceptanceOrigin.class)))
-                .thenReturn(100);
         when(findingsService.getFindingsSummary(TARGET)).thenReturn("No findings in fixture.");
         when(reportService.generateReport("traditional-html-plus", "light", TARGET))
                 .thenReturn("/zap/wrk/restricted-report.html");
@@ -113,15 +114,16 @@ class QuickStartScopeAuthorizationIntegrationTest extends AbstractMcpProtectionI
         // A stop scope by itself cannot authorize a stop without a fresh matching observation.
         assertThat(started).contains("zap_operation_status", "Status: UNKNOWN", "Crawl Stop: unavailable")
                 .doesNotContain("zap_passive_scan_wait", "zap_attack_start", "zap_operation_stop", "A stop was requested");
-        String operation = started.lines().filter(line -> line.startsWith("Operation ID: "))
-                .findFirst().orElseThrow().substring("Operation ID: ".length());
-        var job = TestPostgresJobStore.sameDatabaseStore().listUnfinished().getFirst();
+        String operation = extractOperationId(started);
+        var store = TestPostgresJobStore.sameDatabaseStore();
+        var job = store.listUnfinished().getFirst();
         TestPostgresJobStore.saveObservation(job, ScanEngineObservation.EngineState.FINISHED, 100);
         queue.processQueue();
-        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> {
-            String completed = text(callTool(KEY, session, "zap_operation_status", Map.of("operationId", operation)));
-            assertThat(completed).contains("Status: SUCCEEDED", "zap_passive_scan_wait").doesNotContain("zap_attack_start");
-        });
+        await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> assertThat(store.listUnfinished()).isEmpty());
+        String completed = text(callTool(KEY, session, "zap_operation_status", Map.of("operationId", operation)));
+        assertThat(completed).contains("Status: SUCCEEDED", "zap_passive_scan_wait").doesNotContain("zap_attack_start");
+        verify(spiderScanService, never()).getSpiderScanProgressPercent(any(), any());
+        verify(spiderScanService, never()).getSpiderScanProgressPercent(any());
 
         for (var call : List.of(
                 Map.entry("zap_passive_scan_wait", Map.<String, Object>of()),

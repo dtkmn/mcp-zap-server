@@ -14,7 +14,8 @@ to that image. If you preload `mcp-zap-server:dev` on every node, set
 `mcp.image.repository=mcp-zap-server`, `mcp.image.tag=dev` and
 `mcp.image.pullPolicy=Never`. Verify the image architecture matches the nodes.
 
-**Before upgrading to v0.20.0**, provision a private ZAP home, the dedicated
+**Before upgrading to v0.20.0**, [migrate any ingress-nginx route](#migrate-from-ingress-nginx).
+Provision a private ZAP home, the dedicated
 PostgreSQL writer Secret and database access for both pods. Apply migrations
 through V21, [bind the writer and grant probe access](#grant-access-and-bind-the-writer), and
 grant the [report permissions](../../docs/src/content/docs/scanning/findings-and-reports.md#postgresql-permissions).
@@ -327,7 +328,10 @@ then complete the
 
 ### Custom Values File
 
-Create `custom-values.yaml` using the previously provisioned Secret:
+For an optional single-replica TLS Ingress, save the following as
+`custom-values.yaml`. Apply it alongside `postgres-values.yaml`. Replace
+`edge` with the IngressClass of your maintained controller, and set the
+hostname, TLS Secret and controller namespace for your cluster.
 
 ```yaml
 mcp:
@@ -340,23 +344,19 @@ mcp:
   zapClient:
     existingSecret:
       name: mcp-zap-runtime
-  
+
   ingress:
     enabled: true
-    className: nginx
+    className: edge
     hosts:
       - host: mcp-zap.example.com
         paths:
-          - path: /
+          - path: /mcp
             pathType: Prefix
     tls:
       - secretName: mcp-zap-tls
         hosts:
           - mcp-zap.example.com
-  streamableHttp:
-    sessionAffinity:
-      enabled: true
-      provider: ingress-nginx
 
 zap:
   config:
@@ -370,11 +370,15 @@ networkPolicy:
     extraIngress:
       - namespaceSelector:
           matchLabels:
-            kubernetes.io/metadata.name: ingress-nginx
+            kubernetes.io/metadata.name: edge-system
 ```
 
-Replace the example hostname, TLS Secret, and ingress-controller namespace with
-your deployment's values. Add approved scan-target egress as described above.
+This API-key example exposes only `/mcp`. Configure HTTPS-only access on
+the controller and verify the certificate before sending credentials.
+The chart passes through `mcp.ingress.annotations` for your controller.
+If clients use JWT, also route the required `/auth` endpoints to MCP.
+Allow only the intended sources in `networkPolicy.mcp.extraIngress` and
+add approved scan-target egress separately.
 
 After [granting access and binding the writer](#grant-access-and-bind-the-writer),
 enable MCP with the same custom values.
@@ -401,9 +405,13 @@ helm upgrade mcp-zap ./helm/mcp-zap-server \
 | `mcp.autoscaling.enabled` | Enable horizontal pod autoscaler | `false` |
 | `mcp.autoscaling.maxReplicas` | Maximum replicas for autoscaling | `1` |
 | `mcp.security.allowPlaceholderApiKey` | Opt in to placeholder MCP API keys; from `v0.15.0`, requires nonempty active Spring profiles all among `local`, `dev`, and `test` | `false` |
-| `mcp.streamableHttp.sessionAffinity.provider` | Sticky-session preset for multi-replica streamable MCP (`aws-nlb`, `ingress-nginx`, `service-client-ip`) | `""` |
+| `mcp.ingress.enabled` | Create a TLS Ingress for MCP using a controller you manage | `false` |
+| `mcp.ingress.className` | Explicit IngressClass required when Ingress is enabled | `""` |
+| `mcp.streamableHttp.sessionAffinity.provider` | Affinity preset for multi-replica Streamable HTTP (`aws-nlb` or `service-client-ip`) | `""` |
 | `mcp.terminationGracePeriodSeconds` | Total time for the pre-stop delay and shutdown | `60` |
 | `mcp.preStopSleepSeconds` | [Delay before MCP shutdown](#rolling-mcp-pod-replacement) in seconds. Set `0` to disable. | `null` (automatic) |
+| `zap.service.type` | Managed ZAP requires an internal Service. Expose the MCP Service to clients. | `ClusterIP` |
+| `networkPolicy.zap.enabled` | Required for managed ZAP. The cluster network must enforce NetworkPolicy. | `true` |
 | `networkPolicy.mcp.enabled` | Enable MCP ingress and egress NetworkPolicy boundary | `true` |
 | `networkPolicy.mcp.egress.extraEgress` | Operator-approved MCP egress rules for Postgres, JWKS, or other dependencies | `[]` |
 | `mcp.image.tag` | MCP image tag | chart `appVersion` |
@@ -445,8 +453,9 @@ helm upgrade mcp-zap ./helm/mcp-zap-server \
 
 See [values.yaml](values.yaml) for all available options.
 [values-aws.yaml](values-aws.yaml) is a private, single-MCP EKS baseline; use an encrypted tunnel or configure TLS ingress before remote access.
-[values-gcp.yaml](values-gcp.yaml) is a single-MCP TLS ingress reference.
-For multiple MCP replicas with shared PostgreSQL and TLS ingress, see [values-ha.yaml](values-ha.yaml). These examples require operator-provisioned infrastructure.
+[values-gcp.yaml](values-gcp.yaml) is a private single-MCP GKE reference.
+[values-ha.yaml](values-ha.yaml) uses a private MCP Service, shared PostgreSQL
+and MCP autoscaling. Supply the database, storage and any external TLS route.
 Before exposing the service broadly, run the [production checklist](../../docs/src/content/docs/operations/production-checklist.md).
 
 ### PostgreSQL Reports
@@ -539,10 +548,23 @@ PostgreSQL is the sole runtime database for scan jobs, history, and companion ob
 
 Set `mcp.profiles: [prod, postgres]` (default `[postgres]`). The chart passes the profile list to MCP as a startup argument and ensures `postgres` is active; passing `sqlite` fails chart rendering. On upgrade, remove any legacy `mcp.scan.jobs.store.backend` or `mcp.launchSafety.persistence` settings and configure PostgreSQL credentials via `mcp.env` / `mcp.envFrom` and `migrations`. Keep profile settings out of imported Secrets, ConfigMaps and JVM options.
 
-To keep Operation IDs valid across restarts and replicas, share a signing
-secret. The HA preset already supplies `JWT_SECRET` to every replica. For a
-dedicated key, generate a value once with `openssl rand -hex 32`, store it in
-the referenced Kubernetes Secret and append this entry to `mcp.env`.
+### Preserve Operation IDs
+
+Starting with v0.20.0, the chart requires a persistent Operation ID signing
+key at MCP startup, even with one replica. All pods must use the same value.
+Helm cannot inspect keys imported from Secrets. A missing, blank or known
+placeholder signing value prevents the new MCP pod from becoming ready.
+
+For an upgrade, keep the signing value used to issue the original IDs.
+The HA preset supplies `JWT_SECRET` to each replica. If that is your current
+signing key, leave `MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET` unset.
+Setting it to an empty string disables the JWT fallback. For API-key mode
+with JWT disabled, use the dedicated key as in [Prepare PostgreSQL](#prepare-postgresql).
+
+For a fresh installation, generate a key once with `openssl rand -hex 32` and
+store it in a Kubernetes Secret. You can import the dedicated key through
+`mcp.envFrom` or append the following entry to the existing `mcp.env` list.
+Keep the other entries when editing the list, including any queue settings.
 
 ```yaml
 mcp:
@@ -555,6 +577,9 @@ mcp:
 ```
 
 Changing the key invalidates existing [Operation IDs](../../docs/src/content/docs/operations/scan-queue-retry-policy.md#operation-id-signing).
+If a replacement pod fails the signing check, restore the original Secret
+reference and restart the rollout. A key generated inside an older process
+cannot be recovered from PostgreSQL after the process exits.
 
 Preserve the job database across replacement and reinstallation.
 If the ZAP container restarts within the same pod, the companion can
@@ -663,12 +688,32 @@ Your deployment pipeline should create `mcp-zap-runtime` before deployment and c
 
 ## Network Policy
 
-The chart now ships with:
+Managed ZAP uses a private `ClusterIP` Service. Its ingress rule admits only
+pods in the same namespace with this release's MCP name, release label and
+`mcp-zap-server.io/zap-client: "true"` marker. During staged installation
+with `mcp.enabled=false`, the policy allows no pod ingress to ZAP.
 
-- ZAP ingress restricted to MCP pods by default via `networkPolicy.zap.enabled=true`
-- ZAP egress restricted by default; add explicit target CIDRs/ports under `networkPolicy.zap.egress.extraEgress` for real scan traffic
-- MCP ingress defaults to pods in the release namespace via `networkPolicy.mcp.enabled=true` and `networkPolicy.mcp.allowSameNamespace=true`
-- MCP can reach ZAP and DNS by default; add Postgres, JWKS, or other operator-approved endpoints under `networkPolicy.mcp.egress.extraEgress`
+**Upgrading to v0.20.0.** Drain work and stop older MCP workers before
+applying the new policy. Older pods lack the client marker and can lose
+access during an overlapping upgrade. Remove any `networkPolicy.zap.extraIngress`
+peers, keep `networkPolicy.zap.enabled=true` and set `zap.service.type=ClusterIP`.
+Remove `app.kubernetes.io/name`, `app.kubernetes.io/instance` and the client
+marker from custom `podLabels`. The chart manages those labels.
+
+Use a trusted release namespace. Restrict permission to create or relabel
+workloads, modify policies, access Secrets and forward ports. Anyone who can
+assign the matching labels in that namespace can satisfy a pod selector.
+Keep ZAP API key authentication enabled. Route clients through MCP.
+
+By default ZAP can resolve DNS and MCP can reach ZAP and DNS. Allow PostgreSQL
+for both workloads as shown in [Prepare PostgreSQL](#prepare-postgresql).
+Add authorized target destinations under `networkPolicy.zap.egress.extraEgress`
+and other required MCP destinations under `networkPolicy.mcp.egress.extraEgress`.
+In namespaces with default-deny egress, allow the Flyway hook
+(`app.kubernetes.io/name: mcp-zap-migrator`) to reach DNS and the database
+before the installation or upgrade starts.
+
+MCP ingress permits same-namespace pods by default.
 
 Add permitted MCP ingress source peers under `networkPolicy.mcp.extraIngress`.
 Set `networkPolicy.mcp.allowSameNamespace=false` to allow only those explicit
@@ -676,11 +721,12 @@ peers on the MCP service target port. With that setting and an empty or omitted
 `extraIngress` list, the chart renders `ingress: []`, so this policy allows no
 MCP ingress. Disabling the MCP NetworkPolicy omits it entirely.
 
-NetworkPolicies are additive: another policy selecting the same MCP pods can
-still allow traffic. Review all applicable policies when enforcing a deny-all
-configuration. These rules require a cluster CNI that enforces Kubernetes
-NetworkPolicy; rendering or installing the chart alone does not establish
-network isolation.
+NetworkPolicies are additive. Another policy selecting the MCP or ZAP pods
+can still allow traffic. Use a cluster network plugin that enforces NetworkPolicy
+and review all applicable policies. Confirm each MCP replica can read
+`zap_passive_scan_status`. Verify unrelated pods cannot establish a TCP
+connection to either the managed Service or the ZAP pod. Check an unrelated
+workload in the release namespace and one in another namespace.
 
 Kubernetes [NetworkPolicy semantics](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
 allow traffic to and from the node hosting a pod. CIDR exclusions therefore do
@@ -689,9 +735,11 @@ reachable even when other private destinations are blocked. Verify
 [kubelet authentication and authorization](https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/)
 and the node's security configuration. If your threat model requires blocking
 hosting-node services, add and verify appropriate host or CNI-specific controls
-separately from this chart's NetworkPolicies.
+separately from this chart's NetworkPolicies. Handling of `hostNetwork` pods
+depends on the cluster network plugin.
 
-Use the AWS and GCP reference overlays as the starting point for ingress-controller namespace, CIDR, and data-store egress allowlists.
+Check the source addresses or namespaces your gateway actually uses before
+configuring MCP ingress. Keep database and target egress rules separate.
 
 ### ZAP Web Egress and Background Requests
 
@@ -789,20 +837,29 @@ HA, workload capacity or persistence of an in-flight ZAP scan.
 
 Multi-replica `streamable-http` MCP is stateful per replica. If `mcp.replicaCount > 1` (without autoscaling) or enabled `mcp.autoscaling.maxReplicas > 1`, your Kubernetes Service, ingress, or load balancer must keep follow-up MCP requests on the same backend replica. The chart fails rendering when multi-replica MCP is configured without a supported affinity preset.
 
-For example, after configuring shared PostgreSQL stores and migrations, add
-this to the custom ingress values above:
+The HA profile uses a private Service with Kubernetes
+[client IP affinity](https://kubernetes.io/docs/reference/networking/virtual-ips/#session-affinity).
+For a fixed replica count with shared storage and PostgreSQL, the equivalent
+Service settings are:
 
 ```yaml
 mcp:
   replicaCount: 3
+  service:
+    type: ClusterIP
   streamableHttp:
     sessionAffinity:
       enabled: true
-      provider: ingress-nginx
+      provider: service-client-ip
 ```
 
-Merge these settings into the existing `mcp` mapping. Affinity routes a session's
-requests to the same pod while it is available. Configure the shared PostgreSQL job store and network
+Merge these settings into the existing `mcp` mapping. The Service uses the
+source IP it sees. A proxy can hide individual client addresses, and a
+controller that routes directly to pod IPs bypasses Service affinity.
+Configure and verify affinity at that routing layer from the first
+`initialize` request onward. The client has no MCP session ID at that point.
+
+Configure the shared PostgreSQL job store and network
 access for multiple replicas, along with shared history and revocation stores as needed. When JWT support is enabled, the chart requires
 `mcp.security.jwt.revocation.backend=postgres` and a PostgreSQL URL whenever
 multiple replicas can run, including an HPA with minimum 1 and maximum above 1.
@@ -824,27 +881,10 @@ replica still disappear on process replacement; choose PostgreSQL when they must
 survive restart. Autoscaling remains disabled unless explicitly
 enabled.
 
-Supported OSS/local pattern:
-
-- sticky sessions or equivalent client affinity at the ingress/load-balancer layer
-
-Built-in chart presets:
-
-- `mcp.streamableHttp.sessionAffinity.provider=aws-nlb`
-- `mcp.streamableHttp.sessionAffinity.provider=ingress-nginx`
-- `mcp.streamableHttp.sessionAffinity.provider=service-client-ip`
-
-The selected preset must match the rendered exposure route. Nginx affinity
-requires enabled ingress; AWS NLB affinity requires a LoadBalancer Service.
-Nginx uses a stable client-address/user-agent hash, including the initialization
-request before an MCP session ID exists. You may customize that stable hash.
-Backend replacement or membership changes can still invalidate in-memory
-transport sessions; test reconnect and rollout behaviour with your actual client.
-
+The other built-in preset, `aws-nlb`, requires a `LoadBalancer` Service.
 AWS NLB TLS listeners do not support target-group stickiness. Do not combine
 NLB TLS certificate annotations with the multi-replica source-IP affinity preset.
-The HA example uses TLS ingress instead. Raw annotations remain operator-owned;
-verify their effective behaviour with your controller. See the
+Use a maintained TLS endpoint that supports session affinity. See the
 [AWS NLB documentation](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/edit-target-group-attributes.html).
 
 Without that affinity, one MCP client can initialize on replica A and send follow-up requests to replica B, which does not have that in-memory transport session.
@@ -892,25 +932,60 @@ kubectl port-forward -n mcp-zap svc/mcp-zap-mcp-zap-server-mcp 7456:7456
 
 ### Private Cloud Baseline
 
-The AWS baseline uses ClusterIP and one MCP instance. Connect through an encrypted
+The AWS and GCP baselines use ClusterIP and one MCP instance. Connect through an encrypted
 operator-controlled tunnel to a loopback `kubectl port-forward`, or configure a
 TLS ingress and permitted ingress sources. Never send credentials directly to a
 non-local HTTP load-balancer address. A private/internal load balancer still needs
 transport encryption. Custom LoadBalancer exposure requires controller-specific
 TLS configuration and deployment testing; the chart does not create certificates.
 
-### With Ingress
+### With a TLS route
 
-```bash
-# Access via domain
-curl https://mcp-zap.example.com/actuator/health
-```
+Configure the MCP client with `https://mcp-zap.example.com/mcp`, using your
+own hostname. Verify initialization and follow-up tool discovery over the
+same session. Verify streaming responses arrive promptly, then test
+reconnection with an existing Operation ID after a pod replacement.
 
 ## Upgrading
 
-Review the new storage/exposure defaults before an upgrade: AWS and secure-Secret
-examples are single-replica/private, HA uses TLS ingress and existing RWX storage,
-and raw JWT revocation environment entries move to typed chart fields.
+### Migrate from ingress-nginx
+
+Kubernetes retired the community [Ingress NGINX controller](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/)
+in March 2026. The v0.20.0 chart rejects the `ingress-nginx` affinity preset
+and `nginx.ingress.kubernetes.io/*` annotations. The Kubernetes Ingress API
+remains available with a maintained controller.
+
+**Plan the cutover before changing the Helm release.** The new HA and GCP
+presets disable Ingress. Applying them can delete the old Helm-managed
+Ingress and remove the controller namespace from allowed MCP sources.
+The chart manages one Ingress per release. To run both routes in parallel,
+provision the new route separately under a different resource name and
+temporarily allow both sources. If you must replace the route in place,
+schedule a maintenance window.
+
+1. Review your release values and rendered routes privately. Preserve the
+   existing credential references, signing key, database and storage.
+2. Prepare a replacement TLS endpoint using a maintained
+   [Gateway API implementation](https://gateway-api.sigs.k8s.io/implementations/)
+   or [TLS Ingress](#custom-values-file). Check which controller owns the
+   selected IngressClass. The class name alone cannot identify the controller.
+   The chart does not install a gateway, controller or certificates.
+3. Verify HTTPS enforcement, authentication, streaming without response
+   buffering and timeouts suitable for long-lived requests. For multiple
+   replicas, [check session affinity](#streamable-mcp-ha-exposure) through
+   the actual client route. With parallel routes, move clients to the
+   verified endpoint before retiring the old route.
+4. Start with current values. Remove the old affinity provider,
+   `mcp.streamableHttp.sessionAffinity.ingressNginx`, controller-specific
+   annotations and obsolete policy peers. Review the merged lists, especially
+   `mcp.env` and `networkPolicy.mcp.extraIngress`. Render the upgrade with
+   `helm template --is-upgrade` and the intended values before applying it.
+   Avoid carrying forward stale settings with `--reuse-values`. For an
+   in-place cutover, repeat the client checks before reopening traffic.
+
+The HA profile still requires shared RWX storage and typed JWT revocation
+settings. Follow the [managed ZAP network policy](#network-policy) and
+database upgrade steps below.
 
 ### Preserve launch ownership before replacing controllers
 
@@ -1270,10 +1345,11 @@ The local path keeps API-key authentication enabled.
 
 Provision an RDS database and supply its credentials and generated runtime
 secrets through your deployment environment before running these commands.
-Replace `databaseUrl`, the ingress hostname/controller namespace and database
-CIDRs in the copied values file, and add authorized scan-target egress. Supply
+Replace `databaseUrl` and the database CIDRs in the copied values file,
+and add authorized scan-target egress. Supply
 the database CA trust configuration required by `sslmode=verify-full`.
-Provision the TLS Secret and an RWX PVC matching `zap.persistence.existingClaim`.
+Provision an RWX PVC matching `zap.persistence.existingClaim`. For remote
+access, provision a maintained TLS route and permit its source to reach MCP.
 Use separate logins for `mcp-zap-rds` (MCP runtime), `mcp-zap-migrator`
 (schema owner) and `mcp-zap-observer` (the companion). The first two Secrets
 use the same key names with different values. For upgrades from a shared
@@ -1303,8 +1379,8 @@ kubectl create secret generic mcp-zap-rds \
 cp ./helm/mcp-zap-server/values-ha.yaml /tmp/mcp-zap-values-ha.yaml
 $EDITOR /tmp/mcp-zap-values-ha.yaml
 
-# values-ha.yaml uses TLS nginx ingress and a stable client hash.
-# Provision the TLS Secret and RWX workspace claim before installation.
+# values-ha.yaml keeps the MCP Service private and enables ClientIP affinity.
+# Verify the RWX workspace claim before installation.
 
 # 3) Create the runtime Secret
 kubectl create secret generic mcp-zap-runtime \
@@ -1341,14 +1417,15 @@ kubectl get pods -n mcp-zap-prod -l app.kubernetes.io/name=mcp-server
 kubectl logs -n mcp-zap-prod -l app.kubernetes.io/name=mcp-server | grep -E "leadership acquired|leadership released"
 ```
 
-### Example 3: GKE with Ingress + TLS
+### Example 3: Private MCP on GKE
 
-Provision an ingress-nginx controller and a TLS Secret for your hostname.
-Follow the [custom values example](#custom-values-file) with both
-`postgres-values.yaml` and `custom-values.yaml` through installation and the
-final upgrade. The example references the runtime Secrets and permits the
-ingress-controller namespace through the MCP NetworkPolicy. Configure your
-certificate issuer separately if you use cert-manager.
+Start with [values-gcp.yaml](values-gcp.yaml) for one private MCP replica.
+Apply it after your [PostgreSQL values](#prepare-postgresql) for both the
+staged installation and final upgrade. Check the monitoring namespace in
+the MCP ingress rules and remove that peer if unused. For remote access,
+configure a maintained TLS gateway or adapt the routing and network policy
+from the [custom values example](#custom-values-file). Keep the GCP JWT
+settings and add the required authentication routes.
 
 ## Security Best Practices
 

@@ -1,4 +1,5 @@
-# GKE single-replica reference with TLS ingress.
+# Private single-replica GKE reference. Supply a maintained TLS route for remote access.
+# Migrate existing ingress traffic before switching to these values.
 # Copy this file and replace placeholders before production use.
 
 global:
@@ -17,24 +18,10 @@ zap:
 
 mcp:
   replicaCount: 1
+  service:
+    type: ClusterIP
   ingress:
-    enabled: true
-    className: nginx
-    annotations:
-      cert-manager.io/cluster-issuer: letsencrypt-prod
-    hosts:
-      - host: mcp-zap.example.com
-        paths:
-          - path: /
-            pathType: Prefix
-    tls:
-      - secretName: mcp-zap-tls
-        hosts:
-          - mcp-zap.example.com
-  streamableHttp:
-    sessionAffinity:
-      enabled: true
-      provider: ingress-nginx
+    enabled: false
   security:
     mode: jwt
     enabled: true
@@ -60,9 +47,6 @@ networkPolicy:
     enabled: true
     allowSameNamespace: true
     extraIngress:
-      - namespaceSelector:
-          matchLabels:
-            kubernetes.io/metadata.name: ingress-nginx
       - namespaceSelector:
           matchLabels:
             kubernetes.io/metadata.name: monitoring

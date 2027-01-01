@@ -569,6 +569,13 @@ dedicated signing setting unset. An empty value suppresses that fallback.
 For a new installation without a stable key, generate one with
 `openssl rand -hex 32` and store it privately before issuing IDs.
 
+**Helm deployments.** Starting with v0.20.0, every MCP pod checks its signing
+key at startup, including a single replica. Missing, blank or known placeholder
+values prevent startup. Reference the same Kubernetes Secret on every replica
+and keep its value unchanged through a rolling update. The startup check
+cannot compare keys across pods. After a rollout, reconnect with the same
+client and workspace and use `zap_operation_status` with an existing ID.
+
 **Compose upgrades.** If a custom service `env_file` supplies the signing key,
 move the same value to the project's private `.env` before recreating MCP.
 The Compose `environment` entry takes precedence over the service file.

@@ -54,7 +54,7 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
       labels:
-        {{- include "mcp-zap-server.mcp.selectorLabels" . | nindent 8 }}
+        {{- include "mcp-zap-server.mcp.podLabels" . | nindent 8 }}
         {{- if $sharedWorkspace }}
         mcp-zap-server.io/workspace: {{ include "mcp-zap-server.fullname" . | quote }}
         {{- end }}
@@ -87,6 +87,7 @@ spec:
         imagePullPolicy: {{ .Values.mcp.image.pullPolicy }}
         args:
         - {{ printf "--spring.profiles.active=%s" (join "," $profiles) | quote }}
+        - "--mcp.server.guided.require-persistent-signing=true"
         {{- if .Values.migrations.enabled }}
         - "--spring.flyway.enabled=$(SPRING_FLYWAY_ENABLED)"
         {{- end }}

@@ -1,6 +1,5 @@
 package mcp.server.zap.core.service.queue;
 
-import java.net.SocketTimeoutException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -9,10 +8,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-import mcp.server.zap.core.exception.ZapApiException;
 import mcp.server.zap.core.gateway.EngineBusyException;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
-import mcp.server.zap.core.gateway.ScanTrackingLostException;
+import mcp.server.zap.core.model.ScanEngineObservation.EngineState;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
@@ -20,13 +18,13 @@ import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
 import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.zaproxy.clientapi.core.ClientApiException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import static mcp.server.zap.core.service.GuardedQueueTestSupport.launch;
-import static mcp.server.zap.core.service.GuardedQueueTestSupport.startReplies;
+import static mcp.server.zap.core.service.GuardedQueueTestSupport.observedOrigin;
+import static mcp.server.zap.core.service.GuardedQueueTestSupport.observedReplies;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -49,8 +47,7 @@ class ScanJobDispatcherTest {
         dispatcher.setLaunchSafety(safety);
         claims = new ScanJobClaimManager(store, "worker", ScanJobClaimMetrics.noop());
         var retry = new ScanJobRetryPolicy(3, 0, 0, 1);
-        applier = new ScanJobResultApplier(store, "worker", claims, retry, retry);
-        applier.setLaunchSafety(safety);
+        applier = spy(new ScanJobResultApplier(store, "worker", claims, retry, retry));
     }
 
     @AfterEach
@@ -74,6 +71,8 @@ class ScanJobDispatcherTest {
 
     private ScanJob runningScan(String scanId, int progress) {
         ScanJob job = job("job-" + scanId, ScanJobType.ACTIVE_SCAN);
+        job.beginLaunch(new ScanJob.LaunchAttempt("attempt-" + scanId, "worker", Instant.now(), 0)
+                .withAcceptanceOrigin(TestPostgresJobStore.newOrigin()));
         job.markRunning(scanId);
         job.updateProgress(progress);
         return job;
@@ -101,7 +100,7 @@ class ScanJobDispatcherTest {
             launch.beforeDispatch();
             intentCommitted.countDown();
             assertTrue(release.await(5, TimeUnit.SECONDS));
-            launch.accepted("native-1");
+            launch.accepted("native-1", observedOrigin(launch));
             return "native-1";
         });
         var completion = dispatch(plan).get(target.jobId());
@@ -147,39 +146,40 @@ class ScanJobDispatcherTest {
     }
 
     @Test
-    void pollTimeoutPreservesProgressUntilTheEngineRejectsTheSameId() throws Exception {
+    void missingSampleThenExplicitLossNeverQueriesTheEngineOrFreesCapacity() throws Exception {
         ScanJob seven = runningScan("7", 42);
         store.upsertAll(List.of(seven));
-        when(runtimeExecutor.readProgress(seven.getType(), "7"))
-                .thenThrow(new ZapApiException("ZAP status read timed out", new SocketTimeoutException()))
-                .thenThrow(new ScanTrackingLostException("7", new ClientApiException("Unknown scan", "does_not_exist", "scanId")));
-
+        store.admitQueuedJob(job("waiting", ScanJobType.ACTIVE_SCAN));
         dispatch(claimWork(1)).get(seven.getId()).get(5, TimeUnit.SECONDS);
-        ScanJob afterTimeout = store.load(seven.getId()).orElseThrow();
-        assertEquals(ScanJobStatus.RUNNING, afterTimeout.getStatus());
-        assertEquals(42, afterTimeout.getLastKnownProgress());
-        assertTrue(afterTimeout.getLastError().contains("timed out"));
+        assertEquals(ScanJobStatus.RUNNING, store.loadStrict(seven.getId()).orElseThrow().getStatus());
 
+        TestPostgresJobStore.saveObservation(seven, EngineState.MISSING, 42);
         dispatch(claimWork(1)).get(seven.getId()).get(5, TimeUnit.SECONDS);
-        ScanJob afterRejection = store.load(seven.getId()).orElseThrow();
-        assertEquals(ScanJobStatus.TRACKING_LOST, afterRejection.getStatus());
-        assertEquals("7", afterRejection.getZapScanId());
-        assertEquals(42, afterRejection.getLastKnownProgress());
+        ScanJob held = store.loadStrict(seven.getId()).orElseThrow();
+        assertEquals(ScanJobStatus.TRACKING_LOST, held.getStatus());
+        assertEquals(seven.acceptanceOrigin(), held.acceptanceOrigin());
+        assertEquals(42, held.getLastKnownProgress());
+        assertTrue(claimWork(1).startTargets().isEmpty());
+        verifyNoInteractions(runtimeExecutor);
     }
 
     @Test
-    void pollFailureDoesNotObscureAnIndependentStartReceipt() throws Exception {
+    void failedObservationReadDoesNotObscureAnIndependentStartReceipt() throws Exception {
         ScanJob seven = runningScan("7", 42);
         store.upsertAll(List.of(seven));
         store.admitQueuedJob(job("starting", ScanJobType.SPIDER_SCAN));
-        when(runtimeExecutor.readProgress(seven.getType(), "7")).thenThrow(new IllegalStateException("status unavailable"));
-        when(runtimeExecutor.startScan(any(), any(NativeScanLaunch.class))).thenAnswer(startReplies("spider-1"));
+        var plan = claimWork(1);
+        doThrow(new IllegalStateException("database unavailable")).when(applier)
+                .applyObservation(eq(plan.pollTargets().getFirst()), any());
+        when(runtimeExecutor.startScan(any(), any(NativeScanLaunch.class))).thenAnswer(observedReplies("1"));
 
-        var completions = dispatch(claimWork(1));
+        var completions = dispatch(plan);
         completions.get("starting").get(5, TimeUnit.SECONDS);
-        completions.get(seven.getId()).get(5, TimeUnit.SECONDS);
-        assertEquals("spider-1", store.load("starting").orElseThrow().getZapScanId());
-        assertTrue(store.load(seven.getId()).orElseThrow().getLastError().contains("status unavailable"));
+        assertThrows(java.util.concurrent.ExecutionException.class,
+                () -> completions.get(seven.getId()).get(5, TimeUnit.SECONDS));
+        assertEquals("1", store.loadStrict("starting").orElseThrow().getZapScanId());
+        assertEquals(42, store.loadStrict(seven.getId()).orElseThrow().getLastKnownProgress());
+        assertTrue(claimWork(1).pollTargets().stream().anyMatch(target -> target.jobId().equals(seven.getId())));
     }
 
     @Test
@@ -193,11 +193,11 @@ class ScanJobDispatcherTest {
         ScanJobPollTarget queued = plan.pollTargets().getLast();
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        when(runtimeExecutor.readProgress(first.type(), first.scanId())).thenAnswer(call -> {
+        doAnswer(call -> {
             started.countDown();
             assertTrue(release.await(5, TimeUnit.SECONDS));
-            return 50;
-        });
+            return call.callRealMethod();
+        }).when(applier).applyObservation(eq(first), any());
 
         var completions = dispatch(plan);
         try {
@@ -207,7 +207,7 @@ class ScanJobDispatcherTest {
             release.countDown();
         }
         assertTrue(completions.get(queued.jobId()).isCancelled());
-        verify(runtimeExecutor, never()).readProgress(queued.type(), queued.scanId());
+        verify(applier, never()).applyObservation(eq(queued), any());
         assertTrue(claimWork(2).pollTargets().stream().anyMatch(target -> target.jobId().equals(queued.jobId())));
     }
 
@@ -223,18 +223,17 @@ class ScanJobDispatcherTest {
 
         var sevenIsWaiting = new CountDownLatch(1);
         var releaseSeven = new CountDownLatch(1);
-        when(runtimeExecutor.readProgress(seven.getType(), "7")).thenAnswer(call -> {
+        TestPostgresJobStore.saveObservation(seven, EngineState.RUNNING, 55);
+        TestPostgresJobStore.saveObservation(eight, EngineState.FINISHED, 100);
+        doAnswer(call -> {
             sevenIsWaiting.countDown();
             assertTrue(releaseSeven.await(5, TimeUnit.SECONDS));
-            return 55;
-        });
-        when(runtimeExecutor.readProgress(eight.getType(), "8")).thenAnswer(call -> {
-            assertTrue(sevenIsWaiting.await(5, TimeUnit.SECONDS));
-            return 100;
-        });
+            return call.callRealMethod();
+        }).when(applier).applyObservation(argThat(target -> target.jobId().equals(seven.getId())), any());
 
         var results = dispatch(first);
         try {
+            assertTrue(sevenIsWaiting.await(5, TimeUnit.SECONDS));
             results.get(eight.getId()).get(5, TimeUnit.SECONDS);
             assertFalse(results.get(seven.getId()).isDone());
             assertEquals(ScanJobStatus.SUCCEEDED, store.load(eight.getId()).orElseThrow().getStatus());
@@ -249,6 +248,6 @@ class ScanJobDispatcherTest {
         }
         results.get(seven.getId()).get(5, TimeUnit.SECONDS);
         assertEquals(55, store.load(seven.getId()).orElseThrow().getLastKnownProgress());
-        verify(runtimeExecutor).readProgress(seven.getType(), "7");
+        verifyNoInteractions(runtimeExecutor);
     }
 }

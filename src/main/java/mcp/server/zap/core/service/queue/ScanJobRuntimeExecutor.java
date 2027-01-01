@@ -1,7 +1,6 @@
 package mcp.server.zap.core.service.queue;
 
 import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
-import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
 import mcp.server.zap.core.service.ActiveScanService;
 import mcp.server.zap.core.service.AjaxSpiderService;
@@ -32,29 +31,6 @@ public class ScanJobRuntimeExecutor {
         this.clientSpiderService = clientSpiderService;
     }
 
-    public int readProgress(ScanJobType type, String scanId) {
-        return readProgress(type, scanId, null);
-    }
-
-    public int readProgress(ScanJobType type, String scanId, AcceptanceOrigin origin) {
-        return switch (type) {
-            case ACTIVE_SCAN, ACTIVE_SCAN_AS_USER -> origin == null
-                    ? activeScanService.getActiveScanProgressPercent(scanId)
-                    : activeScanService.getActiveScanProgressPercent(scanId, origin);
-            case SPIDER_SCAN, SPIDER_SCAN_AS_USER -> origin == null
-                    ? spiderScanService.getSpiderScanProgressPercent(scanId)
-                    : spiderScanService.getSpiderScanProgressPercent(scanId, origin);
-            case CLIENT_SPIDER -> origin == null
-                    ? requireClientSpiderService().getClientSpiderProgressPercent(scanId)
-                    : requireClientSpiderService().getClientSpiderProgressPercent(scanId, origin);
-            // AJAX has no percentage: these values only signal the queue lifecycle.
-            // A stopped crawler does not confirm a successful crawl.
-            case AJAX_SPIDER -> (origin == null
-                    ? requireAjaxSpiderService().isAjaxSpiderRunning()
-                    : requireAjaxSpiderService().isAjaxSpiderRunning(origin)) ? 0 : 100;
-        };
-    }
-
     public String startScan(ScanJobStartTarget target, NativeScanLaunch launch) {
         java.util.Objects.requireNonNull(launch, "Queued starts require native launch ownership");
         Map<String, String> parameters = target.parameters();
@@ -80,8 +56,12 @@ public class ScanJobRuntimeExecutor {
     // Only the legacy singleton AJAX lifecycle can use a native stop. Numeric jobs
     // require the exact companion run and cannot be stopped by this executor.
     void stopAjaxSpider(AcceptanceOrigin origin) {
-        if (origin == null) requireAjaxSpiderService().stopAjaxSpiderJob();
-        else requireAjaxSpiderService().stopAjaxSpiderJob(origin);
+        var ajax = requireAjaxSpiderService();
+        if (origin == null) ajax.stopAjaxSpiderJob();
+        else ajax.stopAjaxSpiderJob(origin);
+        if (origin == null ? ajax.isAjaxSpiderRunning() : ajax.isAjaxSpiderRunning(origin)) {
+            throw new IllegalStateException("Stop request returned, but native termination is not yet confirmed");
+        }
     }
 
     private AjaxSpiderService requireAjaxSpiderService() {

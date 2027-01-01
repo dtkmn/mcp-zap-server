@@ -63,7 +63,7 @@ The MCP database user needs permission to read and write both tables.
 For jobs with companion records, it also needs read access to
 `scan_engine_observations` and a valid observation reader binding. If MCP
 cannot verify access, restore the binding and retry the history request.
-If you run PostgreSQL migrations separately, apply them through V20 before
+If you run PostgreSQL migrations separately, apply them through V21 before
 starting MCP. [API import receipts](../../scanning/api-schema-imports/#import-receipts)
 are stored separately and do not appear in scan history.
 For jobs created in v0.20.0, keep the original client and workspace mapping

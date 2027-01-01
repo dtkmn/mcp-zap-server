@@ -1,8 +1,10 @@
 package mcp.server.zap.core.gateway;
 
+import static mcp.server.zap.core.service.GuardedQueueTestSupport.extractJobId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
@@ -22,7 +24,6 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import io.micrometer.core.instrument.MeterRegistry;
 import mcp.server.zap.core.configuration.ApiKeyProperties;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
@@ -709,9 +710,8 @@ class ZapInstanceRouterTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void queuedMultiZapActiveScansWithIdenticalNativeScanIdRoutePollsStopsAndReportsWithoutCrosstalk(
+    void queuedMultiZapActiveScansWithIdenticalNativeScanIdIsolateObservationsStopsAndReports(
             boolean hasCompanionRun) throws Exception {
-        TestPostgresJobStore.truncate();
         PostgresScanJobStore store = TestPostgresJobStore.freshStore();
 
         ClientApi zapA = mockClient();
@@ -720,10 +720,6 @@ class ZapInstanceRouterTest {
         stubReportContext(zapB, INSTANCE_B, SESSION_B);
         var originA = stubStartAck(zapA, "scanStart", INSTANCE_A, SESSION_A, "7");
 
-        AtomicInteger progressA = new AtomicInteger(30);
-        AtomicInteger progressB = new AtomicInteger(40);
-        when(zapA.ascan.status("7")).thenAnswer(inv -> new ApiResponseElement("status", String.valueOf(progressA.get())));
-        when(zapB.ascan.status("7")).thenAnswer(inv -> new ApiResponseElement("status", String.valueOf(progressB.get())));
         var originB = hasCompanionRun
                 ? new ScanJob.AcceptanceOrigin(INSTANCE_B, SESSION_B, UUID.randomUUID()) : ORIGIN_B;
 
@@ -772,14 +768,19 @@ class ZapInstanceRouterTest {
             assertThat(jobB.getLaunchAttempt().report().instanceId()).isEqualTo(INSTANCE_B);
             assertThat(jobB.getLaunchAttempt().report().sessionId()).isEqualTo(SESSION_B);
 
-            // Poll tick refreshes each job from its owning ZAP instance only.
+            // Both jobs share a native number, but only an exact companion receipt can advance.
             TestPostgresJobStore.saveObservation(jobA, ScanEngineObservation.EngineState.RUNNING, 30);
             if (hasCompanionRun) {
                 TestPostgresJobStore.saveObservation(jobB, ScanEngineObservation.EngineState.RUNNING, 40);
             }
             queue.processQueue();
             awaitProgress(store, jobAId, 30);
-            awaitProgress(store, jobBId, 40);
+            if (hasCompanionRun) {
+                awaitProgress(store, jobBId, 40);
+            } else {
+                awaitStatus(store, jobBId, ScanJobStatus.TRACKING_LOST);
+                assertThat(store.loadStrict(jobBId).orElseThrow().getLastKnownProgressPercent()).isNull();
+            }
 
             // The same scan number on two engines must never authorize a numeric stop.
             if (hasCompanionRun) {
@@ -790,10 +791,7 @@ class ZapInstanceRouterTest {
                 assertThat(queue.cancelScanJob(jobBId)).contains("Scan Stop Delivery: acknowledged");
                 verify(zapB).callApi("POST", "mcpzap", "action", "crawlStop", exact);
                 assertThat(store.loadStrict(jobBId).orElseThrow().getStatus()).isEqualTo(ScanJobStatus.RUNNING);
-                assertThat(new JdbcTemplate(TestPostgresJobStore.dataSource()).update("""
-                        UPDATE scan_engine_observations SET engine_state = 'STOPPED_OUTCOME_UNKNOWN',
-                           observed_seq = 2, source_observed_at = CURRENT_TIMESTAMP WHERE observation_run_id = ?
-                        """, originB.observationRunId().toString())).isEqualTo(1);
+                TestPostgresJobStore.advanceObservation(originB, ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN);
                 assertThat(queue.getScanJobStatus(jobBId)).contains("Status: STOPPED", "Progress: 40%");
                 assertThat(store.loadStrict(jobBId).orElseThrow().getStatus()).isEqualTo(ScanJobStatus.STOPPED);
             } else {
@@ -807,16 +805,14 @@ class ZapInstanceRouterTest {
             verify(zapA.ascan, never()).stop("7");
 
             // Complete Job A on zapA -> transitions to SUCCEEDED; retainedReportV3 routes to zapA.
-            progressA.set(100);
             var db = new JdbcTemplate(TestPostgresJobStore.dataSource());
             db.update("UPDATE scan_engine_observation_writers SET instance_id = ? WHERE writer_role = SESSION_USER",
                     INSTANCE_A.toString());
-            assertThat(db.update("""
-                    UPDATE scan_engine_observations SET engine_state = 'FINISHED', progress_percent = 100,
-                       observed_seq = 2, source_observed_at = CURRENT_TIMESTAMP WHERE observation_run_id = ?
-                    """, originA.observationRunId().toString())).isEqualTo(1);
+            TestPostgresJobStore.advanceObservation(originA, ScanEngineObservation.EngineState.FINISHED);
             queue.processQueue();
             awaitStatus(store, jobAId, ScanJobStatus.SUCCEEDED);
+            verify(zapA.ascan, never()).status(anyString());
+            verify(zapB.ascan, never()).status(anyString());
             ScanJob completedA = store.load(jobAId).orElseThrow();
 
             UUID reqId = UUID.randomUUID();
@@ -1249,13 +1245,5 @@ class ZapInstanceRouterTest {
             @Override public void beforeDispatch() {}
             @Override public void accepted(String scanId) {}
         };
-    }
-
-    private static String extractJobId(String response) {
-        return response.lines()
-                .filter(line -> line.startsWith("Job ID: "))
-                .map(line -> line.substring("Job ID: ".length()).trim())
-                .findFirst()
-                .orElseThrow(() -> new AssertionError("No Job ID in: " + response));
     }
 }

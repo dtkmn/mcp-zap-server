@@ -26,6 +26,7 @@ public record ScanEngineObservation(
         RUNNING(false),
         FINISHED(true),
         STOPPED_OUTCOME_UNKNOWN(true),
+        INTERRUPTED(true),
         CANCELLED(true),
         MISSING(true);
 

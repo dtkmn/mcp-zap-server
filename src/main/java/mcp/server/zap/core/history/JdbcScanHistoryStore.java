@@ -173,8 +173,8 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
             String normalizedStatus = query.status().toUpperCase(Locale.ROOT);
             Condition browserTypes = jobs.column("job_type").in(
                     SQL.literalOf("AJAX_SPIDER"), SQL.literalOf("CLIENT_SPIDER"));
-            if ("STOPPED".equals(normalizedStatus)) {
-                Condition stopped = jobs.column(STATUS).isEqualTo(bind(params, STATUS, "STOPPED"));
+            if ("STOPPED".equals(normalizedStatus) || "INTERRUPTED".equals(normalizedStatus)) {
+                Condition terminal = jobs.column(STATUS).isEqualTo(bind(params, STATUS, normalizedStatus));
                 // The ledger resolves the exact observation after checking access to each candidate.
                 var runId = SimpleFunction.create("json_extract_path_text", List.of(
                         Expressions.cast(jobs.column("launch_attempt_json"), "json"),
@@ -182,12 +182,15 @@ public final class JdbcScanHistoryStore implements ScanHistoryStore {
                 Condition succeeded = jobs.column(STATUS).isEqualTo(SQL.literalOf("SUCCEEDED"));
                 Condition held = jobs.column(STATUS).in(
                         SQL.literalOf("START_OUTCOME_UNKNOWN"), SQL.literalOf("TRACKING_LOST"));
-                Condition running = jobs.column(STATUS).isEqualTo(SQL.literalOf("RUNNING"))
-                        .and(Conditions.isNull(jobs.column("cancel_requested_at")));
-                Condition possibleStop = Conditions.nest(succeeded.or(held).or(Conditions.nest(running)))
+                Condition running = jobs.column(STATUS).isEqualTo(SQL.literalOf("RUNNING"));
+                if ("STOPPED".equals(normalizedStatus)) {
+                    terminal = terminal.or(Conditions.nest(succeeded.and(browserTypes)));
+                    held = held.or(succeeded);
+                    running = running.and(Conditions.isNull(jobs.column("cancel_requested_at")));
+                }
+                Condition possibleEnd = Conditions.nest(held.or(Conditions.nest(running)))
                         .and(Conditions.isNull(runId).not());
-                scope = scope.and(Conditions.nest(stopped.or(Conditions.nest(succeeded.and(browserTypes)))
-                        .or(Conditions.nest(possibleStop))));
+                scope = scope.and(Conditions.nest(terminal.or(Conditions.nest(possibleEnd))));
             } else if ("SUCCEEDED".equals(normalizedStatus)) {
                 scope = scope.and(jobs.column(STATUS).isEqualTo(bind(params, STATUS, "SUCCEEDED")))
                         .and(browserTypes.not());

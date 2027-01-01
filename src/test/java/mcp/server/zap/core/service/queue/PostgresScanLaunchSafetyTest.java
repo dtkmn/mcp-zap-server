@@ -3,10 +3,12 @@ package mcp.server.zap.core.service.queue;
 import com.zaxxer.hikari.HikariDataSource;
 import mcp.server.zap.core.configuration.ScanJobStoreProperties;
 import mcp.server.zap.core.gateway.EngineReportAccess;
+import mcp.server.zap.core.model.ScanEngineObservation.EngineState;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
 import mcp.server.zap.core.service.PostgresRetainedReports;
 import mcp.server.zap.core.service.protection.ClientWorkspaceResolver;
 import org.flywaydb.core.Flyway;
@@ -30,7 +32,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -86,7 +87,7 @@ class PostgresScanLaunchSafetyTest {
     @ValueSource(booleans = {true, false})
     void reportChoiceTravelsWithTheLaunchEvenIfThePolicyChangesBeforeAcknowledgement(boolean enabled) throws Exception {
         var store = newStore();
-        var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        var origin = TestPostgresJobStore.newOrigin();
         var intent = new ScanJob.RoutingIntent(origin.instanceId(), origin.sessionId(), null, "workspace");
         var job = job("report", ScanJobType.ACTIVE_SCAN).restoreRoutingIntent(intent);
         var clients = mock(ClientWorkspaceResolver.class);
@@ -146,23 +147,24 @@ class PostgresScanLaunchSafetyTest {
         try (ScanJobLaunchSafety safety = safety(store, "worker-a")) {
             ScanJobLaunchSafety.StartAttempt start = safety.newAttempt(claim(store, job("original", ScanJobType.ACTIVE_SCAN), "worker-a"));
             start.beforeDispatch();
-            start.accepted("7");
+            var origin = TestPostgresJobStore.newOrigin();
+            start.accepted("7", origin);
             start.finished();
             ScanJob running = store.load("original").orElseThrow();
             receipt = running.getLaunchAttempt();
             ScanJobClaimToken token = ScanJobClaimToken.from(running);
-            ScanJobPollTarget scan7 = new ScanJobPollTarget(running.getId(), running.getType(), "7", token);
-            ScanJobPollTarget scan8 = new ScanJobPollTarget(running.getId(), running.getType(), "8", token);
+            ScanJobPollTarget scan7 = new ScanJobPollTarget(running.getId(), running.getType(), "7", token, origin);
+            ScanJobPollTarget scan8 = new ScanJobPollTarget(running.getId(), running.getType(), "8", token, origin);
             ScanJobPollTarget scan7WithStaleClaim = new ScanJobPollTarget(running.getId(), running.getType(), "7",
-                    new ScanJobClaimToken("worker-a", "expired-claim"));
+                    new ScanJobClaimToken("worker-a", "expired-claim"), origin);
             ScanJobResultApplier applier = applier(store, "worker-a");
-            applier.setLaunchSafety(safety);
-
-            assertStateAfterPoll(store, applier, ScanJobPollResult.success(scan7, 42), ScanJobStatus.RUNNING, 42);
-            assertStateAfterPoll(store, applier, ScanJobPollResult.trackingLost(scan8), ScanJobStatus.RUNNING, 42);
-            assertStateAfterPoll(store, applier, ScanJobPollResult.trackingLost(scan7WithStaleClaim), ScanJobStatus.RUNNING, 42);
-            assertStateAfterPoll(store, applier, ScanJobPollResult.trackingLost(scan7), ScanJobStatus.TRACKING_LOST, 42);
-            assertStateAfterPoll(store, applier, ScanJobPollResult.success(scan7, 100), ScanJobStatus.TRACKING_LOST, 42);
+            TestPostgresJobStore.saveObservation(pool, running, EngineState.RUNNING, 42);
+            assertStateAfterPoll(store, applier, scan7, ScanJobStatus.RUNNING, 42);
+            TestPostgresJobStore.advanceObservation(pool, origin, EngineState.MISSING);
+            assertStateAfterPoll(store, applier, scan8, ScanJobStatus.RUNNING, 42);
+            assertStateAfterPoll(store, applier, scan7WithStaleClaim, ScanJobStatus.RUNNING, 42);
+            assertStateAfterPoll(store, applier, scan7, ScanJobStatus.TRACKING_LOST, 42);
+            assertStateAfterPoll(store, applier, scan7, ScanJobStatus.TRACKING_LOST, 42);
 
             store.admitQueuedJob(job("waiting", ScanJobType.ACTIVE_SCAN));
             assertNoActiveAdmission(store, "other-worker");
@@ -187,7 +189,7 @@ class PostgresScanLaunchSafetyTest {
     void reservationFencesConcurrentOperatorReviewUntilNewerEvidenceSettlesTheRun() throws Exception {
         PostgresScanJobStore firstStore = newStore();
         PostgresScanJobStore secondStore = newStore();
-        var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        var origin = TestPostgresJobStore.newOrigin();
         var confirmation = new ScanJob.StopConfirmation("operator-b", "Execution stopped");
         var jdbc = new JdbcTemplate(pool);
         var reservationLocked = new CountDownLatch(1);
@@ -395,10 +397,10 @@ class PostgresScanLaunchSafetyTest {
         return new ScanJobStartTarget(claimed.getId(), claimed.getType(), claimed.getParameters(), ScanJobClaimToken.from(claimed));
     }
 
-    private void assertStateAfterPoll(PostgresScanJobStore store, ScanJobResultApplier applier, ScanJobPollResult result,
+    private void assertStateAfterPoll(PostgresScanJobStore store, ScanJobResultApplier applier, ScanJobPollTarget target,
                                       ScanJobStatus expectedStatus, int expectedProgress) {
-        applier.applyPollResult(result, now().plusSeconds(60));
-        ScanJob saved = store.load(result.target().jobId()).orElseThrow();
+        applier.applyObservation(target, now().plusSeconds(60));
+        ScanJob saved = store.load(target.jobId()).orElseThrow();
         assertEquals(expectedStatus, saved.getStatus());
         assertEquals(expectedProgress, saved.getLastKnownProgress());
     }

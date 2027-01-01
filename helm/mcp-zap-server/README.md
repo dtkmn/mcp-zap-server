@@ -16,7 +16,7 @@ to that image. If you preload `mcp-zap-server:dev` on every node, set
 
 **Before upgrading to v0.20.0**, provision a private ZAP home, the dedicated
 PostgreSQL writer Secret and database access for both pods. Apply migrations
-through V20, [bind the writer and grant probe access](#grant-access-and-bind-the-writer), and
+through V21, [bind the writer and grant probe access](#grant-access-and-bind-the-writer), and
 grant the [report permissions](../../docs/src/content/docs/scanning/findings-and-reports.md#postgresql-permissions).
 Use current values when upgrading from a release that disabled the home,
 companion or observations. Existing databases stay opted out of automatic
@@ -131,7 +131,7 @@ your normal secret-management process.
 
 ### Prepare PostgreSQL
 
-For the local example, run Flyway through V20 as the dedicated migration
+For the local example, run Flyway through V21 as the dedicated migration
 owner, including `beforeMigrate.sql` from `helm/mcp-zap-server/files/db/postgresql`.
 Verify the migration history before proceeding. The [HA example](#examples)
 uses the Helm migration Job instead. Both examples keep MCP disabled until
@@ -219,7 +219,7 @@ The installer creates or reuses `mcpzap-state/instance-id` on the private
 home volume. Use the `instanceId` UUID logged by `install-companion-addon`.
 If the log has expired, an authorized storage administrator can read that
 file on the private home volume without modifying it. Confirm the intended
-database is at V20. Flyway applies the schema only.
+database is at V21. Flyway applies the schema only.
 
 As the migration owner, grant the runtime and companion logins access as
 shown below. Replace the example names with the actual PostgreSQL login
@@ -557,6 +557,12 @@ mcp:
 Changing the key invalidates existing [Operation IDs](../../docs/src/content/docs/operations/scan-queue-retry-policy.md#operation-id-signing).
 
 Preserve the job database across replacement and reinstallation.
+If the ZAP container restarts within the same pod, the companion can
+[confirm interrupted runs](../../docs/src/content/docs/operations/scan-queue-retry-policy.md#zap-container-restart-in-the-same-pod)
+from the previous container. MCP releases their slots automatically.
+A pod-local `emptyDir` at `/run/mcpzap` holds the boot ID. Keep that path
+and the `zap-boot` volume name reserved for the chart. A replacement pod
+does not inherit this evidence.
 An uncertain launch keeps its slot. Only a `TRACKING_LOST` or unprojected `START_OUTCOME_UNKNOWN` job is eligible for
 [operator reconciliation](../../docs/src/content/docs/operations/scan-queue-retry-policy.md#operator-reconciliation)
 after independently confirming the original execution stopped. Never discard
@@ -1030,7 +1036,7 @@ the Secret alone cannot transfer ownership. Keep the existing ZAP home and
 database, then [verify permissions and bindings](#grant-access-and-bind-the-writer)
 before starting the new MCP replicas.
 
-Apply all PostgreSQL migrations through V20. V9 adds launch receipts
+Apply all PostgreSQL migrations through V21. V9 adds launch receipts
 (`launch_attempt_json`), V11 indexes job and report history, and V12–V13 add
 companion scan observation tables and row-level security. V14 stores prepared
 authentication references. V15 records each queued job's destination. V16
@@ -1088,7 +1094,7 @@ the first upgrade to hooks; the next migration hook recreates it.
 For a single-instance upgrade, verify that
 [older workers are stopped](#preserve-launch-ownership-before-replacing-controllers).
 Use the original database, storage, identity and signing key in your values
-files. Select a matching MCP image with V20 support. If your existing release
+files. Select a matching MCP image with V21 support. If your existing release
 needs the companion installer, use `helm upgrade` for the
 [managed home step](#initialize-the-managed-zap-home) with MCP disabled and
 both values files. Confirm the migration and
@@ -1316,7 +1322,7 @@ helm install mcp-zap ./helm/mcp-zap-server \
 kubectl logs -n mcp-zap-prod deployment/mcp-zap-mcp-zap-server-zap -c install-companion-addon
 ```
 
-**Before enabling any MCP replica**, verify the Flyway history through V20
+**Before enabling any MCP replica**, verify the Flyway history through V21
 on the intended database. Helm deletes successful migration Jobs. The hook
 does not grant access or register logins. Use the migration owner to
 [grant access and bind the writer](#grant-access-and-bind-the-writer) with

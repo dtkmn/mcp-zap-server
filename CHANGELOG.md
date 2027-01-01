@@ -9,14 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Managed Helm deployments can [release interrupted jobs](docs/src/content/docs/operations/scan-queue-retry-policy.md#zap-container-restart-in-the-same-pod) after a ZAP container restart within the same pod. The original Operation ID returns `INTERRUPTED` with an unconfirmed outcome.
+
 - Fresh installations automatically [save per-run JSON reports in PostgreSQL](docs/src/content/docs/scanning/findings-and-reports.md#automatic-postgresql-reports). Use the original Operation ID on any authorized MCP replica after a ZAP restart. Apply V19 and its grants before starting MCP. Existing installations must opt in.
 - `zap_target_import` returns an Operation ID for a [PostgreSQL import receipt](docs/src/content/docs/scanning/api-schema-imports.md#import-receipts). Use `zap_operation_status` with `zap:scan:read` on any replica. Apply V18 and grant the MCP runtime role access to the new table before importing.
 - The [setup doctor](docs/getting-started/SELF_SERVE_FIRST_RUN.md#source-development) can check a modern MCP server with `--protocol-version 2026-07-28`. The default remains `2025-11-25`.
 
 ### Changed
 
+- Queued crawls and active scans now read progress from the companion’s PostgreSQL observations. If progress stops arriving, [operator review](docs/src/content/docs/operations/scan-queue-retry-policy.md#when-progress-stops-arriving) becomes available while the slot stays reserved.
+
 - HTTP Spider now defaults to 1,000 children per node instead of 10. The depth default stays at 10. [Review the traffic implications and how to retain the previous limit](docs/src/content/docs/scanning/scan-execution-modes.md#http-crawl-limits).
-- **Breaking in v0.20.0.** New queued crawls and active scans require the matching companion and a working PostgreSQL observation writer. Apply V20 and the [writer and reader grants](docs/src/content/docs/operations/scan-queue-retry-policy.md#companion-progress-observations). A writer outage leaves existing authorized status and saved report reads available when their storage is reachable.
+- **Breaking in v0.20.0.** New queued crawls and active scans require the matching companion and a working PostgreSQL observation writer. Apply migrations through V21 and the [writer and reader grants](docs/src/content/docs/operations/scan-queue-retry-policy.md#companion-progress-observations). A writer outage leaves existing authorized status and saved report reads available when their storage is reachable.
 - **Breaking in v0.20.0.** `zap_operation_status` and `zap_operation_stop` replace the four separate crawl and active-scan status and stop tools. Reuse the original queued Operation ID. [Migrate clients, CI helpers and policy bundles together](docs/src/content/docs/getting-started/tool-migration.md#status-and-stop-in-v0200). Each new tool covers both operation types.
 
 ### Deprecated

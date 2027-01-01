@@ -12,7 +12,8 @@ import org.springframework.stereotype.Service;
 public class ScanHistoryMcpToolsService {
     private static final String STATUS_FILTER_DESCRIPTION =
             "Optional case-insensitive filter on the displayed status. Jobs use queued, starting, start_outcome_unknown, "
-                    + "running, tracking_lost, stopped, succeeded, failed, or cancelled. Use stopped for a verified stop "
+                    + "running, tracking_lost, stopped, interrupted, succeeded, failed, or cancelled. "
+                    + "Use interrupted for a verified ZAP restart without a confirmed outcome. Use stopped for a verified stop "
                     + "even if the queue slot is still held. Historical direct scans use started. Reports use generated. "
                     + "Omit or leave blank for all statuses.";
     private final ScanHistoryLedgerService scanHistoryLedgerService;

@@ -4,9 +4,6 @@ import lombok.extern.slf4j.Slf4j;
 import mcp.server.zap.core.exception.QueueRoutingException;
 import mcp.server.zap.core.exception.ZapApiException;
 import mcp.server.zap.core.gateway.EngineBusyException;
-import mcp.server.zap.core.gateway.ScanTrackingLostException;
-import mcp.server.zap.core.model.ScanJob.AcceptanceOrigin;
-import mcp.server.zap.core.model.ScanJobType;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -65,10 +62,9 @@ public class ScanJobDispatcher implements AutoCloseable {
         ScanJobLaunchSafety safety = requireLaunchSafety();
         Map<String, CompletableFuture<Void>> completions = new LinkedHashMap<>();
         for (ScanJobPollTarget target : workPlan.pollTargets()) {
-            completions.put(target.jobId(), submit(target.jobId(), () -> {
-                ScanJobPollResult result = executePollTarget(target);
-                ScanJobLaunchSafety.persistCompletion(() -> applier.applyPollResult(result, claimUntil));
-            }, () -> applier.release(target)));
+            completions.put(target.jobId(), submit(target.jobId(),
+                    () -> ScanJobLaunchSafety.persistCompletion(() -> applier.applyObservation(target, claimUntil)),
+                    () -> applier.release(target)));
         }
         for (ScanJobStartTarget target : workPlan.startTargets()) {
             completions.put(target.jobId(), submit(target.jobId(), () -> {
@@ -105,12 +101,7 @@ public class ScanJobDispatcher implements AutoCloseable {
     }
 
     public void executeStopRequest(ScanJobStopRequest stopRequest) {
-        requireLaunchSafety().executeOwnedStop(stopRequest, () -> {
-            runtimeExecutor.stopAjaxSpider(stopRequest.origin());
-            if (readProgress(stopRequest.type(), stopRequest.scanId(), stopRequest.origin()) < 100) {
-                throw new IllegalStateException("Stop request returned, but native termination is not yet confirmed");
-            }
-        });
+        requireLaunchSafety().executeOwnedStop(stopRequest, () -> runtimeExecutor.stopAjaxSpider(stopRequest.origin()));
     }
 
     @Override
@@ -128,26 +119,6 @@ public class ScanJobDispatcher implements AutoCloseable {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             log.warn("Interrupted while waiting for scan queue workers to shut down");
-        }
-    }
-
-    private int readProgress(ScanJobType type, String scanId, AcceptanceOrigin origin) {
-        return origin == null
-                ? runtimeExecutor.readProgress(type, scanId)
-                : runtimeExecutor.readProgress(type, scanId, origin);
-    }
-
-    private ScanJobPollResult executePollTarget(ScanJobPollTarget target) {
-        try {
-            int progress = readProgress(target.type(), target.scanId(), target.origin());
-            return ScanJobPollResult.success(target, progress);
-        } catch (ScanTrackingLostException e) {
-            if (target.type() == ScanJobType.AJAX_SPIDER || !Objects.equals(e.scanId(), target.scanId())) {
-                return ScanJobPollResult.failure(target, "Runtime status check failed without a matching native scan ID");
-            }
-            return ScanJobPollResult.trackingLost(target);
-        } catch (Exception e) {
-            return ScanJobPollResult.failure(target, "Runtime status check failed: " + e.getMessage());
         }
     }
 

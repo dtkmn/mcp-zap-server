@@ -8,6 +8,7 @@ public enum ScanJobStatus {
     TRACKING_LOST,
     SUCCEEDED,
     STOPPED,
+    INTERRUPTED,
     FAILED,
     CANCELLED;
 
@@ -15,7 +16,7 @@ public enum ScanJobStatus {
      * Return true when no more state transitions are expected.
      */
     public boolean isTerminal() {
-        return this == SUCCEEDED || this == STOPPED || this == FAILED || this == CANCELLED;
+        return this == SUCCEEDED || this == STOPPED || this == INTERRUPTED || this == FAILED || this == CANCELLED;
     }
 
     public boolean isRunningOrHeld() {

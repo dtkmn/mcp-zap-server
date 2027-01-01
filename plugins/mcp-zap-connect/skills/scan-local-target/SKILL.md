@@ -171,6 +171,11 @@ Operation ID remain permitted. If the user asks to stop, end the sequence and ca
 even if the next pass would otherwise be eligible. Report a Client Spider result marked
 `Status: STOPPED` / `Outcome: UNCONFIRMED` as unconfirmed, even when progress reaches 100%.
 
+If a job reports `INTERRUPTED`, stop the workflow. Report the original Operation ID
+and any last known progress. The outcome is unconfirmed. If a queue hold is
+also present, recheck the same ID until the hold clears. Do not reconcile
+the interrupted job or automatically resubmit it.
+
 If a job reports `TRACKING_LOST`, stop the workflow and report its Operation ID
 and last known progress. Use `zap_scan_job_reconcile` only when the user
 explicitly asks to release that job and tells you how they verified its

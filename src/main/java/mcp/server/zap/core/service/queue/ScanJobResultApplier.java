@@ -5,15 +5,12 @@ import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
-import mcp.server.zap.core.service.queue.ScanJobPollResult.Outcome;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
-
-import static java.util.Objects.requireNonNull;
 
 public class ScanJobResultApplier {
     private static final Logger log = LoggerFactory.getLogger(ScanJobResultApplier.class);
@@ -24,11 +21,6 @@ public class ScanJobResultApplier {
     private final ScanJobRetryPolicy activeRetryPolicy;
     private final ScanJobRetryPolicy spiderRetryPolicy;
     private final Duration engineBusyMaxWait;
-    private ScanJobLaunchSafety launchSafety;
-
-    public void setLaunchSafety(ScanJobLaunchSafety launchSafety) {
-        this.launchSafety = requireNonNull(launchSafety);
-    }
 
     public ScanJobResultApplier(ScanJobStore scanJobStore,
                                 String workerNodeId,
@@ -55,9 +47,8 @@ public class ScanJobResultApplier {
         this.engineBusyMaxWait = engineBusyMaxWait;
     }
 
-    public void applyPollResult(ScanJobPollResult result, Instant claimUntil) {
-        ScanJobPollTarget target = result.target();
-        Outcome outcome = result.outcome();
+    /** Read the exact run and the database clock only after locking and fencing the claimed job. */
+    public void applyObservation(ScanJobPollTarget target, Instant claimUntil) {
         Instant appliedAt = Instant.now();
         var updated = scanJobStore.updateClaimedJob(target.jobId(), target.claimToken(), appliedAt, job -> {
             if (job.getStatus() != ScanJobStatus.RUNNING || job.getType() != target.type()
@@ -65,97 +56,34 @@ public class ScanJobResultApplier {
                     || !Objects.equals(target.origin(), job.acceptanceOrigin())) {
                 return job;
             }
-
-            if (job.awaitingCompanionStop()) {
-                // Discard the native poll, including a stale tracking-loss result. Only the
-                // exact companion run re-read under this row lock can release the slot.
-                var sample = scanJobStore.loadEngineObservation(job).orElse(null);
-                if (!job.applyCompanionObservation(sample, Instant.now())) {
-                    renewClaimWithoutShortening(job, appliedAt, claimUntil);
+            if (!job.hasObservationRun()) {
+                if (!job.isCancellationPending()) ScanJobLaunchSafety.holdUnverifiedRun(job);
+                return job;
+            }
+            var read = scanJobStore.readForReconciliation(job);
+            ScanEngineObservation sample = read.sample();
+            Instant now = read.readAt();
+            if (!job.hasLiveClaim(now)) return job;
+            if (job.applyCompanionObservation(sample, now)) return job;
+            // A queued AJAX stop still owns its serialized delivery and confirmation.
+            if (!job.isCancellationPending()) {
+                if (job.applyObservedEnd(sample, now)) return job;
+                if (ScanJobLaunchSafety.lostObservation(job, sample, now)) {
+                    ScanJobLaunchSafety.holdUnverifiedRun(job);
+                    return job;
                 }
-                return job;
-            }
-
-            if (outcome == Outcome.TRACKING_LOST) {
-                launchSafety.holdTrackingLost(job);
-                return job;
-            }
-
-            if (outcome == Outcome.TRANSIENT_FAILURE && !job.isCancellationPending() && job.hasObservationRun()
-                    && job.applyObservedEnd(scanJobStore.loadEngineObservation(job).orElse(null), Instant.now())) {
-                return job;
-            }
-
-            if (job.isCancellationRequested()) {
-                // A status result dispatched before cancellation cannot free the AJAX
-                // slot while a global stop is still pending. After retries end, continue
-                // observing the engine without losing the unconfirmed-cancellation error.
-                if (!job.isCancellationPending() && outcome == Outcome.PROGRESS && job.hasObservationRun()) {
-                    // A requested cancellation is not evidence of why the engine stopped.
-                    applyObservedProgress(job, result.progress(), appliedAt, claimUntil);
-                } else if (!job.isCancellationPending() && outcome == Outcome.PROGRESS && result.progress() >= 100) {
-                    job.markCancelled();
-                } else {
-                    renewClaimWithoutShortening(job, appliedAt, claimUntil);
+                if (!job.isCancellationRequested() && sample != null && sample.progressPercent() != null
+                        && sample.isCurrentRunningFor(job, now, ScanEngineObservation.DEFAULT_STALE_AFTER)) {
+                    job.updateProgress(Math.max(job.getLastKnownProgress(), sample.progressPercent()));
                 }
-                return job;
             }
-
-            if (outcome == Outcome.TRANSIENT_FAILURE) {
-                job.recordTransientError(result.error());
-                renewClaimWithoutShortening(job, appliedAt, claimUntil);
-                log.warn(
-                        "Preserving running scan job {} after status refresh error on worker {}: {}",
-                        job.getId(),
-                        workerNodeId,
-                        result.error()
-                );
-                return job;
-            }
-
-            if (job.hasObservationRun()) {
-                applyObservedProgress(job, result.progress(), appliedAt, claimUntil);
-            } else if (result.progress() < 100) {
-                job.updateProgress(result.progress());
-                renewClaimWithoutShortening(job, appliedAt, claimUntil);
-            } else if (job.getType().hasUnconfirmedNativeStop()) {
-                job.markStopped(result.progress());
-            } else {
-                // Preserve the native-only contract for receipts without a companion run.
-                job.markSucceeded(result.progress());
-            }
+            renewClaimWithoutShortening(job, now, claimUntil);
             return job;
         });
         if (updated.isEmpty()) {
             claimManager.recordClaimConflict(1);
-            log.debug("Skipping poll result for job {} because this worker no longer owns the claim", target.jobId());
+            log.debug("Skipping observation for job {} because this worker no longer owns the claim", target.jobId());
         }
-    }
-
-    private void applyObservedProgress(ScanJob job, int nativeProgress, Instant appliedAt, Instant claimUntil) {
-        // JdbcClient shares the claimed row's transaction. A native percentage can jump to 100
-        // after an early stop. Only terminal evidence for this receipt can confirm the outcome.
-        ScanEngineObservation sample = scanJobStore.loadEngineObservation(job).orElse(null);
-        Instant now = Instant.now();
-        if (job.applyObservedEnd(sample, now)) return;
-        if (sample != null && sample.matches(job) && !sample.hasFutureTimestamp(now)) {
-            if (sample.engineState() == ScanEngineObservation.EngineState.MISSING
-                    && job.getType() != ScanJobType.AJAX_SPIDER) {
-                // A missing numeric handle cannot be recovered by waiting.
-                job.markTrackingLost();
-                return;
-            }
-            // Only fresh RUNNING evidence advances progress. Unconfirmed outcomes keep the claim.
-            if (!job.isCancellationRequested()
-                    && sample.isCurrentRunning(now, ScanEngineObservation.DEFAULT_STALE_AFTER)
-                    && sample.progressPercent() != null) {
-                job.updateProgress(Math.max(job.getLastKnownProgress(), sample.progressPercent()));
-            }
-        }
-        if (nativeProgress >= 100 && !job.isCancellationRequested()) {
-            job.recordTransientError("Awaiting verified terminal status from the ZAP companion.");
-        }
-        renewClaimWithoutShortening(job, appliedAt, claimUntil);
     }
 
     public void applyStartResult(ScanJobStartResult result) {

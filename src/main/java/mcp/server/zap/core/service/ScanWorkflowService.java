@@ -105,7 +105,7 @@ public class ScanWorkflowService {
         String stop = extractLineValue(queueHeader(response), stopField(operation) + ":");
         String action = switch (inferOperationState(response)) {
             case TRACKING_LOST -> "stop unavailable";
-            case STOPPED, SUCCEEDED, FINISHED, FAILED -> "status";
+            case STOPPED, INTERRUPTED, SUCCEEDED, FINISHED, FAILED -> "status";
             case CANCELLED -> response.startsWith("Scan job " + operation.backendId() + " is already terminal ")
                     ? "status" : "stop requested";
             default -> (stop != null || heldQueueControl(response) == OperationState.TRACKING_LOST)
@@ -277,7 +277,7 @@ public class ScanWorkflowService {
         String heldGuidance = nextActionsForUnsettledQueueOperation(operation, operationId, started.delegateResponse());
         if (heldGuidance != null) return heldGuidance;
         OperationState state = inferOperationState(started.delegateResponse());
-        if (state == OperationState.SUCCEEDED || state == OperationState.STOPPED
+        if (state == OperationState.SUCCEEDED || state == OperationState.STOPPED || state == OperationState.INTERRUPTED
                 || state == OperationState.FAILED || state == OperationState.CANCELLED) {
             return nextActionsForStatus(operation, operationId, started.delegateResponse());
         }
@@ -336,6 +336,13 @@ public class ScanWorkflowService {
         if (state == OperationState.TRACKING_LOST) return TRACKING_LOST_GUIDANCE;
         OperationState heldControl = heldQueueControl(delegateResponse);
         String header = queueHeader(delegateResponse);
+        if (state == OperationState.INTERRUPTED && extractLineValue(header, "queue control state:") != null) {
+            StringBuilder output = new StringBuilder(NEXT_ACTIONS_HEADER).append('\n')
+                    .append("- ZAP restarted before the original run reported a final outcome. "
+                            + "Capacity remains held until the queue records the interruption. Do not retry.\n");
+            appendStatusCheck(output, operationId);
+            return finishNextActions(output);
+        }
         String field = stopField(operation);
         String stop = extractLineValue(header, field + ":");
         // An expired intent may be renewed only if delivery was never reserved.
@@ -389,8 +396,12 @@ public class ScanWorkflowService {
         if (!requiresQueueOutcomeGuidance(state)) return null;
         StringBuilder output = new StringBuilder(NEXT_ACTIONS_HEADER).append('\n');
         if (state == OperationState.START_OUTCOME_UNKNOWN) {
-            output.append("- Native launch outcome is unknown and capacity remains held. Report the unknown outcome to the requester.\n")
-                    .append("- Do not submit a replacement or retry this operation while ownership is unresolved.\n");
+            if ("accepted".equals(extractLineValue(header, "launch:"))) {
+                output.append("- ZAP accepted the run. Its current status is unconfirmed and capacity remains held.\n");
+            } else {
+                output.append("- Native launch outcome is unknown and capacity remains held. Report the unknown outcome to the requester.\n");
+            }
+            output.append("- Do not submit a replacement or retry this operation while ownership is unresolved.\n");
         } else if (state == OperationState.STARTING) {
             output.append("- Native dispatch is in progress. Keep this operation ID; do not submit a replacement.\n");
         } else {
@@ -432,6 +443,8 @@ public class ScanWorkflowService {
         }
         return switch (state) {
             case TRACKING_LOST -> TRACKING_LOST_GUIDANCE;
+            case INTERRUPTED -> output.append("- ZAP restarted before the original run reported a final outcome. "
+                    + "Completion is unconfirmed. The operation was not retried.").toString();
             case SUCCEEDED -> {
                 String reportStatus = extractLineValue(header, "report status:");
                 if (operation.kind() == OperationKind.ATTACK && reportStatus != null) {
@@ -576,6 +589,9 @@ public class ScanWorkflowService {
             if (lowerStatus.startsWith("start_outcome_unknown")) {
                 return OperationState.START_OUTCOME_UNKNOWN;
             }
+            if (lowerStatus.equals("interrupted")) {
+                return OperationState.INTERRUPTED;
+            }
             if (lowerStatus.equals("stopped") || lowerStatus.startsWith("stopped ")) {
                 return OperationState.STOPPED;
             }
@@ -630,6 +646,9 @@ public class ScanWorkflowService {
         }
         if (normalized.contains("status=stopped")) {
             return OperationState.STOPPED;
+        }
+        if (normalized.contains("status=interrupted")) {
+            return OperationState.INTERRUPTED;
         }
         if (normalized.contains("status=succeeded")) {
             return OperationState.SUCCEEDED;
@@ -843,6 +862,7 @@ public class ScanWorkflowService {
         FAILED,
         CANCELLED,
         STOPPED,
+        INTERRUPTED,
         UNKNOWN
     }
 }

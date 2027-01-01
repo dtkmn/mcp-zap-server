@@ -48,6 +48,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import static mcp.server.zap.core.service.GuardedQueueTestSupport.extractOperationId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -993,13 +994,13 @@ class SecurityMcpToolsServiceTest {
                     .doesNotContain("100%", "zap_operation_stop");
         }
 
-        // Stop responses lack observations and preserve truthful START_OUTCOME_UNKNOWN hold guidance.
+        // A missing progress sample cannot invalidate an acknowledged launch.
         String stopResponse = service.stopOperation(operationId);
         assertThat(stopResponse)
                 .contains("Status: START_OUTCOME_UNKNOWN",
-                        "Native launch outcome is unknown and capacity remains held",
+                        "Launch: accepted", "ZAP accepted the run. Its current status is unconfirmed and capacity remains held",
                         "Do not submit a replacement or retry this operation while ownership is unresolved")
-                .doesNotContain("Status: RUNNING", "Queue Control State:", "Start a new")
+                .doesNotContain("Status: RUNNING", "Queue Control State:", "Start a new", "Native launch outcome is unknown")
                 .doesNotContainIgnoringCase("deprecated");
     }
 
@@ -1941,15 +1942,6 @@ class SecurityMcpToolsServiceTest {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                 "test-client", "credentials", Arrays.stream(scopes)
                 .map(scope -> new SimpleGrantedAuthority("SCOPE_" + scope)).toList()));
-    }
-
-    private String extractOperationId(String response) {
-        for (String line : response.split("\\R")) {
-            if (line.startsWith("Operation ID: ")) {
-                return line.substring("Operation ID: ".length()).trim();
-            }
-        }
-        throw new AssertionError("No operation ID found in response: " + response);
     }
 
     private PreparedAuthSession preparedFormSession(String sessionId, String targetUrl, String contextId, String userId) {

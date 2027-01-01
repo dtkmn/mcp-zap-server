@@ -81,12 +81,19 @@ public class ScanJobResponseFormatter {
                 .append("Job ID: ").append(job.getId()).append('\n')
                 .append("Type: ").append(job.getType()).append('\n')
                 .append("Status: ").append(formatPrimaryStatus(job, resolved)).append('\n');
+        if (resolved.status() == DisplayStatus.START_OUTCOME_UNKNOWN
+                && job.acceptanceOrigin() != null && hasText(job.getZapScanId())
+                && !"legacy-unverified".equals(job.getLaunchAttempt().controllerId())) {
+            sb.append("Launch: accepted\n");
+        }
         if (resolved.outcome() != Outcome.NONE) {
             sb.append("Outcome: ").append(resolved.outcome().name()).append('\n');
         }
         if (resolved.projectedFromObservation()) {
+            String restrictions = resolved.status() == DisplayStatus.INTERRUPTED
+                    ? "Capacity remains held until the queue records the interruption." : HELD_CONTROLLER_RESTRICTIONS;
             sb.append("Queue Control State: ").append(formatHeldControlState(job)).append('\n')
-                    .append("Controller Restrictions: ").append(HELD_CONTROLLER_RESTRICTIONS).append('\n');
+                    .append("Controller Restrictions: ").append(restrictions).append('\n');
         }
         appendStopControl(sb, job, resolved, observation, now);
         if (reportStatus != null) {
@@ -116,7 +123,8 @@ public class ScanJobResponseFormatter {
                                    ScanEngineObservation observation, Instant now) {
         String label = job.getType().isActiveFamily() ? "Scan Stop" : "Crawl Stop";
         ScanJob.LaunchAttempt attempt = job.getLaunchAttempt();
-        if (job.needsObservedStop() && resolved.status() != DisplayStatus.STOPPED
+        if (job.needsObservedStop() && resolved.status() != DisplayStatus.INTERRUPTED
+                && resolved.status() != DisplayStatus.STOPPED
                 && resolved.status() != DisplayStatus.FINISHED) {
             sb.append(label).append(": ");
             if (!job.hasBoundRunForStop()) {
@@ -278,7 +286,8 @@ public class ScanJobResponseFormatter {
     private void appendCancellationDetail(StringBuilder output, ScanJob job, ResolvedScanStatus resolved) {
         if (job.isCancellationRequested()) {
             output.append('\n').append("Cancellation Requested: ").append(job.getCancelRequestedAt());
-            if (job.getStatus() == ScanJobStatus.TRACKING_LOST && !job.isCancellationPending()) return;
+            if (resolved.status() == DisplayStatus.INTERRUPTED
+                    || (job.getStatus() == ScanJobStatus.TRACKING_LOST && !job.isCancellationPending())) return;
             output.append('\n').append("Cancellation Retry Deadline: ").append(job.getCancelDeadlineAt());
             if (resolved.status() == DisplayStatus.STOPPED || resolved.status() == DisplayStatus.FINISHED) return;
             if (job.usesObservedStop()) {
@@ -333,6 +342,7 @@ public class ScanJobResponseFormatter {
         return switch (observation.engineState()) {
             case RUNNING -> "RUNNING";
             case FINISHED -> "FINISHED";
+            case INTERRUPTED -> "INTERRUPTED";
             case CANCELLED -> "CANCELLED";
             case STOPPED_OUTCOME_UNKNOWN -> "STOPPED (outcome unconfirmed)";
             case MISSING -> "unavailable (native scan removed or replaced)";

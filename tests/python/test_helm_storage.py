@@ -230,6 +230,9 @@ class HelmSharedWorkspaceTest(unittest.TestCase):
         zap = find_resource(resources, "Deployment", component="zap-proxy")
         zap_container = self.container(zap, "zap")
         self.assertEqual(env_values(zap_container)["ZAP_REPORT_DIRECTORY"], "/zap/wrk")
+        pod_uid = next(e for e in zap_container["env"] if e["name"] == "MCPZAP_POD_UID")
+        self.assertEqual(pod_uid["valueFrom"]["fieldRef"]["fieldPath"], "metadata.uid")
+        self.assertIn({"name": "zap-boot", "mountPath": "/run/mcpzap"}, zap_container["volumeMounts"])
         home_mounts = [m for m in zap_container["volumeMounts"] if m["name"] == "zap-home"]
         self.assertEqual(home_mounts, [{"name": "zap-home", "mountPath": "/home/zap/.ZAP"}])
         mcp = find_resource(resources, "Deployment", component="mcp-server")
@@ -418,6 +421,7 @@ class HelmSharedWorkspaceTest(unittest.TestCase):
         ))
         pod = find_resource(resources, "Deployment", component="zap-proxy")["spec"]["template"]["spec"]
         self.assertEqual(pod["volumes"], [
+            {"name": "zap-boot", "emptyDir": {"sizeLimit": "1Mi"}},
             {"name": "zap-home", "persistentVolumeClaim": {"claimName": "private-home"}},
         ])
 

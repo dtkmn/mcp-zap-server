@@ -3,11 +3,13 @@ package mcp.server.zap.core.service;
 import com.zaxxer.hikari.HikariDataSource;
 import tools.jackson.databind.ObjectMapper;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
+import mcp.server.zap.core.model.ScanEngineObservation.EngineState;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.jobstore.PostgresScanJobStore;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
 import mcp.server.zap.core.service.queue.ScanJobClaimToken;
 import mcp.server.zap.core.service.queue.ScanJobStartTarget;
 import mcp.server.zap.core.service.queue.ScanJobLaunchSafety;
@@ -40,7 +42,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -49,15 +50,19 @@ import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.eq;
-import static mcp.server.zap.core.service.GuardedQueueTestSupport.startReplies;
+import static mcp.server.zap.core.service.GuardedQueueTestSupport.extractJobId;
+import static mcp.server.zap.core.service.GuardedQueueTestSupport.observedOrigin;
+import static mcp.server.zap.core.service.GuardedQueueTestSupport.observedReplies;
 
 @Tag("docker")
 @Testcontainers
@@ -113,7 +118,7 @@ class PostgresBackedScanJobQueueServiceTest {
                 POSTGRES.getUsername(),
                 POSTGRES.getPassword()
         ); Statement statement = connection.createStatement()) {
-            statement.execute("DELETE FROM scan_jobs");
+            statement.execute("TRUNCATE scan_jobs, scan_engine_observations");
         }
     }
 
@@ -193,18 +198,17 @@ class PostgresBackedScanJobQueueServiceTest {
 
         var executor = Executors.newSingleThreadExecutor();
         ScanJobQueueService restored = null;
-        Future<ScanJobQueueService> repair = executor.submit(() -> launches.guarded(new ScanJobQueueService(
-                activeScanService, spiderScanService, ajaxSpiderService, urlValidationService,
-                scanLimitProperties, 3, false, repairStore,
-                new TestQueueLeadershipCoordinator("repair-worker", new SharedLeadershipState("repair-worker")))));
+        Future<ScanJobQueueService> repair = executor.submit(() ->
+                replica(repairStore, new TestQueueLeadershipCoordinator("repair-worker", "repair-worker")));
         try {
             assertTrue(snapshotRead.await(5, TimeUnit.SECONDS));
             Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
             Instant claimUntil = now.plusSeconds(60);
             ScanJob claimed = peerStore.claimQueuedJobs("peer-worker", now, claimUntil, 1, 1).getFirst();
             ScanJob accepted = peerStore.updateClaimedJob(first.getId(), ScanJobClaimToken.from(claimed), now, job -> {
-                job.beginLaunch(new ScanJob.LaunchAttempt("peer-attempt", "peer-controller", now, 0));
-            job.markRunning("accepted-scan");
+                job.beginLaunch(new ScanJob.LaunchAttempt("peer-attempt", "peer-controller", now, 0)
+                        .withAcceptanceOrigin(TestPostgresJobStore.newOrigin()));
+                job.markRunning("7");
                 if (cancelling) {
                     job.requestCancellation(now, now.plusSeconds(30));
                 }
@@ -215,7 +219,7 @@ class PostgresBackedScanJobQueueServiceTest {
 
             ScanJob durable = peerStore.load(first.getId()).orElseThrow();
             assertEquals(ScanJobStatus.RUNNING, durable.getStatus());
-            assertEquals("accepted-scan", durable.getZapScanId());
+            assertEquals("7", durable.getZapScanId());
             assertEquals(accepted.getLaunchAttempt(), durable.getLaunchAttempt());
             assertEquals(accepted.getClaimOwnerId(), durable.getClaimOwnerId());
             assertEquals(accepted.getClaimFenceId(), durable.getClaimFenceId());
@@ -227,7 +231,7 @@ class PostgresBackedScanJobQueueServiceTest {
             assertTrue(peerStore.claimQueuedJobs("third-worker", now, claimUntil, 1, 1).isEmpty());
 
             restored.processQueueOnceForTesting();
-            assertEquals("accepted-scan", peerStore.load(first.getId()).orElseThrow().getZapScanId());
+            assertEquals("7", peerStore.load(first.getId()).orElseThrow().getZapScanId());
             verify(activeScanService, never()).startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class));
         } finally {
             peerCommitted.countDown();
@@ -243,8 +247,8 @@ class PostgresBackedScanJobQueueServiceTest {
     void staleLocalSnapshotCannotDiscardInFlightRenewal(boolean polling) throws Exception {
         CountDownLatch snapshotRead = new CountDownLatch(1);
         CountDownLatch releaseSnapshot = new CountDownLatch(1);
-        CountDownLatch engineEntered = new CountDownLatch(1);
-        CountDownLatch releaseEngine = new CountDownLatch(1);
+        CountDownLatch workEntered = new CountDownLatch(1);
+        CountDownLatch releaseWork = new CountDownLatch(1);
         CountDownLatch claimRenewed = new CountDownLatch(1);
         AtomicBoolean pauseNextSnapshot = new AtomicBoolean();
         PostgresScanJobStore store = spy(newStore());
@@ -264,22 +268,25 @@ class PostgresBackedScanJobQueueServiceTest {
         when(activeScanService.startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(invocation -> {
             NativeScanLaunch launch = GuardedQueueTestSupport.launch(invocation);
             launch.beforeDispatch();
-            engineEntered.countDown();
-            assertTrue(releaseEngine.await(5, TimeUnit.SECONDS));
-            launch.accepted("in-flight-scan");
-            return "in-flight-scan";
+            workEntered.countDown();
+            assertTrue(releaseWork.await(5, TimeUnit.SECONDS));
+            launch.accepted("7", observedOrigin(launch));
+            return "7";
         });
-        when(activeScanService.getActiveScanProgressPercent(anyString())).thenAnswer(invocation -> {
-            engineEntered.countDown();
-            assertTrue(releaseEngine.await(5, TimeUnit.SECONDS));
-            return 25;
-        });
-        ScanJobQueueService queue = launches.guarded(new ScanJobQueueService(activeScanService, spiderScanService, ajaxSpiderService,
-                urlValidationService, scanLimitProperties, 3, false, store,
-                new TestQueueLeadershipCoordinator("local-worker", new SharedLeadershipState("local-worker"))));
+        ScanJobQueueService queue = replica(store, new TestQueueLeadershipCoordinator("local-worker", "local-worker"));
         ScanJob job = queuedJob("local-in-flight", ScanJobType.ACTIVE_SCAN, "http://example.com/in-flight", "local-in-flight");
         if (polling) {
-            seedOwnedRunning(queue, store, job, "in-flight-scan");
+            seedOwnedRunning(queue, store, job, "7");
+            TestPostgresJobStore.saveObservation(pool, store.loadStrict(job.getId()).orElseThrow(), EngineState.RUNNING, 25);
+            // Seeding writes the launch intent through updateClaimedJob. Count only the two racing ticks.
+            clearInvocations(store);
+            // Pause the asynchronous observation update before taking its row lock. A second
+            // tick still has to renew the in-flight claim even with its stale local snapshot.
+            doAnswer(invocation -> {
+                workEntered.countDown();
+                assertTrue(releaseWork.await(5, TimeUnit.SECONDS));
+                return invocation.callRealMethod();
+            }).when(store).updateClaimedJob(eq(job.getId()), any(), any(), any());
         } else {
             job.assignQueuePosition(1);
             store.upsertAll(List.of(job));
@@ -290,23 +297,28 @@ class PostgresBackedScanJobQueueServiceTest {
             Future<?> staleRefresh = executor.submit(queue::processQueueOnceForTesting);
             assertTrue(snapshotRead.await(3, TimeUnit.SECONDS));
             Future<?> dispatch = executor.submit(queue::processQueue);
-            assertTrue(engineEntered.await(3, TimeUnit.SECONDS));
+            assertTrue(workEntered.await(3, TimeUnit.SECONDS));
             dispatch.get(3, TimeUnit.SECONDS);
             releaseSnapshot.countDown();
-            assertTrue(claimRenewed.await(3, TimeUnit.SECONDS), "Live engine work must remain eligible for claim renewal");
+            assertTrue(claimRenewed.await(3, TimeUnit.SECONDS), "In-flight work must remain eligible for claim renewal");
             staleRefresh.get(3, TimeUnit.SECONDS);
-            releaseEngine.countDown();
+            releaseWork.countDown();
             PostgresScanJobStore observer = newStore();
             await().atMost(3, TimeUnit.SECONDS).untilAsserted(() -> {
                 ScanJob saved = observer.load(job.getId()).orElseThrow();
-                assertEquals("in-flight-scan", saved.getZapScanId());
+                assertEquals("7", saved.getZapScanId());
                 if (polling) assertEquals(25, saved.getLastKnownProgress());
             });
-            if (polling) verify(activeScanService, times(1)).getActiveScanProgressPercent("in-flight-scan");
-            else verify(activeScanService, times(1)).startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class));
+            if (polling) {
+                verify(store).updateClaimedJob(eq(job.getId()), any(), any(), any());
+                verify(store).readForReconciliation(any());
+                verifyNoInteractions(activeScanService);
+            } else {
+                verify(activeScanService).startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class));
+            }
         } finally {
             releaseSnapshot.countDown();
-            releaseEngine.countDown();
+            releaseWork.countDown();
             executor.shutdownNow();
             queue.shutdownExecutor();
         }
@@ -316,34 +328,14 @@ class PostgresBackedScanJobQueueServiceTest {
     void submittingReplicaClaimsAndStartsSharedPostgresJobState() {
         PostgresScanJobStore leaderStore = newStore();
         PostgresScanJobStore followerStore = newStore();
-        SharedLeadershipState leadershipState = new SharedLeadershipState("node-a");
-        TestQueueLeadershipCoordinator leaderCoordinator = new TestQueueLeadershipCoordinator("node-a", leadershipState);
-        TestQueueLeadershipCoordinator followerCoordinator = new TestQueueLeadershipCoordinator("node-b", leadershipState);
+        String leaderId = "node-a";
+        TestQueueLeadershipCoordinator leaderCoordinator = new TestQueueLeadershipCoordinator("node-a", leaderId);
+        TestQueueLeadershipCoordinator followerCoordinator = new TestQueueLeadershipCoordinator("node-b", leaderId);
 
-        when(activeScanService.startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(startReplies("A-live"));
+        when(activeScanService.startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(observedReplies("42"));
 
-        ScanJobQueueService leaderService = launches.guarded(new ScanJobQueueService(
-                activeScanService,
-                spiderScanService,
-                ajaxSpiderService,
-                urlValidationService,
-                scanLimitProperties,
-                3,
-                false,
-                leaderStore,
-                leaderCoordinator
-        ));
-        ScanJobQueueService followerService = launches.guarded(new ScanJobQueueService(
-                activeScanService,
-                spiderScanService,
-                ajaxSpiderService,
-                urlValidationService,
-                scanLimitProperties,
-                3,
-                false,
-                followerStore,
-                followerCoordinator
-        ));
+        ScanJobQueueService leaderService = replica(leaderStore, leaderCoordinator);
+        ScanJobQueueService followerService = replica(followerStore, followerCoordinator);
 
         String response = followerService.queueActiveScan("http://example.com/ha", "true", null, "ha-idem-1");
         String jobId = extractJobId(response);
@@ -351,7 +343,7 @@ class PostgresBackedScanJobQueueServiceTest {
 
         assertNotNull(queuedJob);
         assertEquals(ScanJobStatus.RUNNING, queuedJob.getStatus());
-        assertEquals("A-live", queuedJob.getZapScanId());
+        assertEquals("42", queuedJob.getZapScanId());
         assertEquals("node-b", queuedJob.getClaimOwnerId());
         verify(activeScanService, times(1)).startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class));
 
@@ -360,38 +352,18 @@ class PostgresBackedScanJobQueueServiceTest {
         ScanJob runningJob = leaderStore.load(jobId).orElse(null);
         assertNotNull(runningJob);
         assertEquals(ScanJobStatus.RUNNING, runningJob.getStatus());
-        assertEquals("A-live", runningJob.getZapScanId());
+        assertEquals("42", runningJob.getZapScanId());
         assertEquals("node-b", runningJob.getClaimOwnerId());
         verify(activeScanService, times(1)).startActiveScanJob(eq("http://example.com/ha"), eq("true"), eq(null), any(NativeScanLaunch.class));
     }
 
     @Test
     void concurrentReplicaAdmissionDeduplicatesIdempotencyKeyOnPostgres() throws Exception {
-        SharedLeadershipState leadershipState = new SharedLeadershipState("node-c");
+        String leaderId = "node-c";
         when(activeScanService.startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class)))
-                .thenAnswer(startReplies("deduplicated-start"));
-        ScanJobQueueService firstService = launches.guarded(new ScanJobQueueService(
-                activeScanService,
-                spiderScanService,
-                ajaxSpiderService,
-                urlValidationService,
-                scanLimitProperties,
-                3,
-                false,
-                newStore(),
-                new TestQueueLeadershipCoordinator("node-a", leadershipState)
-        ));
-        ScanJobQueueService secondService = launches.guarded(new ScanJobQueueService(
-                activeScanService,
-                spiderScanService,
-                ajaxSpiderService,
-                urlValidationService,
-                scanLimitProperties,
-                3,
-                false,
-                newStore(),
-                new TestQueueLeadershipCoordinator("node-b", leadershipState)
-        ));
+                .thenAnswer(observedReplies("41"));
+        ScanJobQueueService firstService = replica(newStore(), new TestQueueLeadershipCoordinator("node-a", leaderId));
+        ScanJobQueueService secondService = replica(newStore(), new TestQueueLeadershipCoordinator("node-b", leaderId));
 
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
@@ -411,7 +383,7 @@ class PostgresBackedScanJobQueueServiceTest {
             assertEquals(firstJobId, secondJobId);
             assertEquals(1, newStore().list().size());
             assertTrue(newStore().load(firstJobId).orElseThrow().getIdempotencyKey().equals("pg-idem-1"));
-            assertEquals("deduplicated-start", newStore().load(firstJobId).orElseThrow().getZapScanId());
+            assertEquals("41", newStore().load(firstJobId).orElseThrow().getZapScanId());
             verify(activeScanService, times(1)).startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class));
         } finally {
             executor.shutdownNow();
@@ -420,31 +392,11 @@ class PostgresBackedScanJobQueueServiceTest {
 
     @Test
     void expiredForeignClaimKeepsItsReceiptWithoutPollingOrStartingAgain() {
-        SharedLeadershipState leadershipState = new SharedLeadershipState("node-a");
-        ScanJobQueueService leaderService = launches.guarded(new ScanJobQueueService(
-                activeScanService,
-                spiderScanService,
-                ajaxSpiderService,
-                urlValidationService,
-                scanLimitProperties,
-                3,
-                false,
-                newStore(),
-                new TestQueueLeadershipCoordinator("node-a", leadershipState)
-        ));
-        ScanJobQueueService followerService = launches.guarded(new ScanJobQueueService(
-                activeScanService,
-                spiderScanService,
-                ajaxSpiderService,
-                urlValidationService,
-                scanLimitProperties,
-                3,
-                false,
-                newStore(),
-                new TestQueueLeadershipCoordinator("node-b", leadershipState)
-        ));
+        String leaderId = "node-a";
+        ScanJobQueueService leaderService = replica(newStore(), new TestQueueLeadershipCoordinator("node-a", leaderId));
+        ScanJobQueueService followerService = replica(newStore(), new TestQueueLeadershipCoordinator("node-b", leaderId));
 
-        when(activeScanService.startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(startReplies("A-recover"));
+        when(activeScanService.startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class))).thenAnswer(observedReplies("43"));
 
         String jobId = extractJobId(leaderService.queueActiveScan("http://example.com/recover-pg", "true", null, "pg-recover"));
         ScanJob runningJob = newStore().load(jobId).orElseThrow();
@@ -455,8 +407,9 @@ class PostgresBackedScanJobQueueServiceTest {
 
         ScanJob recoveredJob = newStore().load(jobId).orElseThrow();
         assertEquals(ScanJobStatus.START_OUTCOME_UNKNOWN, recoveredJob.getStatus());
-        assertEquals("A-recover", recoveredJob.getZapScanId());
-        verify(activeScanService, never()).getActiveScanProgressPercent("A-recover");
+        assertEquals("43", recoveredJob.getZapScanId());
+        verify(activeScanService, never()).getActiveScanProgressPercent(anyString());
+        verify(activeScanService, never()).getActiveScanProgressPercent(anyString(), any());
         verify(activeScanService, times(1)).startActiveScanJob(eq("http://example.com/recover-pg"), eq("true"), eq(null), any(NativeScanLaunch.class));
     }
 
@@ -586,11 +539,16 @@ class PostgresBackedScanJobQueueServiceTest {
         assertEquals(claimAt.plusSeconds(10), unchangedJob.getClaimExpiresAt());
     }
 
+    private ScanJobQueueService replica(PostgresScanJobStore store, QueueLeadershipCoordinator coordinator) {
+        return launches.guarded(new ScanJobQueueService(activeScanService, spiderScanService, ajaxSpiderService,
+                urlValidationService, scanLimitProperties, 3, false, store, coordinator));
+    }
+
     private ScanJobQueueService newReplica(String workerId) {
         ScanJobQueueService.RetryPolicy retryPolicy = new ScanJobQueueService.RetryPolicy(3, 60_000, 60_000, 1);
         return launches.guarded(new ScanJobQueueService(activeScanService, spiderScanService, ajaxSpiderService, clientSpiderService,
                 urlValidationService, scanLimitProperties, retryPolicy, retryPolicy, false, newStore(),
-                new TestQueueLeadershipCoordinator(workerId, new SharedLeadershipState(workerId))));
+                new TestQueueLeadershipCoordinator(workerId, workerId)));
     }
 
     private ScanJobLaunchSafety safety(ScanJobQueueService queue) {
@@ -606,7 +564,7 @@ class PostgresBackedScanJobQueueServiceTest {
                 job.getParameters(), ScanJobClaimToken.from(claimed)));
         try {
             launch.beforeDispatch();
-            launch.accepted(scanId);
+            launch.accepted(scanId, observedOrigin(launch));
         } finally {
             launch.finished();
         }
@@ -634,40 +592,19 @@ class PostgresBackedScanJobQueueServiceTest {
         );
     }
 
-    private String extractJobId(String response) {
-        for (String line : response.split("\\R")) {
-            if (line.startsWith("Job ID: ")) {
-                return line.substring("Job ID: ".length()).trim();
-            }
-        }
-        throw new AssertionError("Unable to extract job ID from response: " + response);
-    }
-
-    private static final class SharedLeadershipState {
-        private final AtomicReference<String> leaderId;
-
-        private SharedLeadershipState(String initialLeaderId) {
-            this.leaderId = new AtomicReference<>(initialLeaderId);
-        }
-
-        private String getLeaderId() {
-            return leaderId.get();
-        }
-    }
-
     private static final class TestQueueLeadershipCoordinator implements QueueLeadershipCoordinator {
         private final String nodeId;
-        private final SharedLeadershipState state;
+        private final String leaderId;
         private volatile boolean wasLeader;
 
-        private TestQueueLeadershipCoordinator(String nodeId, SharedLeadershipState state) {
+        private TestQueueLeadershipCoordinator(String nodeId, String leaderId) {
             this.nodeId = nodeId;
-            this.state = state;
+            this.leaderId = leaderId;
         }
 
         @Override
         public LeadershipDecision evaluateLeadership() {
-            boolean isLeaderNow = nodeId.equals(state.getLeaderId());
+            boolean isLeaderNow = nodeId.equals(leaderId);
             boolean acquired = !wasLeader && isLeaderNow;
             boolean lost = wasLeader && !isLeaderNow;
             wasLeader = isLeaderNow;

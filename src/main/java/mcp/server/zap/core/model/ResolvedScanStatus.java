@@ -24,6 +24,7 @@ public record ResolvedScanStatus(
         SUCCEEDED,
         FINISHED,
         STOPPED,
+        INTERRUPTED,
         CANCELLED,
         FAILED,
         START_OUTCOME_UNKNOWN,
@@ -78,6 +79,22 @@ public record ResolvedScanStatus(
                 && observation.engineState() == ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN;
 
         ScanJobStatus jobStatus = job.getStatus();
+        boolean observedInterruption = matchedObservation
+                && observation.engineState() == ScanEngineObservation.EngineState.INTERRUPTED
+                && job.canSettleFromCompanion(observation);
+        if (jobStatus == ScanJobStatus.INTERRUPTED || observedInterruption) {
+            ControlState control = switch (jobStatus) {
+                case TRACKING_LOST -> ControlState.TRACKING_LOST;
+                case START_OUTCOME_UNKNOWN -> ControlState.HELD_OWNERSHIP_UNRESOLVED;
+                case RUNNING -> ControlState.OWNED;
+                default -> ControlState.RELEASED;
+            };
+            Integer lastKnown = observedInterruption && observation.progressPercent() != null
+                    ? observation.progressPercent() : job.getLastKnownProgressPercent();
+            return new ResolvedScanStatus(DisplayStatus.INTERRUPTED, Outcome.UNCONFIRMED, control,
+                    ajax ? null : lastKnown, ajax ? ProgressMode.UNAVAILABLE_AJAX : ProgressMode.LAST_KNOWN_OR_UNKNOWN,
+                    observedInterruption);
+        }
         // A native percentage can jump to 100 when the engine stops early. A stop is
         // conclusive about execution ending, never about successful completion or its cause.
         if (terminalObsStopped && (jobStatus == ScanJobStatus.TRACKING_LOST

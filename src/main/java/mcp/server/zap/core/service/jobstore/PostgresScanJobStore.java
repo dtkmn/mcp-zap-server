@@ -684,7 +684,7 @@ public class PostgresScanJobStore implements ScanJobStore {
         for (ScanJob job : jobs) {
             if (!job.hasObservationRun()) continue;
             if (job.getStatus() != ScanJobStatus.SUCCEEDED && job.getStatus() != ScanJobStatus.STOPPED
-                    && !(job.getStatus() == ScanJobStatus.RUNNING && !job.isCancellationRequested())
+                    && job.getStatus() != ScanJobStatus.RUNNING
                     && !job.isReconcilableHold()) continue;
             var origin = job.getLaunchAttempt().acceptanceOrigin();
             byId.put(job.getId(), job);
@@ -896,7 +896,7 @@ public class PostgresScanJobStore implements ScanJobStore {
                     LEFT JOIN scan_engine_observations sample
                       ON sample.instance_id = requested.instance_id AND sample.session_id = requested.session_id
                      AND sample.observation_run_id = requested.observation_run_id
-                     AND sample.engine_state = 'STOPPED_OUTCOME_UNKNOWN'
+                     AND sample.engine_state IN ('STOPPED_OUTCOME_UNKNOWN', 'INTERRUPTED')
                     """.formatted(table);
         }
     }

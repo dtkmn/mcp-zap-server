@@ -13,12 +13,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.ToIntFunction;
+import java.util.UUID;
 import mcp.server.zap.core.service.queue.ScanJobRouting;
 import mcp.server.zap.core.configuration.ApiKeyProperties;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
-import mcp.server.zap.core.gateway.ScanTrackingLostException;
+import mcp.server.zap.core.model.ScanEngineObservation.EngineState;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
@@ -35,7 +35,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Answers;
 import org.mockito.stubbing.Answer;
-import org.zaproxy.clientapi.core.ClientApiException;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class ScanJobLaunchSafetyQueueIntegrationTest {
     private static final String TARGET = "https://example.invalid";
@@ -140,38 +140,28 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
 
     @ParameterizedTest
     @EnumSource(value = ScanJobType.class, mode = EnumSource.Mode.EXCLUDE, names = "AJAX_SPIDER")
-    void missingAcknowledgedIdHoldsTheJobThroughCancellationAndRestart(ScanJobType type) throws Exception {
-        AtomicInteger polls = new AtomicInteger();
-        AtomicBoolean timeout = new AtomicBoolean(true);
-        AtomicBoolean missingId = new AtomicBoolean();
-        AtomicInteger progress = new AtomicInteger(7);
+    void missingCompanionRunHoldsTheJobThroughCancellationAndRestart(ScanJobType type) throws Exception {
+        var origin = TestPostgresJobStore.newOrigin();
         StartReply accepted = launch -> {
-            launch.accepted("42");
+            launch.accepted("42", origin);
             return "42";
         };
         String id;
         String attemptId;
-        try (Fixture live = fixture(() -> { }, accepted, scanId -> {
-            polls.incrementAndGet();
-            if (timeout.getAndSet(false)) throw new IllegalStateException("Timed out reading scan status");
-            if (missingId.get()) {
-                String code = type == ScanJobType.CLIENT_SPIDER ? "illegal_parameter" : "does_not_exist";
-                throw new ScanTrackingLostException(scanId, new ClientApiException("Unknown scan", code, "scanId"));
-            }
-            return progress.get();
-        })) {
+        try (Fixture live = fixture(accepted)) {
             enqueue(live.queue, type, "original");
-            id = live.onlyJob().getId();
-            attemptId = live.job(id).getLaunchAttempt().id();
+            ScanJob job = live.onlyJob();
+            id = job.getId();
+            attemptId = job.getLaunchAttempt().id();
+            // The first write can arrive after the start response.
             live.queue.processQueueOnceForTesting();
-            assertThat(live.job(id).getStatus()).isEqualTo(ScanJobStatus.RUNNING);
-            assertThat(live.job(id).getLastError()).contains("Timed out");
+            assertThat(live.queue.getScanJobStatus(id)).contains("Status: UNKNOWN");
+            TestPostgresJobStore.saveObservation(job, EngineState.RUNNING, 7);
             live.queue.processQueueOnceForTesting();
             assertThat(live.job(id).getLastKnownProgress()).isEqualTo(7);
             assertThat(live.job(id).getLastError()).isNull();
-            assertThat(live.job(id).getZapScanId()).isEqualTo("42");
-            missingId.set(true);
-            assertThat(live.queue.cancelScanJob(id)).contains("Stop: unavailable");
+
+            TestPostgresJobStore.advanceObservation(origin, EngineState.MISSING);
             live.queue.processQueueOnceForTesting();
             ScanJob held = live.job(id);
             assertThat(held.getStatus()).isEqualTo(ScanJobStatus.TRACKING_LOST);
@@ -179,10 +169,12 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
             assertThat(held.getCompletedAt()).isNull();
             assertThat(held.isCancellationPending()).isFalse();
             assertThat(held.isCancellationRequested()).isFalse();
-            int observedPolls = polls.get();
-            // A different scan can subsequently appear under the original number.
-            missingId.set(false);
-            progress.set(100);
+
+            // An unrelated run can subsequently reuse the native number.
+            assertThat(new JdbcTemplate(TestPostgresJobStore.dataSource()).update("""
+                    UPDATE scan_engine_observations SET observation_run_id = ?, engine_state = 'FINISHED',
+                    progress_percent = 100, observed_seq = 3 WHERE observation_run_id = ?
+                    """, UUID.randomUUID().toString(), origin.observationRunId().toString())).isOne();
             enqueue(live.queue, type, "next");
             live.queue.getScanJobStatus(id);
             live.queue.cancelScanJob(id);
@@ -191,13 +183,8 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
             assertThat(live.otherJob(id).getStatus()).isEqualTo(ScanJobStatus.QUEUED);
             assertThat(live.nativeStarts).hasValue(1);
             assertThat(live.nativeStops).hasValue(0);
-            assertThat(polls).hasValue(observedPolls);
         }
-        int pollsBeforeRestart = polls.get();
-        try (Fixture restarted = fixture(() -> { }, accepted, scanId -> {
-            polls.incrementAndGet();
-            return 100;
-        })) {
+        try (Fixture restarted = fixture(accepted)) {
             restarted.queue.processQueueOnceForTesting();
             restarted.queue.cancelScanJob(id);
             ScanJob held = restarted.job(id);
@@ -208,7 +195,6 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
             assertThat(restarted.otherJob(id).getStatus()).isEqualTo(ScanJobStatus.QUEUED);
             assertThat(restarted.nativeStarts).hasValue(0);
             assertThat(restarted.nativeStops).hasValue(0);
-            assertThat(polls).hasValue(pollsBeforeRestart);
         }
     }
 
@@ -246,43 +232,6 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
             assertThat(fixture.job(followerId).getStatus()).isEqualTo(ScanJobStatus.QUEUED);
             assertThat(fixture.nativeStarts).hasValue(1);
             assertThat(fixture.nativeStops).hasValue(0);
-        }
-    }
-
-    @Test
-    void unverifiedStopCannotArmRetriesAndOnlyTheCorrectMissingNumberLosesTracking() throws Exception {
-        AtomicInteger statusCalls = new AtomicInteger();
-        try (Fixture live = fixture(() -> { }, launch -> {
-            launch.accepted("42");
-            return "42";
-        }, scanId -> {
-            assertThat(scanId).isEqualTo("42");
-            return switch (statusCalls.incrementAndGet()) {
-                case 1 -> 42;
-                case 2 -> throw new IllegalStateException("Status temporarily unavailable");
-                case 3 -> throw new ScanTrackingLostException("43", new ClientApiException("Unknown scan", "does_not_exist", "scanId"));
-                default -> throw new ScanTrackingLostException(scanId, new ClientApiException("Unknown scan", "does_not_exist", "scanId"));
-            };
-        })) {
-            enqueue(live.queue, ScanJobType.SPIDER_SCAN, "original");
-            String id = live.onlyJob().getId();
-            for (int attempt = 0; attempt <= 3; attempt++) {
-                assertThat(live.queue.cancelScanJob(id)).contains("Crawl Stop: unavailable");
-                ScanJob pending = live.job(id);
-                assertThat(pending.getStatus()).isEqualTo(ScanJobStatus.RUNNING);
-                assertThat(pending.getCancelDeadlineAt()).isNull();
-                assertThat(pending.isCancellationRequested()).isFalse();
-                assertThat(live.nativeStops).hasValue(0);
-                assertThat(statusCalls).hasValue(attempt);
-                live.queue.processQueueOnceForTesting();
-            }
-            assertThat(live.job(id).getStatus()).isEqualTo(ScanJobStatus.TRACKING_LOST);
-            live.queue.cancelScanJob(id);
-            live.queue.getScanJobStatus(id);
-            live.queue.processQueueOnceForTesting();
-            assertThat(live.nativeStops).hasValue(0);
-            assertThat(statusCalls).hasValue(4);
-            assertThat(live.nativeStarts).hasValue(1);
         }
     }
 
@@ -337,7 +286,6 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
                     assertThat(fixture.job(id).getStatus()).isEqualTo(ScanJobStatus.TRACKING_LOST);
                     assertThat(fixture.job(id).isCancellationPending()).isFalse();
                     assertThat(fixture.job(id).isCancellationRequested()).isTrue();
-                    fixture.nativeTerminated.set(true);
                     assertThat(fixture.queue.cancelScanJob(id)).contains("Stop: unavailable");
                     fixture.queue.processQueueOnceForTesting();
                     assertThat(fixture.nativeStops).hasValue(0);
@@ -432,10 +380,6 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
     }
 
     private Fixture fixture(StartPreflight preflight, StartReply reply) throws Exception {
-        return fixture(preflight, reply, null);
-    }
-
-    private Fixture fixture(StartPreflight preflight, StartReply reply, ToIntFunction<String> progress) throws Exception {
         PostgresScanJobStore store = sharedStore;
         AtomicInteger starts = new AtomicInteger();
         AtomicInteger stops = new AtomicInteger();
@@ -456,8 +400,7 @@ class ScanJobLaunchSafetyQueueIntegrationTest {
             }
             if (method.equals("getActiveScanProgressPercent") || method.equals("getSpiderScanProgressPercent")
                     || method.equals("getClientSpiderProgressPercent")) {
-                if (progress != null) return progress.applyAsInt(invocation.getArgument(0));
-                return terminated.get() ? 100 : 0;
+                throw new AssertionError("Unscheduled native progress request: " + method);
             }
             if (method.equals("isAjaxSpiderRunning")) return !terminated.get();
             return Answers.RETURNS_DEFAULTS.answer(invocation);

@@ -1,11 +1,12 @@
 package mcp.server.zap.core.service;
 
+import static mcp.server.zap.core.service.GuardedQueueTestSupport.extractOperationId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import java.util.UUID;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import mcp.server.zap.core.configuration.ScanLimitProperties;
@@ -21,6 +22,7 @@ import mcp.server.zap.core.model.ScanJobType;
 import mcp.server.zap.core.service.auth.bootstrap.AuthSessionService;
 import mcp.server.zap.core.service.authz.ToolActionAvailability;
 import mcp.server.zap.core.service.jobstore.ScanJobStore;
+import mcp.server.zap.core.service.jobstore.TestPostgresJobStore;
 import mcp.server.zap.core.service.queue.leadership.SingleNodeQueueLeadershipCoordinator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,9 +44,9 @@ abstract class QueuedScanIntegrationTest {
     private ScanWorkflowService scanWorkflow;
     private final AtomicInteger nativeStarts = new AtomicInteger();
     private final AtomicInteger nativeStops = new AtomicInteger();
+    private final AtomicInteger nativeProgressReads = new AtomicInteger();
     private final EngineScanExecution companion = mock(EngineScanExecution.class);
-    private final ScanJob.AcceptanceOrigin origin =
-            new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+    private final ScanJob.AcceptanceOrigin origin = TestPostgresJobStore.newOrigin();
     private final AtomicBoolean lostReply = new AtomicBoolean();
     private final AtomicBoolean terminated = new AtomicBoolean();
 
@@ -66,8 +68,7 @@ abstract class QueuedScanIntegrationTest {
                 if (lostReply.get()) throw new IllegalStateException("Fake engine accepted START but reply was lost");
                 boolean ajax = invocation.getMock() instanceof AjaxSpiderService;
                 String id = ajax ? "native-" + start : Integer.toString(start);
-                if (ajax) launch.accepted(id);
-                else launch.accepted(id, origin);
+                launch.accepted(id, origin);
                 return id;
             }
             String method = invocation.getMethod().getName();
@@ -77,8 +78,11 @@ abstract class QueuedScanIntegrationTest {
                 terminated.set(true);
                 return null;
             }
-            if (method.endsWith("ProgressPercent")) return terminated.get() ? 100 : 0;
-            if (method.equals("isAjaxSpiderRunning")) return !terminated.get();
+            if (method.endsWith("ProgressPercent") || method.equals("isAjaxSpiderRunning")) {
+                nativeProgressReads.incrementAndGet();
+                if (method.equals("isAjaxSpiderRunning")) return !terminated.get();
+                throw new AssertionError("Unexpected native progress read: " + method);
+            }
             return Answers.RETURNS_DEFAULTS.answer(invocation);
         };
         ActiveScanService active = mock(ActiveScanService.class, engine);
@@ -101,6 +105,34 @@ abstract class QueuedScanIntegrationTest {
     }
 
     @ParameterizedTest
+    @EnumSource(value = Kind.class, mode = EnumSource.Mode.EXCLUDE, names = "AUTO")
+    void queueUsesOnlyPublishedProgressAndReleasesWithoutStatusRequests(Kind kind) {
+        String id = extractOperationId(start(kind, "observed"));
+        ScanJob job = onlyJob();
+        int readsAtStart = nativeProgressReads.get();
+        // First tick has no observation. A successful native response must never fill the gap.
+        queue.processQueueOnceForTesting();
+        assertThat(onlyJob().getStatus()).isEqualTo(ScanJobStatus.RUNNING);
+        observe(job, EngineState.RUNNING);
+        queue.processQueueOnceForTesting();
+        assertThat(onlyJob().getLastKnownProgressPercent()).isEqualTo(kind == Kind.BROWSER ? null : 35);
+        boolean browser = kind.type.hasUnconfirmedNativeStop();
+        observe(job, browser ? EngineState.STOPPED_OUTCOME_UNKNOWN : EngineState.FINISHED);
+        queue.processQueueOnceForTesting();
+
+        ScanJob saved = onlyJob();
+        assertThat(saved.getStatus()).isEqualTo(browser ? ScanJobStatus.STOPPED : ScanJobStatus.SUCCEEDED);
+        assertThat(saved.getClaimOwnerId()).isNull();
+        assertThat(saved.getCompletedAt()).isNotNull();
+        assertThat(store.listUnfinished()).isEmpty();
+        assertThat(scanWorkflow.getOperationStatus(id))
+                .contains("Operation ID: " + id, "Status: " + saved.getStatus());
+        assertThat(nativeProgressReads).hasValue(readsAtStart);
+        assertThat(nativeStarts).hasValue(1);
+        assertThat(nativeStops).hasValue(0);
+    }
+
+    @ParameterizedTest
     @EnumSource(Kind.class)
     void operationIdTracksAndStopsTheSameGuardedScan(Kind kind) {
         String response = start(kind, "one");
@@ -113,13 +145,13 @@ abstract class QueuedScanIntegrationTest {
         assertThat(job.getZapScanId()).isEqualTo(ajax ? "native-1" : "1");
         assertThat(job.getLaunchAttempt()).isNotNull();
         var deliveries = new AtomicInteger();
+        assertThat(job.acceptanceOrigin()).isEqualTo(origin);
+        observe(job, EngineState.RUNNING);
         if (!ajax) {
-            assertThat(job.acceptanceOrigin()).isEqualTo(origin);
-            observe(job, EngineState.RUNNING);
             when(companion.prepareObservedCrawlStop(ScanEngineObservation.expectedComponent(kind.type), "1", origin))
                     .thenReturn(deliveries::incrementAndGet);
         }
-        String operationId = operationId(response);
+        String operationId = extractOperationId(response);
         assertThat(scanWorkflow.getOperationStatus(operationId)).contains("RUNNING").doesNotContainIgnoringCase("deprecated");
         assertThat(scanWorkflow.stopOperation(operationId)).doesNotContainIgnoringCase("deprecated");
         boolean attributed = kind == Kind.HTTP || kind == Kind.AUTO;
@@ -148,7 +180,7 @@ abstract class QueuedScanIntegrationTest {
         assertThat(job.getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
         assertThat(job.getZapScanId()).isNull();
         String attempt = job.getLaunchAttempt().id();
-        String handle = operationId(response);
+        String handle = extractOperationId(response);
         assertThat(scanWorkflow.getOperationStatus(handle)).contains("START_OUTCOME_UNKNOWN").doesNotContainIgnoringCase("deprecated");
         String heldReplay = start(kind, "uncertain");
         assertThat(heldReplay)
@@ -188,12 +220,12 @@ abstract class QueuedScanIntegrationTest {
         assertThat(replayed).contains("Admission: existing job returned for idempotent retry");
         ScanJob job = onlyJob();
         assertThat(job.getType()).isEqualTo(ScanJobType.AJAX_SPIDER);
-        assertThat(scanWorkflow.getOperationStatus(operationId(first)))
-                .contains("Job ID: " + job.getId(), "RUNNING")
-                .doesNotContainIgnoringCase("deprecated");
-        assertThat(scanWorkflow.getOperationStatus(operationId(replayed)))
-                .contains("Job ID: " + job.getId(), "RUNNING")
-                .doesNotContainIgnoringCase("deprecated");
+        observe(job, EngineState.RUNNING);
+        for (String start : List.of(first, replayed)) {
+            assertThat(scanWorkflow.getOperationStatus(extractOperationId(start)))
+                    .contains("Job ID: " + job.getId(), "RUNNING")
+                    .doesNotContainIgnoringCase("deprecated");
+        }
         assertThatThrownBy(() -> scanWorkflow.startCrawl(TARGET, "client", "ajax-migrate-key", null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("different queued scan request");
@@ -211,10 +243,10 @@ abstract class QueuedScanIntegrationTest {
         String second = scanWorkflow.startAttack(TARGET, "false", "policy-a", "same", null);
         ScanJob job = onlyJob();
         assertThat(job.getParameters()).containsEntry("recurse", "false").containsEntry("policy", "policy-a");
-        assertThat(scanWorkflow.getOperationStatus(operationId(first))).contains("Status: UNKNOWN", "Scan Stop: unavailable");
+        assertThat(scanWorkflow.getOperationStatus(extractOperationId(first))).contains("Status: UNKNOWN", "Scan Stop: unavailable");
         observe(job, EngineState.RUNNING);
-        assertThat(scanWorkflow.getOperationStatus(operationId(first))).contains("RUNNING");
-        assertThat(scanWorkflow.getOperationStatus(operationId(second))).contains("RUNNING");
+        assertThat(scanWorkflow.getOperationStatus(extractOperationId(first))).contains("RUNNING");
+        assertThat(scanWorkflow.getOperationStatus(extractOperationId(second))).contains("RUNNING");
         assertThatThrownBy(() -> scanWorkflow.startAttack(TARGET, "false", "policy-b", "same", null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("different queued scan request");
@@ -239,13 +271,9 @@ abstract class QueuedScanIntegrationTest {
     }
 
     private ScanJob onlyJob() {
-        assertThat(store.list()).hasSize(1);
-        return store.list().getFirst();
-    }
-
-    private String operationId(String response) {
-        return response.lines().filter(line -> line.startsWith("Operation ID: "))
-                .map(line -> line.substring("Operation ID: ".length())).findFirst().orElseThrow();
+        var jobs = store.list();
+        assertThat(jobs).hasSize(1);
+        return jobs.getFirst();
     }
 
     enum Kind {

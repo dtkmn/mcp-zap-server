@@ -333,7 +333,7 @@ def wait_for_completion(client: McpHttpClient,
         )
         if not awaiting_sample and status not in {"QUEUED", "STARTING", "RUNNING"}:
             # Never echo a signed identifier, an arbitrary response field or the full reply into a job log.
-            reason = status if status in {"UNKNOWN", "STOPPED", "FAILED", "CANCELLED", "FINISHED",
+            reason = status if status in {"UNKNOWN", "STOPPED", "FAILED", "CANCELLED", "FINISHED", "INTERRUPTED",
                                           "START_OUTCOME_UNKNOWN"} else "missing or unsupported status"
             raise RuntimeError(f"Operation did not confirm success ({reason}). No replacement scan was submitted.")
         remaining = deadline - time.monotonic()

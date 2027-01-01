@@ -200,7 +200,7 @@ class ClientSpiderHarnessTests(unittest.TestCase):
         self.assertEqual(1, sum(item.args[0] == "zap_crawl_start" for item in suite.mcp.call.call_args_list))
 
     def test_natural_completion_rejects_uncertain_failed_cancelled_and_queued_progress100(self):
-        for state in ["START_OUTCOME_UNKNOWN", "FAILED", "CANCELLED", "QUEUED"]:
+        for state in ["START_OUTCOME_UNKNOWN", "INTERRUPTED", "FAILED", "CANCELLED", "QUEUED"]:
             with self.subTest(state=state):
                 suite = self.suite()
                 suite.job_by_operation_id["op1"] = "job1"

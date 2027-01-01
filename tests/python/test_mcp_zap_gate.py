@@ -987,6 +987,7 @@ class McpZapGateHelpersTest(TestCase):
         identified = "Operation ID: operation-1\n"
         invalid_states = (
             "Completed: yes", "Progress: 100%", "Status: STOPPED\nProgress: 100%",
+            "Status: INTERRUPTED\nOutcome: UNCONFIRMED\nLast known progress: 100%",
             "Status: SUCCEEDED\nOutcome: UNCONFIRMED", "Status: SUCCEEDED (unconfirmed)",
             "Status: SUCCEEDED\nStatus: FAILED", "Status: FINISHED\nCompleted: yes", "Status: UNKNOWN",
             "Status: RUNNING\nQueue Control State: TRACKING_LOST",
@@ -1008,6 +1009,8 @@ class McpZapGateHelpersTest(TestCase):
                         self.assertRaises(RuntimeError) as error:
                     MODULE.wait_for_completion(client, "operation-1", 10, 1)
                 self.assertNotIn("operation-1", str(error.exception))
+                if "Status: INTERRUPTED" in response:
+                    self.assertIn("INTERRUPTED", str(error.exception))
                 client.call_tool.assert_called_once_with("zap_operation_status", {"operationId": "operation-1"})
 
     def test_polling_waits_for_queue_success_even_when_running_progress_is_full(self):

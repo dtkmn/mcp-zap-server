@@ -304,7 +304,7 @@ class Suite:
         if self.auth_session_id:
             self.check("crawl binds prepared authentication",
                        field(response, "Authenticated Session") == self.auth_session_id)
-        if self.queue_state(response) in {"START_OUTCOME_UNKNOWN", "FAILED", "CANCELLED", "SUCCEEDED"}:
+        if self.queue_state(response) in {"START_OUTCOME_UNKNOWN", "INTERRUPTED", "FAILED", "CANCELLED", "SUCCEEDED"}:
             raise AssertionError(f"Start did not leave an active queued operation: {response}")
         return operation, response
 
@@ -343,14 +343,14 @@ class Suite:
     def queue_state(response):
         state = field(response, "Status").split()[0]
         if state not in {"QUEUED", "STARTING", "START_OUTCOME_UNKNOWN", "RUNNING", "TRACKING_LOST",
-                         "SUCCEEDED", "FAILED", "CANCELLED"}:
+                         "SUCCEEDED", "FAILED", "CANCELLED", "INTERRUPTED"}:
             raise AssertionError(f"Unrecognized queue state: {response}")
         return state
 
     def wait_for_state(self, operation, expected):
         def reached(response):
             state = self.queue_state(response)
-            if state in {"START_OUTCOME_UNKNOWN", "FAILED"} or (
+            if state in {"START_OUTCOME_UNKNOWN", "INTERRUPTED", "FAILED"} or (
                     state in {"SUCCEEDED", "CANCELLED"} and state != expected):
                 raise AssertionError(f"Expected {expected}, received {response}")
             if expected == "RUNNING" and "cancellation" in field(response, "Status").lower():

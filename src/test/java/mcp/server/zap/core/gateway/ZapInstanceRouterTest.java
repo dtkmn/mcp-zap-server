@@ -1,6 +1,7 @@
 package mcp.server.zap.core.gateway;
 
 import static mcp.server.zap.core.service.GuardedQueueTestSupport.extractJobId;
+import static mcp.server.zap.core.service.GuardedQueueTestSupport.workerId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -752,7 +753,7 @@ class ZapInstanceRouterTest {
         try {
             String jobAId = extractJobId(queue.queueActiveScan("https://a.example", "true", "Default", null));
             // A prior deployment accepted B. This queue must preserve that receipt across a primary change.
-            String jobBId = saveExistingSecondaryJob(store, safety, originB);
+            String jobBId = saveExistingSecondaryJob(store, safety, originB, workerId(queue));
 
             ScanJob jobA = store.load(jobAId).orElseThrow();
             ScanJob jobB = store.load(jobBId).orElseThrow();
@@ -861,7 +862,7 @@ class ZapInstanceRouterTest {
             worker.tick();
 
             var running = store.loadStrict(id).orElseThrow();
-            assertThat(running.getClaimOwnerId()).isEqualTo(submittedByA ? "pod-b" : "pod-a");
+            assertThat(running.getClaimOwnerId()).isEqualTo(workerId(worker.queue()));
             assertThat(running.getRoutingIntent()).isEqualTo(queued.getRoutingIntent());
             assertThat(running.acceptanceOrigin()).isEqualTo(bound);
             assertThat(running.getZapScanId()).isEqualTo("7");
@@ -1013,7 +1014,7 @@ class ZapInstanceRouterTest {
         try (var worker = pod(false, 1, a, a, b)) {
             worker.tick();
             var job = store.loadStrict(id).orElseThrow();
-            assertThat(job.getClaimOwnerId()).isEqualTo("pod-b");
+            assertThat(job.getClaimOwnerId()).isEqualTo(workerId(worker.queue()));
             assertThat(job.acceptanceOrigin()).isEqualTo(bound);
             verify(a).callApi(eq("POST"), eq("mcpzap"), eq("action"), eq("scanStart"), anyMap());
             verifyNoInteractions(b, b.ascan);
@@ -1140,12 +1141,12 @@ class ZapInstanceRouterTest {
     }
 
     private static String saveExistingSecondaryJob(PostgresScanJobStore store, ScanJobLaunchSafety safety,
-                                                   ScanJob.AcceptanceOrigin origin) {
+                                                   ScanJob.AcceptanceOrigin origin, String workerId) {
         String id = UUID.randomUUID().toString();
         Instant now = Instant.now();
         store.admitQueuedJob(new ScanJob(id, ScanJobType.ACTIVE_SCAN, Map.of("targetUrl", "https://b.example"),
                 now, 1, "anonymous", null));
-        var claimed = store.claimQueuedJobs(new SingleNodeQueueLeadershipCoordinator().nodeId(),
+        var claimed = store.claimQueuedJobs(workerId,
                 Instant.now(), now.plusSeconds(30), 2, 1).getFirst();
         assertThat(claimed.getId()).isEqualTo(id);
         var attempt = safety.newAttempt(new ScanJobStartTarget(id, claimed.getType(),

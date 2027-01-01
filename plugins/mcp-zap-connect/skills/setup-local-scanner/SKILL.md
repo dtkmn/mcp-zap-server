@@ -10,23 +10,20 @@ Docker Compose setup. This plugin supplies shared skills and a release
 checker; installing it does not install Docker, start containers or register MCP
 tools. Explicit user instructions take precedence.
 
-Configure only the client the user requested. Leave the other clients' settings
-unchanged. Claude Code means a local session on the scanner's machine; a Claude
-web chat or cloud coding session cannot reach that machine's loopback endpoint.
-For a pure status-only request through an existing connection, go directly to
-that client's passive-status call; setup prerequisites must not block it.
+Configure only the requested client, leaving other clients' settings unchanged.
+Commands must run on the user's machine where the client can reach the loopback
+endpoint (web/cloud chats such as Claude web cannot). Pure status-only requests
+through an existing connection go directly to that client's passive-status call
+without setup prerequisite checks.
 
 ## Check prerequisites and reuse the project
 
-- Commands must execute on the user's machine, where the requested client can reach the
-  scanner's loopback endpoint. A remote or web-only execution host does not
-  establish access to the user's local scanner.
-- For setup or restart, identify the host OS and architecture. Check Bash,
-  Docker with a reachable engine, and Compose supporting `--wait` and
-  `--wait-timeout`. Check Git, OpenSSL when creating new settings, and the
-  documented bootstrap/doctor utilities. Let the release checker handle tag
-  verification. It needs curl and GitHub access only on the first check of a release.
-  Java and ZAP run inside containers; no host Java installation is required.
+- For setup or restart, identify host OS/architecture and check Bash, reachable
+  Docker engine, Compose with `--wait` and `--wait-timeout`, Git, OpenSSL (for
+  new settings), and the documented bootstrap/doctor scripts. Let the release
+  checker handle tag verification (needs curl and GitHub access only on the
+  first check of each release). Java and ZAP run in containers; no host Java is
+  required.
 - If a prerequisite check fails, follow the recovery steps below before
   continuing. Preserve existing installations and the selected Docker context.
 
@@ -101,12 +98,10 @@ that client's passive-status call; setup prerequisites must not block it.
   ```
 
   Never overwrite a directory, clone floating `main`, pull, reset or switch an
-  existing checkout. This release uses the `v0.20.0` scanner checkout and
-  matching release image. After the first successful check, the
-  checker saves the official tag's commit in the user's cache. Later checks
-  verify the checkout and setup files against that commit locally and check the
-  selected Compose images for bootstrap and MCP and the existing scanner
-  container, including a stopped container.
+  existing checkout. This release uses the `v0.20.0` checkout and matching
+  release image. After the first check, the checker caches the official tag's
+  commit and thereafter verifies the checkout, setup files, Compose images
+  (bootstrap and MCP), and any existing scanner container (even stopped) locally.
 - Before executing checkout setup/readiness/recovery helpers or changing client
   settings, run the bundled compatibility check with a bounded command
   deadline. Resolve the checker from this installed skill's plugin directory:
@@ -116,14 +111,12 @@ that client's passive-status call; setup prerequisites must not block it.
   ```
 
   Continue only on exit 0 with `COMPATIBLE`; then read the verified checkout's
-  `docs/getting-started/SELF_SERVE_FIRST_RUN.md`. Missing output, a timeout or a
-  mismatch blocks this setup workflow. Report the reason and preserve the
-  checkout, `.env`, selected image, keys, workspaces and client settings. Do not
-  repair the mismatch, override `IMAGE_TAG` to make it pass, or automatically
-  upgrade or downgrade an existing scanner. For a release mismatch, offer a
-  separate installation in an unused directory such as `~/mcp-zap-local`.
-  Once the user chooses that option, check the new checkout independently.
-  Pure native status calls through an existing connection still bypass setup checks.
+  `docs/getting-started/SELF_SERVE_FIRST_RUN.md`. Missing output, timeout or
+  mismatch blocks setup: report the reason and preserve the checkout, `.env`,
+  image, keys, workspaces and client settings. Never repair a mismatch, override
+  `IMAGE_TAG`, or auto-upgrade/downgrade; offer a separate install in an unused
+  directory (such as `~/mcp-zap-local`) and check it independently. Pure native
+  status calls still bypass setup checks.
 - Use only the verified bootstrap to select images. Never edit registry
   settings, retag images, change the MCP release tag or ZAP digest, build
   from source, use `latest` or add another installer or Compose file.
@@ -173,26 +166,21 @@ that request. Installing this plugin alone does not authorize execution.
    Historical success or container health alone is insufficient.
 
    For first setup or a requested restart, run `./bin/bootstrap-local.sh --start`
-   from the same checkout. Require the compatibility check above immediately
-   before each attempt. If the user requests GitHub Container Registry (GHCR),
-   include `--ghcr` on the first attempt. Only use this flag if the verified
-   `./bin/bootstrap-local.sh --help` lists it. Report an unsupported request
-   instead of changing registries.
+   from the same checkout, preceded immediately by the compatibility check. Pass
+   `--ghcr` on the first attempt if requested and listed in
+   `./bin/bootstrap-local.sh --help`; report an unsupported request instead of
+   changing registries. Without a registry preference, retry **once** with
+   `--ghcr` only if supported and Docker Hub clearly hit a rate limit (HTTP 429)
+   or timed out pulling MCP or ZAP (applies to both images for that run only).
+   Never switch for auth, health/readiness, or unclear errors; stop if the retry
+   fails.
 
-   If the user has no registry preference, retry **once** with
-   `./bin/bootstrap-local.sh --start --ghcr` only when the flag is supported
-   and an MCP or ZAP pull from Docker Hub clearly hit a rate limit (HTTP 429)
-   or timed out at Docker Hub. This selects GHCR for both images for this run
-   only. Never switch for authentication failures, health or readiness
-   timeouts, or an unclear error. Stop if the retry fails.
-
-   Bootstrap runs the authenticated MCP doctor. Continue to client configuration
-   only after it succeeds. Do not repeat doctor checks after success.
-   On failure, leave client settings unchanged. Make one focused diagnostic pass
-   using the reported error, container state and private logs. Report setup
-   incomplete with the cause and next step. Empty logs or an unexplained exit do
-   not establish a cause; keep an unknown cause explicitly unknown. Retry only
-   after an identified problem has been corrected within the authorized scope.
+   Bootstrap runs the authenticated MCP doctor; configure clients only after it
+   succeeds, without repeating doctor checks. On failure, leave client settings
+   unchanged, run one focused diagnostic pass (error, container state, private
+   logs), and report setup incomplete with cause and next step. Keep unknown
+   causes explicitly unknown (empty logs or unexplained exits are not causes).
+   Retry only after an identified issue is fixed within authorized scope.
 
    The standard Compose setup uses fixed host ports, documented in its Compose
    file. For a conflict, identify the occupied port and stop setup. Do not stop
@@ -235,16 +223,14 @@ that request. Installing this plugin alone does not authorize execution.
      `~/.claude.json`), with `mcpServers.<alias>.type` set to `"http"`, `url`
      set to the endpoint above and `headers` containing `X-API-Key`. An HTTP
      entry requires the explicit `type`; a URL alone is treated as stdio.
-     Resolve any `CLAUDE_CONFIG_DIR` override using the installed client's
-     documented configuration location before editing; do not create a parallel
-     default configuration. Inspect the active Claude project, which may differ
-     from the scanner checkout: its shared `.mcp.json` and private local-scope
-     entries in `projects.<project-path>.mcpServers` can shadow a user entry.
-     Reuse a matching private local-scope connection in its existing scope;
-     otherwise add a user-scope entry. If a shared or managed definition
-     conflicts or duplicates the scanner, stop and clarify which connection to
-     use. Preserve project files, disabled-server choices and tool permissions.
-     Never enable a disabled connection or widen approvals automatically.
+     Resolve `CLAUDE_CONFIG_DIR` to the installed client's documented location
+     before editing rather than creating a parallel default. Inspect the active
+     Claude project (which may differ from the scanner checkout): `.mcp.json`
+     and `projects.<project-path>.mcpServers` can shadow a user entry. Reuse a
+     matching private local-scope entry in place; otherwise add a user-scope
+     entry. If a shared or managed entry conflicts or duplicates the scanner,
+     stop and clarify. Preserve project files, disabled servers and tool
+     permissions; never enable disabled servers or widen approvals automatically.
      Read and merge the key inside a local operation; do not pass it in
      `claude mcp add --header` or `add-json` arguments. `${MCP_API_KEY}` in
      `headers` works only if the Claude process inherits that variable; the
@@ -355,13 +341,10 @@ directly without running setup or the scan preflight.
 
 ## Offer the first demo workflow
 
-After a setup request finishes with a verified client connection, offer one
-ready-to-copy prompt for the local Juice Shop demo. If the demo is optional,
-link to [Optional Demo Applications](https://danieltse.org/mcp-zap-server/getting-started/self-serve-first-run/#optional-demo-applications).
-Do not download or start optional demos as part of setup. Run the workflow
-only after a separate user request. Omit this offer for status-only verification,
-troubleshooting or stop requests; leave it pending if client verification is
-incomplete.
+After setup finishes with a verified client connection, offer one ready-to-copy
+Juice Shop demo prompt and link [Optional Demo Applications](https://danieltse.org/mcp-zap-server/getting-started/self-serve-first-run/#optional-demo-applications)
+if optional. Never download or start demos during setup—run only on a separate
+request. Omit for status-only, troubleshooting, stop, or unverified runs.
 
 ```text
 Use the scan-local-target skill to check the existing scanner and this client's

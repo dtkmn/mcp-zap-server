@@ -1,4 +1,5 @@
-# High-availability reference values for AWS EKS + RDS.
+# Private multi-replica MCP reference for EKS + RDS.
+# Before upgrading an existing Ingress, migrate the TLS route and its allowed peers.
 # Copy this file and replace placeholders before production use.
 
 global:
@@ -25,22 +26,13 @@ mcp:
     annotations: {}
 
   ingress:
-    enabled: true
-    className: nginx
-    hosts:
-      - host: mcp-zap.example.com
-        paths:
-          - path: /
-            pathType: Prefix
-    tls:
-      - secretName: mcp-zap-tls
-        hosts:
-          - mcp-zap.example.com
+    enabled: false
 
   streamableHttp:
     sessionAffinity:
       enabled: true
-      provider: ingress-nginx
+      # Applies through the Service IP. Verify affinity separately at any proxy.
+      provider: service-client-ip
 
   autoscaling:
     enabled: true
@@ -140,10 +132,7 @@ networkPolicy:
   mcp:
     enabled: true
     allowSameNamespace: true
-    extraIngress:
-      - namespaceSelector:
-          matchLabels:
-            kubernetes.io/metadata.name: ingress-nginx
-          # Replace with your actual ingress-controller namespace.
+    # Add only the required source peers for an operator-managed TLS route.
+    extraIngress: []
     egress:
       extraEgress: *databaseEgress

@@ -1,4 +1,4 @@
-{{- if and .Values.zap.enabled .Values.networkPolicy.zap.enabled }}
+{{- if .Values.zap.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -12,17 +12,18 @@ spec:
   policyTypes:
     - Ingress
     - Egress
+  {{- if .Values.mcp.enabled }}
   ingress:
     - from:
         - podSelector:
             matchLabels:
-              {{- include "mcp-zap-server.mcp.selectorLabels" . | nindent 14 }}
-        {{- with .Values.networkPolicy.zap.extraIngress }}
-        {{- toYaml . | nindent 8 }}
-        {{- end }}
+              {{- include "mcp-zap-server.mcp.podLabels" . | nindent 14 }}
       ports:
         - protocol: TCP
           port: {{ .Values.zap.service.targetPort }}
+  {{- else }}
+  ingress: []
+  {{- end }}
   {{- if or .Values.networkPolicy.zap.egress.allowDns .Values.networkPolicy.zap.egress.extraEgress }}
   egress:
     {{- if .Values.networkPolicy.zap.egress.allowDns }}

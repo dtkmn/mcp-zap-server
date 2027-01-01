@@ -19,9 +19,10 @@ For Kubernetes, follow the [private EKS deployment guidance](https://github.com/
 
 - [ ] Keep the ZAP API on private networking only.
 - [ ] Use HTTPS for non-local MCP access, including internal load balancers; verify the certificate and hostname.
-- [ ] Expose the MCP server through a controlled TLS ingress or an encrypted private access path.
+- [ ] Use a maintained TLS gateway, an explicitly configured TLS Ingress or an encrypted private access path for MCP. [Migrate retired ingress-nginx routes](../local-ha-compose/#tls-routing-and-upgrades) before applying the private HA or GCP profiles.
 - [ ] Add network rules so only trusted clients can reach `/mcp`.
-- [ ] Verify an enforcing CNI in Kubernetes, and test both allowed MCP access and blocked ZAP API access from a separate workload. Review additive policies and the actual VPC/pod/service/node address ranges.
+- [ ] Use a trusted Kubernetes namespace. Restrict who can create or relabel pods and change network policies. Reserve the `mcp-zap-server.io/zap-client` label for this release's MCP pods.
+- [ ] Verify that the cluster enforces NetworkPolicy. Check live ZAP status through each MCP replica and confirm unrelated pods in the same and other namespaces cannot connect to the ZAP Service or pod. Review additive policies and the actual VPC, pod, service and node address ranges.
 - [ ] Review hosting-node access separately: Kubernetes NetworkPolicy permits traffic to and from the node hosting a pod. Verify node-service authentication and add host or CNI-specific controls when that access must be blocked; see the [Helm network policy boundaries](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#network-policy).
 - [ ] Configure authorized scan-target egress separately from MCP ingress. Account for required ZAP add-on and background update/version requests; inspect the active passive rule when completion stalls. See the [Helm egress guidance](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#zap-web-egress-and-background-requests).
 
@@ -67,7 +68,7 @@ For Kubernetes, follow the [private EKS deployment guidance](https://github.com/
 - [ ] Before upgrading, let older jobs without companion run IDs finish. For HTTP Spider, Client Spider and active scan stops, verify the matching companion and [PostgreSQL observations](../scan-queue-retry-policy/#companion-progress-observations) on every ZAP instance.
 - [ ] Use shared PostgreSQL JWT revocation for multiple replicas or revocations that must survive restart; in Helm configure `mcp.security.jwt.revocation`, not raw duplicate environment entries.
 - [ ] Set a sane queue claim lease with `ZAP_SCAN_QUEUE_CLAIM_LEASE_MS`.
-- [ ] If you expose streamable HTTP through multiple replicas, enable sticky ingress or equivalent client affinity.
+- [ ] With multiple replicas, verify session affinity through the actual client route, including initialization, follow-up calls and streaming. A gateway routing directly to pods bypasses Service `ClientIP` affinity.
 - [ ] For planned MCP replacements, allow capacity for the extra pod. Check that the Helm `mcp.preStopSleepSeconds` delay covers route updates and leaves enough time for shutdown within `mcp.terminationGracePeriodSeconds`.
 - [ ] Test status and report reads through the Service during a rolling update. If the pod holding the MCP session exits, initialize a new session and use the same Operation ID to continue.
 - [ ] Test worker loss with a running job that has a recorded launch receipt: after lease expiry, confirm it is held as `START_OUTCOME_UNKNOWN`, retains capacity, and is not automatically adopted by another replica.

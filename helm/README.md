@@ -26,10 +26,11 @@ It contains the complete API-key and JWT examples, including the required
 Kubernetes Secret references. Its commands run from the repository root and
 use `./helm/mcp-zap-server` as the chart path.
 
-The default service is `ClusterIP`; use the documented port-forward for local
-access to `http://localhost:7456/mcp`. For cloud deployments, configure a
-controlled TLS ingress and the required network rules before exposing the
-service. A JWT mode selection alone does not configure exposure or credentials.
+All supplied profiles keep MCP on a private `ClusterIP` Service. Use the
+documented port-forward for local access to `http://localhost:7456/mcp`.
+For remote access, use a maintained TLS gateway or
+[configure a TLS Ingress](mcp-zap-server/README.md#custom-values-file).
+Allow traffic to MCP only from the intended sources. Keep ZAP private.
 
 ## Architecture
 
@@ -80,6 +81,9 @@ to keep credential references, ingress, and network policy together. Read the
 before changing the replica count or enabling autoscaling.
 
 ## Upgrading
+
+Before upgrading to v0.20.0, [migrate any ingress-nginx route](mcp-zap-server/README.md#migrate-from-ingress-nginx).
+Applying the new HA or GCP values can remove an existing Helm-managed Ingress.
 
 Before upgrading to v0.19.0, [preserve the queue and stop all older MCP workers](mcp-zap-server/README.md#preserve-launch-ownership-before-replacing-controllers).
 The default rolling update can leave incompatible workers running together.

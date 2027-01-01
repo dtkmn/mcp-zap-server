@@ -105,6 +105,14 @@ app.kubernetes.io/name: mcp-server
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
+{{/* Keep the managed ZAP client marker out of immutable Deployment selectors. */}}
+{{- define "mcp-zap-server.mcp.podLabels" -}}
+{{ include "mcp-zap-server.mcp.selectorLabels" . }}
+{{- if .Values.zap.enabled }}
+mcp-zap-server.io/zap-client: "true"
+{{- end }}
+{{- end }}
+
 {{/*
 Create the name of the service account to use
 */}}
@@ -269,7 +277,7 @@ Recognize chart-owned variables and their direct Spring property aliases.
 */}}
 {{- define "mcp-zap-server.isSecurityProperty" -}}
 {{- $name := regexReplaceAll "[^a-z0-9]" (lower .) "" -}}
-{{- if or (hasPrefix "jwtrevocationstore" $name) (hasPrefix "mcpserverauthjwt" $name) (has $name (list "mcpsecuritymode" "mcpsecurityenabled" "mcpapikey" "mcpsecurityallowplaceholderapikey" "mcpserversecuritymode" "mcpserversecurityenabled" "mcpserversecurityallowplaceholderapikey" "jwtenabled" "jwtsecret" "jwtissuer" "jwtaccesstokenexpiration" "jwtrefreshtokenexpiration")) -}}
+{{- if or (hasPrefix "jwtrevocationstore" $name) (hasPrefix "mcpserverauthjwt" $name) (eq $name "mcpserverguidedrequirepersistentsigning") (has $name (list "mcpsecuritymode" "mcpsecurityenabled" "mcpapikey" "mcpsecurityallowplaceholderapikey" "mcpserversecuritymode" "mcpserversecurityenabled" "mcpserversecurityallowplaceholderapikey" "jwtenabled" "jwtsecret" "jwtissuer" "jwtaccesstokenexpiration" "jwtrefreshtokenexpiration")) -}}
 true
 {{- end -}}
 {{- end }}
@@ -487,6 +495,15 @@ Validate security-sensitive Helm values before rendering resources.
 {{- fail "zap.observations.enabled must be a boolean" -}}
 {{- end -}}
 {{- if .Values.zap.enabled -}}
+{{- if ne .Values.zap.service.type "ClusterIP" -}}
+{{- fail "Managed ZAP requires zap.service.type=ClusterIP. Expose the MCP Service instead." -}}
+{{- end -}}
+{{- if not (and (kindIs "bool" .Values.networkPolicy.zap.enabled) .Values.networkPolicy.zap.enabled) -}}
+{{- fail "Managed ZAP requires networkPolicy.zap.enabled=true and a cluster network that enforces NetworkPolicy." -}}
+{{- end -}}
+{{- if .Values.networkPolicy.zap.extraIngress -}}
+{{- fail "Managed ZAP only accepts MCP pods. Remove networkPolicy.zap.extraIngress and configure client access through MCP." -}}
+{{- end -}}
 {{- if not (and $zapHome.enabled $companionAddonEnabled $zapObsEnabled) -}}
 {{- fail "Managed ZAP requires zap.persistence.home.enabled=true, zap.companionAddon.enabled=true and zap.observations.enabled=true. Supply current values and a dedicated writer Secret before upgrading" -}}
 {{- end -}}
@@ -541,8 +558,10 @@ Validate security-sensitive Helm values before rendering resources.
 {{- end -}}
 {{- end -}}
 {{- end -}}
-{{- if hasKey .Values.podLabels "mcp-zap-server.io/workspace" -}}
-{{- fail "podLabels must not override the chart-owned mcp-zap-server.io/workspace label" -}}
+{{- range $label := list "mcp-zap-server.io/workspace" "mcp-zap-server.io/zap-client" "app.kubernetes.io/name" "app.kubernetes.io/instance" -}}
+{{- if hasKey $.Values.podLabels $label -}}
+{{- fail (printf "podLabels must not override the chart-owned %s label" $label) -}}
+{{- end -}}
 {{- end -}}
 {{- if eq $effectiveZapClientApiKey "" -}}
 {{- $effectiveZapClientApiKey = $zapApiKey -}}
@@ -556,11 +575,19 @@ Validate security-sensitive Helm values before rendering resources.
 {{- end -}}
 {{- end -}}
 
+{{- if eq $sessionAffinityProvider "ingress-nginx" -}}
+{{- fail "The ingress-nginx preset is retired. Remove provider=ingress-nginx and its annotations. For a private multi-replica MCP Service use service-client-ip. Migrate external traffic to a maintained TLS route before upgrading." -}}
+{{- end -}}
+{{- range $key, $_ := .Values.mcp.ingress.annotations -}}
+{{- if hasPrefix "nginx.ingress.kubernetes.io/" $key -}}
+{{- fail "Remove retired ingress-nginx annotations from mcp.ingress.annotations and configure HTTPS and session affinity on your maintained controller." -}}
+{{- end -}}
+{{- end -}}
 {{- if and .Values.mcp.enabled $multiReplicaMcp (not $sessionAffinity.enabled) -}}
 {{- fail "multi-replica streamable MCP requires mcp.streamableHttp.sessionAffinity.enabled=true; keep mcp.replicaCount/autoscaling.maxReplicas at 1 or choose a supported affinity provider" -}}
 {{- end -}}
-{{- if and .Values.mcp.enabled $multiReplicaMcp $sessionAffinity.enabled (not (or (eq $sessionAffinityProvider "aws-nlb") (eq $sessionAffinityProvider "ingress-nginx") (eq $sessionAffinityProvider "service-client-ip"))) -}}
-{{- fail "mcp.streamableHttp.sessionAffinity.provider must be one of: aws-nlb, ingress-nginx, service-client-ip" -}}
+{{- if and .Values.mcp.enabled $multiReplicaMcp $sessionAffinity.enabled (not (has $sessionAffinityProvider (list "aws-nlb" "service-client-ip"))) -}}
+{{- fail "mcp.streamableHttp.sessionAffinity.provider must be aws-nlb or service-client-ip" -}}
 {{- end -}}
 
 {{- if and .Values.mcp.enabled .Values.mcp.autoscaling.enabled (or (lt (int .Values.mcp.autoscaling.minReplicas) 1) (lt (int .Values.mcp.autoscaling.maxReplicas) (int .Values.mcp.autoscaling.minReplicas))) -}}
@@ -636,6 +663,12 @@ Validate security-sensitive Helm values before rendering resources.
 {{- if .Values.mcp.enabled -}}
 {{- range .Values.mcp.env -}}
 {{- $name := regexReplaceAll "[^a-z0-9]" (lower .name) "" -}}
+{{- if eq $name "mcpserverguidedoperationsigningsecret" -}}
+{{- $source := .valueFrom | default dict -}}
+{{- if or (hasKey $source "fieldRef") (hasKey $source "resourceFieldRef") (and (empty $source) (empty (trim (default "" .value | toString)))) -}}
+{{- fail "Use a persistent Operation ID signing key shared by all replicas. Reference the same Kubernetes Secret on every pod." -}}
+{{- end -}}
+{{- end -}}
 {{- include "mcp-zap-server.validateReportOverride" $name -}}
 {{- if eq $name "zapobservationsdirectory" -}}
 {{- fail "mcp.env must not override the recorded runs directory managed by mcp.recordedRuns.existingClaim" -}}
@@ -705,18 +738,13 @@ Validate security-sensitive Helm values before rendering resources.
 {{- fail "JWT revocation existingSecret requires usernameKey and passwordKey" -}}
 {{- end -}}
 {{- end -}}
-{{- if and $multiReplicaMcp $sessionAffinity.enabled -}}
-{{- if and (eq $sessionAffinityProvider "ingress-nginx") (not .Values.mcp.ingress.enabled) -}}
-{{- fail "ingress-nginx affinity requires mcp.ingress.enabled=true" -}}
-{{- end -}}
-{{- if eq $sessionAffinityProvider "aws-nlb" -}}
+{{- if and $multiReplicaMcp $sessionAffinity.enabled (eq $sessionAffinityProvider "aws-nlb") -}}
 {{- if ne .Values.mcp.service.type "LoadBalancer" -}}
 {{- fail "aws-nlb affinity requires mcp.service.type=LoadBalancer" -}}
 {{- end -}}
 {{- $annotations := include "mcp-zap-server.mcp.serviceAnnotations" . | fromYaml -}}
 {{- if get $annotations "service.beta.kubernetes.io/aws-load-balancer-ssl-cert" -}}
-{{- fail "NLB TLS listeners do not support source-IP stickiness; use TLS ingress for multi-replica MCP" -}}
-{{- end -}}
+{{- fail "NLB TLS listeners do not support source-IP stickiness. Use a TLS route with session affinity for multi-replica MCP." -}}
 {{- end -}}
 {{- end -}}
 {{- if .Values.mcp.ingress.enabled -}}
@@ -728,12 +756,8 @@ Validate security-sensitive Helm values before rendering resources.
 {{- fail "each MCP ingress TLS entry requires secretName and hosts" -}}
 {{- end -}}
 {{- end -}}
-{{- $annotations := include "mcp-zap-server.mcp.ingressAnnotations" . | fromYaml -}}
-{{- if and (eq .Values.mcp.ingress.className "nginx") (eq (toString (get $annotations "nginx.ingress.kubernetes.io/ssl-redirect")) "false") -}}
-{{- fail "MCP nginx ingress must not disable HTTPS redirection" -}}
-{{- end -}}
-{{- if and $multiReplicaMcp (eq $sessionAffinityProvider "ingress-nginx") (contains "$http_mcp_session_id" (toString (get $annotations "nginx.ingress.kubernetes.io/upstream-hash-by"))) -}}
-{{- fail "MCP nginx affinity must use a stable client hash; the MCP session ID is absent during initialization" -}}
+{{- if not (trim (default "" .Values.mcp.ingress.className)) -}}
+{{- fail "Set mcp.ingress.className to the IngressClass of a maintained controller, or disable mcp.ingress.enabled for a private Service." -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -772,31 +796,5 @@ Validate security-sensitive Helm values before rendering resources.
 {{- if and (or (eq $mcpSecretName "") (eq $jwtSecretKeyRef "")) (lt (len $jwtSecret) 32) -}}
 {{- fail "mcp.security.jwt.secret must be at least 32 characters long" -}}
 {{- end -}}
-{{- end -}}
-{{- end }}
-
-{{/*
-MCP ingress annotations with optional OSS streamable MCP affinity presets.
-User-provided annotations win over generated defaults.
-*/}}
-{{- define "mcp-zap-server.mcp.ingressAnnotations" -}}
-{{- $annotations := dict -}}
-{{- $sessionAffinity := .Values.mcp.streamableHttp.sessionAffinity -}}
-{{- $sessionAffinityProvider := trimAll " " (default "" $sessionAffinity.provider) -}}
-{{- if and $sessionAffinity.enabled (eq $sessionAffinityProvider "ingress-nginx") -}}
-{{- $_ := set $annotations "nginx.ingress.kubernetes.io/upstream-hash-by" (default "$remote_addr$http_user_agent" $sessionAffinity.ingressNginx.upstreamHashBy) -}}
-{{- $_ := set $annotations "nginx.ingress.kubernetes.io/proxy-read-timeout" (default "3600" $sessionAffinity.ingressNginx.proxyReadTimeout) -}}
-{{- $_ := set $annotations "nginx.ingress.kubernetes.io/proxy-send-timeout" (default "3600" $sessionAffinity.ingressNginx.proxySendTimeout) -}}
-{{- $_ := set $annotations "nginx.ingress.kubernetes.io/proxy-buffering" (default "off" $sessionAffinity.ingressNginx.proxyBuffering) -}}
-{{- $_ := set $annotations "nginx.ingress.kubernetes.io/proxy-request-buffering" (default "off" $sessionAffinity.ingressNginx.proxyRequestBuffering) -}}
-{{- end -}}
-{{- if .Values.mcp.ingress.tls -}}
-{{- $_ := set $annotations "nginx.ingress.kubernetes.io/ssl-redirect" "true" -}}
-{{- end -}}
-{{- range $key, $value := .Values.mcp.ingress.annotations }}
-{{- $_ := set $annotations $key $value -}}
-{{- end -}}
-{{- if gt (len $annotations) 0 -}}
-{{ toYaml $annotations }}
 {{- end -}}
 {{- end }}

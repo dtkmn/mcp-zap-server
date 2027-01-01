@@ -11,6 +11,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 CHART = ROOT / "helm" / "mcp-zap-server"
 HELM = shutil.which("helm")
+MCP_TLS = [{"secretName": "mcp-tls", "hosts": ["mcp-zap.example.com"]}]
 
 
 def parse_manifests(rendered):
@@ -63,11 +64,21 @@ class HelmSecurityTest(unittest.TestCase):
         return next(container for container in deployment["spec"]["template"]["spec"]["containers"]
                     if container["name"] == "mcp-server")
 
+    def assert_private_mcp_service(self, resources):
+        service = find_resource(resources, "Service", component="mcp-server")
+        self.assertEqual(service["spec"]["type"], "ClusterIP")
+        self.assertFalse(any(resource["kind"] == "Ingress" for resource in resources))
+        policy = find_resource(resources, "NetworkPolicy", component="mcp-server")
+        for rule in policy["spec"]["ingress"]:
+            for peer in rule["from"]:
+                labels = peer.get("namespaceSelector", {}).get("matchLabels", {})
+                self.assertNotEqual(labels.get("kubernetes.io/metadata.name"), "ingress-nginx")
+        return service["spec"]
+
     def assert_single_internal_replica(self, resources):
         deployment = find_resource(resources, "Deployment", component="mcp-server")
         self.assertEqual(deployment["spec"]["replicas"], 1)
-        service = find_resource(resources, "Service", component="mcp-server")
-        self.assertEqual(service["spec"]["type"], "ClusterIP")
+        self.assert_private_mcp_service(resources)
         self.assertFalse(any(resource["kind"] == "HorizontalPodAutoscaler" for resource in resources))
 
     def assert_default_probes(self, container):
@@ -118,22 +129,54 @@ class HelmSecurityTest(unittest.TestCase):
         self.assertEqual(environment["ZAP_ALLOW_PRIVATE_NETWORKS"], "true")
         self.assertEqual(environment["ZAP_URL_WHITELIST"], "*")
 
-    def test_ha_emits_shared_revocation_tls_and_stable_affinity(self):
+    def test_ha_uses_private_service_affinity_with_shared_postgres_and_autoscaling(self):
         resources = self.render(preset="values-ha.yaml")
+        service = self.assert_private_mcp_service(resources)
+        self.assertEqual(service["sessionAffinity"], "ClientIP")
+        self.assertEqual(service["sessionAffinityConfig"]["clientIP"]["timeoutSeconds"], 10800)
+        hpa = find_resource(resources, "HorizontalPodAutoscaler")["spec"]
+        deployment = find_resource(resources, "Deployment", component="mcp-server")
+        self.assertEqual(hpa["scaleTargetRef"]["name"], deployment["metadata"]["name"])
+        self.assertEqual((hpa["minReplicas"], hpa["maxReplicas"]), (3, 10))
         container = self.mcp_container(resources)
-        with self.subTest(check="probes"):
-            self.assert_default_probes(container)
+        self.assert_default_probes(container)
         environment = env_values(container)
+        self.assertEqual(environment["ZAP_SCAN_QUEUE_COORDINATOR_BACKEND"], "postgres-lock")
+        self.assertEqual(environment["ZAP_SCAN_QUEUE_COORDINATOR_POSTGRES_URL"],
+                         environment["ZAP_SCAN_JOBS_STORE_POSTGRES_URL"])
         self.assertEqual(environment["JWT_REVOCATION_STORE_BACKEND"], "postgres")
         self.assertEqual(environment["JWT_REVOCATION_STORE_POSTGRES_PASSWORD"], {
             "secretKeyRef": {"name": "mcp-zap-rds", "key": "RDS_PASSWORD"}})
-        ingress = find_resource(resources, "Ingress", component="mcp-server")
-        self.assertEqual(ingress["spec"]["tls"], [{
-            "secretName": "mcp-zap-tls", "hosts": ["mcp-zap.example.com"]}])
-        annotations = ingress["metadata"]["annotations"]
-        self.assertEqual(annotations["nginx.ingress.kubernetes.io/ssl-redirect"], "true")
-        self.assertEqual(annotations["nginx.ingress.kubernetes.io/upstream-hash-by"],
-                         "$remote_addr$http_user_agent")
+
+    def test_operation_signing_is_required_for_replacements_and_replicas(self):
+        signer = "MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET"
+        signing_ref = {"secretKeyRef": {"name": "signing", "key": "operation-key"}}
+        imported = [{"secretRef": {"name": "mcp-zap-database"}}]
+        single = self.mcp_container(self.render("--set-json", "mcp.envFrom=" + json.dumps(imported)))
+        self.assertEqual(single["envFrom"], imported)
+        self.assertNotIn(signer, env_values(single))
+        fixed = self.mcp_container(self.render(
+            "--set", "mcp.replicaCount=2,mcp.streamableHttp.sessionAffinity.enabled=true",
+            "--set", "mcp.streamableHttp.sessionAffinity.provider=service-client-ip",
+            "--set", "zap.persistence.shareWithMcp=false",
+            "--set-json", "mcp.env=" + json.dumps([{"name": signer, "valueFrom": signing_ref}]),
+        ))
+        self.assertEqual(env_values(fixed)[signer], signing_ref)
+        ha = self.mcp_container(self.render(preset="values-ha.yaml"))
+        self.assertNotIn(signer, env_values(ha))
+        self.assertEqual(env_values(ha)["JWT_SECRET"],
+                         {"secretKeyRef": {"name": "mcp-zap-runtime", "key": "JWT_SECRET"}})
+        for container in (single, fixed, ha):
+            self.assertIn("--mcp.server.guided.require-persistent-signing=true", container["args"])
+
+    def test_operation_signing_rejects_blank_or_pod_specific_settings(self):
+        signer = "MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET"
+        for source in ({"value": "  "}, {"valueFrom": {"fieldRef": {"fieldPath": "metadata.uid"}}},
+                       {"valueFrom": {"resourceFieldRef": {"resource": "limits.cpu"}}}):
+            with self.subTest(source=source):
+                env = [{"name": signer, **source}]
+                error = self.render("--set-json", "mcp.env=" + json.dumps(env), succeeds=False)
+                self.assertIn("persistent Operation ID signing", error)
 
     def test_hpa_maximum_requires_affinity(self):
         error = self.render("--set", "mcp.autoscaling.enabled=true", "--set", "mcp.autoscaling.minReplicas=1", "--set", "mcp.autoscaling.maxReplicas=3", succeeds=False)
@@ -155,13 +198,13 @@ class HelmSecurityTest(unittest.TestCase):
         self.assertIn("postgres.url is required", error)
 
     def test_explicit_security_env_and_spring_aliases_cannot_bypass_values(self):
-        for name in ("JWT_ENABLED", "JWT_REVOCATION_STORE_BACKEND", "JWT_REVOCATION_STORE_POSTGRES_URL", "MCP_SECURITY_MODE", "MCP_SERVER_AUTH_JWT_REVOCATION_BACKEND", "MCP_SERVER_SECURITY_ENABLED", "mcp.server.auth.jwt.revocation.backend"):
+        for name in ("JWT_ENABLED", "JWT_REVOCATION_STORE_BACKEND", "JWT_REVOCATION_STORE_POSTGRES_URL", "MCP_SECURITY_MODE", "MCP_SERVER_AUTH_JWT_REVOCATION_BACKEND", "MCP_SERVER_SECURITY_ENABLED", "mcp.server.auth.jwt.revocation.backend", "MCP_SERVER_GUIDED_REQUIRE_PERSISTENT_SIGNING"):
             with self.subTest(name=name):
                 error = self.render("--set-json", "mcp.env=" + json.dumps([{"name": name, "value": "in-memory"}]), succeeds=False)
                 self.assertIn("must not override chart-owned security", error)
 
     def test_spring_json_rejects_nested_dotted_and_relaxed_security_keys(self):
-        for value in ({"mcp": {"server": {"auth": {"jwt": {"revocation": {"backend": "in-memory"}}}}}}, {"mcp.server.auth.jwt.revocation.backend": "in-memory"}, {"mcp": {"server": {"security": {"enabled": False}}}}, {"mcp_server_auth_jwt_enabled": True}, {"JWT_REVOCATION_STORE_BACKEND": "in-memory"}, {"JWT_ENABLED": True}):
+        for value in ({"mcp": {"server": {"auth": {"jwt": {"revocation": {"backend": "in-memory"}}}}}}, {"mcp.server.auth.jwt.revocation.backend": "in-memory"}, {"mcp": {"server": {"security": {"enabled": False}}}}, {"mcp_server_auth_jwt_enabled": True}, {"JWT_REVOCATION_STORE_BACKEND": "in-memory"}, {"JWT_ENABLED": True}, {"mcp.server.guided.require-persistent-signing": False}):
             with self.subTest(value=value):
                 env = [{"name": "SPRING_APPLICATION_JSON", "value": json.dumps(value)}]
                 error = self.render("--set-json", "mcp.env=" + json.dumps(env), succeeds=False)
@@ -180,7 +223,7 @@ class HelmSecurityTest(unittest.TestCase):
 
     def test_jvm_property_overrides_cannot_bypass_chart_controls(self):
         for name in ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"):
-            for property_name in ("mcp.server.auth.jwt.revocation.backend", "JWT_REVOCATION_STORE_BACKEND", '"mcp.server.auth.jwt.enabled', "spring.application.json", "zap.report.directory", "ZAP_AUTOMATION_LOCAL_DIRECTORY"):
+            for property_name in ("mcp.server.auth.jwt.revocation.backend", "JWT_REVOCATION_STORE_BACKEND", '"mcp.server.auth.jwt.enabled', "spring.application.json", "zap.report.directory", "ZAP_AUTOMATION_LOCAL_DIRECTORY", "mcp.server.guided.require-persistent-signing"):
                 with self.subTest(name=name, property_name=property_name):
                     env = [{"name": name, "value": "-D" + property_name + "=in-memory"}]
                     self.render("--set-json", "mcp.env=" + json.dumps(env), succeeds=False)
@@ -201,22 +244,62 @@ class HelmSecurityTest(unittest.TestCase):
             with self.subTest(arguments=arguments):
                 self.render(*[part for argument in arguments for part in ("--set", argument)], succeeds=False)
 
-    def test_affinity_provider_requires_its_exposure_route(self):
-        for provider, expected in (("ingress-nginx", "ingress.enabled=true"), ("aws-nlb", "service.type=LoadBalancer")):
-            with self.subTest(provider=provider):
-                error = self.render("--set", "mcp.replicaCount=2", "--set", "zap.persistence.shareWithMcp=false", "--set", "mcp.streamableHttp.sessionAffinity.enabled=true", "--set", "mcp.streamableHttp.sessionAffinity.provider=" + provider, succeeds=False)
-                self.assertIn(expected, error)
+    def test_retired_affinity_preset_directs_operators_to_migration(self):
+        for preset, replicas in (("values-ci.yaml", 1), ("values-ci.yaml", 2), ("values-ha.yaml", 3)):
+            with self.subTest(preset=preset, replicas=replicas):
+                error = self.render(
+                    "--is-upgrade", "--set", f"mcp.replicaCount={replicas},zap.persistence.shareWithMcp=false",
+                    "--set", "mcp.streamableHttp.sessionAffinity.enabled=true",
+                    "--set", "mcp.streamableHttp.sessionAffinity.provider=ingress-nginx",
+                    preset=preset, succeeds=False,
+                )
+                self.assertIn("ingress-nginx", error)
+                self.assertIn("service-client-ip", error)
 
-    def test_ingress_requires_tls(self):
-        self.assertIn("MCP ingress requires TLS", self.render("--set", "mcp.ingress.enabled=true", succeeds=False))
+    def test_opt_in_ingress_requires_tls_and_explicit_class(self):
+        error = self.render("--set", "mcp.ingress.enabled=true,mcp.ingress.className=edge", succeeds=False)
+        self.assertIn("requires TLS", error)
+        for name in ("", "  "):
+            with self.subTest(class_name=name):
+                route = {"enabled": True, "className": name, "tls": MCP_TLS}
+                error = self.render("--set-json", "mcp.ingress=" + json.dumps(route), succeeds=False)
+                self.assertIn("mcp.ingress.className", error)
 
-    def test_nginx_cannot_disable_https_or_hash_on_new_session_id(self):
-        for annotation, value in (("nginx.ingress.kubernetes.io/ssl-redirect", "false"), ("nginx.ingress.kubernetes.io/upstream-hash-by", "$http_mcp_session_id")):
-            with self.subTest(annotation=annotation):
-                self.render("--set-json", "mcp.ingress.annotations=" + json.dumps({annotation: value}), preset="values-ha.yaml", succeeds=False)
+    def test_opt_in_tls_ingress_preserves_only_operator_annotations_and_routes_to_mcp(self):
+        for annotations in ({}, {"example.com/require-https": "true"}):
+            with self.subTest(annotations=annotations):
+                route = {"enabled": True, "className": "edge", "tls": MCP_TLS, "annotations": annotations}
+                resources = self.render("--set-json", "mcp.ingress=" + json.dumps(route))
+                ingress = find_resource(resources, "Ingress", component="mcp-server")
+                self.assertEqual(ingress["spec"]["ingressClassName"], "edge")
+                self.assertEqual(ingress["spec"]["tls"], MCP_TLS)
+                self.assertEqual(ingress["metadata"].get("annotations", {}), annotations)
+                service = find_resource(resources, "Service", component="mcp-server")
+                backend = ingress["spec"]["rules"][0]["http"]["paths"][0]["backend"]["service"]
+                self.assertEqual(backend["name"], service["metadata"]["name"])
+                self.assertEqual(backend["port"]["number"], service["spec"]["ports"][0]["port"])
 
-    def test_aws_tls_listener_cannot_claim_multi_replica_source_ip_affinity(self):
-        error = self.render("--set", "mcp.replicaCount=2", "--set", "zap.persistence.shareWithMcp=false", "--set", "mcp.streamableHttp.sessionAffinity.enabled=true", "--set", "mcp.streamableHttp.sessionAffinity.provider=aws-nlb", "--set", "mcp.service.type=LoadBalancer", "--set-json", 'mcp.service.annotations={"service.beta.kubernetes.io/aws-load-balancer-ssl-cert":"arn:test"}', succeeds=False)
+    def test_ingress_rejects_retired_controller_annotations(self):
+        for key, value in (("ssl-redirect", "false"), ("upstream-hash-by", "$http_mcp_session_id")):
+            with self.subTest(key=key):
+                route = {"enabled": True, "className": "edge", "tls": MCP_TLS,
+                         "annotations": {"nginx.ingress.kubernetes.io/" + key: value}}
+                error = self.render("--set-json", "mcp.ingress=" + json.dumps(route), succeeds=False)
+                self.assertIn("ingress-nginx", error)
+
+    def test_aws_affinity_requires_load_balancer_without_tls_listener(self):
+        args = ("--set", "mcp.replicaCount=2,zap.persistence.shareWithMcp=false",
+                "--set", "mcp.streamableHttp.sessionAffinity.enabled=true",
+                "--set", "mcp.streamableHttp.sessionAffinity.provider=aws-nlb")
+        self.assertIn("service.type=LoadBalancer", self.render(*args, succeeds=False))
+        resources = self.render(*args, "--set", "mcp.service.type=LoadBalancer")
+        service = find_resource(resources, "Service", component="mcp-server")
+        self.assertIn("stickiness.type=source_ip", service["metadata"]["annotations"][
+            "service.beta.kubernetes.io/aws-load-balancer-target-group-attributes"])
+
+        error = self.render(*args, "--set", "mcp.service.type=LoadBalancer", "--set-json",
+                            'mcp.service.annotations={"service.beta.kubernetes.io/aws-load-balancer-ssl-cert":"arn:test"}',
+                            succeeds=False)
         self.assertIn("TLS listeners do not support source-IP stickiness", error)
 
     def test_kubernetes_minimum_applies_to_install_and_upgrade(self):

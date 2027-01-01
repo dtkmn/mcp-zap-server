@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking in v0.20.0.** The HA and GCP Helm profiles now use private MCP Services. The chart rejects the retired community `ingress-nginx` preset and its annotations. [Migrate your TLS route](helm/mcp-zap-server/README.md#migrate-from-ingress-nginx) before upgrading to avoid removing the existing endpoint.
 - Queued crawls and active scans now read progress from the companion’s PostgreSQL observations. If progress stops arriving, [operator review](docs/src/content/docs/operations/scan-queue-retry-policy.md#when-progress-stops-arriving) becomes available while the slot stays reserved.
 
 - HTTP Spider now defaults to 1,000 children per node instead of 10. The depth default stays at 10. [Review the traffic implications and how to retain the previous limit](docs/src/content/docs/scanning/scan-execution-modes.md#http-crawl-limits).

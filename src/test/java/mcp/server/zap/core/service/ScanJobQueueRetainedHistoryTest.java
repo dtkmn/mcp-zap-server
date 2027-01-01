@@ -61,7 +61,7 @@ class ScanJobQueueRetainedHistoryTest {
             try {
                 queue.configureLaunchSafety(safety);
                 ScanJob running = job("job-7");
-                running.claim("single-node", Instant.now(), Instant.now().plusSeconds(60));
+                running.claim(GuardedQueueTestSupport.workerId(queue), Instant.now(), Instant.now().plusSeconds(60));
                 store.upsertAll(List.of(running));
                 var target = new ScanJobStartTarget(running.getId(), running.getType(),
                         running.getParameters(), ScanJobClaimToken.from(running));

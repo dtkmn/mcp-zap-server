@@ -5,15 +5,12 @@ metadata:
   name: {{ include "mcp-zap-server.fullname" . }}-mcp
   labels:
     {{- include "mcp-zap-server.mcp.labels" . | nindent 4 }}
-  {{- $ingressAnnotations := include "mcp-zap-server.mcp.ingressAnnotations" . | fromYaml }}
-  {{- with $ingressAnnotations }}
+  {{- with .Values.mcp.ingress.annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
-  {{- if .Values.mcp.ingress.className }}
-  ingressClassName: {{ .Values.mcp.ingress.className }}
-  {{- end }}
+  ingressClassName: {{ .Values.mcp.ingress.className | trim | quote }}
   {{- if .Values.mcp.ingress.tls }}
   tls:
     {{- range .Values.mcp.ingress.tls }}

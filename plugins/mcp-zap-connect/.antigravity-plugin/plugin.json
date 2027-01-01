@@ -1,4 +1,5 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "mcp-zap-connect",
   "displayName": "MCP ZAP Connect",
   "version": "0.20.0",
@@ -9,6 +10,15 @@
   },
   "homepage": "https://danieltse.org/mcp-zap-server/",
   "repository": "https://github.com/dtkmn/mcp-zap-server",
+  "license": "Apache-2.0",
+  "keywords": [
+    "zap",
+    "security",
+    "dast",
+    "mcp",
+    "scanner",
+    "pentest"
+  ],
   "logo": "assets/icon.svg",
   "suggestedPrompts": [
     "Set up MCP ZAP locally and verify zap_passive_scan_status only. No scans.",

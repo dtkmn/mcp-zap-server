@@ -14,7 +14,9 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "mcp-zap-server.selectorLabels" . | nindent 8 }}
+        # A name override must never make Flyway match an MCP or ZAP pod selector.
+        app.kubernetes.io/name: mcp-zap-migrator
+        app.kubernetes.io/instance: {{ .Release.Name }}
     spec:
       restartPolicy: OnFailure
       # Hooks run before the chart's ServiceAccount is created on installation.

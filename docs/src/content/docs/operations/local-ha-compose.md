@@ -26,15 +26,29 @@ Multiple MCP replicas require deployment-specific configuration and validation:
   destination [refuses the job](../scan-queue-retry-policy/#queue-ownership-across-mcp-replicas).
 - Provide the same [Operation ID signing secret](../scan-queue-retry-policy/#operation-id-signing)
   to each replica. Preserve it across replacements.
-- Keep worker node identities unique and choose a claim lease suitable for the
-  deployment. See [Queue Coordinator and Worker Claims](../queue-coordinator-leader-election/).
-- Configure ingress affinity for Streamable HTTP sessions, which are stored in
-  memory on each MCP replica. Shared queue state does not make these sessions
-  portable between replicas.
+- Choose a claim lease suitable for the deployment. MCP assigns each worker a
+  unique ID at startup. See [Queue Coordinator and Worker Claims](../queue-coordinator-leader-election/).
+- Verify session affinity from initialization through subsequent calls. The HA
+  profile uses `ClientIP` on the private MCP Service. A gateway that sends
+  traffic directly to pods bypasses this setting. Configure affinity on the
+  gateway and test with the intended client.
 - Use shared JWT revocation state when JWT authentication must remain consistent
   across replicas. See the [JWT rotation runbook](../../security-modes/jwt-key-rotation-runbook/).
 - Keep one ZAP runtime per trust boundary. Adding MCP replicas does not replicate
   ZAP's scanner state or remove ZAP as a single point of failure.
+
+## TLS routing and upgrades
+
+The HA and GCP profiles in v0.20.0 no longer create an Ingress. If you used
+the [retired community ingress-nginx controller](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/),
+[migrate the route before upgrading](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#migrate-from-ingress-nginx).
+Applying the new values can remove the old Ingress and its network permissions.
+
+Use a maintained HTTPS gateway or explicitly configure a TLS Ingress for
+MCP. Keep ZAP private. Verify the certificate, block plaintext access and
+check that streaming responses reach clients without buffering. A transport
+session stays in one pod's memory. If that pod is replaced, initialize a
+new session and use the original Operation ID to read the job.
 
 ## Recovery Validation
 

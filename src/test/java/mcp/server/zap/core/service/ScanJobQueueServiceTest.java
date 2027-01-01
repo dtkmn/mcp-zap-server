@@ -98,6 +98,7 @@ import static mcp.server.zap.core.service.GuardedQueueTestSupport.extractOperati
 import static mcp.server.zap.core.service.GuardedQueueTestSupport.launch;
 import static mcp.server.zap.core.service.GuardedQueueTestSupport.observedOrigin;
 import static mcp.server.zap.core.service.GuardedQueueTestSupport.observedReplies;
+import static mcp.server.zap.core.service.GuardedQueueTestSupport.workerId;
 import static mcp.server.zap.core.service.jobstore.TestPostgresJobStore.advanceObservation;
 
 public class ScanJobQueueServiceTest {
@@ -583,6 +584,8 @@ public class ScanJobQueueServiceTest {
         String runningJobId = extractJobId(writerService.queueActiveScan("http://example.com/restore-1", "true", null, null));
         String queuedJobId = extractJobId(writerService.queueActiveScan("http://example.com/restore-2", "true", null, null));
 
+        writerService.shutdownExecutor();
+        expireRunningClaim(runningJobId, writerService);
         ScanJobQueueService restoredService = replica(sharedJobStore, new SingleNodeQueueLeadershipCoordinator());
 
         ScanJob restoredRunning = restoredService.getJobForTesting(runningJobId);
@@ -682,7 +685,7 @@ public class ScanJobQueueServiceTest {
         assertNotNull(followerJob);
         assertEquals(ScanJobStatus.RUNNING, followerJob.getStatus());
         assertEquals("14", followerJob.getZapScanId());
-        assertEquals("node-b", followerJob.getClaimOwnerId());
+        assertEquals(workerId(followerService), followerJob.getClaimOwnerId());
         verify(activeScanService, times(1)).startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class));
 
         leaderService.processQueueOnceForTesting();
@@ -691,7 +694,7 @@ public class ScanJobQueueServiceTest {
         assertNotNull(leaderJob);
         assertEquals(ScanJobStatus.RUNNING, leaderJob.getStatus());
         assertEquals("14", leaderJob.getZapScanId());
-        assertEquals("node-b", leaderJob.getClaimOwnerId());
+        assertEquals(workerId(followerService), leaderJob.getClaimOwnerId());
         verify(activeScanService, times(1)).startActiveScanJob(anyString(), anyString(), any(), any(NativeScanLaunch.class));
     }
 
@@ -1864,9 +1867,7 @@ public class ScanJobQueueServiceTest {
         ScanJobQueueService followerService = replica(sharedJobStore, followerCoordinator);
 
         String jobId = extractJobId(leaderService.queueActiveScan("http://example.com/recover-running", "true", null, null));
-        ScanJob runningJob = sharedJobStore.load(jobId).orElseThrow();
-        runningJob.claim("node-a", Instant.now().minusSeconds(30), Instant.now().minusSeconds(1));
-        sharedJobStore.upsertAll(List.of(runningJob));
+        expireRunningClaim(jobId, leaderService);
 
         followerService.processQueueOnceForTesting();
 
@@ -1875,6 +1876,13 @@ public class ScanJobQueueServiceTest {
         verify(activeScanService, times(1)).startActiveScanJob(eq("http://example.com/recover-running"), eq("true"), eq(null), any(NativeScanLaunch.class));
         verify(activeScanService, never()).getActiveScanProgressPercent(anyString());
         verify(activeScanService, never()).getActiveScanProgressPercent(anyString(), any());
+    }
+
+    private static void expireRunningClaim(String jobId, ScanJobQueueService owner) {
+        assertEquals(1, new JdbcTemplate(TestPostgresJobStore.dataSource()).update("""
+                UPDATE scan_jobs SET claim_expires_at = CURRENT_TIMESTAMP - INTERVAL '1 second'
+                WHERE job_id = ? AND claim_owner_id = ? AND status = 'RUNNING'
+                """, jobId, workerId(owner)));
     }
 
     @Test

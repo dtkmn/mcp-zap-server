@@ -58,7 +58,7 @@ public final class GuardedQueueTestSupport implements AfterEachCallback {
         }
         guarded(queue);
         ScanJobLaunchSafety safety = (ScanJobLaunchSafety) ReflectionTestUtils.getField(queue, "launchSafety");
-        String worker = (String) ReflectionTestUtils.getField(queue, "workerNodeId");
+        String worker = workerId(queue);
         for (var original : fixtures) {
             if (original.getStatus() == mcp.server.zap.core.model.ScanJobStatus.RUNNING) {
                 var now = java.time.Instant.now();
@@ -82,6 +82,10 @@ public final class GuardedQueueTestSupport implements AfterEachCallback {
         // No worker pass here: tests retain explicit control over when cancellation occurs.
         ReflectionTestUtils.invokeMethod(queue, "restoreStateFromStore");
         return queue;
+    }
+
+    public static String workerId(ScanJobQueueService queue) {
+        return (String) ReflectionTestUtils.getField(queue, "workerNodeId");
     }
 
     public static ScanJob.AcceptanceOrigin observedOrigin(NativeScanLaunch launch) {

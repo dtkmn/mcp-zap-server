@@ -252,8 +252,8 @@ class HeldCrawlStopTest {
         when(engine.prepareObservedCrawlStop("clientSpider", "7", origin)).thenAnswer(invocation -> {
             assertThat(jdbc.update("""
                     UPDATE scan_jobs SET claim_fence_id = ?
-                    WHERE job_id = ? AND claim_owner_id = 'a' AND claim_expires_at > CURRENT_TIMESTAMP
-                    """, newFence, jobId)).isEqualTo(1);
+                    WHERE job_id = ? AND claim_owner_id = ? AND claim_expires_at > CURRENT_TIMESTAMP
+                    """, newFence, jobId, GuardedQueueTestSupport.workerId(a.queue))).isEqualTo(1);
             return (Runnable) () -> { throw new AssertionError("Cannot deliver a stop prepared under a previous lease"); };
         }).thenReturn(calls::incrementAndGet);
         assertThat(a.workflow.stopOperation(id)).doesNotContain("Crawl Stop Delivery: acknowledged", "Status: CANCELLED");

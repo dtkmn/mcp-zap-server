@@ -5,11 +5,14 @@ description: "Understand claim-based HA queue execution and the optional coordin
 ---
 ## Objective
 
-Guarantee safe multi-replica queue execution by using durable worker claims for dispatch ownership while keeping the coordinator backend available for node identity, optional maintenance leadership, and observability.
+PostgreSQL records which worker holds each job claim. Each MCP worker generates
+its own ID at startup and keeps it until the worker stops. During a rolling
+update, the replacement gets a new ID even if it uses the same coordinator
+label as the retiring worker.
 
 ## Default Behavior
 
-- `single-node` backend: single-process runtime with a stable local worker identity
+- `single-node` backend: each process reports local leadership
 - `postgres-lock` backend: replicas still compete for a Postgres advisory lock, but normal queue dispatch no longer depends on that lock
 
 Dispatch ownership comes from durable worker claims. Coordinator leadership
@@ -64,7 +67,9 @@ Environment variables:
 - a late scan ID is accepted only for its exact outstanding launch attempt and resolution version; rejecting a stale result does not prove that its scan stopped
 - queued active/spider capacity is checked under the Postgres queue mutation boundary so replicas cannot over-claim the same global capacity slot
 - queue admission supports an optional client-generated `idempotencyKey`; a safe retry returns the existing durable job rather than creating a duplicate
-- queue status responses surface claim owner and claim expiry
+- queue status responses show the claim owner and expiry. Match the `Claim Owner`
+  UUID to `workerNodeId` in the MCP startup log. The `coordinatorNodeId` label
+  can be shared by several workers.
 
 `START_OUTCOME_UNKNOWN` and `TRACKING_LOST` jobs retain their capacity reservations, and ZAP may
 still be running the scan. An authorized client can

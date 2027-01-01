@@ -19,7 +19,7 @@ zap:
     digest: "sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c"
   
   service:
-    type: ClusterIP
+    type: ClusterIP  # Required for managed ZAP. Expose MCP for client access.
     port: 8090
     targetPort: 8090
     annotations: {}
@@ -163,13 +163,12 @@ mcp:
     # For AWS: service.beta.kubernetes.io/aws-load-balancer-type: "nlb"
     # For GCP: cloud.google.com/load-balancer-type: "Internal"
   
-  # Ingress configuration (optional, alternative to LoadBalancer)
+  # Optional TLS Ingress. Set the class of a maintained controller in your cluster.
   ingress:
     enabled: false
-    className: "nginx"
+    className: ""
     annotations: {}
       # cert-manager.io/cluster-issuer: "letsencrypt-prod"
-      # nginx.ingress.kubernetes.io/ssl-redirect: "true"
     hosts:
       - host: mcp-zap.example.com
         paths:
@@ -180,21 +179,15 @@ mcp:
       #   hosts:
       #     - mcp-zap.example.com
 
-  # Streamable MCP is stateful per replica in the OSS/local HA path.
-  # When mcp.replicaCount > 1, enable a supported session-affinity preset so
-  # follow-up MCP requests land on the same backend replica.
+  # Streamable HTTP sessions are local to each pod. Multiple replicas need
+  # affinity from initialization onward. A gateway routing directly to pod
+  # addresses must supply its own affinity because it bypasses the Service.
   streamableHttp:
     sessionAffinity:
       enabled: false
-      provider: ""  # Supported: aws-nlb, ingress-nginx, service-client-ip
+      provider: ""  # Supported: aws-nlb, service-client-ip
       serviceClientIp:
         timeoutSeconds: 10800
-      ingressNginx:
-        upstreamHashBy: "$remote_addr$http_user_agent"
-        proxyReadTimeout: "3600"
-        proxySendTimeout: "3600"
-        proxyBuffering: "off"
-        proxyRequestBuffering: "off"
       awsLoadBalancer:
         type: nlb
         scheme: internal
@@ -435,14 +428,14 @@ imagePullSecrets: []
 # Pod annotations
 podAnnotations: {}
 
-# Pod labels
+# Additional pod labels. The chart owns workload selectors and workspace labels.
 podLabels: {}
 
 # Network policy defaults. Requires a CNI that enforces Kubernetes NetworkPolicy.
 # Policies are additive: another policy selecting these pods can allow traffic.
 networkPolicy:
   zap:
-    enabled: true
+    enabled: true  # Required for managed ZAP. Only this release's MCP pods may connect.
     egress:
       # URL validation protects the application layer, but Kubernetes egress is
       # the hard network boundary. By default ZAP can resolve DNS only; add
@@ -460,10 +453,6 @@ networkPolicy:
         #   ports:
         #     - protocol: TCP
         #       port: 443
-    extraIngress: []
-      # - namespaceSelector:
-      #     matchLabels:
-      #       kubernetes.io/metadata.name: tools
   mcp:
     enabled: true
     # Allow MCP service ingress from pods in the release namespace.
@@ -490,4 +479,4 @@ networkPolicy:
     extraIngress: []
       # - namespaceSelector:
       #     matchLabels:
-      #       kubernetes.io/metadata.name: ingress-nginx
+      #       kubernetes.io/metadata.name: your-gateway-namespace

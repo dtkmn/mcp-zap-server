@@ -43,7 +43,7 @@ class HelmMcpNetworkPolicyTest(unittest.TestCase):
         if expected_error:
             self.assertNotEqual(result.returncode, 0, "Unsafe managed ZAP configuration rendered")
             self.assertIn(expected_error, result.stderr)
-            return
+            return None
         self.assertEqual(result.returncode, 0, result.stderr)
         return parse_manifests(result.stdout)
 
@@ -85,7 +85,10 @@ class HelmMcpNetworkPolicyTest(unittest.TestCase):
                 self.assertLessEqual(client.items(), mcp["template"]["metadata"]["labels"].items())
                 hook = find_resource(resources, "Job")["spec"]["template"]["metadata"]["labels"]
                 for selector in (mcp["selector"]["matchLabels"], service["selector"]):
-                    self.assertFalse(selector.items() <= hook.items())
+                    self.assertTrue(
+                        selector.items() - hook.items(),
+                        f"Flyway pod labels {hook} unexpectedly match workload selector {selector}",
+                    )
 
     def test_zap_denies_pod_ingress_during_staged_install(self):
         resources = self.render_policy("--set", "mcp.enabled=false")

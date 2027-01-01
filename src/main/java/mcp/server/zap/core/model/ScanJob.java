@@ -291,10 +291,7 @@ public class ScanJob {
     }
 
     public boolean hasVerifiedNativeRun() {
-        if (!hasObservationRun() || "legacy-unverified".equals(launchAttempt.controllerId())) return false;
-        AcceptanceOrigin origin = acceptanceOrigin();
-        if (routingIntent != null && (!routingIntent.instanceId().equals(origin.instanceId())
-                || !routingIntent.sessionId().equals(origin.sessionId()))) return false;
+        if (!hasVerifiedOrigin()) return false;
         try {
             int nativeId = Integer.parseInt(zapScanId);
             return nativeId >= 0 && Integer.toString(nativeId).equals(zapScanId);
@@ -303,10 +300,20 @@ public class ScanJob {
         }
     }
 
+    private boolean hasVerifiedOrigin() {
+        if (!hasObservationRun() || "legacy-unverified".equals(launchAttempt.controllerId())) return false;
+        AcceptanceOrigin origin = acceptanceOrigin();
+        return routingIntent == null || (routingIntent.instanceId().equals(origin.instanceId())
+                && routingIntent.sessionId().equals(origin.sessionId()));
+    }
+
     /** Apply a terminal sample from this exact receipt while the running row is locked. */
     public boolean applyObservedEnd(ScanEngineObservation sample, Instant now) {
         if (status != ScanJobStatus.RUNNING || awaitingCompanionStop() || sample == null || !sample.matches(this)
                 || !followsCrawlStop(sample) || sample.hasFutureTimestamp(now)) return false;
+        if (sample.engineState() == ScanEngineObservation.EngineState.INTERRUPTED) {
+            return applyCompanionObservation(sample, now);
+        }
         if (sample.engineState() == ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN) {
             markStopped(sample.progressPercent());
             return true;
@@ -473,7 +480,7 @@ public class ScanJob {
     public boolean awaitsCompanionSettlement() {
         return status == ScanJobStatus.START_OUTCOME_UNKNOWN
                 || (status == ScanJobStatus.TRACKING_LOST && hasObservationRun())
-                || (awaitingCompanionStop() && hasBoundRunForStop());
+                || (status == ScanJobStatus.RUNNING && hasObservationRun());
     }
 
     /** An explicit MISSING from the bound observer permits reconciliation, never a slot release. */
@@ -502,10 +509,14 @@ public class ScanJob {
                 || !followsCrawlStop(observation)) {
             return false;
         }
+        // Only the companion's protected previous-boot transition can attest interruption.
+        // Ordinary RUNNING polls still own all other results unless a stop is pending.
+        boolean settleNormally = status != ScanJobStatus.RUNNING || (awaitingCompanionStop() && hasBoundRunForStop());
         return switch (observation.engineState()) {
-            case FINISHED -> !type.hasUnconfirmedNativeStop();
-            case STOPPED_OUTCOME_UNKNOWN -> true;
-            case CANCELLED -> hasBoundRunForStop() && isCancellationRequested()
+            case INTERRUPTED -> type == ScanJobType.AJAX_SPIDER ? hasVerifiedOrigin() : hasVerifiedNativeRun();
+            case FINISHED -> settleNormally && !type.hasUnconfirmedNativeStop();
+            case STOPPED_OUTCOME_UNKNOWN -> settleNormally;
+            case CANCELLED -> settleNormally && hasBoundRunForStop() && isCancellationRequested()
                     && launchAttempt.crawlStop() != null;
             case RUNNING, MISSING -> false;
         };
@@ -513,7 +524,7 @@ public class ScanJob {
 
     public void settleFromCompanionObservation(ScanEngineObservation observation) {
         if (!awaitsCompanionSettlement() || launchAttempt == null) {
-            throw new IllegalStateException("Only a held launch or a pending companion stop can auto-settle");
+            throw new IllegalStateException("Only an accepted run or a held launch can auto-settle");
         }
         if (!canSettleFromCompanion(observation)) {
             throw new IllegalArgumentException("Companion observation cannot settle this job's accepted receipt");
@@ -523,6 +534,8 @@ public class ScanJob {
         switch (observation.engineState()) {
             case FINISHED -> markSucceeded(100);
             case STOPPED_OUTCOME_UNKNOWN -> markStopped(observation.progressPercent());
+            case INTERRUPTED -> endUnconfirmed(ScanJobStatus.INTERRUPTED,
+                    observation.progressPercent() != null ? observation.progressPercent() : getLastKnownProgressPercent());
             case CANCELLED -> {
                 recordProgress(observation.progressPercent());
                 markCancelled();
@@ -1115,7 +1128,11 @@ public class ScanJob {
      * without proving natural completion, timeout, or external cancellation.
      */
     public void markStopped(Integer progress) {
-        this.status = ScanJobStatus.STOPPED;
+        endUnconfirmed(ScanJobStatus.STOPPED, progress);
+    }
+
+    private void endUnconfirmed(ScanJobStatus terminal, Integer progress) {
+        this.status = terminal;
         recordProgress(progress == null ? null : Math.clamp(progress, 0, 100));
         this.lastError = null;
         this.completedAt = completionTime();

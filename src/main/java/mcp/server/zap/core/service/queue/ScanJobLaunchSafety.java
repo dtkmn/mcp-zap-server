@@ -102,6 +102,8 @@ public class ScanJobLaunchSafety implements AutoCloseable {
     /** Settle held jobs and pending companion stops even when nobody is reading status. */
     private void settleObservedJobs(List<ScanJob> unfinished, Instant now) {
         for (ScanJob job : unfinished) {
+            // An ordinary running job consumes terminal evidence under its existing poll lock.
+            if (job.getStatus() == ScanJobStatus.RUNNING && !job.isCancellationRequested()) continue;
             if (!isEligibleForCompanionSettlement(job)) {
                 continue;
             }
@@ -133,9 +135,10 @@ public class ScanJobLaunchSafety implements AutoCloseable {
             return Optional.empty();
         }
         Instant reference = now == null ? Instant.now() : now;
-        // For a lost receipt, the database clock on the locked re-read determines validity.
-        boolean trackingLost = candidate.getStatus() == ScanJobStatus.TRACKING_LOST;
-        if (trackingLost ? !candidate.canSettleFromCompanion(observation)
+        // For a lost receipt or restart, the database clock on the locked re-read determines validity.
+        boolean reread = candidate.getStatus() == ScanJobStatus.TRACKING_LOST
+                || observation.engineState() == ScanEngineObservation.EngineState.INTERRUPTED;
+        if (reread ? !candidate.canSettleFromCompanion(observation)
                 : !candidate.canApplyCompanionObservation(observation, reference)) {
             return Optional.empty();
         }
@@ -144,7 +147,7 @@ public class ScanJobLaunchSafety implements AutoCloseable {
         try {
             committed = store.reconcileLaunchAttempt(candidate.getId(), attempt.id(), attempt.resolutionVersion(), locked -> {
                 // A stop may have been reserved or its evidence replaced while we waited for the lock.
-                if (locked.getStatus() == ScanJobStatus.TRACKING_LOST) {
+                if (reread || locked.getStatus() == ScanJobStatus.TRACKING_LOST) {
                     var read = store.readForReconciliation(locked);
                     return locked.applyCompanionObservation(read.sample(), read.readAt());
                 }
@@ -371,7 +374,9 @@ public class ScanJobLaunchSafety implements AutoCloseable {
                             "Cannot confirm stopped while ZAP companion observation shows this scan is still RUNNING");
                 }
                 // Independent confirmation must never replace a verified outcome or claim credit for it.
-                if (job.getStatus() == ScanJobStatus.TRACKING_LOST && job.applyCompanionObservation(sample, now)) {
+                if ((job.getStatus() == ScanJobStatus.TRACKING_LOST || (sample != null
+                        && sample.engineState() == ScanEngineObservation.EngineState.INTERRUPTED))
+                        && job.applyCompanionObservation(sample, now)) {
                     return true;
                 }
                 if (sample != null && !sample.hasFutureTimestamp(now) && job.canSettleFromCompanion(sample)) {

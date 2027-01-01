@@ -502,12 +502,12 @@ public class ScanJobQueueService {
     private String statusResponse(ScanJob job, ScanEngineObservation observation) {
         Instant now = Instant.now();
         job = reconcileTerminalStop(job, observation, now);
-        if (job.awaitsCompanionSettlement() && observation != null && launchSafety != null) {
+        if (job.awaitsCompanionSettlement() && observation != null && observation.isTerminal() && launchSafety != null) {
             Optional<ScanJob> settled = launchSafety.trySettleFromObservation(job, observation, now);
             if (settled.isPresent()) {
                 job = settled.get();
                 applyCommittedStoredJobs(scanJobStore.listUnfinished());
-            } else if (job.getStatus() == ScanJobStatus.TRACKING_LOST && job.canSettleFromCompanion(observation)) {
+            } else if (job.canSettleFromCompanion(observation)) {
                 // Another pod may have resolved this version between our status read and the row lock.
                 job = loadVisibleJob(job.getId());
                 observation = loadObservation(job);
@@ -824,6 +824,12 @@ public class ScanJobQueueService {
     }
 
     private void applyCancellationResult(ScanJob job, RuntimeException failure, Instant finishedAt) {
+        // The old AJAX container may have exited while its stop request was in flight.
+        if (job.hasObservationRun()) {
+            var read = scanJobStore.readForReconciliation(job);
+            if (read.sample() != null && read.sample().engineState() == ScanEngineObservation.EngineState.INTERRUPTED
+                    && job.applyCompanionObservation(read.sample(), read.readAt())) return;
+        }
         if (failure == null) {
             job.markCancelled();
             return;

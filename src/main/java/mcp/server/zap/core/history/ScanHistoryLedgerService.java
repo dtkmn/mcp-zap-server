@@ -247,11 +247,11 @@ public class ScanHistoryLedgerService {
                     .append("   Operation: ").append(entry.operationKind()).append('\n')
                     .append("   Status: ").append(historyStatusLabel(entry)).append('\n')
                     .append("   Target: ").append(targetLabel(entry.target())).append('\n');
-            if (isStoppedJob(entry)) {
+            if (isStoppedJob(entry) || isInterruptedJob(entry)) {
                 String control = entry.metadata().get("queueControlState");
                 if (hasText(control)) output.append("   Queue Control State: ").append(control).append('\n');
                 output.append(isActiveScan(entry) ? "   Scan" : "   Crawl")
-                        .append(" Outcome: unknown (ZAP reports stopped)\n");
+                        .append(" Outcome: ").append(unconfirmedOutcome(entry)).append('\n');
                 String progress = entry.metadata().get("lastKnownProgress");
                 output.append("   Progress: ").append(progress == null
                         ? entry.metadata().getOrDefault("progress", "unknown") : progress + "%").append('\n');
@@ -551,7 +551,7 @@ public class ScanHistoryLedgerService {
     }
 
     private boolean isHeldStop(ScanHistoryEntry entry) {
-        return isStoppedJob(entry) && entry.metadata().containsKey("queueControlState");
+        return (isStoppedJob(entry) || isInterruptedJob(entry)) && entry.metadata().containsKey("queueControlState");
     }
 
     private boolean isTrackingLost(ScanHistoryEntry entry) {
@@ -588,6 +588,7 @@ public class ScanHistoryLedgerService {
     private boolean isTerminalStatus(String status) {
         return "succeeded".equalsIgnoreCase(status)
                 || "stopped".equalsIgnoreCase(status)
+                || "interrupted".equalsIgnoreCase(status)
                 || "failed".equalsIgnoreCase(status)
                 || "cancelled".equalsIgnoreCase(status);
     }
@@ -847,10 +848,10 @@ public class ScanHistoryLedgerService {
             } else if (hasText(progress) && !trackingLost) {
                 output.append(", progress ").append(progress).append('%');
             }
-            if (isStoppedJob(entry)) {
+            if (isStoppedJob(entry) || isInterruptedJob(entry)) {
                 if ("unknown".equals(entry.metadata().get("progress"))) output.append(", progress unknown");
                 output.append(isActiveScan(entry) ? ", scan" : ", crawl")
-                        .append(" outcome unknown (ZAP reports stopped)");
+                        .append(" outcome ").append(unconfirmedOutcome(entry));
                 if (isHeldStop(entry)) output.append(", queue slot still held");
             }
             if ("true".equalsIgnoreCase(entry.metadata().get("authenticated"))) {
@@ -879,6 +880,14 @@ public class ScanHistoryLedgerService {
                 && ("stopped".equals(entry.status()) || ("succeeded".equals(entry.status()) && isBrowserCrawl(entry)));
     }
 
+    private boolean isInterruptedJob(ScanHistoryEntry entry) {
+        return TYPE_SCAN_JOB.equals(entry.evidenceType()) && "interrupted".equals(entry.status());
+    }
+
+    private String unconfirmedOutcome(ScanHistoryEntry entry) {
+        return isInterruptedJob(entry) ? "UNCONFIRMED" : "unknown (ZAP reports stopped)";
+    }
+
     private boolean isActiveScan(ScanHistoryEntry entry) {
         return "active_scan".equals(entry.operationKind()) || "active_scan_as_user".equals(entry.operationKind());
     }
@@ -888,7 +897,13 @@ public class ScanHistoryLedgerService {
     }
 
     private void addStoppedWarnings(List<ScanHistoryEntry> entries, List<String> warnings) {
-        if (entries.stream().anyMatch(this::isHeldStop)) {
+        if (entries.stream().anyMatch(this::isInterruptedJob)) {
+            warnings.add("ZAP restarted before a run reported its final outcome. Coverage is unconfirmed.");
+        }
+        if (entries.stream().filter(this::isInterruptedJob).anyMatch(this::isHeldStop)) {
+            warnings.add("An interrupted run still holds its queue slot pending settlement.");
+        }
+        if (entries.stream().filter(this::isStoppedJob).anyMatch(this::isHeldStop)) {
             warnings.add("A stopped run still holds its queue slot pending reconciliation.");
         }
         if (entries.stream().filter(this::isStoppedJob).anyMatch(this::isBrowserCrawl)) {
@@ -1083,6 +1098,7 @@ public class ScanHistoryLedgerService {
         pruneExpired();
         var requesters = clientWorkspaceResolver.requesterIdsForWorkspace(query.workspaceId());
         boolean filterProjectedStatus = "stopped".equalsIgnoreCase(query.status())
+                || "interrupted".equalsIgnoreCase(query.status())
                 || "running".equalsIgnoreCase(query.status())
                 || "start_outcome_unknown".equalsIgnoreCase(query.status())
                 || "tracking_lost".equalsIgnoreCase(query.status())
@@ -1163,7 +1179,9 @@ public class ScanHistoryLedgerService {
         }
         ResolvedScanStatus resolved = ResolvedScanStatus.resolve(job, observation, now);
         boolean stopped = resolved.status() == ResolvedScanStatus.DisplayStatus.STOPPED;
-        Integer progress = stopped ? resolved.progressPercent() : job.getLastKnownProgressPercent();
+        boolean interrupted = resolved.status() == ResolvedScanStatus.DisplayStatus.INTERRUPTED;
+        boolean unconfirmed = stopped || interrupted;
+        Integer progress = unconfirmed ? resolved.progressPercent() : job.getLastKnownProgressPercent();
         if (job.getType() == ScanJobType.AJAX_SPIDER) {
             metadata.put("progress", "unavailable");
         } else if (progress == null) {
@@ -1171,9 +1189,12 @@ public class ScanHistoryLedgerService {
         } else {
             metadata.put("lastKnownProgress", progress.toString());
         }
-        if (stopped) {
-            if (job.isReconcilableHold()) metadata.put("queueControlState", job.getStatus().name());
-            metadata.put(job.getType().isActiveFamily() ? "scanOutcome" : "crawlOutcome", "unknown (ZAP reports stopped)");
+        if (unconfirmed) {
+            if (job.isReconcilableHold() || interrupted && !job.getStatus().isTerminal()) {
+                metadata.put("queueControlState", job.getStatus().name());
+            }
+            metadata.put(job.getType().isActiveFamily() ? "scanOutcome" : "crawlOutcome",
+                    interrupted ? "UNCONFIRMED" : "unknown (ZAP reports stopped)");
         }
         if (job.getQueuePosition() > 0) {
             metadata.put("queuePosition", Integer.toString(job.getQueuePosition()));
@@ -1181,7 +1202,7 @@ public class ScanHistoryLedgerService {
         if (job.getIdempotencyKey() != null) {
             metadata.put("idempotencyKey", job.getIdempotencyKey());
         }
-        if (!stopped && job.getLastError() != null && !job.getLastError().isBlank()) {
+        if (!unconfirmed && job.getLastError() != null && !job.getLastError().isBlank()) {
             metadata.put("lastError", truncate(job.getLastError(), 300));
         }
         if (job.getType().name().endsWith("_AS_USER")
@@ -1189,7 +1210,7 @@ public class ScanHistoryLedgerService {
             metadata.put("authenticated", "true");
         }
         String operation = job.getType().name().toLowerCase(Locale.ROOT);
-        String status = stopped ? "stopped" : job.getStatus().name().toLowerCase(Locale.ROOT);
+        String status = (unconfirmed ? resolved.status().name() : job.getStatus().name()).toLowerCase(Locale.ROOT);
         return new ScanHistoryEntry(
                 "job:" + job.getId(),
                 effectiveRecordedAt(job),

@@ -98,7 +98,6 @@ public class ScanJobQueueService {
         if (launchSafety != null) throw new IllegalStateException("Launch safety is already configured");
         launchSafety = Objects.requireNonNull(safety);
         dispatcher.setLaunchSafety(safety);
-        resultApplier.setLaunchSafety(safety);
         safety.configureWorker(workerNodeId, claimLeaseMs);
         safety.recover();
         restoreStateFromStore();

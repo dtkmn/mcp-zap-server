@@ -57,7 +57,6 @@ class ScanJobQueueRetainedHistoryTest {
                         """);
             }
             ActiveScanService engine = mock(ActiveScanService.class);
-            when(engine.getActiveScanProgressPercent("7")).thenReturn(41, 100);
             var queue = queue(store, engine);
             try {
                 queue.configureLaunchSafety(safety);
@@ -69,11 +68,12 @@ class ScanJobQueueRetainedHistoryTest {
                 var launch = safety.newAttempt(target);
                 try {
                     launch.beforeDispatch();
-                    launch.accepted("7");
+                    launch.accepted("7", GuardedQueueTestSupport.observedOrigin(launch));
                 } finally {
                     launch.finished();
                 }
-                ScanJob.LaunchAttempt acceptedAttempt = store.loadStrict("job-7").orElseThrow().getLaunchAttempt();
+                ScanJob accepted = store.loadStrict("job-7").orElseThrow();
+                TestPostgresJobStore.saveObservation(accepted, ScanEngineObservation.EngineState.RUNNING, 41);
 
                 queue.processQueueOnceForTesting();
                 assertThat(queue.getScanJobStatus("job-7")).contains("Status: RUNNING", "Progress: 41%");
@@ -81,14 +81,15 @@ class ScanJobQueueRetainedHistoryTest {
                         .isInstanceOf(IllegalStateException.class).hasMessageContaining("successfully completed");
                 assertThat(queue.getScanJobStatus("archived-9999")).contains("Status: SUCCEEDED");
                 assertThat(queue.cancelScanJob("archived-9999")).contains("already terminal with status SUCCEEDED");
-                verify(engine).getActiveScanProgressPercent("7");
+                assertThat(store.loadStrict("job-7").orElseThrow().getLastKnownProgressPercent()).isEqualTo(41);
+                TestPostgresJobStore.advanceObservation(accepted.acceptanceOrigin(), ScanEngineObservation.EngineState.FINISHED);
 
                 queue.processQueueOnceForTesting();
                 queue.processQueueOnceForTesting(); // The idle path must also leave archived records alone.
                 assertThat(store.listUnfinished()).isEmpty();
                 assertThat(queue.getScanJobStatus("job-7")).contains("Status: SUCCEEDED");
-                assertThat(queue.completedReportJob("job-7").getLaunchAttempt()).isEqualTo(acceptedAttempt);
-                verify(engine, times(2)).getActiveScanProgressPercent("7");
+                assertThat(queue.completedReportJob("job-7").getLaunchAttempt()).isEqualTo(accepted.getLaunchAttempt());
+                verifyNoInteractions(engine);
                 assertThat(store.countByStatus(ScanJobStatus.SUCCEEDED)).isEqualTo(10_001L);
             } finally {
                 queue.shutdownExecutor();
@@ -206,7 +207,7 @@ class ScanJobQueueRetainedHistoryTest {
         try {
             var job = job("conflict");
             job.beginLaunch(new ScanJob.LaunchAttempt("attempt", "issuer", CREATED, 0)
-                    .withAcceptanceOrigin(new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())));
+                    .withAcceptanceOrigin(TestPostgresJobStore.newOrigin()));
             job.markRunning("7");
             job.markSucceeded(100);
             store.upsertAll(List.of(job));

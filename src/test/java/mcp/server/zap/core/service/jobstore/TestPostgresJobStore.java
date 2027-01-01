@@ -87,6 +87,28 @@ public final class TestPostgresJobStore {
         }
     }
 
+    public static ScanJob.AcceptanceOrigin newOrigin() {
+        return new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+    }
+
+    /** Publish a second sample for the same run. Tests of out-of-order evidence set the sequence explicitly. */
+    public static void advanceObservation(ScanJob.AcceptanceOrigin origin, ScanEngineObservation.EngineState state) {
+        advanceObservation(dataSource(), origin, state);
+    }
+
+    public static void advanceObservation(DataSource source, ScanJob.AcceptanceOrigin origin,
+                                          ScanEngineObservation.EngineState state) {
+        int changed = new JdbcTemplate(source).update("""
+                UPDATE scan_engine_observations SET engine_state = ?, observed_seq = 2,
+                    progress_percent = CASE WHEN ? = 'FINISHED' THEN 100 ELSE progress_percent END,
+                    source_observed_at = CURRENT_TIMESTAMP
+                WHERE instance_id = ? AND session_id = ? AND observation_run_id = ?
+                    AND engine_state = 'RUNNING' AND observed_seq = 1
+                """, state.name(), state.name(), origin.instanceId().toString(), origin.sessionId().toString(),
+                origin.observationRunId().toString());
+        if (changed != 1) throw new AssertionError("Expected a single first RUNNING sample for " + state);
+    }
+
     public static void saveObservation(ScanJob job, ScanEngineObservation.EngineState state, Integer progress) {
         saveObservation(dataSource(), job, state, progress);
     }

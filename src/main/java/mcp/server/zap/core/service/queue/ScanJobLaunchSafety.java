@@ -107,11 +107,59 @@ public class ScanJobLaunchSafety implements AutoCloseable {
             if (!isEligibleForCompanionSettlement(job)) {
                 continue;
             }
+            if (job.getStatus() == ScanJobStatus.RUNNING && job.isCancellationPending()) {
+                try {
+                    if (job.getType() == ScanJobType.AJAX_SPIDER) {
+                        // A singleton stop owns this gate through delivery and its committed result.
+                        store.tryWithAjaxLifecycleLock(ignored -> reviewPendingStop(job));
+                    } else {
+                        reviewPendingStop(job);
+                    }
+                } catch (RuntimeException unavailable) {
+                    log.warn("Pending cancellation observation unavailable for job {}", job.getId());
+                }
+                continue;
+            }
             Optional<ScanEngineObservation> observationOpt = store.loadEngineObservation(job);
             if (observationOpt.isPresent()) {
                 trySettleFromObservation(job, observationOpt.get(), now);
             }
         }
+    }
+
+    /** Pending stops skip ordinary claims. Use the same freshness window even for a longer delivery deadline. */
+    private boolean reviewPendingStop(ScanJob candidate) {
+        var attempt = candidate.getLaunchAttempt();
+        return store.reconcileLaunchAttempt(candidate.getId(), attempt.id(), attempt.resolutionVersion(), locked -> {
+            if (locked.getStatus() != ScanJobStatus.RUNNING || !locked.isCancellationPending()
+                    || !attempt.equals(locked.getLaunchAttempt())
+                    || !Objects.equals(candidate.getCancelRequestedAt(), locked.getCancelRequestedAt())
+                    || !ScanJobClaimToken.from(candidate).matches(locked)) return false;
+            var read = store.readForReconciliation(locked);
+            var sample = read.sample();
+            if (locked.applyCompanionObservation(sample, read.readAt())
+                    || locked.applyObservedEnd(sample, read.readAt())) return true;
+            if (!lostObservation(locked, sample, read.readAt())) return false;
+
+            Instant scheduled = locked.getCancelNextAttemptAt();
+            holdUnverifiedRun(locked);
+            // A numeric stop that has not yet been reserved can still follow a fresh sample.
+            // Keep the original reservation and deadline to fence any in-flight delivery.
+            locked.deferCancellationAttempt(locked.hasBoundRunForStop() && attempt.crawlStop() == null ? scheduled : null);
+            return true;
+        }).isPresent();
+    }
+
+    static boolean lostObservation(ScanJob job, ScanEngineObservation sample, Instant now) {
+        if (sample == null) {
+            // markRunning records acceptance. Time in the queue or waiting for dispatch does not count.
+            return job.getStartedAt() != null
+                    && !now.isBefore(job.getStartedAt().plus(ScanEngineObservation.DEFAULT_STALE_AFTER));
+        }
+        if (!sample.matches(job) || sample.hasFutureTimestamp(now)) return false;
+        return (sample.engineState() == ScanEngineObservation.EngineState.MISSING && job.followsCrawlStop(sample))
+                || (sample.engineState() == ScanEngineObservation.EngineState.RUNNING
+                    && !sample.isCurrentRunning(now, ScanEngineObservation.DEFAULT_STALE_AFTER));
     }
 
     private boolean isEligibleForCompanionSettlement(ScanJob job) {
@@ -134,26 +182,17 @@ public class ScanJobLaunchSafety implements AutoCloseable {
         if (!isEligibleForCompanionSettlement(candidate) || observation == null) {
             return Optional.empty();
         }
-        Instant reference = now == null ? Instant.now() : now;
-        // For a lost receipt or restart, the database clock on the locked re-read determines validity.
-        boolean reread = candidate.getStatus() == ScanJobStatus.TRACKING_LOST
-                || observation.engineState() == ScanEngineObservation.EngineState.INTERRUPTED;
-        if (reread ? !candidate.canSettleFromCompanion(observation)
-                : !candidate.canApplyCompanionObservation(observation, reference)) {
+        if (!candidate.canSettleFromCompanion(observation)
+                && !candidate.canApplyCompanionObservation(observation, now)) {
             return Optional.empty();
         }
         ScanJob.LaunchAttempt attempt = candidate.getLaunchAttempt();
         Optional<ScanJob> committed;
         try {
             committed = store.reconcileLaunchAttempt(candidate.getId(), attempt.id(), attempt.resolutionVersion(), locked -> {
-                // A stop may have been reserved or its evidence replaced while we waited for the lock.
-                if (reread || locked.getStatus() == ScanJobStatus.TRACKING_LOST) {
-                    var read = store.readForReconciliation(locked);
-                    return locked.applyCompanionObservation(read.sample(), read.readAt());
-                }
-                ScanEngineObservation latest = locked.requiresCompanionStop() && locked.isCancellationRequested()
-                        ? store.loadEngineObservationStrict(locked).orElse(null) : observation;
-                return locked.applyCompanionObservation(latest, Instant.now());
+                // The first read is only a hint. A stop or a new sample can race the receipt lock.
+                var read = store.readForReconciliation(locked);
+                return locked.applyCompanionObservation(read.sample(), read.readAt());
             });
         } catch (RuntimeException failure) {
             log.warn("Auto-settlement of job {} from companion observation deferred: {}",
@@ -200,9 +239,7 @@ public class ScanJobLaunchSafety implements AutoCloseable {
                 }
                 if (job.getStatus() == ScanJobStatus.TRACKING_LOST) continue;
                 if (legacyAtStartup.contains(job.getId()) && possiblyDispatchedWithoutReceipt(job)) {
-                    job.restoreLaunchAttempt(new ScanJob.LaunchAttempt(UUID.randomUUID().toString(),
-                            "legacy-unverified", job.getCreatedAt(), 0));
-                    job.markLaunchUnknown("Legacy job may have dispatched without a launch receipt; capacity remains reserved");
+                    holdUnverifiedRun(job);
                 }
                 if (job.getLaunchAttempt() != null || job.getClaimOwnerId() == null) legacyAtStartup.remove(job.getId());
                 if (isForeignLaunch(job) && job.getStatus() != ScanJobStatus.START_OUTCOME_UNKNOWN) {
@@ -304,12 +341,7 @@ public class ScanJobLaunchSafety implements AutoCloseable {
             // ZAP has already accepted this work. A missing observation binding is not a
             // pre-dispatch failure and must never authorize a retry or native-only completion.
             if (intended != null && !job.hasObservationRun()) {
-                if (job.getType() == ScanJobType.AJAX_SPIDER) {
-                    job.markLaunchUnknown("ZAP accepted the crawl without a companion run ID. Capacity remains held.");
-                    job.clearClaim();
-                } else {
-                    job.markTrackingLost();
-                }
+                holdUnverifiedRun(job);
                 return job;
             }
             Instant now = Instant.now();
@@ -346,13 +378,20 @@ public class ScanJobLaunchSafety implements AutoCloseable {
         }).orElseThrow(() -> new IllegalStateException("Launch rejection could not release its exact receipt"));
     }
 
-    /** Called with the job store lock held after comparing the polled ID and claim or stop receipt. */
-    void holdTrackingLost(ScanJob job) {
-        // A new ZAP session can invalidate the handle after the old session already recorded
-        // a final outcome. A failed database read must not overwrite that outcome with a hold.
-        if (job.hasObservationRun() && job.applyObservedEnd(
-                store.loadEngineObservationStrict(job).orElse(null), Instant.now())) return;
-        job.markTrackingLost();
+    /** Called under the original receipt or claimed-row lock. A missing run never releases capacity. */
+    static void holdUnverifiedRun(ScanJob job) {
+        if (job.getLaunchAttempt() == null) {
+            job.restoreLaunchAttempt(new ScanJob.LaunchAttempt(UUID.randomUUID().toString(),
+                    "legacy-unverified", job.getCreatedAt(), 0));
+            job.markLaunchUnknown("Legacy job may have dispatched without a launch receipt; capacity remains reserved");
+        } else if (job.getType() == ScanJobType.AJAX_SPIDER) {
+            job.markLaunchUnknown(job.hasObservationRun()
+                    ? "The accepted AJAX run has no current observation. Capacity remains held."
+                    : "ZAP accepted the crawl without a companion run ID. Capacity remains held.");
+            job.clearClaim();
+        } else {
+            job.markTrackingLost();
+        }
     }
 
     /** Apply the workspace, observation, and state checks to the same locked receipt that releases capacity. */

@@ -64,7 +64,9 @@ public class ScanJobClaimManager {
         synchronized (this) {
             List<ScanJobPollTarget> pollTargets = new ArrayList<>();
             for (ScanJob job : runningJobs) {
-                if (job.isCancellationPending() || job.awaitingCompanionStop()) {
+                // Pending delivery has its own confirmation path. Once retries end, keep checking
+                // companion evidence so a stalled cancellation can still reach operator review.
+                if (job.isCancellationPending()) {
                     continue;
                 }
                 if (!hasText(job.getZapScanId())) {

@@ -26,6 +26,7 @@ import mcp.server.zap.core.gateway.EngineScanExecution;
 import mcp.server.zap.core.gateway.EngineReportAccess;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
 import mcp.server.zap.core.model.ScanEngineObservation;
+import mcp.server.zap.core.model.ScanEngineObservation.EngineState;
 import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.model.ScanJobStatus;
 import mcp.server.zap.core.model.ScanJobType;
@@ -95,13 +96,9 @@ class ScanJobLaunchSafetyTest {
     @Test
     void reservationRejectsAStaleOriginEvenUnderTheSameLaunchVersionAndNativeNumber() {
         var store = TestPostgresJobStore.freshStore();
-        var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         try (var safety = safety(store, "worker")) {
-            var attempt = safety.newAttempt(claim(store, "job", "worker"));
-            attempt.beforeDispatch();
-            attempt.accepted("7", origin);
-            attempt.finished();
-            var job = store.loadStrict("job").orElseThrow();
+            var job = accept(safety, store, claim(store, "job", "worker"));
+            var origin = job.acceptanceOrigin();
             job.requestCancellation(Instant.now(), Instant.now().plusSeconds(30));
             store.upsertAll(List.of(job));
             var expected = store.loadStrict("job").orElseThrow();
@@ -119,7 +116,7 @@ class ScanJobLaunchSafetyTest {
             }
             assertThat(staleUpdates).hasValue(0);
             assertThat(store.loadStrict("job").orElseThrow().getLaunchAttempt()).isEqualTo(receipt);
-            TestPostgresJobStore.saveObservation(expected, ScanEngineObservation.EngineState.RUNNING, 35);
+            TestPostgresJobStore.saveObservation(expected, EngineState.RUNNING, 35);
             var running = store.loadEngineObservationStrict(expected).orElseThrow();
             var reserved = store.updateObservedCrawlStop(expected, locked ->
                     locked.reserveCrawlStop(running, receipt.controllerId(), "worker", Instant.now())).orElseThrow();
@@ -573,10 +570,81 @@ class ScanJobLaunchSafetyTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void staleHeartbeatHoldsAPendingStopWithoutErasingItsReservationOrLosingALateFinal(boolean acknowledged) {
+        var store = spy(TestPostgresJobStore.freshStore());
+        try (var owner = safety(store, "worker")) {
+            var running = accept(owner, store, claim(store, "pending", "worker"));
+            TestPostgresJobStore.saveObservation(running, EngineState.RUNNING, 35);
+            var heartbeat = store.loadEngineObservationStrict(running).orElseThrow();
+            var receipt = running.getLaunchAttempt();
+            store.updateLaunchAttempt("pending", receipt.id(), 0, locked -> {
+                Instant now = Instant.now();
+                locked.requestCancellation(now, now.plusSeconds(90));
+                locked.reserveCrawlStop(heartbeat, receipt.controllerId(), "worker", now);
+                if (acknowledged) locked.acknowledgeCrawlStop();
+                return locked;
+            }).orElseThrow();
+            var reserved = store.loadStrict("pending").orElseThrow();
+            owner.refreshHolds();
+            assertThat(store.loadStrict("pending").orElseThrow().getStatus()).isEqualTo(ScanJobStatus.RUNNING);
+            doAnswer(call -> {
+                var read = (ScanJobStore.ObservationRead) call.callRealMethod();
+                return new ScanJobStore.ObservationRead(read.sample(), read.readAt().plusSeconds(16));
+            }).when(store).readForReconciliation(any());
+            owner.refreshHolds();
+            var held = store.loadStrict("pending").orElseThrow();
+            assertThat(held.getStatus()).isEqualTo(ScanJobStatus.TRACKING_LOST);
+            assertThat(held.getLaunchAttempt()).isEqualTo(reserved.getLaunchAttempt());
+            assertThat(held.getCancelDeadlineAt()).isEqualTo(reserved.getCancelDeadlineAt());
+            assertThat(held.isCancellationPending()).isFalse();
+            assertThat(held.getClaimOwnerId()).isNull();
+            if (!acknowledged) {
+                assertThatThrownBy(() -> owner.confirmTrackingLostStopped("pending", receipt.id(), 1,
+                        new ScanJob.StopConfirmation("operator", "premature"), ignored -> {}))
+                        .hasMessageContaining("delivery may still be in flight");
+            }
+
+            TestPostgresJobStore.advanceObservation(running.acceptanceOrigin(), EngineState.FINISHED);
+            owner.refreshHolds();
+            assertThat(store.loadStrict("pending").orElseThrow().getStatus()).isEqualTo(ScanJobStatus.SUCCEEDED);
+        }
+    }
+
+    @Test
+    void overdueAjaxCancellationWaitsForTheLifecycleGateAndKeepsTheOriginalReceipt() {
+        var store = TestPostgresJobStore.freshStore();
+        try (var owner = safety(store, "worker")) {
+            var ajax = accept(owner, store, claim(store, "ajax", "worker", ScanJobType.AJAX_SPIDER));
+            var receipt = ajax.getLaunchAttempt();
+            store.updateLaunchAttempt("ajax", receipt.id(), 0, job -> {
+                Instant now = Instant.now();
+                job.requestCancellation(now, now.plusSeconds(90));
+                return job;
+            }).orElseThrow();
+            new JdbcTemplate(TestPostgresJobStore.dataSource()).update(
+                    "UPDATE scan_jobs SET started_at = CURRENT_TIMESTAMP - interval '16 seconds'");
+            assertThat(store.tryWithAjaxLifecycleLock(ignored -> {
+                owner.refreshHolds();
+                return store.loadStrict("ajax").orElseThrow().getStatus();
+            })).contains(ScanJobStatus.RUNNING);
+
+            owner.refreshHolds();
+            var held = store.loadStrict("ajax").orElseThrow();
+            assertThat(held.getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
+            assertThat(held.getLaunchAttempt()).isEqualTo(receipt);
+            assertThat(held.isCancellationPending()).isFalse();
+            TestPostgresJobStore.saveObservation(held, EngineState.STOPPED_OUTCOME_UNKNOWN, null);
+            owner.refreshHolds();
+            assertThat(store.loadStrict("ajax").orElseThrow().getStatus()).isEqualTo(ScanJobStatus.STOPPED);
+        }
+    }
+
     @Test
     void aStaleHeartbeatCannotClearAnUnacknowledgedDeliveryOnAHeldReceipt() {
         var store = TestPostgresJobStore.freshStore();
-        var origin = new ScanJob.AcceptanceOrigin(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        var origin = TestPostgresJobStore.newOrigin();
         var job = job("held");
         Instant now = Instant.now();
         job.beginLaunch(new ScanJob.LaunchAttempt("attempt", "departed", now, 0).withAcceptanceOrigin(origin));
@@ -584,7 +652,7 @@ class ScanJobLaunchSafetyTest {
         job.markLaunchUnknown("Original controller offline");
         job.requestCancellation(now, now.plusSeconds(120));
         store.upsertAll(List.of(job));
-        TestPostgresJobStore.saveObservation(job, ScanEngineObservation.EngineState.RUNNING, 35);
+        TestPostgresJobStore.saveObservation(job, EngineState.RUNNING, 35);
         var running = store.loadEngineObservationStrict(job).orElseThrow();
         var held = store.loadStrict("held").orElseThrow();
         var reserved = store.updateObservedCrawlStop(held, locked ->
@@ -619,118 +687,69 @@ class ScanJobLaunchSafetyTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ScanJobType.class, names = {"ACTIVE_SCAN", "SPIDER_SCAN"})
-    void autoSettlesHeldJobToSucceededOnVerifiedFinishedObservationAndReleasesCapacity(ScanJobType type) {
-        UUID instanceId = UUID.randomUUID();
-        UUID sessionId = UUID.randomUUID();
-        UUID runId = UUID.randomUUID();
+    @CsvSource({
+            "ACTIVE_SCAN,   FINISHED,                SUCCEEDED, 45, 100",
+            "SPIDER_SCAN,   FINISHED,                SUCCEEDED, 45, 100",
+            "ACTIVE_SCAN,   STOPPED_OUTCOME_UNKNOWN, STOPPED,   64, 64",
+            "SPIDER_SCAN,   STOPPED_OUTCOME_UNKNOWN, STOPPED,   64, 64",
+            "CLIENT_SPIDER, STOPPED_OUTCOME_UNKNOWN, STOPPED,   64, 64",
+            "AJAX_SPIDER,   STOPPED_OUTCOME_UNKNOWN, STOPPED,,"
+    })
+    void replacementReleasesCapacityOnlyForTheLockedTerminalObservation(
+            ScanJobType type, EngineState terminal, ScanJobStatus expected, Integer progress, Integer finalProgress) {
+        var store = TestPostgresJobStore.freshStore();
         Instant now = Instant.now();
-        PostgresScanJobStore store = TestPostgresJobStore.freshStore();
-        try (ScanJobLaunchSafety podA = safety(store, "worker-a")) {
-            ScanJobLaunchSafety.StartAttempt launch = podA.newAttempt(claim(store, "job-1", "worker-a", type));
-            launch.beforeDispatch();
-            launch.accepted("7", new ScanJob.AcceptanceOrigin(instanceId, sessionId, runId));
-            launch.finished();
-            ScanJob accepted = store.load("job-1").orElseThrow();
-            store.updateLaunchAttempt("job-1", accepted.getLaunchAttempt().id(), 0, current -> {
+        var confirmation = new ScanJob.StopConfirmation("operator", "External confirmation");
+        try (var podA = safety(store, "worker-a")) {
+            var job = accept(podA, store, claim(store, "job-1", "worker-a", type));
+            var origin = job.acceptanceOrigin();
+            String attemptId = job.getLaunchAttempt().id();
+            store.updateLaunchAttempt(job.getId(), attemptId, 0, current -> {
                 Instant expired = now.minusSeconds(60);
                 current.claim("worker-a", expired, expired);
                 return current;
             }).orElseThrow();
             store.admitQueuedJob(new ScanJob("waiting", type, Map.of("targetUrl", "https://example.invalid"), now, 1));
-
-            // While ZAP reports RUNNING, Pod B holds START_OUTCOME_UNKNOWN and does NOT free the slot.
-            TestPostgresJobStore.saveObservation(accepted, ScanEngineObservation.EngineState.RUNNING, 45);
-            try (ScanJobLaunchSafety podB = safety(store, "worker-b")) {
-                assertThat(store.load("job-1").orElseThrow().getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
+            TestPostgresJobStore.saveObservation(job, EngineState.RUNNING, progress);
+            try (var podB = safety(store, "worker-b")) {
+                var held = store.loadStrict(job.getId()).orElseThrow();
+                assertThat(held.getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
                 assertThat(store.claimQueuedJobs("worker-b", now, now.plusSeconds(30), 1, 1)).isEmpty();
-                assertThatThrownBy(() -> podB.confirmTrackingLostStopped("job-1", accepted.getLaunchAttempt().id(), 0,
-                        new ScanJob.StopConfirmation("operator", "Premature reconcile"), ignored -> {}))
-                        .isInstanceOf(IllegalStateException.class)
-                        .hasMessageContaining("still RUNNING");
+                assertThatThrownBy(() -> podB.confirmTrackingLostStopped(job.getId(), attemptId, 0, confirmation, ignored -> {}))
+                        .isInstanceOf(IllegalStateException.class).hasMessageContaining("still RUNNING");
 
-                // Once ZAP publishes verified FINISHED, refreshHolds auto-settles to SUCCEEDED and frees capacity.
-                assertThat(new JdbcTemplate(TestPostgresJobStore.dataSource()).update("""
-                        UPDATE scan_engine_observations SET engine_state = 'FINISHED', progress_percent = 100,
-                            observed_seq = 2, source_observed_at = CURRENT_TIMESTAMP WHERE observation_run_id = ?
-                        """, runId.toString())).isEqualTo(1);
+                // An earlier terminal hint cannot override the current RUNNING row under lock.
+                var hint = new ScanEngineObservation(origin.instanceId(), origin.sessionId(), origin.observationRunId(),
+                        ScanEngineObservation.expectedComponent(type), type == ScanJobType.AJAX_SPIDER ? null : "7",
+                        terminal, finalProgress, null, 1L,
+                        now.minusSeconds(2), now.minusSeconds(1), "observer");
+                assertThat(podB.trySettleFromObservation(held, hint, now)).isEmpty();
+
+                TestPostgresJobStore.advanceObservation(origin, terminal);
+                if (terminal == EngineState.STOPPED_OUTCOME_UNKNOWN) {
+                    var sql = new JdbcTemplate(TestPostgresJobStore.dataSource());
+                    assertThat(sql.update("""
+                            UPDATE scan_engine_observations SET source_observed_at = CURRENT_TIMESTAMP + interval '2 minutes'
+                            WHERE observation_run_id = ?
+                            """, origin.observationRunId().toString())).isEqualTo(1);
+                    podB.refreshHolds();
+                    assertThat(store.loadStrict(job.getId()).orElseThrow().getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
+                    assertThat(sql.update("""
+                            UPDATE scan_engine_observations SET observed_seq = 3, source_observed_at = CURRENT_TIMESTAMP
+                            WHERE observation_run_id = ?
+                            """, origin.observationRunId().toString())).isEqualTo(1);
+                }
                 podB.refreshHolds();
-
-                ScanJob settled = store.load("job-1").orElseThrow();
-                assertThat(settled.getStatus()).isEqualTo(ScanJobStatus.SUCCEEDED);
-                assertThat(settled.getLastKnownProgress()).isEqualTo(100);
+                var settled = store.loadStrict(job.getId()).orElseThrow();
+                assertThat(settled.getStatus()).isEqualTo(expected);
+                assertThat(settled.getLastKnownProgressPercent()).isEqualTo(finalProgress);
+                assertThat(settled.getLastKnownProgress()).isEqualTo(finalProgress == null ? 0 : finalProgress);
                 assertThat(settled.getCompletedAt()).isNotNull();
                 assertThat(settled.getLaunchAttempt().resolutionVersion()).isEqualTo(1);
                 assertThat(store.claimQueuedJobs("worker-b", now, now.plusSeconds(30), 1, 1))
                         .extracting(ScanJob::getId).containsExactly("waiting");
-                // Stale reconcile with version 0 is rejected after auto-settlement.
-                assertThatThrownBy(() -> podB.confirmTrackingLostStopped("job-1", accepted.getLaunchAttempt().id(), 0,
-                        new ScanJob.StopConfirmation("operator", "Stale"), ignored -> {}))
+                assertThatThrownBy(() -> podB.confirmTrackingLostStopped(job.getId(), attemptId, 0, confirmation, ignored -> {}))
                         .isInstanceOf(IllegalStateException.class);
-            }
-        }
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = ScanJobType.class, names = {"ACTIVE_SCAN", "SPIDER_SCAN", "CLIENT_SPIDER", "AJAX_SPIDER"})
-    void autoSettlesHeldJobToStoppedOnVerifiedStoppedObservationAndReleasesCapacity(ScanJobType type) {
-        UUID instanceId = UUID.randomUUID();
-        UUID sessionId = UUID.randomUUID();
-        UUID runId = UUID.randomUUID();
-        Instant now = Instant.now();
-        boolean ajax = type == ScanJobType.AJAX_SPIDER;
-        String nativeId = ajax ? "ajax-spider:1" : "7";
-        ScanEngineObservation[] activeObs = new ScanEngineObservation[1];
-        TestPostgresJobStore.truncate();
-        PostgresScanJobStore store = new PostgresScanJobStore(
-                TestPostgresJobStore.dataSource(), TestPostgresJobStore.defaultProperties(), new ObjectMapper()) {
-            @Override public java.util.Optional<ScanEngineObservation> loadEngineObservationStrict(ScanJob job) {
-                return java.util.Optional.ofNullable(activeObs[0]).filter(obs -> obs.matches(job));
-            }
-        };
-        try (ScanJobLaunchSafety podA = safety(store, "worker-a")) {
-            ScanJobLaunchSafety.StartAttempt launch = podA.newAttempt(claim(store, "job-1", "worker-a", type));
-            launch.beforeDispatch();
-            launch.accepted(nativeId, new ScanJob.AcceptanceOrigin(instanceId, sessionId, runId));
-            launch.finished();
-            ScanJob accepted = store.load("job-1").orElseThrow();
-            store.updateLaunchAttempt("job-1", accepted.getLaunchAttempt().id(), 0, current -> {
-                Instant expired = now.minusSeconds(60);
-                current.claim("worker-a", expired, expired);
-                return current;
-            }).orElseThrow();
-            store.admitQueuedJob(new ScanJob("waiting", type, Map.of("targetUrl", "https://example.invalid"), now, 1));
-
-            // MISSING or future-dated observations MUST NOT auto-settle.
-            activeObs[0] = new ScanEngineObservation(instanceId, sessionId, runId,
-                    ScanEngineObservation.expectedComponent(type), ajax ? null : "7",
-                    ScanEngineObservation.EngineState.MISSING, null, null, 1L,
-                    now.minusSeconds(2), now.minusSeconds(1), "observer");
-            try (ScanJobLaunchSafety podB = safety(store, "worker-b")) {
-                assertThat(store.load("job-1").orElseThrow().getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
-                assertThat(store.claimQueuedJobs("worker-b", now, now.plusSeconds(30), 1, 1)).isEmpty();
-
-                activeObs[0] = new ScanEngineObservation(instanceId, sessionId, runId,
-                        ScanEngineObservation.expectedComponent(type), ajax ? null : "7",
-                        ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN, ajax ? null : 64, null, 2L,
-                        now.plusSeconds(120), now.plusSeconds(120), "observer");
-                podB.refreshHolds();
-                assertThat(store.load("job-1").orElseThrow().getStatus()).isEqualTo(ScanJobStatus.START_OUTCOME_UNKNOWN);
-
-                // Non-future STOPPED_OUTCOME_UNKNOWN settles cleanly to STOPPED and frees the queue slot.
-                activeObs[0] = new ScanEngineObservation(instanceId, sessionId, runId,
-                        ScanEngineObservation.expectedComponent(type), ajax ? null : "7",
-                        ScanEngineObservation.EngineState.STOPPED_OUTCOME_UNKNOWN, ajax ? null : 64, null, 3L,
-                        now.minusSeconds(1), now, "observer");
-                podB.refreshHolds();
-
-                ScanJob settled = store.load("job-1").orElseThrow();
-                assertThat(settled.getStatus()).isEqualTo(ScanJobStatus.STOPPED);
-                assertThat(settled.getLastKnownProgress()).isEqualTo(ajax ? 0 : 64);
-                assertThat(settled.getCompletedAt()).isNotNull();
-                assertThat(settled.getLaunchAttempt().resolutionVersion()).isEqualTo(1);
-                assertThat(store.claimQueuedJobs("worker-b", now, now.plusSeconds(30), 1, 1))
-                        .extracting(ScanJob::getId).containsExactly("waiting");
             }
         }
     }
@@ -800,6 +819,14 @@ class ScanJobLaunchSafetyTest {
                 Instant.now(), 3, "requester", null));
         ScanJob job = store.claimQueuedJobs(worker, Instant.now(), Instant.now().plusSeconds(15), 1, 1).getFirst();
         return new ScanJobStartTarget(id, job.getType(), job.getParameters(), ScanJobClaimToken.from(job));
+    }
+
+    private ScanJob accept(ScanJobLaunchSafety owner, ScanJobStore store, ScanJobStartTarget target) {
+        var launch = owner.newAttempt(target);
+        launch.beforeDispatch();
+        launch.accepted(target.type() == ScanJobType.AJAX_SPIDER ? "ajax-spider:1" : "7", TestPostgresJobStore.newOrigin());
+        launch.finished();
+        return store.loadStrict(target.jobId()).orElseThrow();
     }
 
     private ScanJobWorkPlan work(ScanJobStartTarget target) { return new ScanJobWorkPlan(List.of(), List.of(target)); }

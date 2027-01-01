@@ -5,7 +5,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import mcp.server.zap.core.model.ScanJob;
 import mcp.server.zap.core.service.queue.ScanJobRouting;
 import mcp.server.zap.core.gateway.EngineScanExecution;
 import mcp.server.zap.core.gateway.NativeScanLaunch;
@@ -60,7 +62,7 @@ public final class GuardedQueueTestSupport implements AfterEachCallback {
         for (var original : fixtures) {
             if (original.getStatus() == mcp.server.zap.core.model.ScanJobStatus.RUNNING) {
                 var now = java.time.Instant.now();
-                var preparing = new mcp.server.zap.core.model.ScanJob(original.getId(), original.getType(),
+                var preparing = new ScanJob(original.getId(), original.getType(),
                         original.getParameters(), original.getCreatedAt(), original.getMaxAttempts(),
                         original.getRequesterId(), original.getIdempotencyKey());
                 preparing.claim(worker, now, now.plusSeconds(30));
@@ -70,7 +72,7 @@ public final class GuardedQueueTestSupport implements AfterEachCallback {
                 var attempt = safety.newAttempt(target);
                 try {
                     attempt.beforeDispatch();
-                    attempt.accepted(original.getZapScanId());
+                    attempt.accepted(original.getZapScanId(), observedOrigin(attempt));
                 } finally { attempt.finished(); }
                 original.restoreLaunchAttempt(store.load(original.getId()).orElseThrow().getLaunchAttempt());
                 original.claim(worker, now, now.plusSeconds(30));
@@ -82,14 +84,42 @@ public final class GuardedQueueTestSupport implements AfterEachCallback {
         return queue;
     }
 
-    /** A successful fake native boundary, after preparation has succeeded. */
-    public static Answer<String> startReplies(String... scanIds) {
+    public static ScanJob.AcceptanceOrigin observedOrigin(NativeScanLaunch launch) {
+        var context = launch.expectedContext();
+        return context == null ? TestPostgresJobStore.newOrigin()
+                : new ScanJob.AcceptanceOrigin(context.instanceId(), context.sessionId(), UUID.randomUUID());
+    }
+
+    public static String extractOperationId(String response) {
+        return field(response, "Operation ID: ");
+    }
+
+    public static String extractJobId(String response) {
+        return field(response, "Job ID: ");
+    }
+
+    private static String field(String response, String label) {
+        return response.lines().filter(line -> line.startsWith(label))
+                .map(line -> line.substring(label.length()).trim()).findFirst()
+                .orElseThrow(() -> new AssertionError("Missing " + label + "in queue response"));
+    }
+
+    public static Answer<String> acceptedReply(String scanId, ScanJob.AcceptanceOrigin origin) {
+        return invocation -> {
+            NativeScanLaunch launch = launch(invocation);
+            launch.beforeDispatch();
+            launch.accepted(scanId, origin);
+            return scanId;
+        };
+    }
+
+    public static Answer<String> observedReplies(String... scanIds) {
         AtomicInteger index = new AtomicInteger();
         return invocation -> {
             NativeScanLaunch launch = launch(invocation);
             launch.beforeDispatch();
             String scanId = scanIds[Math.min(index.getAndIncrement(), scanIds.length - 1)];
-            launch.accepted(scanId);
+            launch.accepted(scanId, observedOrigin(launch));
             return scanId;
         };
     }

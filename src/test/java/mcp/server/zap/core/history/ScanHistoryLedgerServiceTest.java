@@ -301,6 +301,34 @@ class ScanHistoryLedgerServiceTest {
         assertThatThrownBy(() -> service.getHistoryEntry("job:held")).isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void historyProjectsInterruptionBeforeSettlementAndPreservesAnEarlierFinal() {
+        var held = heldJob("held", ScanJobType.SPIDER_SCAN, ScanJobStatus.TRACKING_LOST);
+        var running = runningJob("running", ScanJobType.ACTIVE_SCAN);
+        running.updateProgress(62);
+        running.requestCancellation(Instant.now(), Instant.now().plusSeconds(30));
+        var complete = storedSuccess("complete", ScanJobType.SPIDER_SCAN);
+        scanJobStore.upsertAll(List.of(held, running, complete));
+        TestPostgresJobStore.saveObservation(held, EngineState.INTERRUPTED, 35);
+        TestPostgresJobStore.saveObservation(running, EngineState.INTERRUPTED, null);
+        TestPostgresJobStore.saveObservation(complete, EngineState.INTERRUPTED, 67);
+
+        assertThat(service.listHistory("scan_job", "InTeRrUpTeD", null, 5))
+                .contains("Entries Returned: 2", "job:held ", "job:running ", "Status: interrupted",
+                        "Progress: 35%", "Progress: 62%", "Crawl Outcome: UNCONFIRMED", "Scan Outcome: UNCONFIRMED")
+                .doesNotContain("job:complete ");
+        assertThat(service.listHistory("scan_job", "running", null, 5)).contains("Entries Returned: 0");
+        assertThat(service.listHistory("scan_job", "tracking_lost", null, 5)).contains("Entries Returned: 0");
+        assertThat(service.getHistoryEntry("job:complete")).contains("Status: succeeded");
+        assertThat(service.getHistoryEntry("job:held")).contains("queueControlState: TRACKING_LOST",
+                "crawlOutcome: UNCONFIRMED", "lastKnownProgress: 35");
+        assertThat(scanJobStore.listUnfinished()).hasSize(2);
+        var release = objectMapper.readTree(service.exportReleaseEvidence("review", null, 5));
+        assertThat(release.at("/summary/byStatus/interrupted").asInt()).isEqualTo(2);
+        assertThat(release.at("/summary/nonTerminalScanJobs").asInt()).isEqualTo(2);
+        assertThat(release.at("/warnings").toString()).contains("interrupted run still holds its queue slot");
+    }
+
     private JsonNode readStoppedHistory(String toolName) {
         var tool = new ScanHistoryMcpToolsService(service);
         var callback = Arrays.stream(MethodToolCallbackProvider.builder().toolObjects(tool).build().getToolCallbacks())

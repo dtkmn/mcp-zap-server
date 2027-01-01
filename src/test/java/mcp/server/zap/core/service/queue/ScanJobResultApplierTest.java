@@ -69,7 +69,8 @@ class ScanJobResultApplierTest {
 
     @ParameterizedTest
     @CsvSource({"ACTIVE_SCAN,RUNNING,RUNNING", "ACTIVE_SCAN,FINISHED,SUCCEEDED",
-            "ACTIVE_SCAN,MISSING,TRACKING_LOST", "SPIDER_SCAN,CANCELLED,RUNNING"})
+            "ACTIVE_SCAN,MISSING,TRACKING_LOST", "SPIDER_SCAN,CANCELLED,RUNNING",
+            "SPIDER_SCAN,INTERRUPTED,INTERRUPTED"})
     void onlyAffirmativeCompletionCanConfirmAnObservedRunAtNativeHundred(
             ScanJobType type, EngineState state, ScanJobStatus expected) {
         var store = TestPostgresJobStore.freshStore();
@@ -134,6 +135,7 @@ class ScanJobResultApplierTest {
 
     @ParameterizedTest
     @CsvSource({"true,STOPPED_OUTCOME_UNKNOWN,35,STOPPED", "true,FINISHED,100,SUCCEEDED",
+            "true,INTERRUPTED,35,INTERRUPTED", "false,INTERRUPTED,35,INTERRUPTED",
             "false,STOPPED_OUTCOME_UNKNOWN,35,STOPPED", "false,FINISHED,100,SUCCEEDED",
             "true,RUNNING,28,TRACKING_LOST", "false,RUNNING,28,RUNNING"})
     void aReplacedOrUnavailableEndpointCannotEraseTheOriginalSessionsTerminalEvidence(

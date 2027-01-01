@@ -669,7 +669,9 @@ class HeldCrawlStopTest {
     @CsvSource({
             "status, FINISHED, SUCCEEDED, 100", "status, STOPPED_OUTCOME_UNKNOWN, STOPPED, 35",
             "queue, FINISHED, SUCCEEDED, 100", "queue, STOPPED_OUTCOME_UNKNOWN, STOPPED, 35",
-            "operator, FINISHED, SUCCEEDED, 100", "operator, STOPPED_OUTCOME_UNKNOWN, STOPPED, 35"
+            "operator, FINISHED, SUCCEEDED, 100", "operator, STOPPED_OUTCOME_UNKNOWN, STOPPED, 35",
+            "queue, INTERRUPTED, INTERRUPTED, 35", "status, INTERRUPTED, INTERRUPTED, 35",
+            "operator, INTERRUPTED, INTERRUPTED, 35"
     })
     void lateCompanionResultResolvesTrackingLossOnce(String path, EngineState evidence,
                                                       ScanJobStatus expected, int progress) {
@@ -700,7 +702,8 @@ class HeldCrawlStopTest {
             default -> throw new AssertionError(path);
         };
         if (detail != null) {
-            assertThat(detail).contains("Status: " + expected, "Progress: " + progress + "%")
+            String label = evidence == EngineState.INTERRUPTED ? "Last known progress: " : "Progress: ";
+            assertThat(detail).contains("Status: " + expected, label + progress + "%")
                     .doesNotContain("Confirmed stopped by:", "Final scan result: unknown", "Tracking lost", "CANCELLED");
         }
         // Check the committed row before another status read could mask a missed queue or operator transition.
@@ -823,6 +826,64 @@ class HeldCrawlStopTest {
         assertThat(store.claimQueuedJobs("next", now, now.plusSeconds(30), 1, 1))
                 .extracting(ScanJob::getId).containsExactly("waiting");
         verifyNoInteractions(client, spider, ajax);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"RUNNING,false,35", "RUNNING,true,0", "START_OUTCOME_UNKNOWN,false,35", "START_OUTCOME_UNKNOWN,true,35"})
+    void verifiedRestartReleasesOnlyTheOriginalReceiptAcrossReplicas(
+            ScanJobStatus state, boolean pendingStop, int progress) {
+        var owner = pod("a");
+        String id = startHttp(owner);
+        var job = store.listUnfinished().getFirst();
+        if (state == ScanJobStatus.START_OUTCOME_UNKNOWN) job.markLaunchUnknown("Unresolved launch");
+        if (pendingStop) job.requestCancellation(Instant.now(), Instant.now().plusSeconds(20));
+        store.upsertAll(List.of(job));
+        TestPostgresJobStore.saveObservation(job, EngineState.INTERRUPTED, progress);
+        var peer = pod("b");
+        if (pendingStop || state == ScanJobStatus.START_OUTCOME_UNKNOWN) {
+            peer.safety.refreshHolds();
+            assertThat(store.listUnfinished()).isEmpty();
+        }
+        for (var reader : List.of(peer, owner)) {
+            assertThat(reader.workflow.getOperationStatus(id)).contains("Operation ID: " + id,
+                    "Status: INTERRUPTED", "Outcome: UNCONFIRMED", "Last known progress: " + progress + "%",
+                    "ZAP restarted").doesNotContain("Queue Control State:", "CANCELLED", "SUCCEEDED",
+                    "zap_operation_stop", "Crawl Stop: pending", "Continue:");
+        }
+        var saved = store.loadStrict(job.getId()).orElseThrow();
+        assertThat(saved.getStatus()).isEqualTo(ScanJobStatus.INTERRUPTED);
+        assertThat(saved.getClaimOwnerId()).isNull();
+        assertThat(saved.isCancellationPending()).isFalse();
+        assertThat(saved.getLaunchAttempt().resolutionVersion()).isOne();
+        assertThat(saved.acceptanceOrigin()).isEqualTo(origin);
+        assertThat(owner.workflow.stopOperation(id)).contains("Status: INTERRUPTED", "Outcome: UNCONFIRMED")
+                .doesNotContain("stop requested", "CANCELLED");
+        assertThat(store.loadStrict(job.getId()).orElseThrow().getCompletedAt()).isEqualTo(saved.getCompletedAt());
+        verifyNoInteractions(engine);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ScanJobStatus.class, names = {"RUNNING", "START_OUTCOME_UNKNOWN", "TRACKING_LOST"})
+    void interruptionSeenBeforeTheLockedRecheckDoesNotImplySlotRelease(ScanJobStatus state) {
+        var owner = pod("a");
+        var db = spy(TestPostgresJobStore.sameDatabaseStore());
+        var peer = pod("b", db);
+        String id = startHttp(owner);
+        var job = store.listUnfinished().getFirst();
+        if (state == ScanJobStatus.START_OUTCOME_UNKNOWN) job.markLaunchUnknown("Unresolved launch");
+        if (state == ScanJobStatus.TRACKING_LOST) job.markTrackingLost();
+        store.upsertAll(List.of(job));
+        TestPostgresJobStore.saveObservation(job, EngineState.INTERRUPTED, 35);
+        doThrow(new IllegalStateException("observation unavailable")).when(db).readForReconciliation(any());
+
+        assertThat(peer.workflow.getOperationStatus(id))
+                .contains("Operation ID: " + id, "Status: INTERRUPTED", "Outcome: UNCONFIRMED",
+                        "Queue Control State: " + state, "Capacity remains held", "zap_operation_status")
+                .doesNotContain("zap_operation_stop", "still reports this run as RUNNING", "SUCCEEDED", "CANCELLED");
+        assertThat(store.listUnfinished()).extracting(ScanJob::getStatus).containsExactly(state);
+        assertThat(owner.workflow.getOperationStatus(id))
+                .contains("Status: INTERRUPTED").doesNotContain("Capacity remains held", "Queue Control State:");
+        assertThat(store.listUnfinished()).isEmpty();
     }
 
     @ParameterizedTest

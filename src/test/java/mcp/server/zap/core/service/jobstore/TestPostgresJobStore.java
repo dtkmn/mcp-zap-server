@@ -5,6 +5,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.UUID;
 import javax.sql.DataSource;
 import mcp.server.zap.core.configuration.ScanJobStoreProperties;
 import mcp.server.zap.core.model.ScanEngineObservation;
@@ -98,14 +99,25 @@ public final class TestPostgresJobStore {
                 INSERT INTO scan_engine_observation_writers (writer_role, instance_id) VALUES (SESSION_USER, ?)
                 ON CONFLICT (writer_role) DO UPDATE SET instance_id = EXCLUDED.instance_id
                 """, origin.instanceId().toString());
+        boolean interrupted = state == ScanEngineObservation.EngineState.INTERRUPTED;
         jdbc.update("""
                 INSERT INTO scan_engine_observations
                     (instance_id, session_id, observation_run_id, component, native_scan_id,
-                     engine_state, progress_percent, observed_seq, source_observed_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP)
+                     engine_state, progress_percent, observed_seq, source_observed_at, pod_uid, boot_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, ?, ?)
                 """, origin.instanceId().toString(), origin.sessionId().toString(), origin.observationRunId().toString(),
                 ScanEngineObservation.expectedComponent(job.getType()),
-                job.getType() == ScanJobType.AJAX_SPIDER ? null : job.getZapScanId(), state.name(), progress);
+                job.getType() == ScanJobType.AJAX_SPIDER ? null : job.getZapScanId(),
+                interrupted ? "RUNNING" : state.name(), progress,
+                interrupted ? UUID.randomUUID() : null, interrupted ? UUID.randomUUID() : null);
+        if (interrupted) {
+            int changed = jdbc.update("""
+                    UPDATE scan_engine_observations SET engine_state = 'INTERRUPTED', interrupted_by_boot_id = ?
+                    WHERE instance_id = ? AND session_id = ? AND observation_run_id = ?
+                    """, UUID.randomUUID(), origin.instanceId().toString(), origin.sessionId().toString(),
+                    origin.observationRunId().toString());
+            if (changed != 1) throw new AssertionError("Expected one previous-boot observation");
+        }
     }
 
     /** Truncates all scan tables and returns a fresh real {@link PostgresScanJobStore}. */

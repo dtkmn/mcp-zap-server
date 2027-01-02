@@ -87,9 +87,9 @@ enforced authorization, and enabled maintenance on a dedicated single-controller
 engine. It remains disabled by default. See
 [ZAP add-on inspection and updates](../../operations/engine-addons/).
 
-In v0.19.0, fresh personal Compose setup grants the default client
+Fresh personal Compose setup grants the default client
 `zap:scan:queue:reconcile` and designates it as a reconciliation operator.
-Upgrading an existing `.env` preserves its grants. The native Apple Silicon
+Upgrading an existing `.env` preserves its grants. The v0.19.0 Apple Silicon
 preview gives the same rights to its local client and its separate ChatGPT
 tunnel client. Both share the same workspace.
 

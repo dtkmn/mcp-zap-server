@@ -300,7 +300,7 @@ class SnykReportingTest(unittest.TestCase):
         self.write_archive("other-library-1.0.jar")
         self.assertEqual(self.execute("container")[1], 1)
 
-    def gateway_inputs(self):
+    def gateway_inputs(self, unknown=()):
         source_packages = [{"name": "io.github.dtkmn:" + module, "version": PACKAGED_VERSION}
                            for module in GATEWAY_MODULES]
         source = graph_result("gradle", "mcp-zap-server", source_packages)
@@ -315,10 +315,12 @@ class SnykReportingTest(unittest.TestCase):
         java = graph_result("maven", "mcp-zap-server:snyk-scan:/app",
                             [package | {"version": SCANNER_VERSION} for package in source_packages] +
                             [{"name": "example:library", "version": "1.0"}])
+        java["targetFile"] = "/app"
         self.write_archive()
         with zipfile.ZipFile(self.archive, "a") as archive:
             components = []
-            for node, module in zip(java["depGraph"]["graph"]["nodes"][1:], GATEWAY_MODULES):
+            for i, module in enumerate(GATEWAY_MODULES, 1):
+                node = java["depGraph"]["graph"]["nodes"][i]
                 nested = io.BytesIO()
                 with zipfile.ZipFile(nested, "w") as jar:
                     jar.writestr("fixture.class", module)
@@ -331,6 +333,9 @@ class SnykReportingTest(unittest.TestCase):
                 node["info"] = {"labels": {
                     "location": "/app/app.jar/" + path,
                     "digest": hashlib.sha1(content, usedforsecurity=False).hexdigest()}}
+                if module in unknown:
+                    java["depGraph"]["pkgs"][i]["info"] = {
+                        "name": "unknown:/app/app.jar/" + path, "version": "unknown"}
             archive.writestr("META-INF/sbom/application.cdx.json", json.dumps({"components": components}))
         data = graph_result("deb", "docker-image|mcp-zap-server")
         data["applications"] = [java, graph_result("gomodules", "github.com/dtkmn/mcp-zap-server/tools/healthcheck")]
@@ -352,12 +357,75 @@ class SnykReportingTest(unittest.TestCase):
         self.assertEqual(set(matches), set(inventory["coordinates"]))
         self.assertEqual(set(evidence), set(matches))
         for filename, package in inventory["coordinates"].items():
-            self.assertEqual(matches[filename], package["name"] + "@" + SCANNER_VERSION)
+            self.assertEqual(matches[filename], package["name"] + "@" + PACKAGED_VERSION)
             self.assertEqual(evidence[filename], {
-                "source": package["name"] + "@" + PACKAGED_VERSION, "container": matches[filename]})
+                "source": matches[filename], "container": package["name"] + "@" + SCANNER_VERSION,
+                "resolved_by": "byte-identical-release"})
         native = json.loads((self.output / "container.sarif").read_text())["runs"]
         self.assertTrue(any(run["results"] for run in native))
         self.assertEqual([r["results"] for r in reports.runs], [r["results"] for r in native])
+
+    def test_gateway_path_markers_require_verified_release_bytes_and_keep_scanner_evidence(self):
+        for unknown in (GATEWAY_MODULES[1:], GATEWAY_MODULES):
+            with self.subTest(unknown=unknown):
+                inventory, java, _ = self.gateway_inputs(unknown)
+                original = copy.deepcopy(java)
+                reports, result = self.execute("container")
+                self.assertEqual(result, 0, reports.errors)
+                raw = json.loads((self.output / "container.json").read_text())
+                self.assertEqual(raw["applications"][0], original)
+                matches = json.loads((self.output / "runtime-coverage.json").read_text())
+                evidence = reports.checks[-1]["gateway_fingerprints"]
+                for filename, package in inventory["coordinates"].items():
+                    self.assertEqual(matches[filename], package["name"] + "@" + PACKAGED_VERSION)
+                    if package["name"].split(":")[1] in unknown:
+                        self.assertEqual(evidence[filename], {
+                            "source": matches[filename],
+                            "container": f"unknown:/app/app.jar/BOOT-INF/lib/{filename}@unknown",
+                            "resolved_by": "source-and-archive"})
+                self.assertTrue(any(run["results"] for run in reports.runs))
+
+    def test_gateway_marker_does_not_exempt_unverified_or_ambiguous_dependencies(self):
+        # Reusing a diagnostics folder must not carry over a successful mapping.
+        self.gateway_inputs(GATEWAY_MODULES[1:])
+        self.assertEqual(self.execute("container")[1], 0)
+        self.assertTrue((self.output / "runtime-coverage.json").exists())
+        for case in ("no-digest", "bad-digest", "wrong-marker", "wrong-target", "extra-parent",
+                     "nonleaf", "duplicate", "named-conflict", "exact-conflict", "wrong-jar", "no-source"):
+            with self.subTest(case=case):
+                _, java, directory = self.gateway_inputs(GATEWAY_MODULES[1:])
+                graph = java["depGraph"]
+                nodes = graph["graph"]["nodes"]
+                marker = graph["pkgs"][2]["info"]
+                labels = nodes[2]["info"]["labels"]
+                if case == "no-digest":
+                    del labels["digest"]
+                elif case == "bad-digest":
+                    labels["digest"] = "0" * 40
+                elif case == "wrong-marker":
+                    marker["name"] += ".other"
+                elif case == "wrong-target":
+                    java["targetFile"] = "/other"
+                elif case == "extra-parent":
+                    nodes[3]["deps"].append({"nodeId": nodes[2]["nodeId"]})
+                elif case == "nonleaf":
+                    nodes[2]["deps"].append({"nodeId": nodes[3]["nodeId"]})
+                elif case in ("duplicate", "named-conflict", "exact-conflict"):
+                    extra = marker if case == "duplicate" else {
+                        "name": "io.github.dtkmn:mcp-gateway-spring-webflux",
+                        "version": PACKAGED_VERSION if case == "exact-conflict" else SCANNER_VERSION}
+                    graph["pkgs"].append({"id": "extra", "info": extra})
+                    nodes.append({"nodeId": "extra", "pkgId": "extra", "deps": []})
+                    nodes[0]["deps"].append({"nodeId": "extra"})
+                    java["dependencyCount"] += 1
+                elif case == "wrong-jar":
+                    self.published_jars[central_path(GATEWAY_MODULES[1], PACKAGED_VERSION)] = b"other"
+                elif case == "no-source":
+                    (directory / "gradle-main.json").unlink()
+                reports, status = self.execute("container")
+                self.assertEqual(status, 1, reports.errors)
+                self.assertTrue(any(run["results"] for run in reports.runs))
+                self.assertFalse((self.output / "runtime-coverage.json").exists())
 
     def test_exact_gateway_scanner_versions_use_the_standard_mapping_without_source_evidence(self):
         inventory, java, directory = self.gateway_inputs()

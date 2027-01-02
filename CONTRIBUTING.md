@@ -121,7 +121,7 @@ The normal build excludes Docker-tagged tests. CI runs them for pull requests ta
 ### Client package versions
 
 Starting with `0.18.0`, use the top-level `version` in `build.gradle` for the
-three client plugin manifests and the Claude Desktop manifest, package and
+Codex, Claude Code, Cursor and Antigravity plugin manifests and the Claude Desktop manifest, package and
 lockfile. The release tag adds a leading `v`.
 Keep the advertised MCP server version fallback aligned and retain its operator
 override. Ordinary PRs can change the scanner or either client package while

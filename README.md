@@ -24,16 +24,17 @@
 
 ## Choose your installation
 
-**Source checkout (v0.20.0).** Run `./dev.sh` from a separate checkout with
-Docker running. It builds one local image for setup and MCP, prepares private
-settings and starts PostgreSQL, ZAP and MCP. Follow the
-[source setup guide](./docs/getting-started/SELF_SERVE_FIRST_RUN.md#source-development)
-to connect your client. Use this path until the matching release is published.
+**v0.20.0 with Docker Compose.** Use the [quick start](#quick-start) once
+`v0.20.0` appears in [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases)
+and the [Docker Hub image](https://hub.docker.com/r/dtkmn/mcp-zap-server/tags)
+is available for your platform. Match the checkout, image and client package.
+Compose includes PostgreSQL, one MCP server and one ZAP with its companion.
 
-**Published releases.** Use the same tag for the checkout, server image and
-client package. The [v0.19.0 instructions](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/README.md)
-remain available for installations on that version. Keep existing settings,
-keys and volumes in the original directory.
+**If the release or image is unavailable**, follow the
+[tagged v0.19.0 instructions](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/README.md)
+or [build v0.20.0 from source](./docs/getting-started/SELF_SERVE_FIRST_RUN.md#source-development).
+For a source build, run `./dev.sh` in a separate checkout with Docker running.
+Keep any existing installation's settings, keys and volumes together.
 
 [Latest release and downloads](https://github.com/dtkmn/mcp-zap-server/releases/latest) · [Documentation](https://danieltse.org/mcp-zap-server/)
 
@@ -58,18 +59,18 @@ keys and volumes in the original directory.
 > to the target. [Review the crawl limits](./docs/src/content/docs/scanning/scan-execution-modes.md#http-crawl-limits)
 > before upgrading.
 
-**Upgrading to v0.20.0?** PostgreSQL is required even for a single MCP server.
-New queued jobs require the matching companion and a working
-[PostgreSQL writer with V20 permissions](./docs/src/content/docs/operations/scan-queue-retry-policy.md#companion-progress-observations).
-Stop old workers before migrating and keep the original database and signing
-key. There is no automatic import from SQLite or an in-memory queue.
-Read [Moving to PostgreSQL](./docs/src/content/docs/operations/scan-queue-retry-policy.md#moving-to-postgresql)
-before replacing the server.
+**Upgrading to v0.20.0?** Read the
+[release and upgrade guide](./docs/releases/RELEASE_NOTES_0.20.0.md) before
+replacing the server. PostgreSQL 16+ is required even for one MCP server.
+Finish outstanding work and stop old workers before migrating. Keep the
+original PostgreSQL data, credentials, signing key and file mounts for an
+in-place upgrade through V21. New queued jobs require a matching companion
+and a working PostgreSQL writer. For SQLite or in-memory queues, save the
+results you need first and start a separate installation. There is no automatic import.
 
-An experimental [headless Apple Silicon package](./docs/getting-started/MACOS_PACKAGE.md)
-bundles Java and ZAP for HTTP workflows. This maintainer-supplied preview is unsigned.
-The [private ChatGPT connection guide](./docs/getting-started/CHATGPT_LOCAL_TUNNEL.md)
-explains Secure MCP Tunnel prerequisites and access to a local scanner.
+The unsigned [Apple Silicon preview](./docs/getting-started/MACOS_PACKAGE.md)
+and its [private ChatGPT tunnel](./docs/getting-started/CHATGPT_LOCAL_TUNNEL.md)
+apply to the native v0.19.0 package only.
 
 Watch the demo: [browser demo](https://danieltse.org/mcp-zap-server/demo.html) or [YouTube](https://www.youtube.com/watch?v=9_9VqsL0lNw)
 
@@ -99,19 +100,20 @@ The following setup paths use published releases. Use `./dev.sh` for a source bu
 
 ### Manual Docker Compose setup
 
-For a fresh v0.19.0 installation, use a separate directory such as
-`~/mcp-zap-local`. Keep the same directory and private `.env` on restart.
+For a **fresh installation** after the v0.20.0 release and image are available,
+choose an unused directory. Keep the same directory and private `.env` on restart.
 
 ```bash
-git clone --branch v0.19.0 --single-branch https://github.com/dtkmn/mcp-zap-server.git "$HOME/mcp-zap-local" &&
+git clone --branch v0.20.0 --single-branch https://github.com/dtkmn/mcp-zap-server.git "$HOME/mcp-zap-local" &&
   cd "$HOME/mcp-zap-local" &&
   ./bin/bootstrap-local.sh --start
 ```
 
-Bootstrap creates missing settings, preserves existing keys and workspace data,
-and checks container health and authenticated MCP access. Fresh personal
-installations also grant permission to reconcile a held job after confirming
-the original scan has stopped. Existing grants are preserved. Review
+Bootstrap generates API keys, a signing key and database passwords in a
+private `.env`. It prepares the database and companion, then verifies
+authenticated MCP access. Fresh personal installations also grant permission
+to reconcile a held job after confirming the original scan has stopped.
+Existing grants are preserved. Review
 [quick-start permissions](./docs/src/content/docs/getting-started/tool-scope-authorization.md#quick-start-permissions)
 before sharing access.
 
@@ -126,10 +128,8 @@ Connect your MCP client:
 - Authentication: send `MCP_API_KEY` from `.env` in the `X-API-Key` header
 - [MCP client setup and authentication](./docs/src/content/docs/getting-started/mcp-client-authentication.md)
 
-MCP and ZAP are enough to verify the connection. The published v0.19.0
-installer also starts Juice Shop and Petstore. Checkouts with the `demos`
-profile leave both apps off by default and can retry rate-limited MCP and
-ZAP downloads on GitHub Container Registry.
+Verify the connection through your client with `zap_passive_scan_status`.
+The v0.20.0 installer leaves both demo applications off by default.
 
 If Juice Shop is stopped or missing, run `docker compose up -d juice-shop`
 from your installation directory before the example below.
@@ -161,11 +161,15 @@ publishes separately from GitHub and the container registries. Check that the
 listed version matches the image you deploy. The [registry manifest](./.mcp/server.json)
 in this checkout targets v0.20.0. Use it only after the corresponding images are available.
 
-Docker Compose provisions the companion and its PostgreSQL writer. Standalone OCI installations must supply a reachable ZAP with the matching companion and a dedicated observation writer connected to the same PostgreSQL database and schema as MCP.
+For standalone OCI installations, follow the [agent install guide](./llms-install.md).
+Prepare the PostgreSQL schema through V21, preserve the Operation ID signing
+key and give the matching companion a dedicated
+[observation writer](./docs/src/content/docs/operations/scan-queue-retry-policy.md#companion-progress-observations)
+in the same database and schema as MCP. Only MCP should reach managed ZAP.
 
 ## What You Get
 
-The following capabilities describe the v0.20.0 source checkout.
+The following capabilities apply to v0.20.0.
 
 - **Scan tools** for crawling, active and passive scanning, API imports, findings, reports and scan history.
 - **Scan controls** for inspecting policies, setting up authentication and tracking or stopping queued scans.
@@ -180,7 +184,7 @@ See the [Client Spider guide](./docs/src/content/docs/scanning/client-spider.md)
 
 ## Release and upgrade guides
 
-See [Upgrading to v0.19.0](./docs/releases/RELEASE_NOTES_0.19.0.md) for database,
+See [Upgrading to v0.20.0](./docs/releases/RELEASE_NOTES_0.20.0.md) for database,
 configuration and CI changes. The [release archive](./docs/releases/README.md)
 covers earlier versions. See the [changelog](./CHANGELOG.md) for individual
 changes and [Migrating older clients](./docs/src/content/docs/getting-started/tool-migration.md)
@@ -203,12 +207,13 @@ using a shared network.
 - Public auth exchange endpoints are rate-limited.
 - MCP request bodies have a hard early size cap.
 
-For a first private AWS deployment without Kubernetes, use [AWS EC2 with Docker Compose](./docs/operator/runbooks/AWS_EC2_COMPOSE_GUIDE.md) and its [standalone example](./examples/aws-ec2/).
-
-For Kubernetes, use the [EKS infrastructure starter](./examples/aws-eks/) to
-create a dedicated evaluation cluster in an existing VPC, then deploy with the
-existing Helm chart. Follow the walkthrough for network configuration, JWT
-authentication, persistent storage and deployment checks.
+For Kubernetes 1.36+ with Helm 4.3.3+, follow the
+[v0.20.0 chart guide](./helm/mcp-zap-server/README.md) for network policy,
+credentials, storage and MCP autoscaling. ZAP stays at one replica.
+The [EC2 example](./examples/aws-ec2/) and
+[EKS infrastructure starter](./examples/aws-eks/) describe their own
+prerequisites. Use release-specific [EC2 instructions](./docs/operator/runbooks/AWS_EC2_COMPOSE_GUIDE.md)
+only with the versions they name.
 
 Production and shared deployments should review:
 
@@ -227,7 +232,8 @@ flowchart LR
   Client["Your MCP Client"] -->|"MCP over Streamable HTTP"| MCP["MCP ZAP Server"]
   MCP -->|"ZAP API"| ZAP["ZAP"]
   ZAP -->|"scan"| Target["Authorized target app"]
-  MCP -->|"reports / findings / history"| Evidence["Evidence + reports"]
+  MCP -->|"jobs, history and saved reports"| DB["PostgreSQL"]
+  ZAP -->|"companion observations and active-scan reports"| DB
 ```
 
 For multiple replicas, review how the workers share PostgreSQL, claim jobs

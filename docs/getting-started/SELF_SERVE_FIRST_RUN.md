@@ -4,11 +4,20 @@ Start a local scanner, connect your AI client and retrieve a complete HTML
 report from a bundled demo target. Follow the three steps below for manual
 Docker setup.
 
-**Choose one installation path.** The tagged example below installs v0.19.0.
-To try v0.20.0 before its release, use [Source development](#source-development)
-in a separate checkout. Run `./dev.sh` with Docker running. It builds the
-application locally and prepares a private PostgreSQL database. Keep the
-released client, server and settings together on any existing installation.
+**Choose your installation path before starting.**
+
+- **New v0.20.0 installation.** Follow step 1 once `v0.20.0` appears in
+  [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases)
+  and the [Docker Hub image](https://hub.docker.com/r/dtkmn/mcp-zap-server/tags)
+  is available for your platform. Match the checkout, image and client versions.
+- **Missing release or image.** Use the
+  [v0.19.0 instructions](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/docs/getting-started/SELF_SERVE_FIRST_RUN.md)
+  with that release, or [build from source](#source-development) in a separate
+  checkout using `./dev.sh`.
+- **Restarting v0.20.0.** Follow [Stop and restart](#stop-and-restart) in the original directory.
+- **Upgrading an older installation.** Read the [v0.20.0 upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.20.0/)
+  first. Save any results you need from SQLite or an in-memory queue before
+  switching. A fresh PostgreSQL database has no record of those jobs.
 
 You need Docker 20.10 or newer with its engine running, Docker Compose with
 `--wait` and `--wait-timeout` support, Bash, Git, OpenSSL, curl and an MCP
@@ -23,39 +32,33 @@ matching your scanner release. Return to step 3 after the client connects.
 
 ## 1. Start The Local Stack
 
-Use the same version for the Git checkout and the
-[Docker Hub image](https://hub.docker.com/r/dtkmn/mcp-zap-server/tags).
-The commands below install `v0.19.0`. For other versions, use the instructions
-in the corresponding [release](https://github.com/dtkmn/mcp-zap-server/releases).
-For development, [build from source](#source-development).
-
-Choose an unused directory such as `~/mcp-zap-local` for a fresh installation.
-Keep your development checkout separate. For an existing scanner, use
-[Stop And Restart](#stop-and-restart) from its original directory.
-
-**Keep each installation's Docker data separate.** The published `v0.19.0`
-bootstrap uses the directory name by default, so two folders named
-`mcp-zap-server` can share a project and SQLite volume. When bootstrap saves a
-unique `COMPOSE_PROJECT_NAME` in `.env`, keep it across restarts and upgrades.
-Leave existing project names and volumes unchanged. Never copy another
-installation's `.env` or reuse its volume for a fresh install. MCP needs
-host port `7456`. Juice Shop and Petstore use `3001` and `3002` respectively
-when running. The published `v0.19.0` installer starts both demos.
+For a fresh v0.20.0 installation, choose an unused directory such as
+`~/mcp-zap-local`. Never copy another installation's `.env` or reuse its
+volume or workspace. Check that host port `7456` is available. Only run
+the following commands after the matching release and image are available.
 
 ```bash
-git clone --branch v0.19.0 --single-branch https://github.com/dtkmn/mcp-zap-server.git "$HOME/mcp-zap-local" &&
+git clone --branch v0.20.0 --single-branch https://github.com/dtkmn/mcp-zap-server.git "$HOME/mcp-zap-local" &&
   cd "$HOME/mcp-zap-local" &&
   ./bin/bootstrap-local.sh --start
 ```
 
-When `.env` is absent, bootstrap creates private settings, separate MCP and ZAP
-API keys and an Operation ID signing key. It preserves existing keys and
-workspace data, downloads missing images, waits for MCP and ZAP
-health, and verifies the authenticated MCP connection. The doctor reads ZAP’s
-passive status through MCP. In v0.19.0, ZAP’s API port stays inside Compose.
-Fresh local settings allow
-localhost and private-network targets for the demos. Review those permissions
-before sharing the scanner. Continue after the doctor reports ready.
+Bootstrap creates a private `.env` with a unique Compose project name,
+separate MCP and ZAP API keys, an Operation ID signing key and four
+PostgreSQL passwords. Keep this file private and out of version control.
+If the installer cannot obtain the configured server image, it stops before
+saving new settings or starting PostgreSQL.
+
+Compose starts PostgreSQL 16. The `bootstrap` service uses the
+same `dtkmn/mcp-zap-server:v0.20.0` image as MCP to migrate the database
+through V21, prepare roles and install the companion. A successful
+`bootstrap` container exits with code 0. PostgreSQL, ZAP and MCP keep
+running. Only MCP publishes a host port by default, on loopback.
+
+Continue after the doctor verifies authenticated MCP access and reads
+passive status through MCP. The client needs only the MCP credentials.
+Fresh local settings allow localhost and private-network targets even
+when the demos are off. Review those permissions before sharing the scanner.
 
 The packaged local client uses the `*` grant for scan tools,
 including active testing, authentication setup and API imports. The first-report
@@ -67,25 +70,17 @@ Existing custom client grants are preserved. See
 for the default and optional per-client restrictions. Tool access does not
 replace authorization to scan a target. Crawling also sends traffic.
 
-The tagged v0.19.0 checkout uses `dtkmn/mcp-zap-server:v0.19.0`. The v0.20.0
-installer selects `dtkmn/mcp-zap-server:v0.20.0` for both bootstrap and MCP.
-Only use `--start` when that release is available. If the configured release
-is missing, setup stops before creating a new `.env` or starting PostgreSQL.
-Keep `IMAGE_TAG` aligned with the checkout and `.env` out of version control.
-
-**Docker Hub rate limits and download timeouts.** Bootstrap uses Docker Hub
-by default. If a Docker Hub image download returns HTTP 429 or times out,
-check `./bin/bootstrap-local.sh --help` in the same checkout. If it lists
-`--ghcr`, you can use GitHub Container Registry (GHCR) for this run.
+**Docker Hub rate limits and download timeouts.** If Docker Hub returns
+HTTP 429 or times out while downloading MCP or ZAP, v0.20.0 can use
+GitHub Container Registry (GHCR) for this run.
 
 ```bash
 ./bin/bootstrap-local.sh --start --ghcr
 ```
 
 This selects GHCR for both MCP and ZAP, keeps the MCP release tag and ZAP
-digest, and saves no registry change in `.env`. Demo images still come from
-Docker Hub. The published `v0.19.0` installer lacks `--ghcr`. With that
-version, wait for Docker Hub to recover and rerun `./bin/bootstrap-local.sh --start`.
+digest, and saves no registry change in `.env`. PostgreSQL and the optional
+demo images still come from Docker Hub. The v0.19.0 installer lacks `--ghcr`.
 
 <a id="4-connect-a-client"></a>
 
@@ -105,10 +100,12 @@ Ask your client:
 List the available ZAP tools and explain how to crawl the demo site and get a report.
 ```
 
-It should discover tools including `zap_crawl_start`, `zap_passive_scan_wait`,
-`zap_findings_summary`, and `zap_report_generate`. Resolve connection or
-authentication errors before starting a scan. Client setup is separate from
-server startup; no browser chat UI is bundled.
+The v0.20.0 tool list includes `zap_operation_status` and
+`zap_operation_stop` in place of the separate crawl and active-scan tools
+for status and stop. If the old names still appear,
+[check client and server versions](https://danieltse.org/mcp-zap-server/getting-started/tool-migration/#status-and-stop-in-v0200)
+and refresh the tool list. Verify the selected connection with
+`zap_passive_scan_status` before requesting a scan.
 
 <a id="6-use-the-guided-happy-path"></a>
 
@@ -161,12 +158,12 @@ Guide](https://danieltse.org/mcp-zap-server/scanning/mcp-client-scan-to-evidence
 
 ## Optional Demo Applications
 
-Run `docker compose config --profiles` from your installation directory.
-If it lists `demos`, only MCP and ZAP start by default. You can verify
-the connection without downloading either app.
+Both demos are off by default in v0.20.0. You can verify the connection
+without downloading either app. The v0.19.0 installer starts both by default.
+When running, Juice Shop uses host port `3001` and Petstore uses `3002`.
 
 Start just one app with `docker compose up -d juice-shop` or
-`docker compose up -d petstore`. This command starts both apps.
+`docker compose up -d petstore`. To start both apps together, run the following command.
 
 ```bash
 docker compose --profile demos up -d juice-shop petstore
@@ -180,9 +177,9 @@ for plugin-managed installations.
 
 ## Stop And Restart
 
-For the standard released-image setup, run this from the repository directory.
+For the standard v0.20.0 released-image setup, finish outstanding jobs
+before stopping the stack. Run the following from the original directory.
 Source builds use the [development restart procedure](#source-development) below.
-
 
 ```bash
 docker compose --project-directory "$PWD" --env-file "$PWD/.env" -f "$PWD/docker-compose.yml" stop
@@ -194,13 +191,19 @@ startup update checks and uses the add-ons in the image and saved profile.
 Restarting keeps any newer add-ons already in `zap-home`. If you use a custom
 image, include the add-ons your workflows need.
 
-Keep the original `COMPOSE_PROJECT_NAME`, `LOCAL_ZAP_WORKPLACE_FOLDER` and
-database volume. On v0.19.0, preserve any custom `MCP_DATA_VOLUME` and follow
-the [v0.19.0 upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.19.0/).
-The v0.20.0 stack uses `POSTGRES_DATA_VOLUME` and requires PostgreSQL even for
-a single server. Review [Moving to PostgreSQL](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#moving-to-postgresql)
-before upgrading. A fresh database cannot resolve Operation IDs from another
-store. There is no automatic import from SQLite or an in-memory queue.
+Keep the original `COMPOSE_PROJECT_NAME`, `LOCAL_ZAP_WORKPLACE_FOLDER`,
+`POSTGRES_DB` and any custom `POSTGRES_DATA_VOLUME`. Preserve the database
+volume, API keys, database passwords, signing key and client identity.
+Keep these settings in the installation's private `.env` and unset conflicting
+shell overrides. Leave `IMAGE_TAG` aligned with the selected checkout.
+If startup reports missing settings or a storage conflict, restore the
+original files and volumes. See [Upgrading PostgreSQL in place](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#upgrading-postgresql-in-place).
+
+On v0.19.0, preserve any custom `MCP_DATA_VOLUME`. The default Compose
+project name can follow the directory name, so two folders named
+`mcp-zap-server` can share a project and SQLite volume. Review
+[Moving to PostgreSQL](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#moving-to-postgresql)
+before upgrading. There is no automatic import from SQLite or an in-memory queue.
 
 Never use `--force` to recover an installation. On v0.19.0 it can replace
 credentials and storage settings. The v0.20.0 installer refuses to replace
@@ -327,8 +330,8 @@ For scripts that call the doctor, run `export MCP_PROTOCOL_VERSION=2026-07-28`
 in the calling shell. This selects the check only. The server and your MCP
 client must support the selected protocol independently.
 
-Confirm the expected development MCP image, healthy MCP/ZAP services and
-the MCP loopback binding (`127.0.0.1:7456` by default) before accepting
+Confirm the expected development MCP image, healthy PostgreSQL, MCP and ZAP
+services and the MCP loopback binding (`127.0.0.1:7456` by default) before accepting
 the doctor's endpoint checks. Resolve any
 ownership, port, configuration or authentication conflict first; do not stop
 another installation, switch Docker contexts or replace credentials to make a

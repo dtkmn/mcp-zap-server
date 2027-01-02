@@ -221,7 +221,7 @@ initContainers:
 {{- end }}
 
 {{- define "mcp-zap-server.workspaceInitializationContainer" -}}
-{{- $persistence := .Values.zap.persistence -}}
+{{- $persistence := .Values.zap.persistence }}
 - name: initialize-shared-directories
   image: {{ include "mcp-zap-server.zap.image" . | quote }}
   imagePullPolicy: {{ .Values.zap.image.pullPolicy }}

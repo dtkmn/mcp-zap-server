@@ -7,37 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0]
+
+**Before upgrading**, read the [v0.20.0 release and upgrade guide](./docs/releases/RELEASE_NOTES_0.20.0.md). Drain outstanding work on the old installation. Stop older workers and back up the database, private configuration, ZAP home and report files before switching.
+
+### Breaking changes
+
+- **Legacy DIRECT Operation IDs are retired.** Save final status on the old release. IDs issued for direct operations before v0.18.0 cannot be converted or used for status or stop, even with the original signing key. A retained history entry proves only that work started. See the [advance notice](https://github.com/dtkmn/mcp-zap-server/discussions/455).
+- **PostgreSQL 16+ is required.** SQLite and in-memory data are not imported. [Start separately](docs/src/content/docs/operations/scan-queue-retry-policy.md#moving-to-postgresql) or [upgrade the existing PostgreSQL database](docs/src/content/docs/operations/scan-queue-retry-policy.md#upgrading-postgresql-in-place) from V11 through V21. Preserve the database, credentials, signing key, client and workspace to reuse queued IDs.
+- **Four tools are removed without aliases.** Replace `zap_crawl_status` and `zap_attack_status` with `zap_operation_status`, and `zap_crawl_stop` and `zap_attack_stop` with `zap_operation_stop`. Each new tool covers both types. [Migrate clients, CI helpers and policy bundles together](docs/src/content/docs/getting-started/tool-migration.md#status-and-stop-in-v0200).
+- New queued crawls and active scans require a matching ZAP companion and a working [PostgreSQL observation writer](docs/src/content/docs/operations/scan-queue-retry-policy.md#companion-progress-observations), even when report saving is off. Existing authorized reads remain available during a writer outage if their storage is reachable.
+- **Helm requires Kubernetes 1.36+ and Helm 4.3.3+.** Every MCP pod requires a persistent signing key. Managed ZAP requires a private home, a ClusterIP Service and an enforced MCP-only ingress policy. The HA and GCP profiles now use private MCP Services. [Replace the retired ingress-nginx preset and annotations](helm/mcp-zap-server/README.md#migrate-from-ingress-nginx) before upgrading to avoid losing your route.
+- With authentication enabled, API keys require a named client and each client ID must map to one workspace. Multiple keys can share that mapping. [Exchange your API key again](docs/src/content/docs/getting-started/tool-migration.md#check-credentials-before-restarting) after upgrading if you use JWT refresh. Older refresh tokens are rejected.
+
 ### Added
 
-- Managed Helm deployments can [release interrupted jobs](docs/src/content/docs/operations/scan-queue-retry-policy.md#zap-container-restart-in-the-same-pod) after a ZAP container restart within the same pod. The original Operation ID returns `INTERRUPTED` with an unconfirmed outcome.
-
-- Fresh installations automatically [save per-run JSON reports in PostgreSQL](docs/src/content/docs/scanning/findings-and-reports.md#automatic-postgresql-reports). Use the original Operation ID on any authorized MCP replica after a ZAP restart. Apply V19 and its grants before starting MCP. Existing installations must opt in.
-- `zap_target_import` returns an Operation ID for a [PostgreSQL import receipt](docs/src/content/docs/scanning/api-schema-imports.md#import-receipts). Use `zap_operation_status` with `zap:scan:read` on any replica. Apply V18 and grant the MCP runtime role access to the new table before importing.
-- The [setup doctor](docs/getting-started/SELF_SERVE_FIRST_RUN.md#source-development) can check a modern MCP server with `--protocol-version 2026-07-28`. The default remains `2025-11-25`.
+- Fresh schemas automatically [save eligible active-scan JSON in PostgreSQL](docs/src/content/docs/scanning/findings-and-reports.md#automatic-postgresql-reports). Upgrades default to off. The initial limits are seven days, 1 GiB total and 50 MiB per report, with a warning at 80% usage. Check report availability separately from scan status and read the committed report with the original Operation ID on any authorized replica.
+- Saved JSON identifies the active findings for a single operation, with rule IDs and readable names. Live findings tools still show shared-session results. For older file reports, look up the artifact path in `zap_scan_history_list` and read the original file by `reportPath`.
+- `zap_target_import` returns an Operation ID for a [PostgreSQL import receipt](docs/src/content/docs/scanning/api-schema-imports.md#import-receipts). Use `zap_operation_status` with `zap:scan:read` on any replica. Imports have no stop action.
+- [Prepared authentication sessions](docs/src/content/docs/scanning/authenticated-scanning-best-practices.md#reusing-a-prepared-session) can be reused across replicas. The default lifetime is 30 minutes from preparation. Use a non-sensitive path without a query or fragment for browser verification.
+- Helm can [release an interrupted job's slot](docs/src/content/docs/operations/scan-queue-retry-policy.md#zap-container-restart-in-the-same-pod) after a verified ZAP container restart in the same pod. The original ID reports `INTERRUPTED` with an unconfirmed outcome.
+- Optional [recorded run tools](docs/src/content/docs/operations/recorded-runs.md) read operator-published snapshots by run ID. They are disabled by default.
+- MCP ZAP Connect adds an [Antigravity local preview](plugins/mcp-zap-connect/README.md#antigravity-local-preview). The [setup doctor](docs/getting-started/SELF_SERVE_FIRST_RUN.md#source-development) accepts `--protocol-version 2026-07-28`. The default remains `2025-11-25`.
 
 ### Changed
 
-- **Breaking in v0.20.0.** The HA and GCP Helm profiles now use private MCP Services. The chart rejects the retired community `ingress-nginx` preset and its annotations. [Migrate your TLS route](helm/mcp-zap-server/README.md#migrate-from-ingress-nginx) before upgrading to avoid removing the existing endpoint.
-- Queued crawls and active scans now read progress from the companion’s PostgreSQL observations. If progress stops arriving, [operator review](docs/src/content/docs/operations/scan-queue-retry-policy.md#when-progress-stops-arriving) becomes available while the slot stays reserved.
-
-- HTTP Spider now defaults to 1,000 children per node instead of 10. The depth default stays at 10. [Review the traffic implications and how to retain the previous limit](docs/src/content/docs/scanning/scan-execution-modes.md#http-crawl-limits).
-- **Breaking in v0.20.0.** New queued crawls and active scans require the matching companion and a working PostgreSQL observation writer. Apply migrations through V21 and the [writer and reader grants](docs/src/content/docs/operations/scan-queue-retry-policy.md#companion-progress-observations). A writer outage leaves existing authorized status and saved report reads available when their storage is reachable.
-- **Breaking in v0.20.0.** `zap_operation_status` and `zap_operation_stop` replace the four separate crawl and active-scan status and stop tools. Reuse the original queued Operation ID. [Migrate clients, CI helpers and policy bundles together](docs/src/content/docs/getting-started/tool-migration.md#status-and-stop-in-v0200). Each new tool covers both operation types.
+- Queued crawls and active scans use the companion's PostgreSQL progress records. A missing update can require [operator review](docs/src/content/docs/operations/scan-queue-retry-policy.md#when-progress-stops-arriving) while the slot stays reserved. Unknown progress is distinct from a measured 0%. History can show `STOPPED` before a status request.
+- HTTP Spider defaults to 1,000 children per node, up from 10. Depth stays at 10. [Review traffic limits](docs/src/content/docs/scanning/scan-execution-modes.md#http-crawl-limits) before upgrading.
+- Upgraded MCP Gateway Core and its Spring WebFlux adapter from `0.11.1` to [`0.12.0`](https://github.com/dtkmn/mcp-gateway-core/releases/tag/v0.12.0). The [gateway audit schema](docs/src/content/docs/operations/observability.md#gateway-audit-schema) is unchanged.
 
 ### Deprecated
 
-- `zap_crawl_start` with `strategy=browser` (AJAX Spider) now warns on start and idempotent replay. Use explicit `strategy=client` for future browser crawls. Existing queued AJAX operations keep their Operation IDs. `browser` still uses AJAX Spider and `auto` or an omitted strategy still selects HTTP Spider. See [Migrating from AJAX Spider to Client Spider](docs/src/content/docs/scanning/ajax-to-client-spider-migration.md).
+- `zap_crawl_start` warns on new AJAX Spider requests and idempotent replays. `strategy=browser` still selects AJAX, and existing queued IDs remain valid. Use [Client Spider](docs/src/content/docs/scanning/ajax-to-client-spider-migration.md) with `strategy=client` for new browser crawls. The default remains HTTP Spider.
 
 ### Fixed
 
-- Repeated [GitHub Action](docs/integrations/GITHUB_ACTIONS_INTEGRATION.md) runs now start with a fresh PostgreSQL database by default. Pass the baseline file between steps. To retain database records, mount a dedicated volume and reuse its credentials.
-- The local source launcher builds a single image for PostgreSQL setup and MCP. Release installers and clients check the matching image, and a completed setup container no longer counts as a duplicate scanner.
-- The bundled PostgreSQL setup refuses to replace an existing MCP runtime login or assign a second writer to the same ZAP instance. Reuse the original login names on upgrade. If conflicting grants already exist, a database administrator must resolve them. To register another instance, provide its own persistent instance ID and a separate observer login.
-- With a custom WebFlux base path, the health endpoint remains public and authentication requests still count toward the rate limit.
+- Helm renders valid initialization steps for both MCP and ZAP when `zap.persistence.workspaceSubPath` is set, including [OpenAPI content staging](helm/mcp-zap-server/README.md#openapi-content-import-storage). The staging mount remains read-only in ZAP.
+- Repeated [GitHub Action](docs/integrations/GITHUB_ACTIONS_INTEGRATION.md) runs use a fresh PostgreSQL database by default. Pass the baseline file between steps. To retain database records, mount a dedicated volume and reuse its credentials.
+- MCP ZAP Connect can verify the selected checkout when a client supplies benign per-command Git settings. Overrides that redirect the checkout remain blocked.
+- MCP replicas use distinct worker identities during overlapping rollouts. A replacement can check a job using the original ID without mistaking another worker's claim for its own.
+- [Queue scheduling](https://github.com/dtkmn/mcp-zap-server/issues/352) checks available capacity without loading all completed jobs. [Retained jobs](docs/src/content/docs/operations/scan-history-ledger.md#retention-and-export) keep their duplicate-submission protection independently of report history cleanup.
+- OpenAPI import outcomes distinguish reported warnings and uncertain results. Review imported endpoints separately to establish coverage.
+- Oversized MCP requests return HTTP 413 before tool dispatch, including chunked requests. A downstream buffer error no longer mislabels a valid request as oversized. With a custom WebFlux base path, the health endpoint remains public and authentication requests still count toward the rate limit.
+- The local source launcher builds one image for database setup and MCP. Installers check the matching image and recognize completed setup containers. The bundled bootstrap refuses to replace an existing runtime login or assign another writer to the same ZAP instance. Restore the original credentials before retrying.
 
 ### Documentation
 
-- Add [Migrating from AJAX Spider to Client Spider](docs/src/content/docs/scanning/ajax-to-client-spider-migration.md) and update the [Client Spider guide](docs/src/content/docs/scanning/client-spider.md#tested-workaround-visit-the-home-page-before-login) to remove the direct-ZAP `core/accessUrl` workaround and clarify that MCP has no standalone previsit tool.
+- The [Client Spider guide](docs/src/content/docs/scanning/client-spider.md#tested-workaround-visit-the-home-page-before-login) explains browser login verification and the limits of the home-page workaround. MCP has no standalone previsit tool.
 
 ## [0.19.0]
 

@@ -7,7 +7,7 @@ All security vulnerabilities in this project should be reported responsibly and 
 | Version     | Supported                                                     |
 | ----------- | ------------------------------------------------------------- |
 | `>= 0.11.0` | ✅ Active development; receives security fixes                |
-| `0.10.x`    | ⚠️ Upgrade to `0.11.0` for the current hardened runtime       |
+| `0.10.x`    | ⚠️ Upgrade to a supported release for runtime hardening     |
 | `0.9.x`     | ⚠️ Upgrade to `0.11.0` for scan authentication fixes         |
 | `0.8.x`     | ⚠️ Critical security fixes where practical                    |
 | `< 0.8.0`   | ⚠️ Legacy versions; consider upgrading                        |
@@ -16,16 +16,21 @@ All security vulnerabilities in this project should be reported responsibly and 
 
 ### Authentication & Authorization
 
-- **Multiple Authentication Modes**: Supports `none`, `api-key`, and `jwt` authentication modes
-- **API Key Authentication**: Simple bearer token authentication for trusted environments
-- **JWT Authentication**: Token-based authentication with expiration and refresh capabilities
-- **Header-based Auth**: Supports both `X-API-Key` header and `Authorization: Bearer` token
-- **Tool-Scope Authorization**: Per-tool scope checks for API-key and JWT callers, including `mcp:tools:list` and `zap:*` scopes
-- **CSRF Protection**: 
-  - **Intentionally disabled** for all authentication modes
-  - **Reason**: This is an API-only server using token-based authentication (JWT/API keys), not session cookies
-  - Review browser authentication and CSRF controls if a proxy supplies credentials on behalf of users.
-- **Configurable Security**: Can be adjusted per environment (development vs production)
+The default `api-key` mode expects an MCP API key in `X-API-Key`. In
+`jwt` mode, send an issued access token in `Authorization: Bearer`.
+JWT mode also accepts `X-API-Key`. Restrict the tools each client can use
+with [per-tool scopes](https://danieltse.org/mcp-zap-server/getting-started/tool-scope-authorization/).
+
+With authentication enabled, v0.20.0 requires a nonblank `clientId` for
+every API key and a single workspace per client ID. Multiple keys can share
+an identity during rotation. Keep mappings consistent across replicas.
+JWT refresh requires the original client, workspace and scopes. After upgrading
+all replicas, exchange your API key at `/auth/token` to replace older refresh
+tokens. See [JWT refresh and revocation](https://danieltse.org/mcp-zap-server/security-modes/jwt-authentication/#4-refresh-the-token-pair).
+
+Review explicit allow and deny rules before switching to
+`zap_operation_status` and `zap_operation_stop`. Each tool covers both
+crawls and active scans. See [client and policy migration](https://danieltse.org/mcp-zap-server/getting-started/tool-migration/#review-permissions-before-switching).
 
 ### URL Validation & Access Control
 
@@ -76,15 +81,18 @@ engine-side network isolation.
 
 ### Resource Management
 
-- **Scan Timeouts**: Configurable duration limits for active and spider scans
-- **Concurrent Scan Limits**: Prevents resource exhaustion from too many simultaneous scans
-- **Thread Limits**: Configurable threading for scanning operations
+Set duration, concurrency and thread limits for your deployment. In v0.20.0
+the HTTP Spider default increases from 10 to 1,000 children per node.
+The depth remains 10. These settings do not cap total requests. Review the
+[HTTP crawl limits](https://danieltse.org/mcp-zap-server/scanning/scan-execution-modes/#http-crawl-limits)
+and monitor request volume and memory usage.
 
 ### Configuration Security
 
-- **Environment-based Secrets**: API keys stored in `.env` files (never committed to git)
-- **No Hard-coded Credentials**: All sensitive data loaded from environment variables
-- **.gitignore Protection**: `.env` files automatically excluded from version control
+- Keep private `.env` files and Kubernetes Secrets accessible only to trusted operators. Avoid sharing logs, rendered configuration or backups that contain secrets.
+- Use different credentials for MCP clients, ZAP and PostgreSQL. Give MCP, the migration process and the ZAP companion separate database logins with only their required grants. Keep ownership with the migrator. See [companion roles and writer registration](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#companion-progress-observations).
+- Preserve the same [Operation ID signing key](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#operation-id-signing) across restarts, upgrades and replicas. A key change invalidates outstanding IDs.
+- If you rely on `JWT_SECRET` for signing, leave the dedicated signing setting unset. A blank value disables that fallback. When moving to the [v0.20.0 Registry package](https://github.com/dtkmn/mcp-zap-server/blob/main/llms-install.md#registry-inputs), supply the original signing value in its required private input.
 
 ## Security Best Practices
 
@@ -116,23 +124,16 @@ engine-side network isolation.
    ZAP_MAX_CONCURRENT_ACTIVE_SCANS=3
    ```
 
-7. **Use dedicated ZAP instances** - Don't share ZAP across untrusted users
+7. Use separate installations for mutually untrusted users.
 
-8. **Choose appropriate security mode**:
-   ```bash
-   # Development: none (CSRF disabled for MCP compatibility)
-   MCP_SECURITY_MODE=none
-   
-   # Production: jwt (CSRF intentionally disabled, tokens expire)
-   MCP_SECURITY_MODE=jwt
-   JWT_ENABLED=true
-   JWT_SECRET=<256-bit-secret>
-   ```
+8. Keep authentication enabled. Both `MCP_SECURITY_MODE=none` and
+   `MCP_SECURITY_ENABLED=false` allow unauthenticated access. The packaged
+   local setup defaults to API-key authentication. For JWT deployments, follow
+   the [JWT configuration guide](https://danieltse.org/mcp-zap-server/getting-started/jwt-quick-start/)
+   and share token revocation state across replicas.
 
-9. **CSRF Protection Disabled (By Design)**:
-   - CSRF is disabled because this is an API-only server with token-based authentication
-   - Authentication uses JWT tokens and API keys in HTTP headers, NOT cookies
-   - Review the authentication boundary of any browser-facing proxy.
+9. Review browser authentication and CSRF protection at any proxy that
+   supplies credentials on behalf of users.
 
 ### For Development
 
@@ -172,15 +173,10 @@ appropriate CSRF protections at that boundary.
 
 ### Actual Security Measures
 
-The server also provides the following controls.
-- ✅ Strong JWT secret keys (256-bit minimum)
-- ✅ Token expiration (1 hour access tokens)
-- ✅ Refresh token rotation
-- ✅ Token blacklisting for logout
-- ✅ Per-tool authorization scopes with startup validation for missing MCP tool mappings
-- ✅ HTTPS in production (via reverse proxy)
-- ✅ Input validation and URL whitelisting
-- ✅ Rate limiting, workspace quotas, and backpressure controls
+JWT access tokens expire after one hour by default. The server supports
+refresh token rotation and revocation. Use high-entropy signing keys.
+The startup length check alone cannot verify entropy. Operators must
+provide HTTPS at the reverse proxy or gateway.
 
 ## MCP Security Best Practices Compliance
 
@@ -190,7 +186,7 @@ This server tracks the [Model Context Protocol Security Best Practices](https://
 
 - **Token Passthrough Prevention**: Server validates JWT tokens issued specifically for this server (custom issuer `mcp-zap-server`), not accepting arbitrary third-party tokens
 - **Session Authentication Boundary**: MCP session IDs are transport state only. Authentication is checked from request credentials, not from the session ID alone.
-- **Local Server Authorization**: HTTP transport requires authentication via JWT or API key for protected endpoints (`/mcp`)
+- With authentication enabled, protected MCP requests require a valid credential. Keep the public health, readiness and information endpoints inside the trusted network.
 - **Protected MCP Call Credentials**: Protected `/mcp` calls authenticate through `X-API-Key` or, in JWT mode, `Authorization: Bearer` headers. URL parameters and request bodies are not used for that authentication.
 - **Token Management Requests**: When JWT support is enabled, `/auth/token` accepts the API key in a JSON request body or the `X-API-Key` header; `/auth/refresh` accepts `refreshToken` and `/auth/revoke` accepts `token` in JSON request bodies. These are the supported credential-exchange, refresh, and revocation operations.
 - **Scope Minimization**: API-key and JWT clients can be constrained with per-tool scopes. The server has an authoritative tool-to-scope registry and fails startup if an exposed MCP tool lacks a mapping.
@@ -230,17 +226,24 @@ expire or the affected deployment behavior changes.
 
 ### Network Security
 
-- The v0.19.0 local Compose stack publishes MCP and demo ports on loopback by default. ZAP listens on the private `zap-control` network without a host mapping for port `8090`.
+- The v0.20.0 local Compose stack publishes only MCP on loopback by default. Demo ports appear when those services run. ZAP listens on the private `zap-control` network. Keep unrelated containers off that network. PostgreSQL and ZAP have no host port mappings.
+- The Helm chart requires a private ClusterIP Service and MCP-only ingress policy for managed ZAP. Use a [network plugin that enforces NetworkPolicy](https://kubernetes.io/docs/concepts/services-networking/network-policies/). Check for other policies granting access, and restrict who can create pods, assign trusted labels or change policy. Review host and privileged access separately.
 - Local Compose permits localhost and private network targets for the bundled demos. Link-local targets remain blocked with URL validation enabled.
 - Review and configure URL validation settings for your environment
 - Consider network-level isolation (VPCs, firewalls) for additional protection
 
 ### Data Sensitivity
 
-- Scan results may contain sensitive information about vulnerabilities
-- Reports are stored in the configured workspace directory
-- Implement file system permissions to protect report data
-- Consider encrypting stored reports at rest
+In v0.20.0, new PostgreSQL schemas default to saving eligible active-scan
+JSON reports for seven days. Existing schemas default to saving off. Reports
+can identify hosts and security findings. Protect the database, ZAP home,
+report workspace and backups with separate access controls and encryption
+at rest. Database report expiry does not remove exported files or backups.
+See [report policy and limits](https://danieltse.org/mcp-zap-server/scanning/findings-and-reports/#automatic-postgresql-reports).
+
+Per-operation JSON covers the captured active findings for that run.
+Live findings can include other traffic for the same target in a shared
+ZAP session. Separate untrusted workloads into different installations.
 
 ---
 
@@ -285,4 +288,4 @@ This policy is modeled after GitHub’s recommended [Security Policy template](h
 
 ---
 
-*Last updated 2026-12-13*
+*Last updated 2027-01-02*

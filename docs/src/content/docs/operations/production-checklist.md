@@ -51,8 +51,7 @@ For Kubernetes, follow the [private EKS deployment guidance](https://github.com/
 - [ ] Keep concurrency limits conservative until you have target-specific data.
 - [ ] Keep `MCP_PROTECTION_ENABLED=true`.
 - [ ] Tune workspace quotas and backpressure to match one real ZAP runtime.
-- [ ] Persist `/zap/wrk`.
-- [ ] If using file reports or automation, verify both MCP and ZAP see the same files. Helm shares the PVC by default. PostgreSQL per-run reports do not need this mount.
+- [ ] For file reports or automation, persist `/zap/wrk` and verify both MCP and ZAP see the same files. Helm shares the PVC by default. PostgreSQL per-run reports do not need this mount.
 - [ ] For Helm, provision any `zap.persistence.existingClaim` and verify its real access mode and UID/GID permissions.
 - [ ] If enabling OpenAPI content staging, use the [single-writer storage configuration](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#openapi-content-import-storage), separate staging from report/automation mounts, and use `Recreate` for MCP. Migrate and verify existing files before changing `workspaceSubPath`; do not assume EFS/NFS or multiple writers are supported.
 - [ ] Before moving an older chart-managed workspace to `existingClaim` or RWX, identify its actual live PVC and verify `helm.sh/resource-policy=keep` before changing ownership. Quiesce all writers, verify a consistent backup/restore, migrate required files with the destination's real UID/GID permissions, and validate both workloads before retiring the old volume; follow the [Helm workspace preservation procedure](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#preserve-the-workspace-before-changing-claims).
@@ -71,7 +70,7 @@ For Kubernetes, follow the [private EKS deployment guidance](https://github.com/
 - [ ] With multiple replicas, verify session affinity through the actual client route, including initialization, follow-up calls and streaming. A gateway routing directly to pods bypasses Service `ClientIP` affinity.
 - [ ] For planned MCP replacements, allow capacity for the extra pod. Check that the Helm `mcp.preStopSleepSeconds` delay covers route updates and leaves enough time for shutdown within `mcp.terminationGracePeriodSeconds`.
 - [ ] Test status and report reads through the Service during a rolling update. If the pod holding the MCP session exits, initialize a new session and use the same Operation ID to continue.
-- [ ] Test worker loss with a running job that has a recorded launch receipt: after lease expiry, confirm it is held as `START_OUTCOME_UNKNOWN`, retains capacity, and is not automatically adopted by another replica.
+- [ ] On worker loss, check the original Operation ID through another replica. An unresolved launch retains capacity after lease expiry. A fresh observation can show `RUNNING` alongside a queue hold. Verify a matching final result releases the slot without a duplicate start.
 - [ ] For a [crawl or active scan that supports stopping after worker loss](../scan-queue-retry-policy/#stopping-a-crawl-or-active-scan-after-worker-loss), request a stop from another replica with the original Operation ID. Confirm that the queue reserves capacity until termination is verified. Review the [recovery limitations](../scan-queue-retry-policy/#restart-and-ownership) for other jobs.
 - [ ] Validate that no duplicate scan starts occur during failover or restart.
 

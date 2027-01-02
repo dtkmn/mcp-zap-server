@@ -100,16 +100,23 @@ Finish workflows that depend on direct handles or a database you will replace be
 
 **SQLite and in-memory queues.** v0.20.0 requires PostgreSQL. There is no automatic import. A fresh database has no records for the previous IDs, even if you keep the signing key. [Finish outstanding work before switching](../../operations/scan-queue-retry-policy/#moving-to-postgresql).
 
-**Legacy direct Operation IDs.** v0.20.0 retires direct IDs issued before v0.18.0. Status and stop requests using these IDs return an error. See the [retirement notice](https://github.com/dtkmn/mcp-zap-server/discussions/455).
+**Legacy DIRECT Operation IDs.** Before upgrading, finish or stop direct work
+on the old server and save the final status. v0.20.0 rejects direct IDs issued
+before v0.18.0 even if the signing key is unchanged. A retained start record
+cannot tell you how the operation ended. See the
+[retirement notice](https://github.com/dtkmn/mcp-zap-server/discussions/455)
+and [v0.20.0 upgrade guide](../../releases/0.20.0/).
 
 For callers still starting browser crawls with `strategy=browser` (AJAX Spider, deprecated for new crawls), see [Migrating from AJAX Spider to Client Spider](../../scanning/ajax-to-client-spider-migration/). Existing queued AJAX Operation IDs retain their current status and stop support.
 
 ## Unresolved Launches and Reconciliation
 
-In v0.19.0, an approved operator can use `zap_scan_job_reconcile` after
-independently verifying that the original scan stopped. The tool records the
-confirmation for a `TRACKING_LOST` job and releases its slot. It sends no stop
-request to ZAP. The final outcome remains unknown.
+v0.20.0 extends operator reconciliation from `TRACKING_LOST` to eligible
+`START_OUTCOME_UNKNOWN` receipts. Check the original Operation ID first.
+A verified final result can resolve a hold. Use `zap_scan_job_reconcile`
+only after independently confirming that the original execution stopped.
+The tool sends no stop request. A fresh running observation blocks manual
+release. A missing update alone never releases a slot.
 
 Read the job ID, attempt ID and reconciliation version from the job's scan
 history entry. Omit the former `resolution` parameter. The originating client

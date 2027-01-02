@@ -11,7 +11,7 @@ The callback helper is implemented in [`.github/actions/zap-webhook-callback/sen
 
 The webhook posts one JSON payload after the CI security gate finishes.
 Its `gate` object contains the contents of `gate-metadata.json`. Receivers
-upgrading from v0.18.0 must accept `ci_gate_result/v3` from the v0.19.0 gate.
+upgrading from v0.18.0 must accept `ci_gate_result/v3` from both the v0.19.0 and v0.20.0 gates.
 See [Contract Migration](../scanning/CI_GATE_CONTRACTS.md#contract-migration).
 
 High-level payload shape:

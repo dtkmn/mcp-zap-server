@@ -1,7 +1,11 @@
 # Build and release the macOS preview
 
-Maintainer instructions for the unsigned Apple Silicon HTTP preview. User
-installation and client setup are in the [Mac package guide](../../docs/getting-started/MACOS_PACKAGE.md).
+These instructions apply only to the [v0.19.0 Apple Silicon HTTP preview](https://github.com/dtkmn/mcp-zap-server/tree/v0.19.0/packaging/macos).
+Run them from that tagged checkout. The preview launcher does not provision
+the PostgreSQL database or companion writer required by v0.20.0. Use the
+[v0.20.0 installation guide](../../docs/releases/RELEASE_NOTES_0.20.0.md)
+for the current Docker setup. See the [Mac package guide](../../docs/getting-started/MACOS_PACKAGE.md)
+for the unsigned preview’s installation and limitations.
 
 ## Build locally
 

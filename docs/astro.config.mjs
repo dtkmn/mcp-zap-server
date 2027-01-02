@@ -40,7 +40,7 @@ export default defineConfig({
 					items: [
 						{ label: 'Overview', link: '/' },
 						{ slug: 'getting-started/self-serve-first-run' },
-						{ slug: 'releases/0.19.0' },
+						{ slug: 'releases/0.20.0' },
 						{ slug: 'getting-started/agent-guided-setup' },
 						{ slug: 'getting-started/macos-package' },
 						{ slug: 'getting-started/chatgpt-local-tunnel' },
@@ -108,6 +108,7 @@ export default defineConfig({
 					label: 'Release archive',
 					collapsed: true,
 					items: [
+						{ slug: 'releases/0.19.0' },
 						{ slug: 'releases/0.18.0' },
 						{ slug: 'releases/0.17.1' },
 						{ slug: 'releases/0.17.0' },

@@ -1,15 +1,20 @@
 # GitHub CI Pack Pilot Install Runbook
 
-Install the GitHub Actions security gate in another repository. Use
-`v0.19.0` for the action, scanner image and optional webhook callback.
+Use the same published version for the GitHub Action, scanner image and
+optional webhook callback. This checkout targets v0.20.0 and requires
+`zap_operation_status`. Until the tag and image are available, use the
+[complete v0.19.0 instructions](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/docs/operator/runbooks/GITHUB_CI_PACK_PILOT_INSTALL.md)
+with the matching files. The [v0.20.0 bundled stack](../../integrations/GITHUB_ACTIONS_INTEGRATION.md)
+uses temporary PostgreSQL storage. Keep the baseline file between steps.
 
-Before upgrading, remove HTTP seed replay inputs and migrate result consumers
-from `ci_gate_result/v2` to `ci_gate_result/v3`. The v0.19.0 template leaves
-ZAP port `8090` internal. See [Contract Migration](../../scanning/CI_GATE_CONTRACTS.md#contract-migration).
+When upgrading from v0.18.0, remove HTTP seed replay inputs and migrate result consumers
+from `ci_gate_result/v2` to `ci_gate_result/v3`. Keep ZAP port `8090` internal. See [Contract Migration](../../scanning/CI_GATE_CONTRACTS.md#contract-migration).
 
 <a id="what-ships-today"></a>
 
-## What v0.19.0 Includes
+<a id="what-v0190-includes"></a>
+
+## What v0.20.0 Includes
 
 - Composite action: `.github/actions/zap-security-gate`
 - Copyable workflow: `examples/github-actions/zap-security-gate.yml`

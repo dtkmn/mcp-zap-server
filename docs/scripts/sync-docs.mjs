@@ -7,6 +7,12 @@ const generatedRoot = join(repoRoot, 'docs/src/content/docs/generated');
 
 const pages = [
   {
+    source: 'docs/releases/RELEASE_NOTES_0.20.0.md',
+    slug: 'releases/0.20.0',
+    title: 'v0.20.0 Release and Upgrade Guide',
+    description: 'Retire DIRECT Operation IDs, move to PostgreSQL, preserve queued IDs and migrate clients and Helm deployments.',
+  },
+  {
     source: 'docs/releases/RELEASE_NOTES_0.19.0.md',
     slug: 'releases/0.19.0',
     title: 'v0.19.0 Release and Upgrade Guide',

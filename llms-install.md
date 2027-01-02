@@ -1,172 +1,158 @@
-# Install MCP ZAP Server For Agentic MCP Clients
+# Install MCP ZAP Server for MCP clients
 
-Use Docker Compose for a local installation. It runs the Streamable HTTP MCP
-server alongside ZAP.
+**v0.20.0 requires PostgreSQL 16 or later and the matching ZAP companion.**
+Use [Docker Compose](#install-locally) for a self-contained local deployment.
+Choose the [standalone OCI image](#standalone-oci-image-with-external-zap)
+only if you administer both dependencies separately.
 
-The commands below cover the **v0.19.0 release only**. For the v0.20.0
-source checkout, use [the local development build](CONTRIBUTING.md#local-stack)
-with PostgreSQL. Do not apply the older standalone storage example to v0.20.0.
-Use the same version for the checkout, scanner
-image and client package. Find the [latest release on GitHub](https://github.com/dtkmn/mcp-zap-server/releases/latest).
-For an existing installation, read the [v0.19.0 upgrade guide](https://danieltse.org/mcp-zap-server/releases/0.19.0/)
-before changing the checkout, storage or image.
+Check [GitHub Releases](https://github.com/dtkmn/mcp-zap-server/releases)
+and your container registry for the matching tag and platform. Until both
+are available, use a separate [source build](CONTRIBUTING.md#local-stack)
+or stay on the [v0.19.0 installation instructions](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/llms-install.md).
+Keep the scanner, client package and installation files on the same version.
+
+**Before upgrading**, follow the [v0.20.0 upgrade guide](docs/releases/RELEASE_NOTES_0.20.0.md).
+Save the final status of legacy direct operations on the old release.
+There is no automatic import of SQLite or in-memory jobs. A fresh database
+cannot resolve the old IDs. An in-place PostgreSQL upgrade needs the original
+records, credentials, signing key, client and workspace.
 
 ## What This Server Does
 
-MCP ZAP Server lets authorized clients use ZAP for:
-
-- traditional Spider, AJAX Spider, Client Spider, active scan, passive scan, API import, findings, reports, and scan history tools
-- API-key or JWT authentication for the MCP endpoint
-- tool-scope authorization, runtime policy controls, rate limits, request limits, audit events, and metrics
-- Docker Compose for local/self-hosted use and Helm for Kubernetes deployments
+MCP clients connect to an authenticated Streamable HTTP endpoint for authorized
+ZAP operations, status, findings, history and reports. Only the MCP server
+connects to the managed ZAP API. Keep that API private. Setup and connection
+checks require no target traffic.
 
 ## Install Locally
 
 Follow [Self-Serve First Run](docs/getting-started/SELF_SERVE_FIRST_RUN.md)
-for prerequisites, the supported `./bin/bootstrap-local.sh --start` path,
-version selection, restart, and recovery. The stack does not bundle an MCP
-client; configure the user's chosen client separately.
+for prerequisites, installation, restart and recovery. With the matching
+v0.20.0 release image available, use `./bin/bootstrap-local.sh --start`
+from the tagged checkout. For development, use `./dev.sh` from a separate
+source checkout. Compose starts PostgreSQL, a one-time bootstrap service,
+ZAP and MCP. Bootstrap installs the companion, prepares the database and
+binds the writer. A successful bootstrap container exits.
 
-Before assisting with setup:
-
-- Download images, run local containers, and edit client settings within the
-  user's authorized setup scope. Preserve unrelated settings and connections;
-  obtain permission for changes beyond that scope.
-- Inspect the existing setup before replacing it. Preserve `.env`, credentials,
-  workspace contents, and the user's selected version. Do not use bootstrap
-  `--force` for recovery; it resets settings and rotates API keys.
-- Keep credentials in private local settings. Never print API keys, tokens,
-  complete credential-bearing configs, or private logs into the conversation.
-- Report readiness only after the startup checks succeed and the client can
-  discover tools. If blocked, use the existing guide's diagnostics and report
-  the failing step instead of treating installation as a working connection.
-
-For source builds, use [contributor setup](CONTRIBUTING.md#local-stack).
+- Preserve the user's existing checkout, private `.env`, project name, keys,
+  database volume and workspace. Use a separate directory for a new installation.
+  Never use `--force` to recover settings.
+- Keep passwords, API keys, signing material, raw configurations and logs out
+  of chat and tickets. Change only the requested client connection.
+- Verify the connection through the actual client before reporting success.
+  Starting a crawl or scan requires a separate authorized request.
 
 ## MCP Client Configuration
 
-Use Streamable HTTP with the `X-API-Key` header from `MCP_API_KEY` in `.env`.
-Follow the [client compatibility and setup guide](docs/src/content/docs/getting-started/mcp-client-authentication.md)
-for the user's client and its connection requirements. Do not assume one client's
-configuration schema or environment-variable syntax works in another client.
-The default `http://localhost:7456/mcp` endpoint requires a client running on
-the same host as Compose; web-only clients cannot reach that loopback address.
+Configure the selected client for Streamable HTTP at
+`http://localhost:7456/mcp` on the Docker host. Send the installation's
+`MCP_API_KEY` as `X-API-Key`. In the Registry, the transport header and
+server environment input must use the same key. Never send the ZAP key,
+database password or Operation ID signing key as a client header.
+
+See the [client setup guide](docs/src/content/docs/getting-started/mcp-client-authentication.md)
+for supported configuration formats. A web-only client cannot reach this
+loopback endpoint. The [Claude Desktop connector](packaging/claude-desktop/SETUP.md)
+adapts the local stdio connection to the authenticated MCP endpoint.
 
 ## Standalone OCI Image With External ZAP
 
-Use this path only if you run ZAP separately. The OCI package requires
-an external ZAP service.
+The [MCP Registry manifest](.mcp/server.json) offers the same configuration
+for GHCR and Docker Hub. Each package starts the MCP process only. Complete
+these steps before letting a client launch either package.
 
-For a fresh v0.19.0 installation, use an isolated Docker network and two
-volumes. Share `mcp-zap-wrk` with ZAP for reports. Mount `mcp-data` only in
-the MCP container for SQLite jobs and report history.
-Keep all three generated values in private settings for future starts.
-Changing the [Operation ID signing secret](docs/src/content/docs/operations/scan-queue-retry-policy.md#operation-id-signing)
-invalidates previously issued Operation IDs.
+1. **Prepare PostgreSQL.** Use a dedicated schema in PostgreSQL 16+.
+   Have the migration owner apply the bundled Flyway migrations through
+   **V21**, including `beforeMigrate.sql`. Keep separate, non-superuser
+   logins without `BYPASSRLS` for migrations, the MCP runtime and the
+   companion writer. The Registry sets `SPRING_FLYWAY_ENABLED=false` so
+   the restricted runtime does not run migrations.
+2. **Prepare ZAP.** Use the matching companion from the MCP image. The
+   image's `--install-companion` command installs the add-on and initializes
+   or reuses the instance ID when run with the stopped engine's private
+   home mounted at `/home/zap/.ZAP`. Keep that home across restarts.
+   Give only the companion its dedicated writer credentials. Point both
+   MCP and the companion at the same database and schema.
+3. **Grant access.** Register the MCP runtime as a reader and bind the
+   writer to the UUID in `mcpzap-state/instance-id` in that home.
+   Apply the [reader, writer and probe grants](helm/mcp-zap-server/README.md#grant-access-and-bind-the-writer),
+   [authentication and import grants](helm/mcp-zap-server/README.md#database-migrations-and-upgrade-commands)
+   and [report permissions](docs/src/content/docs/scanning/findings-and-reports.md#postgresql-permissions).
+   Report functions are required even when automatic saving is off.
+   Keep administrator and migration credentials out of the MCP container.
+4. **Restrict the network and storage.** The manifest expects a Docker
+   network named `mcp-zap-network`. Restrict the ZAP listener to MCP and
+   allow both services to reach PostgreSQL. Network membership alone does
+   not enforce that boundary. Do not publish the ZAP or database port.
+   Provide the `mcp-zap-wrk` volume at `/zap/wrk` for both services with
+   read/write access for UID/GID `1000:1000`. Preserve this volume for
+   file reports. Keep the ZAP home separate from the report volume.
 
-```bash
-docker network create mcp-zap-network
-docker volume create mcp-zap-wrk
-docker volume create mcp-data
-export ZAP_API_KEY="$(openssl rand -hex 32)"
-export MCP_API_KEY="$(openssl rand -hex 32)"
-export MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET="$(openssl rand -hex 32)"
+### Registry inputs
 
-docker run --rm \
-  --user root \
-  -v mcp-zap-wrk:/zap/wrk \
-  zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
-  sh -c 'mkdir -p /zap/wrk && chown -R 1000:1000 /zap/wrk && chmod -R u+rwX,g+rwX /zap/wrk'
-```
+| Input | How to supply it |
+| --- | --- |
+| `ZAP_SCAN_JOBS_STORE_POSTGRES_URL` | JDBC URL without credentials. The default is `jdbc:postgresql://mcp-zap-postgres:5432/mcp_zap`. |
+| `ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME` and `ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD` | Restricted MCP runtime login (default `mcp_runtime`) and its private password. |
+| `ZAP_API_URL`, `ZAP_API_PORT` and `ZAP_API_KEY` | Private ZAP host (default `mcp-zap-zap`), port (default `8090`) and the configured server-side key. |
+| `MCP_CLIENT_ID` and `MCP_API_KEY` | Client identity (default `default-client`) and a separate private API key. Keep the original identity on upgrade. |
+| `MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET` | Required private signing key. For a new deployment, generate 32 random bytes once, encode them as hex and store the value securely. Reuse it on every restart and replica. |
 
-Start ZAP with the same report workspace mounted:
+The Registry requires persistent signing. A missing, blank or placeholder
+key prevents startup in the supplied configuration. If you previously used `JWT_SECRET` as the signing
+key, supply that same signing value via the required private input to
+preserve existing IDs. Never generate a new value on each launch. Keep
+these inputs in the operator's secret store, outside the repository.
 
-```bash
-docker run -d \
-  --name mcp-zap-zap \
-  --network mcp-zap-network \
-  -v mcp-zap-wrk:/zap/wrk \
-  -e ZAP_API_KEY \
-  zaproxy/zap-stable:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
-  zap.sh -daemon -host 0.0.0.0 -port 8090 \
-  -config start.checkForUpdates=false \
-  -config "api.key=$ZAP_API_KEY" \
-  -config "api.addrs.addr.name=.*" \
-  -config "api.addrs.addr.regex=true"
-```
+### Equivalent manual launch
 
-Then start the MCP server image:
-
-```bash
-docker run -d \
-  --name mcp-zap-server \
-  --network mcp-zap-network \
-  --user 1000:1000 \
-  -p 127.0.0.1:7456:7456 \
-  -v mcp-zap-wrk:/zap/wrk \
-  -v mcp-data:/var/lib/mcp-zap \
-  -e MCP_DATA_DIRECTORY=/var/lib/mcp-zap/data \
-  -e ZAP_API_URL=mcp-zap-zap \
-  -e ZAP_API_PORT=8090 \
-  -e ZAP_API_KEY \
-  -e MCP_SECURITY_MODE=api-key \
-  -e MCP_SECURITY_ENABLED=true \
-  -e MCP_SECURITY_ALLOW_PLACEHOLDER_API_KEY=false \
-  -e MCP_API_KEY \
-  -e MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET \
-  ghcr.io/dtkmn/mcp-zap-server:v0.19.0
-```
-
-Check the MCP server:
+Use this example only after preparing the services, volume, private network
+and secrets above. It assumes the default hostnames and database name.
+Export the four secrets from a protected source. The command passes their
+names to Docker and stops before launch if one is missing.
 
 ```bash
-curl http://127.0.0.1:7456/actuator/health
+(
+  set -eu
+  : "${MCP_API_KEY:?missing MCP API key}"
+  : "${ZAP_API_KEY:?missing ZAP API key}"
+  : "${ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD:?missing runtime password}"
+  : "${MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET:?missing persistent signing key}"
+  docker run --rm --name mcp-zap-server \
+    --network mcp-zap-network --user 1000:1000 \
+    -p 127.0.0.1:7456:7456 -v mcp-zap-wrk:/zap/wrk \
+    -e SPRING_PROFILES_ACTIVE=postgres -e SPRING_FLYWAY_ENABLED=false \
+    -e ZAP_SCAN_JOBS_STORE_POSTGRES_URL="${ZAP_SCAN_JOBS_STORE_POSTGRES_URL:-jdbc:postgresql://mcp-zap-postgres:5432/mcp_zap}" \
+    -e ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME="${ZAP_SCAN_JOBS_STORE_POSTGRES_USERNAME:-mcp_runtime}" \
+    -e ZAP_SCAN_JOBS_STORE_POSTGRES_PASSWORD \
+    -e ZAP_API_URL="${ZAP_API_URL:-mcp-zap-zap}" -e ZAP_API_PORT="${ZAP_API_PORT:-8090}" -e ZAP_API_KEY \
+    -e MCP_SECURITY_MODE=api-key -e MCP_SECURITY_ENABLED=true \
+    -e MCP_SECURITY_ALLOW_PLACEHOLDER_API_KEY=false \
+    -e MCP_CLIENT_ID="${MCP_CLIENT_ID:-default-client}" -e MCP_API_KEY \
+    -e MCP_SERVER_GUIDED_REQUIRE_PERSISTENT_SIGNING=true \
+    -e MCP_SERVER_GUIDED_OPERATION_SIGNING_SECRET \
+    ghcr.io/dtkmn/mcp-zap-server:v0.20.0
+)
 ```
 
-Configure the MCP client to use:
-
-```text
-http://localhost:7456/mcp
-```
-
-and send:
-
-```text
-X-API-Key: $MCP_API_KEY
-```
-
-The `mcp-zap-wrk:/zap/wrk` volume must be mounted into both containers. ZAP writes report artifacts there, and the MCP server reads those same paths back for report and evidence-handoff tools. The MCP container is run as UID/GID `1000:1000` to match the standard `zaproxy/zap-stable` container user, so report directories remain writable by both containers.
-
-Keep the same private data volume across single-controller restarts. When
-replacing the old in-memory queue, finish outstanding work and stop the old
-controller before [starting fresh with SQLite](docs/src/content/docs/operations/scan-queue-retry-policy.md#starting-fresh-with-sqlite).
-For PostgreSQL, use the `postgres` Spring profile and configure the job
-database. Run all supplied migrations through V11 before serving traffic.
-
-The tools support crawling, status checks, findings, snapshots and reports,
-including complete report readback. For migration from older tool settings, use
-[Migrating older clients](https://danieltse.org/mcp-zap-server/getting-started/tool-migration/).
+For Docker Hub, substitute `docker.io/dtkmn/mcp-zap-server:v0.20.0`.
+Use a private configuration with explicit per-client permissions for shared
+access. Review [Quick Start Security](QUICK_START_SECURITY.md) before exposing
+MCP beyond the local host.
 
 ## Safe First Test
 
-Use the bundled demo workflow in [Self-Serve First Run](docs/getting-started/SELF_SERVE_FIRST_RUN.md)
-after tool discovery succeeds. For Compose targets, use the container URL
-reachable by ZAP, not the host browser preview. Do not run active scans without
-the user's explicit authorization for the target and scan scope. A failed
-scan or report retrieval is not a clean security result.
+Connect through MCP, refresh `tools/list` and call `zap_passive_scan_status`.
+After a restart, use `zap_operation_status` with a known queued Operation ID
+from the same client and workspace. A successful status check does not verify
+the companion's database writer. If new work reports
+`Companion observation writer unavailable`, check the
+[instance binding and grants](docs/src/content/docs/operations/scan-queue-retry-policy.md#companion-progress-observations).
+Preserve the database and keys during troubleshooting.
 
 ## Important Safety Notes
 
-- Only scan systems you own or are explicitly authorized to test.
-- Keep the default loopback binding unless you are deliberately deploying behind trusted network controls.
-- Keep `MCP_SECURITY_MODE=api-key` or `jwt`; use `none` only for isolated local development.
-- The optional [Claude Desktop MCPB](packaging/claude-desktop/SETUP.md)
-  adapts that client's local stdio connection to the scanner's authenticated
-  Streamable HTTP endpoint. It is not an OAuth connector; the scanner itself
-  remains an HTTP server.
-
-More documentation:
-
-- [Full documentation](https://danieltse.org/mcp-zap-server/)
-- [Quick Start Security](QUICK_START_SECURITY.md)
-- [Production Readiness Checklist](docs/src/content/docs/operations/production-checklist.md)
+- Use only systems you own or are explicitly authorized to test.
+- Keep credentials and sensitive report contents out of diagnostics.
+- Review the [production readiness checklist](docs/src/content/docs/operations/production-checklist.md)
+  before deploying for other users.

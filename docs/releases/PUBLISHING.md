@@ -14,7 +14,7 @@ build produces Actions artifacts; it does not attach public release downloads.
 
 - The final release commit is on `main`, reviewed, and has passed its required
   checks. Use its approved full commit SHA throughout these steps.
-- Scanner/application, all three plugin manifests, chart, Registry-source and
+- Scanner/application, all four plugin manifests, chart, Registry-source and
   server installation defaults match the intended scanner release version.
   The source version in `build.gradle` is the shared repository/plugin version;
   the release tag adds the leading `v`. From `0.18.0` onward, use the same
@@ -22,6 +22,9 @@ build produces Actions artifacts; it does not attach public release downloads.
   Fresh plugin setup selects that same tag and scanner image.
   Development source may advance before image, chart and Registry preparation;
   complete that preparation before creating the release tag.
+  Run `mcp-publisher validate .mcp/server.json` without publishing. Check both
+  OCI identifiers against the intended tag. Their installation guide must
+  match that tag, including the external database and signing requirements.
 - GitHub immutable releases are enabled. GitHub CLI is already authenticated
   with access to the repository and its draft releases; Python 3 is available.
 - The release notes explain supported behavior, compatibility, upgrade steps and
@@ -98,13 +101,13 @@ from `main` and packages the tagged source; the tag's scanner version must match
 `build.gradle` and its source must be reachable from `main`.
 
 The draft must contain all four files, using the Desktop version from the tagged
-package metadata. For scanner release `v0.19.0`, the expected filenames are
+package metadata. For scanner release `v0.20.0`, the expected filenames are
 
 ```text
-mcp-zap-connect-claude-desktop-0.19.0.mcpb
-mcp-zap-connect-claude-desktop-0.19.0.mcpb.sha256
-mcp-zap-connect-claude-desktop-0.19.0-setup.md
-mcp-zap-connect-claude-desktop-0.19.0-setup.md.sha256
+mcp-zap-connect-claude-desktop-0.20.0.mcpb
+mcp-zap-connect-claude-desktop-0.20.0.mcpb.sha256
+mcp-zap-connect-claude-desktop-0.20.0-setup.md
+mcp-zap-connect-claude-desktop-0.20.0-setup.md.sha256
 ```
 
 **Stop if any file is missing, empty or incomplete.** A preview artifact in

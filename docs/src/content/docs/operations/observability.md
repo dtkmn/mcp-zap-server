@@ -101,8 +101,10 @@ not establish a caller or workspace identity.
 
 ### Gateway audit schema
 
-MCP ZAP Server v0.19.0 uses MCP Gateway Core 0.11.1. WebFlux callbacks
-update the domain metrics and publish one shared audit event per signal.
+MCP ZAP Server v0.20.0 uses MCP Gateway Core and its Spring WebFlux adapter
+at version `0.12.0`. WebFlux callbacks update the domain metrics and publish
+one shared audit event per signal. The Gateway upgrade preserves the event
+types and fields below.
 
 | Type | Outcome | Data |
 | --- | --- | --- |

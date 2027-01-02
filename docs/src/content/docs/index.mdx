@@ -1,13 +1,13 @@
 ---
 title: Bring ZAP to your AI engineering team
-description: See how MCP ZAP Server connects AI agents to your self-hosted ZAP scanner. Watch the one-minute overview, get started or upgrade to v0.19.0.
+description: Connect AI agents to your self-hosted ZAP scanner and plan the v0.20.0 upgrade to PostgreSQL and unified operation tools.
 template: splash
 editUrl: false
 banner:
   content: >-
-    <strong>v0.20.0 will retire direct Operation IDs issued before v0.18.0.</strong>
+    <strong>v0.20.0 retires direct Operation IDs issued before v0.18.0. Save final status before upgrading.</strong>
     <a href="https://github.com/dtkmn/mcp-zap-server/discussions/455">Direct ID notice</a>
-    · <a href="/mcp-zap-server/getting-started/tool-migration/#status-and-stop-in-v0200">Migrate status and stop tools for v0.20.0</a>
+    · <a href="/mcp-zap-server/releases/0.20.0/">Read the v0.20.0 upgrade guide</a>
 ---
 
 import AgentOverview from '../../components/AgentOverview.astro';
@@ -21,7 +21,7 @@ import brand from '../../../../images/brand.svg?url';
           <source media="(prefers-reduced-motion: reduce)" srcset={import.meta.env.BASE_URL + 'favicon.svg'} />
           <img src={brand} alt="" width="64" height="64" />
         </picture>
-        <div id="mcp-zap-server-v0190">MCP ZAP Server <span>v0.19.0</span></div>
+        <div id="mcp-zap-server-v0200">MCP ZAP Server <span>v0.20.0 guide</span></div>
       </div>
 
       <p class="mission-lead">Connect your AI agents to self-hosted ZAP. You choose which tools they can use.</p>
@@ -31,7 +31,7 @@ import brand from '../../../../images/brand.svg?url';
           <span class="mission-cta-prompt" aria-hidden="true">&gt;</span>
           <span>Get started</span>
         </a>
-        <a href="./releases/0.19.0/">Upgrade from v0.18.0</a>
+        <a href="./releases/0.20.0/">Upgrade to v0.20.0</a>
       </div>
     </div>
     <AgentOverview />
@@ -67,14 +67,16 @@ import brand from '../../../../images/brand.svg?url';
     </div>
   </div>
 
-  <p>Use matching versions of the scanner image and client package.
-    <a href="https://github.com/dtkmn/mcp-zap-server/releases/latest">Get the latest release</a>.</p>
+  <p><strong>Installing v0.20.0?</strong> Check that the
+    <a href="https://github.com/dtkmn/mcp-zap-server/releases">release</a> and matching
+    <a href="https://hub.docker.com/r/dtkmn/mcp-zap-server/tags">scanner image</a> are available.
+    If either is missing, follow the
+    <a id="mcp-zap-server-v0190" href="https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/docs/getting-started/SELF_SERVE_FIRST_RUN.md">v0.19.0 instructions</a>
+    or <a href="./getting-started/self-serve-first-run/#source-development">build from source</a> in a separate checkout.</p>
 
-  <p><strong>Working from the v0.20.0 source?</strong> Use <code>./dev.sh</code> in a separate checkout
-    until the matching release is available. Follow the
-    <a href="./getting-started/self-serve-first-run/#source-development">source setup instructions</a>.
-    PostgreSQL is required on every installation. Before upgrading, review
-    <a href="./operations/scan-queue-retry-policy/#moving-to-postgresql">how to preserve jobs and reports</a>.</p>
+  <p>v0.20.0 requires PostgreSQL even for one MCP server. Compose includes the database.
+    Read <a href="./releases/0.20.0/">how to preserve jobs and reports</a> before upgrading.
+    SQLite data does not transfer automatically.</p>
 
   <p>For guided setup in Codex, Claude Code, Cursor, or Antigravity, <a href="./getting-started/agent-guided-setup/">install MCP ZAP Connect</a>
     and ask it to verify the local connection. Request a scan separately.</p>
@@ -106,9 +108,9 @@ import brand from '../../../../images/brand.svg?url';
       <h3>&gt; [06] EXTENSION_POLICY</h3>
       <p>See what must be true before the extension API becomes a public compatibility promise.</p>
     </a>
-    <a class="mission-card" href="./releases/0.19.0/">
+    <a class="mission-card" href="./releases/0.20.0/">
       <h3>&gt; [07] RELEASE_AND_UPGRADE</h3>
-      <p>Choose storage, migrate PostgreSQL and update client and CI settings for v0.19.0.</p>
+      <p>Plan the v0.20.0 upgrade, preserve queued Operation IDs and migrate clients and PostgreSQL.</p>
     </a>
     <a class="mission-card" href="./operations/scan-history-ledger/">
       <h3>&gt; [08] SCAN_HISTORY</h3>

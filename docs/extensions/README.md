@@ -12,16 +12,15 @@ The short version:
 
 ## What The Current OSS Runtime Owns
 
-Today, `mcp-zap-server` is the ZAP/security distribution. It consumes
-public-preview core contracts from `io.github.dtkmn:mcp-gateway-core` and uses
-the public-preview `mcp-gateway-spring-webflux` adapter for MCP HTTP
-authorization/protection filters, but it is not the standalone generic MCP
-gateway runtime. In this document, "current OSS runtime" means the runnable
-ZAP/security product.
+MCP ZAP Server v0.20.0 uses `io.github.dtkmn:mcp-gateway-core` for shared
+governance contracts and `io.github.dtkmn:mcp-gateway-spring-webflux` for MCP
+HTTP authorization and abuse protection. The server bundles version `0.12.0`
+of both libraries. External extensions should depend on the dedicated
+`mcp-zap-extension-api` artifact.
 
 The current OSS runtime owns:
 
-- the MCP tool surface, backed by public-preview core contracts where extracted
+- the MCP tool surface
 - authentication and tool-scope authorization
 - URL guardrails, request limits, and abuse protection
 - scan queue admission, retry, and durable coordination
@@ -29,9 +28,6 @@ The current OSS runtime owns:
 - normalized gateway records for scan runs, findings, and artifacts
 - extension contracts for engines, policy, selected access boundaries, and
   evidence metadata
-
-These responsibilities use `mcp-gateway-core` contracts, the Spring WebFlux
-adapter and the ZAP/security distribution's runtime services.
 
 The current OSS runtime must run without enterprise installed. If removing an
 extension breaks the basic gateway, the boundary is wrong.
@@ -55,7 +51,7 @@ learn a different product.
 ```mermaid
 flowchart TD
   Client["MCP client"]
-  Core["OSS runtime today<br/>ZAP/security pack using public-preview core contracts"]
+  Core["MCP ZAP Server<br/>Gateway Core and WebFlux adapter"]
   Contracts["Extension contracts<br/>Engine, policy, auth, access, evidence"]
   Zap["Built-in ZAP engine adapter"]
   Community["Community extension<br/>public provider package"]

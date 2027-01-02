@@ -8,9 +8,9 @@ requires login, start with
 [Optional: Form-Login Target Authentication](../../getting-started/form-login-target-authentication/)
 for the local Compose setup and a Cursor-ready example.
 
-Authenticated scans are where most business-critical vulnerabilities live. They are also where teams most often fool themselves.
-
-If authentication is not proven immediately before the crawl or attack, the scan is usually just an unauthenticated scan wearing a nicer label.
+A prepared authentication reference does not establish a successful login.
+Keep credentials in the operator's secret store. Check the authorization
+and validation result before trusting any claims of authenticated coverage.
 
 ## Recommended Path
 
@@ -74,7 +74,7 @@ The ZAP context name is derived from the unique profile ID with an `-auth` suffi
 
 ## Reusing a prepared session
 
-This section applies to builds with the V14 PostgreSQL migration. On
+v0.20.0 stores prepared session references in PostgreSQL. On
 `v0.19.0`, prepared IDs exist only in the MCP process that created them.
 
 If an MCP server stops, reconnect to another replica as the **same caller in the
@@ -190,8 +190,11 @@ mcp:
 
 ### Executable JAR
 
-Inject the password through the existing service manager or secret store. This
-foreground example avoids placing it in shell history:
+Start from a working v0.20.0 installation with [PostgreSQL V21, a registered
+companion writer and a persistent signing key](../../releases/0.20.0/).
+Keep the existing service settings and inject credentials through your
+service manager or secret store. This foreground example assumes the same
+server environment and avoids placing the password in shell history.
 
 ```bash
 printf 'Target scan password: ' >&2
@@ -248,54 +251,23 @@ after secret-only rotation. The secret target must be readable, and the
 
 ### Helm
 
-Create the runtime and target-auth Kubernetes Secrets from protected files:
+Use the v0.20.0 chart with a matching server image and an existing
+[staged installation](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#installation).
+Complete the V21 migration, writer registration and
+[runtime grants for prepared sessions](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#database-migrations-and-upgrade-commands)
+first. For an older deployment use the
+[v0.19.0 profile guide](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/docs/src/content/docs/scanning/authenticated-scanning-best-practices.md#helm)
+with the same tagged chart.
 
-```bash
-export NAMESPACE=mcp-zap
-export MCP_ZAP_ZAP_API_KEY_FILE=/run/operator-secrets/zap-api-key
-export MCP_ZAP_API_KEY_FILE=/run/operator-secrets/mcp-api-key
-export MCP_ZAP_FORM_PASSWORD_FILE=/run/operator-secrets/shop-form-password
-test -s "$MCP_ZAP_ZAP_API_KEY_FILE" \
-  && test -s "$MCP_ZAP_API_KEY_FILE" \
-  && test -s "$MCP_ZAP_FORM_PASSWORD_FILE"
-
-kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n "$NAMESPACE" create secret generic mcp-zap-runtime \
-  --from-file=ZAP_API_KEY="$MCP_ZAP_ZAP_API_KEY_FILE" \
-  --from-file=MCP_API_KEY="$MCP_ZAP_API_KEY_FILE" \
-  --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n "$NAMESPACE" create secret generic mcp-zap-auth-profile \
-  --from-file=TARGET_SCAN_PASSWORD="$MCP_ZAP_FORM_PASSWORD_FILE" \
-  --dry-run=client -o yaml | kubectl apply -f -
-```
-
-Each protected file must contain only the raw secret value, without a trailing
-newline.
-
-The pinned `v0.19.0` example below configures a login profile only.
-For shared authentication references, use a build with the V14 migration,
-keep `postgres` in `mcp.profiles` and preserve your database settings.
-Apply the [MCP runtime grants](../../operations/scan-queue-retry-policy/)
-before enabling the profile.
-
-Merge this into the values used by the deployment as `auth-profile-values.yml`:
+Use the release namespace for `NAMESPACE`. Supply the profile password as
+`TARGET_SCAN_PASSWORD` in a separate, MCP-only Secret named
+`mcp-zap-auth-profile`. Keep the original server, database, signing and
+companion Secrets in place. Merge the following **entries** into the lists
+in your existing private values file. A second Helm values file replaces
+lists, which can remove the database or signing settings.
 
 ```yaml
-zap:
-  config:
-    existingSecret:
-      name: mcp-zap-runtime
-      apiKeyKey: ZAP_API_KEY
-
 mcp:
-  security:
-    existingSecret:
-      name: mcp-zap-runtime
-      apiKeyKey: MCP_API_KEY
-  zapClient:
-    existingSecret:
-      name: mcp-zap-runtime
-      apiKeyKey: ZAP_API_KEY
   env:
     - name: SPRING_APPLICATION_JSON
       value: |-
@@ -324,61 +296,16 @@ mcp:
   envFrom:
     - secretRef:
         name: mcp-zap-auth-profile
-
-networkPolicy:
-  zap:
-    egress:
-      extraEgress:
-        - to:
-            - ipBlock:
-                cidr: 203.0.113.10/32 # REPLACE with the target's approved CIDR
-          ports:
-            - protocol: TCP
-              port: 443
 ```
 
-`mcp.env` and `mcp.envFrom` are lists, so merge any existing entries rather than
-overwriting them. If `SPRING_APPLICATION_JSON` already exists, merge the profile
-object into that value; do not define the variable twice. The default ZAP NetworkPolicy
-permits DNS only, so target egress is mandatory. Private targets also require the
-deployment's explicit URL-policy approval. The commands below use chart
-`0.19.0` with the matching server image `v0.19.0`.
-The unknown/disabled-tool response fix applies to `v0.11.1` and later.
-
-The repository does not contain a `production-values.yml`. The example below
-uses only the profile values file. If you maintain another values file, add its
-real path with another `-f` argument.
-
-Render before applying, then wait for the MCP rollout:
-
-```bash
-(
-set -euo pipefail
-: "${NAMESPACE:?set NAMESPACE}"
-MCP_ZAP_IMAGE_TAG=v0.19.0
-[[ "$MCP_ZAP_IMAGE_TAG" == "v0.19.0" ]] || {
-  echo "MCP_ZAP_IMAGE_TAG must be the v0.19.0 release image tag" >&2
-  exit 1
-}
-
-helm lint helm/mcp-zap-server \
-  -f auth-profile-values.yml \
-  --set-string "mcp.image.tag=$MCP_ZAP_IMAGE_TAG"
-helm template mcp-zap helm/mcp-zap-server \
-  --namespace "$NAMESPACE" \
-  -f auth-profile-values.yml \
-  --set-string "mcp.image.tag=$MCP_ZAP_IMAGE_TAG" \
-  --show-only templates/mcp-deployment.yaml \
-  | grep -E "^[[:space:]]+image: \"[^\"]+:${MCP_ZAP_IMAGE_TAG}\"$" >/dev/null
-helm upgrade --install mcp-zap helm/mcp-zap-server \
-  --namespace "$NAMESPACE" \
-  -f auth-profile-values.yml \
-  --set-string "mcp.image.tag=$MCP_ZAP_IMAGE_TAG" \
-  --atomic --wait
-kubectl -n "$NAMESPACE" rollout status deployment \
-  -l app.kubernetes.io/instance=mcp-zap,app.kubernetes.io/name=mcp-server
-)
-```
+If `SPRING_APPLICATION_JSON` already exists, merge the profile into its
+existing object. Keep the original `mcp.envFrom` entries and retain database
+egress for both services. Review any required target access separately
+under the [network policy](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#network-policy).
+Render the complete values privately and check the image, Secret references
+and policies before updating the release. Use the
+[chart upgrade procedure](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#upgrading)
+for the deployment.
 
 A Secret-only update does not change the pod template. Force the required restart:
 

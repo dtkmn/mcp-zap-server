@@ -23,9 +23,9 @@ Use current values when upgrading from a release that disabled the home,
 companion or observations. Existing databases stay opted out of automatic
 report saving until you [enable it](#postgresql-reports).
 
-**Upgrading to v0.19.0 requires a maintenance window.** Stop all older MCP
-workers sharing the engine or queue before starting the new version. Read the
-[upgrade guide](../../docs/releases/RELEASE_NOTES_0.19.0.md) and follow the
+**Plan a maintenance window for v0.20.0.** Stop all older MCP workers
+sharing the engine or queue before starting the new version. Read the
+[upgrade guide](../../docs/releases/RELEASE_NOTES_0.20.0.md) and follow the
 [controller replacement procedure](#preserve-launch-ownership-before-replacing-controllers).
 
 Versions `0.17.0` and `0.17.1` keep explicit operator target denies authoritative over local
@@ -599,8 +599,12 @@ MCP `v0.15.0` and chart `0.15.0` support OpenAPI content import. The older
 `v0.14.0` image does not provide it. See the [API import guide](../../docs/src/content/docs/scanning/api-schema-imports.md)
 for accepted definitions, target validation and retention limits.
 
-For a **new** single-writer deployment using a local POSIX filesystem with OS
-file locking, add these values:
+For a **new** single-writer deployment, use a local POSIX filesystem with OS
+file locking. During the [managed home step](#initialize-the-managed-zap-home),
+set `zap.persistence.workspaceSubPath=workspace` and leave
+`zap.persistence.contentImport.enabled=false` while MCP is disabled.
+After verifying the writer binding, enable MCP and merge these values
+with the same database, Secret and storage settings.
 
 ```yaml
 zap:
@@ -989,13 +993,16 @@ database upgrade steps below.
 
 ### Preserve launch ownership before replacing controllers
 
-For **every upgrade from v0.18.0 or earlier to v0.19.0**, pause submissions
-and drain outstanding work. Prevent autoscalers, GitOps and other supervisors
+For v0.20.0, pause submissions and drain outstanding work. Finish or
+stop any pre-v0.18.0 direct operations on the previous server and save the
+final status before replacing it. Prevent autoscalers, GitOps and other supervisors
 from restarting old workers. Stop **all** older MCP controllers sharing the
 engine or queue, including those outside this Helm release. Confirm that no
 old worker remains before running `helm upgrade`. PostgreSQL deployments
-normally use `RollingUpdate`, which can overlap workers. Even v0.18.0 workers
-with launch receipts cannot read a `TRACKING_LOST` job written by v0.19.0.
+normally use `RollingUpdate`, which can overlap workers. The status and stop
+tool names change in v0.20.0. Older workers cannot process all new job states.
+For deployments skipping v0.19.0, also review the
+[earlier storage migration](../../docs/releases/RELEASE_NOTES_0.19.0.md).
 
 Back up and verify restoration of the PostgreSQL job database
 separately from the report workspace. Keep the `postgres` profile

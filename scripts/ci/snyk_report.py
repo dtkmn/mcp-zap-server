@@ -211,45 +211,77 @@ def main_source_packages(source_directory):
     return packages
 
 
+def valid_application_archive(result, inventory):
+    """Only the verified application archive can supply identities for path markers."""
+    return (result.get("projectName") == "mcp-zap-server:snyk-scan:/app" and
+            result.get("targetFile") == "/app" and inventory.get("path") == "/app/app.jar" and
+            isinstance(inventory.get("sha256"), str) and re.fullmatch(r"[0-9a-f]{64}", inventory["sha256"]) and
+            isinstance(inventory.get("libraries"), list) and bool(inventory["libraries"]))
+
+
+def direct_leaf(graph, node):
+    """A path marker must belong to the application root exactly once."""
+    parents = [parent["nodeId"] for parent in graph["nodes"] for edge in parent.get("deps", [])
+               if edge["nodeId"] == node["nodeId"]]
+    return not node.get("deps") and parents == [graph["rootNodeId"]]
+
+
 def gateway_scanner_identity(filename, inventory, candidates, source, graph):
-    """Verify that the archive and both releases identify the same bytes at the scanner's exact location."""
+    """Bind a scanner version or an exact unknown path to a verified Gateway release."""
     coordinate = inventory["coordinates"][filename]
     name, version = coordinate["name"], coordinate["version"]
-    native_versions = [value for candidate, value in candidates if candidate == name]
+    location = "/app/app.jar/BOOT-INF/lib/" + filename
+    native = [(key, value) for key, value in candidates if key in (name, "unknown:" + location)]
     archive_sha256 = inventory.get("library_sha256", {}).get(filename, "")
     if ([p.get("version") for p in source if p.get("name") == name] != [version] or
-            len(native_versions) != 1 or not re.fullmatch(r"[0-9a-f]{64}", archive_sha256)):
+            len(native) != 1 or not re.fullmatch(r"[0-9a-f]{64}", archive_sha256)):
         raise ValueError(f"Gateway fingerprint requires unique scan versions and an archive hash: {filename}")
-    native_version = native_versions[0]
-    native_identity = name + "@" + native_version
+    native_name, native_version = native[0]
+    native_identity = native_name + "@" + native_version
     package_ids = {p["id"] for p in graph["pkgs"]
-                   if p["info"].get("name") == name and p["info"].get("version") == native_version}
-    location = "/app/app.jar/BOOT-INF/lib/" + filename
+                   if p["info"].get("name") == native_name and p["info"].get("version") == native_version}
     nodes = graph["graph"]["nodes"]
     at_location = [node for node in nodes if node.get("info", {}).get("labels", {}).get("location") == location]
     for_package = [node for node in nodes if node["pkgId"] in package_ids]
-    if len(at_location) != 1 or at_location != for_package:
+    if len(package_ids) != 1 or len(at_location) != 1 or at_location != for_package:
         raise ValueError(f"Gateway fingerprint requires a unique scanner location: {filename}")
-    source_sha256, _ = published_gateway_hashes(name, version)
+    node = at_location[0]
+    labels = node["info"]["labels"]
+    source_sha256, source_sha1 = published_gateway_hashes(name, version)
     if source_sha256 != archive_sha256:
         raise ValueError(f"packaged Gateway JAR differs from Maven Central: {filename}")
+    if native_name != name:
+        if native_version != "unknown" or not direct_leaf(graph["graph"], node) or labels.get("digest") != source_sha1:
+            raise ValueError(f"unidentified Gateway JAR lacks a unique leaf and matching digest: {filename}")
+        return native_identity
     native_sha256, scanner_sha1 = published_gateway_hashes(name, native_version)
     if native_sha256 != archive_sha256:
         raise ValueError(f"scanner-reported Gateway release has different bytes: {native_identity}")
-    labels = at_location[0]["info"]["labels"]
     if "digest" in labels and labels["digest"] != scanner_sha1:
         raise ValueError(f"Gateway scanner digest disagrees with the published JAR: {filename}")
     return native_identity
 
 
-def validate_archive_coverage(inventory, packages, source_directory=None, maven_result=None):
-    """Match actual nested library names to unique scanner package coordinates."""
-    candidates = []
+def application_identities(packages):
+    """Keep unresolved paths out of normal name and version matching."""
+    candidates, markers = [], []
     for package in packages:
         name, version = package.get("name", ""), package.get("version", "")
-        if not name or not version or version == "unknown":
+        if not isinstance(name, str) or not name or not isinstance(version, str) or not version:
             raise ValueError(f"unidentified application package: {name or '<unnamed>'}")
-        candidates.append((name, version))
+        is_marker = name.startswith("unknown:")
+        if is_marker != (version == "unknown"):
+            raise ValueError(f"unidentified application package: {name}")
+        if is_marker:
+            markers.append((name, version))
+        else:
+            candidates.append((name, version))
+    return candidates, markers
+
+
+def validate_archive_coverage(inventory, packages, source_directory=None, maven_result=None):
+    """Match actual nested library names to unique scanner identities."""
+    candidates, markers = application_identities(packages)
     matched, fingerprinted = {}, []
     for filename in inventory["libraries"]:
         known = inventory.get("coordinates", {}).get(filename)
@@ -262,12 +294,19 @@ def validate_archive_coverage(inventory, packages, source_directory=None, maven_
             matched[filename] = identities[0]
         else:
             raise ValueError(f"runtime library has no unique scanner mapping: {filename}")
+    if markers:
+        # A marker beside an exact match is an extra unidentified dependency.
+        allowed = {"unknown:/app/app.jar/BOOT-INF/lib/" + filename for filename in fingerprinted}
+        if (not maven_result or not valid_application_archive(maven_result, inventory) or
+                any(name not in allowed for name, _ in markers)):
+            raise ValueError("unidentified application package outside the verified Gateway locations")
     if fingerprinted:
         source = main_source_packages(source_directory)
         if maven_result is None:
             raise ValueError("Gateway fingerprint requires the container application graph")
+        scanner_packages = candidates + markers
         for filename in fingerprinted:
-            identity = gateway_scanner_identity(filename, inventory, candidates, source, maven_result["depGraph"])
+            identity = gateway_scanner_identity(filename, inventory, scanner_packages, source, maven_result["depGraph"])
             if identity in matched.values():
                 raise ValueError(f"Gateway scanner package already mapped to another runtime JAR: {filename}")
             matched[filename] = identity
@@ -283,21 +322,13 @@ def application_dependency_packages(result, inventory):
                    if package.get("name") == marker and package.get("version") == "unknown"]
     if not application:
         return packages, None
-    if (len(application) != 1 or path != "/app/app.jar" or
-            not isinstance(inventory.get("sha256"), str) or
-            not re.fullmatch(r"[0-9a-f]{64}", inventory["sha256"]) or
-            not isinstance(inventory.get("libraries"), list) or not inventory["libraries"] or
-            result.get("projectName") != "mcp-zap-server:snyk-scan:/app" or
-            result.get("targetFile") != "/app"):
+    if len(application) != 1 or not valid_application_archive(result, inventory):
         raise ValueError("unidentified outer application does not match the validated image archive")
     graph = result["depGraph"]
     package = [package for package in graph["pkgs"] if package["info"] == application[0]]
     nodes = [node for node in graph["graph"]["nodes"] if node["pkgId"] == package[0]["id"]]
-    root = next(node for node in graph["graph"]["nodes"]
-                if node["nodeId"] == graph["graph"]["rootNodeId"])
-    if (len(package) != 1 or len(nodes) != 1 or nodes[0].get("deps") or
-            nodes[0].get("info", {}).get("labels", {}).get("location") != path or
-            sum(dep["nodeId"] == nodes[0]["nodeId"] for dep in root.get("deps", [])) != 1):
+    if (len(package) != 1 or len(nodes) != 1 or not direct_leaf(graph["graph"], nodes[0]) or
+            nodes[0].get("info", {}).get("labels", {}).get("location") != path):
         raise ValueError("unidentified outer application lacks a unique archive-location fingerprint")
     return [package for package in packages if package is not application[0]], {"name": marker, "path": path}
 
@@ -431,6 +462,8 @@ def image_inventory(reports, image):
 
 
 def container_reports(reports, image):
+    runtime_coverage = reports.output / "runtime-coverage.json"
+    runtime_coverage.unlink(missing_ok=True)
     inventory = image_inventory(reports, image)
     data, runs = reports.scan("container", ["snyk", "container", "test", image,
                                              "--file=Dockerfile", "--app-vulns"])
@@ -461,13 +494,13 @@ def container_reports(reports, image):
                     reports.checks[-1]["application_archive"] = application
             else:
                 packages = dependency_packages(item, CONTAINER_PROJECTS[project][1])
+                unknown = [package.get("name", "<unnamed>") for package in packages
+                           if not package.get("name") or not package.get("version") or package["version"] == "unknown"]
+                if unknown:
+                    raise ValueError(f"unidentified dependencies in {project}: {', '.join(unknown)}")
             dependency_layers[project] = packages
             if not packages:
                 raise ValueError(f"expected image dependencies missing from layer: {project}")
-            unknown = [package.get("name", "<unnamed>") for package in packages
-                       if not package.get("name") or not package.get("version") or package["version"] == "unknown"]
-            if unknown:
-                raise ValueError(f"unidentified dependencies in {project}: {', '.join(unknown)}")
         if set(by_name) != set(CONTAINER_PROJECTS):
             raise ValueError("one or more expected JSON dependency layers are missing")
         if not inventory:
@@ -479,10 +512,15 @@ def container_reports(reports, image):
         for filename, coordinate in inventory.get("coordinates", {}).items():
             packaged = coordinate["name"] + "@" + coordinate["version"]
             if coordinate["name"] in GATEWAY_MODULES and packaged != matched[filename]:
-                fingerprints[filename] = {"source": packaged, "container": matched[filename]}
+                native = matched[filename]
+                fingerprints[filename] = {
+                    "source": packaged, "container": native,
+                    "resolved_by": "source-and-archive" if native.startswith("unknown:") else "byte-identical-release",
+                }
+                matched[filename] = packaged
         if fingerprints:
             reports.checks[-1]["gateway_fingerprints"] = fingerprints
-        write_json(reports.output / "runtime-coverage.json", matched)
+        write_json(runtime_coverage, matched)
     except (AttributeError, KeyError, TypeError, ValueError) as error:
         reports.error(f"container: incomplete dependency coverage: {error}")
 

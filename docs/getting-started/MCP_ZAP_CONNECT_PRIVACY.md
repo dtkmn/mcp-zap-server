@@ -1,22 +1,24 @@
 # Privacy Policy For MCP ZAP Connect
 
-Last updated: 5 December 2026. This policy covers MCP ZAP Connect, maintained
+Updated 2 January 2027. This policy covers MCP ZAP Connect, maintained
 by [Daniel Tse](https://github.com/dtkmn), and the local setup it guides. The plugin
 contains setup instructions. The maintainer does not operate a hosted scanner
 or collect setup telemetry through this plugin. Setup does not transmit local
 credentials or reports to the maintainer. Support receives only information
-you choose to submit; do not include credentials or sensitive reports.
+you choose to submit. Do not include credentials or sensitive reports.
 
 **Local data and purpose.** Setup checks installation paths, software versions,
 container state and configuration to start and connect your scanner. API keys are
 generated or reused locally for authentication and stored in private local
-settings; they must not be pasted into chat or support reports. Settings, local
+settings. Keep them out of chat and support reports. Settings, local
 logs, configuration backups and any subsequently generated scan reports remain
-in your installation. Setup uses a harmless status call; scanning requires a
-separate request. Scan data can contain URLs, HTTP traffic, application content
+in your installation. The v0.20.0 local stack stores jobs, history, prepared
+authentication references and eligible saved reports in PostgreSQL. Treat
+database backups and the private settings file as sensitive. Setup checks
+status through MCP. Scanning requires a separate request. Scan data can contain URLs, HTTP traffic, application content
 and findings from your chosen targets.
 
-**Recipients and network access.** In version `0.19.0`, the plugin looks up
+**Recipients and network access.** In v0.19.0 and v0.20.0, the plugin looks up
 its release tag at `api.github.com` on the first release check. After verification
 it stores the public commit ID in the user's cache. Checks for the same release
 use that record locally until it is removed. Version `0.18.0` checks GitHub
@@ -32,16 +34,22 @@ retrieved through MCP can therefore reach that provider. Local storage does not
 mean that information returned to an AI client stays on your machine. Review
 your provider's settings before using sensitive targets or reports.
 
-**Retention and controls.** The plugin has no maintainer-hosted store of scanner
-data and no automatic deletion schedule for your local installation. Local data
-and private backups remain until you delete them or apply your own retention
-policy. Stopping containers preserves settings and reports. Uninstalling the
-plugin does not remove Docker containers, local files or the separate client MCP
-connection. To stop using the setup, stop its containers, disable or remove that
-MCP connection, and delete the installation's files and backups when no longer
-needed. Deletion of reports or settings is a separate action and requires your
-instruction. Your AI provider and download services govern retention of data
-they receive; their controls are separate from local deletion.
+**Retention and controls.** In v0.20.0 the scanner automatically saves
+eligible active-scan JSON on fresh PostgreSQL installations. Existing schemas
+start with saving off. Saved JSON expires after seven days by default.
+[Report settings](https://danieltse.org/mcp-zap-server/scanning/findings-and-reports/#storage-settings)
+control saving and retention. The default 180-day
+[history cleanup](https://danieltse.org/mcp-zap-server/operations/scan-history-ledger/#retention-and-export)
+applies to ledger entries. Completed queue records and their duplicate-submission
+keys have no automatic expiry. Report files and separate backups have their
+own retention policies.
+
+Stopping containers or uninstalling the plugin leaves local storage and
+client registrations in place. To stop using the installation, stop its
+containers and remove the connection from your MCP client. Review your
+retention obligations before deleting settings, volumes, report files or
+backups. Your AI provider and download services control how long they keep
+the data they receive.
 
 **Support information.** Information you submit in
 [GitHub issues](https://github.com/dtkmn/mcp-zap-server/issues), including your

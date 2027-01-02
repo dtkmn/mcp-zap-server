@@ -171,22 +171,25 @@ or passed with an explicit caveat.
 If the deployment uses multiple MCP replicas:
 
 - terminate or restart one MCP replica while it owns a running scan with a recorded launch receipt
-- after lease expiry, confirm the job is held as `START_OUTCOME_UNKNOWN` with its capacity reserved
-- confirm another replica does not automatically adopt the native scan ID or resume polling it
-- confirm no duplicate scan start occurs
+- reconnect through another replica with the original Operation ID
+- if the launch is still unresolved after lease expiry, verify the queue holds capacity even when a fresh companion observation shows `RUNNING`
+- confirm a verified terminal result releases the slot and no duplicate start occurs
 
-A hold does not stop the original scan in ZAP. The current MCP tools cannot
-manually adopt that scan or clear the `START_OUTCOME_UNKNOWN` hold. Preserve
-the job database and review [Restart and Ownership](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#restart-and-ownership).
-Do not delete recovery state or submit another scan to bypass an unknown outcome.
+A hold does not stop the original scan. Preserve the job database. If the
+hold persists, follow [operator reconciliation](https://danieltse.org/mcp-zap-server/operations/scan-queue-retry-policy/#operator-reconciliation).
+An authorized operator must independently confirm termination before
+releasing an eligible hold. Never use a native scan number alone, delete
+recovery records or submit replacement work to bypass an uncertain outcome.
 
 If the deployment is single-replica, record that HA recovery is out of scope for this run.
 
 ### 5. Rollback Check
 
-Before a rollback from v0.19.0, verify the prior version can read all stored
-job states. A v0.18.0 worker cannot read `TRACKING_LOST` jobs. Use an isolated
-rehearsal for incompatible versions and keep older workers away from the live queue.
+For v0.20.0, an image or Helm rollback alone cannot revert the V21 database.
+Keep older workers offline, account for any work accepted since the backup,
+and restore matching database, files, private configuration and images together
+in an isolated rehearsal. See the
+[upgrade and rollback guidance](https://danieltse.org/mcp-zap-server/releases/0.20.0/#verify-before-reopening-submissions).
 
 - execute one controlled rollback or rollback rehearsal
 - confirm the rollback revision and operator steps are explicit

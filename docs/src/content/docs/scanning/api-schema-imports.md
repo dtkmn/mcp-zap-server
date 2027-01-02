@@ -189,8 +189,13 @@ contract, and configure both absolute paths explicitly. They can
 differ, for example MCP `/srv/mcp-imports` and ZAP `/zap/imports`, but must map the
 same files. A local write is not an upload to an unrelated remote ZAP filesystem.
 
-For **Helm**, pair chart `0.19.0` with image `v0.19.0`. These settings mount
-the staging directory read-only in ZAP alongside the workspace.
+For **Helm**, use the v0.20.0 chart with its matching image. For a new claim,
+set `zap.persistence.workspaceSubPath=workspace` during
+[PostgreSQL and companion setup](https://github.com/dtkmn/mcp-zap-server/blob/main/helm/mcp-zap-server/README.md#installation).
+Leave content import off while MCP is disabled. Merge the following storage
+settings when enabling MCP. Keep the database and signing Secrets, writer
+binding and network rules. For an existing claim, read the migration warning
+below before changing any paths.
 
 ```yaml
 zap:

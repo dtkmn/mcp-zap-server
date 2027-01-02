@@ -22,6 +22,13 @@
 
 `mcp-zap-server` exposes ZAP through MCP over streamable HTTP so agentic tools can run operator-controlled security workflows without brittle glue scripts or unsafe scanner access.
 
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=gmrQO-bKgaw">
+    <img src="docs/public/media/episode-00-v0.20.0.webp" alt="Meet MCP ZAP Server — Your AI agent and your scanner" width="480"><br>
+    <strong>Watch Episode 00 on YouTube · 1:29</strong>
+  </a>
+</p>
+
 ## Choose your installation
 
 **v0.20.0 with Docker Compose.** Use the [quick start](#quick-start) once
@@ -71,12 +78,6 @@ results you need first and start a separate installation. There is no automatic 
 The unsigned [Apple Silicon preview](./docs/getting-started/MACOS_PACKAGE.md)
 and its [private ChatGPT tunnel](./docs/getting-started/CHATGPT_LOCAL_TUNNEL.md)
 apply to the native v0.19.0 package only.
-
-Watch the demo: [browser demo](https://danieltse.org/mcp-zap-server/demo.html) or [YouTube](https://www.youtube.com/watch?v=9_9VqsL0lNw)
-
-<a href="https://www.youtube.com/watch?v=9_9VqsL0lNw" target="_blank" rel="noopener noreferrer">
-  <img src="https://img.youtube.com/vi/9_9VqsL0lNw/hqdefault.jpg" alt="MCP ZAP Server demo video thumbnail" width="480">
-</a>
 
 ## Quick Start
 
@@ -314,7 +315,7 @@ The boundary is intentional:
 - [Contributing](./CONTRIBUTING.md)
 - [Security Policy](./SECURITY.md)
 - [Discussions](https://github.com/dtkmn/mcp-zap-server/discussions)
-- [Demo video](https://danieltse.org/mcp-zap-server/demo.html)
+- [Earlier demo · API import and active scanning in Cursor](https://danieltse.org/mcp-zap-server/demo.html)
 
 If this project saves you time or becomes part of your security workflow, you can [sponsor the maintainer](https://github.com/sponsors/dtkmn) to support ongoing maintenance.
 

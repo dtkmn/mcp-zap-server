@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Queued crawls and active scans use the companion's PostgreSQL progress records. A missing update can require [operator review](docs/src/content/docs/operations/scan-queue-retry-policy.md#when-progress-stops-arriving) while the slot stays reserved. Unknown progress is distinct from a measured 0%. History can show `STOPPED` before a status request.
 - HTTP Spider defaults to 1,000 children per node, up from 10. Depth stays at 10. [Review traffic limits](docs/src/content/docs/scanning/scan-execution-modes.md#http-crawl-limits) before upgrading.
+- Upgraded MCP Gateway Core and its Spring WebFlux adapter from `0.11.1` to [`0.12.0`](https://github.com/dtkmn/mcp-gateway-core/releases/tag/v0.12.0). The [gateway audit schema](docs/src/content/docs/operations/observability.md#gateway-audit-schema) is unchanged.
 
 ### Deprecated
 

@@ -45,6 +45,12 @@ replica. Generating a new report for the same URL can return different findings.
    For upgrades from v0.18.0 or earlier, also review the
    [v0.19.0 storage changes](https://danieltse.org/mcp-zap-server/releases/0.19.0/).
 
+**Custom builds.** The server bundles MCP Gateway Core and its WebFlux
+adapter at [`0.12.0`](https://github.com/dtkmn/mcp-gateway-core/releases/tag/v0.12.0).
+If you override Spring dependencies, keep `spring-core` and `spring-webflux`
+on the same Spring Framework version, 7.1 or later. A 7.0.x override can
+cause request processing to fail even if the server compiles.
+
 ## Choose your database path
 
 ### SQLite or an in-memory queue

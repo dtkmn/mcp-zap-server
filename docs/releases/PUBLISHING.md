@@ -27,20 +27,43 @@ build produces Actions artifacts; it does not attach public release downloads.
   match that tag, including the external database and signing requirements.
 - GitHub immutable releases are enabled. GitHub CLI is already authenticated
   with access to the repository and its draft releases; Python 3 is available.
-- The release notes explain supported behavior, compatibility, upgrade steps and
-  known limitations. Do not claim images, Registry entries or downloads are
-  available before verifying each publication.
+- Prepare a short GitHub release summary and a separate upgrade guide.
+  The guide covers compatibility, migration steps, rollback and known limitations.
+  Only describe images, Registry entries or downloads as available once verified.
 
-Run commands from a repository checkout containing the approved commit. Replace
-the commit placeholder with the approved full SHA. The creation, workflow and
-publication commands below change remote state; run each only when ready for
-that step.
+Run commands from a repository checkout containing the approved commit. Set
+the intended tag, full commit SHA and path to the reviewed summary file.
+The creation, workflow and publication commands below change remote state.
+Run each only when ready for that step.
 
 ```bash
 REPOSITORY=dtkmn/mcp-zap-server
 RELEASE_TAG=REPLACE_WITH_INTENDED_RELEASE_TAG
 RELEASE_COMMIT=REPLACE_WITH_APPROVED_FULL_COMMIT_SHA
+RELEASE_SUMMARY=REPLACE_WITH_PATH_TO_REVIEWED_GITHUB_SUMMARY
 ```
+
+## Prepare the GitHub summary
+
+Use the [v0.19.0 GitHub release](https://github.com/dtkmn/mcp-zap-server/releases/tag/v0.19.0)
+as the format reference. Save the summary as a separate Markdown file outside
+the checkout. Keep `docs/releases/RELEASE_NOTES_<version>.md` as the full
+upgrade guide and link to its published page from the summary.
+
+Start with `# MCP ZAP Server <tag>` and a short description of the main user
+benefit. For a breaking release, put a blockquote warning with the most
+important action and the upgrade guide link immediately below the introduction.
+Use short bullets under the applicable level-three headings in this order.
+
+- `### ✨ Added`
+- `### 🔄 Changed`
+- `### 🐛 Fixed`
+- `### ⚠️ Breaking Changes`
+- `### 📚 Documentation`
+
+Link to the installation guide, versioned upgrade guide, tagged changelog
+and comparison with the previous release. Use absolute URLs and verify the
+version numbers and links against the intended release.
 
 ## 1. Create the tag and save a draft
 
@@ -73,16 +96,38 @@ git tag "$RELEASE_TAG" "$RELEASE_COMMIT" &&
 git push origin "refs/tags/$RELEASE_TAG"
 ```
 
-Create the release as a **draft**, using that existing tag:
+Create the release as a **draft** using the existing tag. The following
+command checks the summary title and the versioned upgrade guide link first.
 
 ```bash
-gh release create "$RELEASE_TAG" --repo "$REPOSITORY" --verify-tag --draft \
-  --title "$RELEASE_TAG" \
-  --notes-file "docs/releases/RELEASE_NOTES_${RELEASE_TAG#v}.md"
+(
+  set -eu
+  guide_url="https://danieltse.org/mcp-zap-server/releases/${RELEASE_TAG#v}/"
+  if [[ ! -s "$RELEASE_SUMMARY" ]] ||
+     [[ "$(head -n 1 "$RELEASE_SUMMARY")" != "# MCP ZAP Server $RELEASE_TAG" ]] ||
+     ! grep -Fq "($guide_url)" "$RELEASE_SUMMARY"; then
+    echo "Check the GitHub summary file, release title and upgrade guide link." >&2
+    exit 1
+  fi
+  gh release create "$RELEASE_TAG" --repo "$REPOSITORY" --verify-tag --draft \
+    --title "$RELEASE_TAG" --notes-file "$RELEASE_SUMMARY"
+)
 ```
 
-In the GitHub web interface, the equivalent is **Save draft**, not **Publish
-release**. Use the prerelease setting for a scanner prerelease; a stable scanner release may include a preview Desktop connector.
+In the GitHub web interface, choose **Save draft**. Use the prerelease setting
+for a scanner prerelease. A stable scanner release may include a preview
+Desktop connector.
+
+Open the saved draft and compare its rendered title, warning, sections and
+links with the reviewed summary before attaching files. If it contains the
+full migration procedure, correct the draft body before continuing.
+
+When editing a draft through the API, preserve its existing `tag_name` and
+set `draft` to `true`. After saving, confirm the intended tag still selects
+the same draft and that any existing attachments are unchanged. Stop if the
+tag field contains an `untagged-…` placeholder. A draft URL can contain
+that prefix even when the tag is correct. Check the `tag_name` field and
+release ID, since the URL can change after an edit.
 
 ## 2. Attach the tagged Desktop package
 

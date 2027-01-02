@@ -63,8 +63,9 @@ New queued jobs require the matching companion and a working
 [PostgreSQL writer with V20 permissions](./docs/src/content/docs/operations/scan-queue-retry-policy.md#companion-progress-observations).
 Stop old workers before migrating and keep the original database and signing
 key. There is no automatic import from SQLite or an in-memory queue.
-Read [Moving to PostgreSQL](./docs/src/content/docs/operations/scan-queue-retry-policy.md#moving-to-postgresql)
-before replacing the server.
+Read the [v0.20.0 release and upgrade guide](./docs/releases/RELEASE_NOTES_0.20.0.md)
+before replacing the server. It covers both fresh installations and in-place
+PostgreSQL upgrades through V21.
 
 An experimental [headless Apple Silicon package](./docs/getting-started/MACOS_PACKAGE.md)
 bundles Java and ZAP for HTTP workflows. This maintainer-supplied preview is unsigned.

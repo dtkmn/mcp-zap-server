@@ -4,9 +4,10 @@
 
 ## Version Notes
 
-The [v0.19.0 upgrade guide](RELEASE_NOTES_0.19.0.md) covers the move from
-v0.18.0 to SQLite or PostgreSQL, history retention, client settings and CI
-compatibility. For older upgrades, start with the version archive below.
+Read the [v0.20.0 upgrade guide](RELEASE_NOTES_0.20.0.md) before replacing
+an older installation. Save the outcomes of direct operations first.
+PostgreSQL is required and SQLite data does not transfer automatically.
+For earlier versions, use the archive below.
 
 <a id="claude-desktop-downloads-in-the-next-normal-release"></a>
 
@@ -22,6 +23,7 @@ Maintainers can use the [publishing procedure](PUBLISHING.md) and
 
 ## Version Archive
 
+- [0.20.0 release and upgrade guide](./RELEASE_NOTES_0.20.0.md) — DIRECT retirement, PostgreSQL V21, unified tools and per-operation reports
 - [0.19.0 release and upgrade guide](./RELEASE_NOTES_0.19.0.md) — SQLite, shared history, PostgreSQL V11 and tracking holds
 - [0.18.0 release and upgrade guide](./RELEASE_NOTES_0.18.0.md) — queued scans, launch-safety storage and V9
 - [0.17.1 release and upgrade guide](./RELEASE_NOTES_0.17.1.md) — distribution requirements, release preflight and inherited upgrade requirements

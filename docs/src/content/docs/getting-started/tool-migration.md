@@ -100,7 +100,12 @@ Finish workflows that depend on direct handles or a database you will replace be
 
 **SQLite and in-memory queues.** v0.20.0 requires PostgreSQL. There is no automatic import. A fresh database has no records for the previous IDs, even if you keep the signing key. [Finish outstanding work before switching](../../operations/scan-queue-retry-policy/#moving-to-postgresql).
 
-**Legacy direct Operation IDs.** v0.20.0 retires direct IDs issued before v0.18.0. Status and stop requests using these IDs return an error. See the [retirement notice](https://github.com/dtkmn/mcp-zap-server/discussions/455).
+**Legacy DIRECT Operation IDs.** Before upgrading, finish or stop direct work
+on the old server and save the final status. v0.20.0 rejects direct IDs issued
+before v0.18.0 even if the signing key is unchanged. A retained start record
+cannot tell you how the operation ended. See the
+[retirement notice](https://github.com/dtkmn/mcp-zap-server/discussions/455)
+and [v0.20.0 upgrade guide](../../releases/0.20.0/).
 
 For callers still starting browser crawls with `strategy=browser` (AJAX Spider, deprecated for new crawls), see [Migrating from AJAX Spider to Client Spider](../../scanning/ajax-to-client-spider-migration/). Existing queued AJAX Operation IDs retain their current status and stop support.
 

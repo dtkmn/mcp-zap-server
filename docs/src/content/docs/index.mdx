@@ -39,15 +39,43 @@ import brand from '../../../../images/brand.svg?url';
 
   <div class="mission-video-links">
     <details>
-      <summary>Video transcript</summary>
+      <summary>Episode 00 transcript</summary>
 
-      **Can my AI agent use ZAP?** The opening shows two kinds of scanning. With passive scanning, ZAP reviews existing traffic. With active scanning, ZAP generates its own test traffic.
+      **00:00 · The running app**
 
-      **How it connects.** A diagram shows MCP ZAP Server between your AI agent and ZAP. You control which ZAP tools your agent can use.
+      Hello, friend. Your agent says the fix is in. But what does your running app actually send back?
 
-      **A passive check in Codex.** A static demo page shows a screenshot of Juice Shop. Two lines from Codex read “Connection confirmed.” and “Passive processing finished.” The example shows passive scanning only.
+      *On screen* — An illustrated code change adds a security header. A test passes.
 
-      **Where does ZAP fit on your AI team?** An illustration pairs coding, testing, review and security agents with an editor, a browser, Git and MCP ZAP Server. Your platform coordinates the agents. You choose their tools. One agent can also use ZAP alongside Git and your testing tools.
+      **00:10 · Meet MCP ZAP Server**
+
+      Meet MCP ZAP Server. It connects your AI coding assistant to ZAP, the open-source web security scanner running on your own infrastructure.
+
+      *On screen* — Antigravity, Claude Code and Codex are shown as examples. The AI client uses Model Context Protocol (MCP) tools to reach MCP ZAP Server, which communicates with ZAP through the ZAP API.
+
+      **00:23 · Crawl, scan and report**
+
+      Crawl a site you’re authorized to test. Explore pages behind a login, or import an API definition. Passive checks analyze traffic. Active scans send extra test requests. Ask for the findings and an HTML report, right in chat.
+
+      *On screen* — The examples show HTTP crawling, Client Spider with login, OpenAPI and GraphQL. An active scan requires explicit authorization.
+
+      **00:46 · Find, fix and recheck**
+
+      Here’s an example. A response is missing a security header. Your agent proposes a patch. Run your tests, repeat the crawl, and compare the results. Check the header itself.
+
+      *On screen* — The response to `GET /profile` lacks `X-Content-Type-Options`. The team tests the patch, deploys it to staging and repeats the request with the same login state. The response now includes `X-Content-Type-Options: nosniff`.
+
+      **01:03 · Operator controls**
+
+      You choose which tools and targets are allowed. Keep passwords out of prompts with server-side login profiles.
+
+      *On screen* — The operator allows crawling and report access for a staging site. A profile ID stands in for login credentials.
+
+      **01:13 · Choose your client**
+
+      Your agent. Your scanner. You’re in control. Once published, install MCP ZAP Connect without a manual checkout. Start with a connection check.
+
+      *On screen* — Check the [setup guide for your client](./getting-started/agent-guided-setup/) for available installation options. The example uses `zap_passive_scan_status` to check the connection.
     </details>
     <a href="./demo.html">Earlier demo</a>
   </div>

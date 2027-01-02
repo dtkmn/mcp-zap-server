@@ -111,10 +111,12 @@ For callers still starting browser crawls with `strategy=browser` (AJAX Spider, 
 
 ## Unresolved Launches and Reconciliation
 
-In v0.19.0, an approved operator can use `zap_scan_job_reconcile` after
-independently verifying that the original scan stopped. The tool records the
-confirmation for a `TRACKING_LOST` job and releases its slot. It sends no stop
-request to ZAP. The final outcome remains unknown.
+v0.20.0 extends operator reconciliation from `TRACKING_LOST` to eligible
+`START_OUTCOME_UNKNOWN` receipts. Check the original Operation ID first.
+A verified final result can resolve a hold. Use `zap_scan_job_reconcile`
+only after independently confirming that the original execution stopped.
+The tool sends no stop request. A fresh running observation blocks manual
+release. A missing update alone never releases a slot.
 
 Read the job ID, attempt ID and reconciliation version from the job's scan
 history entry. Omit the former `resolution` parameter. The originating client

@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Helm renders valid initialization steps for both MCP and ZAP when `zap.persistence.workspaceSubPath` is set, including [OpenAPI content staging](helm/mcp-zap-server/README.md#openapi-content-import-storage). The staging mount remains read-only in ZAP.
 - Repeated [GitHub Action](docs/integrations/GITHUB_ACTIONS_INTEGRATION.md) runs use a fresh PostgreSQL database by default. Pass the baseline file between steps. To retain database records, mount a dedicated volume and reuse its credentials.
 - MCP ZAP Connect can verify the selected checkout when a client supplies benign per-command Git settings. Overrides that redirect the checkout remain blocked.
 - MCP replicas use distinct worker identities during overlapping rollouts. A replacement can check a job using the original ID without mistaking another worker's claim for its own.

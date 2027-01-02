@@ -52,11 +52,12 @@ new session and use the original Operation ID to read the job.
 
 ## Recovery Validation
 
-Before accepting a multi-replica deployment, terminate a worker with a running
-scan and a recorded launch receipt. After its claim expires, verify the job is
-held as `START_OUTCOME_UNKNOWN`, retains its capacity reservation, and is not
-started again or automatically adopted by another worker. ZAP may still be
-running the original scan; a hold does not stop it.
+During a controlled worker replacement, reconnect to another MCP replica
+with the original Operation ID. After the lease expires, an unresolved
+launch can show `START_OUTCOME_UNKNOWN` as its queue control state while a
+fresh companion observation shows `RUNNING`. The hold reserves capacity.
+Verify that the job is never started twice and that a matching final
+observation can settle it even if the original worker never returns.
 
 When `Crawl Stop: available` or `Scan Stop: available` appears, verify the original client can
 [stop the crawl or active scan](../scan-queue-retry-policy/#stopping-a-crawl-or-active-scan-after-worker-loss)

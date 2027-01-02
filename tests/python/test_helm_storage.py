@@ -94,6 +94,28 @@ class HelmSharedWorkspaceTest(unittest.TestCase):
         for name in ("ZAP_AUTOMATION_LOCAL_DIRECTORY", "ZAP_AUTOMATION_ZAP_DIRECTORY"):
             self.assertEqual(environment[name], "/shared/zap/automation")
 
+    def test_workspace_subpath_initializes_both_pods_before_use(self):
+        for imports in (False, True):
+            with self.subTest(content_import=imports):
+                settings = "zap.persistence.workspaceSubPath=workspace"
+                if imports:
+                    settings += ",zap.persistence.contentImport.enabled=true,mcp.deploymentStrategy.type=Recreate"
+                resources = parse_manifests(self.render("--set", settings))
+                for component, name in COMPONENTS:
+                    deployment = find_resource(resources, "Deployment", component=component)
+                    init = deployment["spec"]["template"]["spec"]["initContainers"]
+                    expected = ["initialize-shared-directories"]
+                    if name == "zap":
+                        expected.append("install-companion-addon")
+                    self.assertEqual([step["name"] for step in init], expected)
+                    mounts = {m["mountPath"]: m for m in self.container(deployment, name)["volumeMounts"]
+                              if m["name"] == "zap-data"}
+                    self.assertEqual(mounts["/zap/wrk"]["subPath"], "workspace")
+                    self.assertEqual("/zap/imports" in mounts, imports)
+                    if imports:
+                        self.assertEqual(mounts["/zap/imports"]["subPath"], "content-imports")
+                        self.assertEqual(mounts["/zap/imports"].get("readOnly", False), name == "zap")
+
     def test_existing_claim_is_shared_without_creating_a_workspace_claim(self):
         resources = parse_manifests(self.render("--set", "zap.persistence.existingClaim=existing-workspace"))
         self.assertFalse(any(resource["kind"] == "PersistentVolumeClaim"

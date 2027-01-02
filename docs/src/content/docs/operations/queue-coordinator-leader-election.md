@@ -101,7 +101,7 @@ Queue claim events include:
 2. submit queued jobs and confirm no duplicate scan starts
 3. confirm a running job has a recorded native scan ID, then terminate its worker
 4. wait for the claim lease to expire and another worker to process the queue
-5. verify the outstanding launch is held as `START_OUTCOME_UNKNOWN`, with its capacity reserved and no duplicate scan start
+5. while the launch remains unresolved, verify the queue control state is `START_OUTCOME_UNKNOWN` with capacity reserved and no duplicate start. A fresh companion observation can still show `RUNNING`
 6. confirm a matching final observation releases the slot without a status request, then read the result from another replica with the original Operation ID
 
 If you use `postgres-lock`, also verify the coordinator leadership metrics still behave as expected.

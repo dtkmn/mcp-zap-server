@@ -4,14 +4,14 @@ editUrl: false
 description: "Crawl JavaScript applications with Client Spider, verify browser login, and collect findings after a queued crawl."
 ---
 
-In v0.19.0, Client Spider runs through the queue with `strategy=client`.
-The Apple Silicon preview does not include a browser.
+Client Spider uses the PostgreSQL queue in v0.20.0. The v0.19.0 Apple
+Silicon preview does not include a browser.
 
 Client Spider explores a website using headless Firefox and ZAP's Client Side Integration browser extension. It can observe rendered page content, JavaScript navigation, and browser storage that ordinary HTTP link discovery does not see. Crawling generates traffic and observations for ZAP's checks; it does not itself run an active vulnerability scan.
 
 ## Choose a Crawler
 
-| Crawl strategy | Queued execution with either storage backend |
+| Crawl strategy | Queued execution |
 | --- | --- |
 | `http` | Traditional HTTP Spider job. |
 | `client` | Client Spider job. |

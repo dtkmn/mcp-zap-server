@@ -6,7 +6,7 @@ available. Until then, use an image built from the same source or keep the
 [v0.19.0 files and image](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/docs/integrations/GITLAB_CI_INTEGRATION.md)
 together.
 
-The v0.19.0 template removes HTTP seed replay and keeps ZAP port `8090`
+Since v0.19.0, the template omits HTTP seed replay and keeps ZAP port `8090`
 inside the Compose network. When upgrading, remove the old replay variables
 and update consumers of `ci_gate_result/v2` to `ci_gate_result/v3`.
 See [Contract Migration](../scanning/CI_GATE_CONTRACTS.md#contract-migration).

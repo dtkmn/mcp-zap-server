@@ -37,7 +37,7 @@ Allow traffic to MCP only from the intended sources. Keep ZAP private.
 The Helm chart deploys:
 
 1. **ZAP Proxy** (1 pod)
-   - Stateful deployment
+   - One Deployment with a persistent home
    - Private home for the companion and persistent instance identity
    - 2-4GB RAM
 
@@ -85,14 +85,18 @@ before changing the replica count or enabling autoscaling.
 Before upgrading to v0.20.0, [migrate any ingress-nginx route](mcp-zap-server/README.md#migrate-from-ingress-nginx).
 Applying the new HA or GCP values can remove an existing Helm-managed Ingress.
 
-Before upgrading to v0.19.0, [preserve the queue and stop all older MCP workers](mcp-zap-server/README.md#preserve-launch-ownership-before-replacing-controllers).
-The default rolling update can leave incompatible workers running together.
-Include `postgres` in `mcp.profiles` and arrange for
-[PostgreSQL migrations](mcp-zap-server/README.md#database-migrations-and-upgrade-commands)
-before the new workers start. SQLite storage was removed in v0.20.0.
-For v0.20.0, configure the companion writer Secret and PostgreSQL egress
-before upgrading. Automatic saving starts enabled only for fresh MCP
-schemas. Existing installations can opt in with `mcp.reports.autoSave=true`.
+Follow the [v0.20.0 upgrade guide](../docs/releases/RELEASE_NOTES_0.20.0.md).
+Drain the queue and [stop all older MCP workers](mcp-zap-server/README.md#preserve-launch-ownership-before-replacing-controllers).
+Keep the original PostgreSQL database, file mounts, client mappings and signing
+Secret. SQLite data does not transfer automatically.
+
+Apply [PostgreSQL migrations through V21](mcp-zap-server/README.md#database-migrations-and-upgrade-commands).
+Configure the dedicated companion writer Secret and PostgreSQL egress.
+For an existing release, use `helm upgrade` with `mcp.enabled=false` for the
+[managed home step](mcp-zap-server/README.md#initialize-the-managed-zap-home).
+[Verify grants and writer binding](mcp-zap-server/README.md#grant-access-and-bind-the-writer)
+before enabling MCP. Automatic saving defaults to on for fresh schemas.
+Existing installations can opt in with `mcp.reports.autoSave=true`.
 
 Read the [workspace preservation procedure](mcp-zap-server/README.md#preserve-the-workspace-before-changing-claims)
 before moving a `0.13.0` chart-managed PVC to `existingClaim` or the HA reference's
@@ -101,12 +105,9 @@ with writers quiesced, and verify restored data and both workloads before retiri
 the old volume. Setting `retainOnDelete=true` during the same upgrade does not
 protect a PVC omitted from the new manifest.
 
-```bash
-# Run from the repository root with the values used for your deployment
-helm upgrade mcp-zap ./helm/mcp-zap-server \
-  --namespace mcp-zap \
-  --values custom-values.yaml
-```
+Use the same storage, credential references and reviewed values in both
+stages. Follow the [final upgrade commands](mcp-zap-server/README.md#database-migrations-and-upgrade-commands)
+for your deployment.
 
 ## Uninstalling
 

@@ -8,9 +8,49 @@ runtime image. Advisory applicability depends on the resolved package, image
 architecture and deployment configuration. Image publication and a successful
 workflow do not establish that all dependency findings are fixed.
 
-Consult the linked upstream advisories and the packages in your deployed image
-before making an upgrade decision. The [release guide](/mcp-zap-server/releases/0.19.0/)
-describes the scanner's version and image requirements.
+Use the [v0.20.0 upgrade guide](/mcp-zap-server/releases/0.20.0/) for the
+PostgreSQL and companion requirements. For an older deployment, check the
+[v0.19.0 guide](/mcp-zap-server/releases/0.19.0/) and the exact images in use.
+
+## Remaining upstream findings
+
+The v0.20.0 configuration has seven High findings across three different
+environments. A package match identifies what to review. Exposure depends
+on which process loads the library and what data that process accepts.
+
+### MCP container
+
+Debian 13 identifies `libexpat1` from Expat `2.9.0-1~deb13u1` in the
+pinned runtime base as affected by four later advisories.
+
+- [CVE-2026-117610](https://security-tracker.debian.org/tracker/CVE-2026-117610) covers a null pointer dereference.
+- [CVE-2026-118370](https://security-tracker.debian.org/tracker/CVE-2026-118370) covers an integer overflow.
+- [CVE-2026-137992](https://security-tracker.debian.org/tracker/CVE-2026-137992) and [CVE-2026-141595](https://security-tracker.debian.org/tracker/CVE-2026-141595) cover excessive processing during XML parsing.
+
+[Fontconfig depends on this native library](https://packages.debian.org/trixie/libfontconfig1).
+Keep font configuration and mounted fonts under operator control. Java XML
+processing alone does not show that an input reaches native Expat. Check for
+Debian updates on both supported architectures before changing the base image.
+
+### ZAP host
+
+[CVE-2024-47855](https://security.snyk.io/vuln/SNYK-JAVA-NETSFJSONLIB-8481263)
+concerns resource exhaustion in `net.sf.json-lib:json-lib` 2.4.
+The [companion build](https://github.com/dtkmn/mcp-zap-server/blob/main/zap-addon/build.gradle)
+uses the library for ZAP API types such as `JSONObject`. ZAP supplies it at
+runtime. Changing the MCP server's JSON libraries cannot patch the ZAP host.
+Keep the ZAP API private to MCP, restrict untrusted inputs and limit ZAP's
+resources. Review the ZAP distribution and its add-ons together when upgrading.
+
+### Documentation build
+
+Astro pulls in `css-select` 7.0.0 through SVGO. The advisories cover
+excessive CPU use during [descendant matching (CVE-2026-156578)](https://github.com/advisories/GHSA-x933-rrqf-w5xc)
+and [sibling matching (CVE-2026-160132)](https://github.com/advisories/GHSA-r9qp-v2m4-cxmf).
+The site leaves [Astro SVG optimization](https://docs.astro.build/en/reference/experimental-flags/svg-optimization/)
+disabled. Build from trusted assets and reassess the input boundary before
+enabling that feature or processing third-party markup. The MCP runtime
+image excludes the docs dependency tree.
 
 ## Dependency updates carried forward from v0.17.0 source
 
@@ -33,20 +73,18 @@ Compare these source updates with the package versions in your deployed image.
 ## Standalone extension sample
 
 The server and sample share the Spring Boot version in `gradle/libs.versions.toml`.
+The v0.20.0 source selects Boot `4.2.1`.
 MCP ZAP Server v0.19.0 ships with Boot `4.1.3` and Spring Framework `7.0.11`, which includes fixes for
 [WebFlux request decoding](https://spring.io/security/cve-2026-59418/) and
 [indexed data binding](https://spring.io/security/cve-2026-59374/).
 The sample declares Spring as `compileOnly`. The server supplies it at runtime.
 When building an extension separately, match the server's Spring Boot version.
 
-## Remaining upstream findings
+## Earlier documentation cache advisories
 
-The following advisories apply to dependencies used to build the documentation.
-
-| Component and reported version | Public advisory | Deployment scope and next action |
-| --- | --- | --- |
-| Docs `http-cache-semantics`, `4.3.0` | [CVE-2026-93748 / Snyk](https://security.snyk.io/vuln/SNYK-JS-HTTPCACHESEMANTICS-19964068) | Snyk lists the cache-reuse advisory without a fixed version. The [npm/GitHub advisory](https://github.com/advisories/GHSA-ch52-4w7c-c8xp) limits its affected range to `<= 4.2.0`; the maintainer disputes the report in [upstream #56](https://github.com/kornelski/http-cache-semantics/issues/56), now closed. Those sources disagree; a clean npm audit or the closed issue does not clear the Snyk record. |
-| Docs `http-cache-semantics`, `4.3.0` | [CVE-2026-93750 / Snyk](https://security.snyk.io/vuln/SNYK-JS-HTTPCACHESEMANTICS-19964064) | Separate `Vary` cache-matching advisory. Snyk lists all versions as affected without a fixed version. Keep it recorded and reassess before adding a publicly reachable cache or remote asset processing service. |
+The docs lockfile resolves `http-cache-semantics` 4.3.0. Snyk
+[revoked the CVE-2026-93748 advisory](https://security.snyk.io/vuln/SNYK-JS-HTTPCACHESEMANTICS-19964068)
+and lists 4.3.0 as the [fix for CVE-2026-93750](https://security.snyk.io/vuln/SNYK-JS-HTTPCACHESEMANTICS-19964064).
 
 ## Deployment boundaries
 
@@ -66,12 +104,9 @@ not patch libraries.
 Do not mix Debian generations or remove native runtime libraries without
 compatibility evidence.
 
-The Pages workflow publishes only static `docs/dist` files. No Astro/Node cache
-service is deployed there. Astro's image cache is a build-time dependency; the
-static-site deployment does not expose it as a cross-user HTTP cache. The Docker build excludes the
-docs dependency tree. This deployment boundary does not establish that the
-dependency is safe in another application. Reassess before introducing
-SSR, remote/authenticated assets, a public development server, or an HTTP cache.
+The Pages workflow publishes only static `docs/dist` files. Astro's image cache
+runs at build time. Reassess before introducing server-side rendering,
+remote or authenticated assets, a public development server or an HTTP cache.
 
 <a id="scanner-scope-and-historical-follow-up"></a>
 

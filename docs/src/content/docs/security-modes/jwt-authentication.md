@@ -73,8 +73,8 @@ Example response for a client with limited permissions
 }
 ```
 
-The response reflects the registered client’s scopes. A fresh v0.19.0
-personal installation switched to JWT keeps `["*", "zap:scan:queue:reconcile"]`.
+The response reflects the registered client’s scopes. A fresh personal Compose
+installation switched to JWT keeps `["*", "zap:scan:queue:reconcile"]`.
 For shared deployments, [grant explicit scopes](../../getting-started/tool-scope-authorization/)
 and designate only trusted operators for reconciliation.
 

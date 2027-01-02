@@ -5,12 +5,15 @@ and baseline enforcement. Snapshot version 3 records the scanner that produced
 the export. A missing finding is only a comparable observation when the ZAP
 engine and complete add-on inventory match the baseline.
 
-This page describes the **v0.19.0** GitHub Actions and GitLab CI helpers.
+The v0.20.0 GitHub Actions and GitLab CI helpers use `zap_operation_status`
+and require a matching MCP server. The artifact versions below are unchanged
+from [v0.19.0](https://github.com/dtkmn/mcp-zap-server/blob/v0.19.0/docs/scanning/CI_GATE_CONTRACTS.md).
+Keep the earlier helper and image together until you upgrade both.
 The [v0.18.0 helper](https://github.com/dtkmn/mcp-zap-server/blob/v0.18.0/docs/scanning/CI_GATE_CONTRACTS.md#ci-gate-result-v2)
 emits `ci_gate_result/v2`. Follow [Contract Migration](#contract-migration)
 when updating the gate and server together.
 
-The v0.19.0 helper writes the following artifacts to the output directory.
+The v0.20.0 helper writes the following artifacts to the output directory.
 
 - `gate-metadata.json`: `ci_gate_result/v3`
 - `current-findings.json`: `ci_gate_findings_snapshot/v3`, including normalized
@@ -219,7 +222,7 @@ The helper intentionally avoids legacy exported-at timestamps in the diff output
 
 ### Contract Migration
 
-The v0.19.0 templates remove HTTP seed request replay and keep ZAP port
+Since v0.19.0, the templates omit HTTP seed request replay and keep ZAP port
 `8090` inside the Compose network. The `seed` baseline mode remains available
 for reviewing the first findings snapshot. It does not replay requests.
 
